@@ -1,0 +1,20 @@
+{
+  "name": "edura-legal",
+  "private": true,
+  "packageManager": "pnpm@11.0.8",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:up": "docker compose up -d",
+    "db:migrate": "pnpm --filter @edura/db migrate",
+    "db:seed": "pnpm --filter @edura/db seed"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.9.0",
+    "@types/node": "^24.0.0"
+  }
+}

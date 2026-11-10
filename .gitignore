@@ -1,0 +1,10 @@
+node_modules
+dist
+.next
+.turbo
+.env
+.data
+*.log
+coverage
+playwright-report
+test-results

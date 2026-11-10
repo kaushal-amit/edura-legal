@@ -1,0 +1,247 @@
+import { Worker, type Job } from 'bullmq';
+import pino from 'pino';
+import {
+  agentRuns, and, closeDb, eq, files, getDb, gridCells, inArray, loadEnv, lt, ne, threads, workspaces,
+} from '@edura/db';
+import {
+  QUEUES, channel, publish, redisConnection, type AgentJob, type GridJob, type IngestJob,
+} from '@edura/queue';
+import { deleteFile, ingestFile } from '@edura/retrieval';
+import { executeAgentRun, planAgentRun, runGridCell, summarizeFile } from '@edura/ai';
+import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
+
+loadEnv();
+
+const log = pino({
+  name: 'edura-worker',
+  level: process.env.LOG_LEVEL ?? 'info',
+});
+
+const GRID_CELL_CONCURRENCY = Number(process.env.GRID_CELL_CONCURRENCY ?? 12);
+const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
+
+const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+async function safePublish(ch: string, event: StreamEvent | Record<string, unknown>): Promise<void> {
+  try {
+    await publish(ch, event);
+  } catch (e) {
+    log.warn({ err: errMsg(e), ch }, 'publish failed');
+  }
+}
+
+/** Runs `fn` over items with at most `limit` in flight. */
+export async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      await fn(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
+// ───────────────────────── ingest ─────────────────────────
+
+async function handleIngest(job: Job<IngestJob>): Promise<void> {
+  const { fileId } = job.data;
+  const db = getDb();
+  const [file] = await db.select({ id: files.id, projectId: files.projectId }).from(files).where(eq(files.id, fileId));
+  if (!file) {
+    log.info({ fileId }, 'ingest: file no longer exists, skipping');
+    return;
+  }
+  const emit = (status: FileStatus, error?: string) => {
+    if (!file.projectId) return; // loose thread files have no project channel
+    void safePublish(channel.files(file.projectId), { type: 'file.status', fileId, status, ...(error ? { error } : {}) });
+  };
+
+  const t0 = Date.now();
+  try {
+    await ingestFile(fileId, (s) => { if (s !== 'failed') emit(s); });
+  } catch (e) {
+    const msg = errMsg(e);
+    emit('failed', msg);
+    log.error({ fileId, err: msg }, 'ingest failed');
+    throw e;
+  }
+  log.info({ fileId, ms: Date.now() - t0 }, 'ingested');
+
+  try {
+    await summarizeFile(fileId);
+    // let listeners refresh the summary / doc type
+    emit('ready');
+  } catch (e) {
+    log.warn({ fileId, err: errMsg(e) }, 'summarizeFile failed (non-fatal)');
+  }
+}
+
+// ───────────────────────── grid ─────────────────────────
+
+async function handleGrid(job: Job<GridJob>): Promise<void> {
+  const { gridId, cellIds } = job.data;
+  const db = getDb();
+  const where = cellIds?.length
+    ? and(eq(gridCells.gridId, gridId), inArray(gridCells.id, cellIds))
+    : and(eq(gridCells.gridId, gridId), eq(gridCells.status, 'pending'));
+  const cells = await db.select({ id: gridCells.id, rowId: gridCells.rowId, columnId: gridCells.columnId })
+    .from(gridCells).where(where);
+  if (!cells.length) return;
+
+  await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() })
+    .where(and(inArray(gridCells.id, cells.map((c) => c.id)), ne(gridCells.status, 'edited')));
+  for (const c of cells) {
+    await safePublish(channel.grid(gridId), { type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'running' });
+  }
+
+  let done = 0;
+  let failed = 0;
+  await mapLimit(cells, GRID_CELL_CONCURRENCY, async (c) => {
+    try {
+      const r = await runGridCell(c.id);
+      // Never overwrite a cell the user edited while it was running.
+      const saved = await db.update(gridCells).set({
+        status: 'done', value: r.value, verdict: r.verdict, rationale: r.rationale, citations: r.citations,
+        error: null, updatedAt: new Date(),
+      }).where(and(eq(gridCells.id, c.id), ne(gridCells.status, 'edited'))).returning({ id: gridCells.id });
+      done++;
+      if (!saved.length) return;
+      await safePublish(channel.grid(gridId), {
+        type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'done',
+        value: r.value, verdict: r.verdict, citations: r.citations,
+      });
+    } catch (e) {
+      const msg = errMsg(e);
+      failed++;
+      log.warn({ gridId, cellId: c.id, err: msg }, 'grid cell failed');
+      await db.update(gridCells).set({ status: 'error', error: msg.slice(0, 2000), updatedAt: new Date() })
+        .where(and(eq(gridCells.id, c.id), ne(gridCells.status, 'edited'))).catch(() => undefined);
+      await safePublish(channel.grid(gridId), {
+        type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'error', value: null,
+      });
+    }
+    await job.updateProgress(Math.round(((done + failed) / cells.length) * 100)).catch(() => undefined);
+  });
+  log.info({ gridId, done, failed }, 'grid run finished');
+}
+
+// ───────────────────────── agent ─────────────────────────
+
+const TERMINAL: AgentRunStatus[] = ['completed', 'failed', 'cancelled'];
+
+async function handleAgent(job: Job<AgentJob>): Promise<void> {
+  const { runId, action } = job.data;
+  const ch = channel.agent(runId);
+  const emit = (e: StreamEvent) => { void safePublish(ch, e); };
+  try {
+    if (action === 'plan') await planAgentRun(runId, emit);
+    else await executeAgentRun(runId, emit);
+  } catch (e) {
+    const msg = errMsg(e);
+    log.error({ runId, action, err: msg }, 'agent job failed');
+    const db = getDb();
+    const [run] = await db.select({ status: agentRuns.status }).from(agentRuns).where(eq(agentRuns.id, runId));
+    if (run && !TERMINAL.includes(run.status)) {
+      await db.update(agentRuns).set({ status: 'failed', error: msg.slice(0, 2000), updatedAt: new Date() })
+        .where(eq(agentRuns.id, runId));
+      await safePublish(ch, { type: 'error', message: msg });
+      await safePublish(ch, { type: 'agent.status', runId, status: 'failed' });
+    }
+    throw e;
+  }
+}
+
+// ───────────────────────── retention ─────────────────────────
+
+const RETENTION_LOCK = 'edura:worker:retention-lock';
+
+export async function retentionSweep(): Promise<{ threads: number; files: number }> {
+  const redis = redisConnection();
+  const got = await redis.set(RETENTION_LOCK, String(process.pid), 'EX', 50 * 60, 'NX');
+  if (!got) return { threads: 0, files: 0 }; // another worker swept recently
+
+  const db = getDb();
+  let threadCount = 0;
+  let fileCount = 0;
+  const wss = await db.select({ id: workspaces.id, settings: workspaces.settings }).from(workspaces);
+  for (const ws of wss) {
+    const days = Number(ws.settings?.retentionDays ?? 0);
+    if (!(days > 0)) continue;
+    const cutoff = new Date(Date.now() - days * 86_400_000);
+    const deletedThreads = await db.delete(threads)
+      .where(and(eq(threads.workspaceId, ws.id), lt(threads.updatedAt, cutoff)))
+      .returning({ id: threads.id });
+    threadCount += deletedThreads.length;
+    const oldFiles = await db.select({ id: files.id }).from(files)
+      .where(and(eq(files.workspaceId, ws.id), lt(files.createdAt, cutoff)));
+    for (const f of oldFiles) {
+      try {
+        await deleteFile(f.id);
+        fileCount++;
+      } catch (e) {
+        log.warn({ fileId: f.id, err: errMsg(e) }, 'retention: delete file failed');
+      }
+    }
+  }
+  if (threadCount || fileCount) log.info({ threads: threadCount, files: fileCount }, 'retention sweep');
+  return { threads: threadCount, files: fileCount };
+}
+
+// ───────────────────────── bootstrap ─────────────────────────
+
+function attach<T>(w: Worker<T>, name: string) {
+  w.on('failed', (job, err) => log.warn({ queue: name, jobId: job?.id, err: err.message }, 'job failed'));
+  w.on('error', (err) => log.error({ queue: name, err: err.message }, 'worker error'));
+  w.on('completed', (job) => log.debug({ queue: name, jobId: job.id }, 'job completed'));
+  return w;
+}
+
+async function main(): Promise<void> {
+  const connection = redisConnection();
+  const workers = [
+    attach(new Worker<IngestJob>(QUEUES.ingest, handleIngest, {
+      connection, concurrency: Number(process.env.INGEST_CONCURRENCY ?? 2),
+    }), 'ingest'),
+    attach(new Worker<GridJob>(QUEUES.grid, handleGrid, {
+      connection, concurrency: Number(process.env.GRID_JOB_CONCURRENCY ?? 2),
+    }), 'grid'),
+    attach(new Worker<AgentJob>(QUEUES.agent, handleAgent, {
+      connection, concurrency: Number(process.env.AGENT_CONCURRENCY ?? 4),
+      lockDuration: 5 * 60 * 1000,
+    }), 'agent'),
+  ];
+  log.info({ queues: Object.values(QUEUES) }, 'worker started');
+
+  const sweep = () => retentionSweep().catch((e) => log.error({ err: errMsg(e) }, 'retention sweep failed'));
+  const firstSweep = setTimeout(sweep, 30_000);
+  const sweeper = setInterval(sweep, RETENTION_INTERVAL_MS);
+
+  let stopping = false;
+  const shutdown = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    log.info({ signal }, 'shutting down');
+    clearTimeout(firstSweep);
+    clearInterval(sweeper);
+    const force = setTimeout(() => { log.error('forced exit after timeout'); process.exit(1); }, 30_000);
+    force.unref();
+    try {
+      await Promise.all(workers.map((w) => w.close()));
+      await closeDb();
+      await connection.quit().catch(() => undefined);
+    } catch (e) {
+      log.error({ err: errMsg(e) }, 'error during shutdown');
+    }
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+}
+
+if (require.main === module) {
+  main().catch((e) => {
+    log.fatal({ err: errMsg(e) }, 'worker failed to start');
+    process.exit(1);
+  });
+}

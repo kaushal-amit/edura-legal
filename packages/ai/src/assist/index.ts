@@ -1,0 +1,178 @@
+import { and, asc, eq, files, getDb, inArray, messages, or, threads } from '@edura/db';
+import type { Citation, QueryContext, SendMessageInput, StreamEvent } from '@edura/shared';
+import { createPlanRun, generatePlan } from '../agents/plan.js';
+import { buildCitations, CitationRegistry, stripMarkers } from '../citations.js';
+import { loadSettings, memoryBlock } from '../context.js';
+import { callLLM } from '../llm/index.js';
+import type { MessageParam } from '../llm/types.js';
+import { ASSIST_SYSTEM } from '../prompts.js';
+import { modelFor, resolveTier } from '../routing.js';
+import { verifyCitations } from '../verify.js';
+import { planToMarkdown, runAssistLoop, type LoopResult } from './loop.js';
+import { allowedSources, makeAssistTools, type DocScope } from './tools.js';
+
+const HISTORY_LIMIT = 20;
+
+function isAbort(err: unknown, signal?: AbortSignal): boolean {
+  return !!signal?.aborted || (err instanceof Error && (err.name === 'AbortError' || /aborted/i.test(err.message)));
+}
+
+/** Previous turns as plain messages (markers stripped: citations are per-turn). */
+async function loadHistory(threadId: string, excludeId: string, userMessageId: string, fallbackContent: string): Promise<MessageParam[]> {
+  const rows = await getDb().select().from(messages).where(eq(messages.threadId, threadId)).orderBy(asc(messages.createdAt));
+  const relevant = rows.filter((r) => r.id !== excludeId && (r.content.trim() || r.draft));
+  const recent = relevant.slice(-HISTORY_LIMIT);
+  const out: MessageParam[] = [];
+  for (const r of recent) {
+    let text = stripMarkers(r.content);
+    if (r.role === 'assistant' && r.draft) text += `\n\n[Draft "${r.draftTitle ?? 'Draft'}"]\n${stripMarkers(r.draft).slice(0, 20_000)}`;
+    if (!text.trim()) continue;
+    const last = out[out.length - 1];
+    if (last && last.role === r.role) last.content = `${last.content as string}\n\n${text}`;
+    else out.push({ role: r.role, content: text });
+  }
+  if (!recent.some((r) => r.id === userMessageId)) {
+    const last = out[out.length - 1];
+    if (last?.role === 'user') last.content = `${last.content as string}\n\n${fallbackContent}`;
+    else out.push({ role: 'user', content: fallbackContent });
+  }
+  while (out.length && out[0]!.role !== 'user') out.shift();
+  return out;
+}
+
+async function scopeFiles(scope: DocScope): Promise<{ id: string; name: string; summary: string | null; docType: string | null }[]> {
+  const conds = [];
+  if (scope.projectIds.length) conds.push(inArray(files.projectId, scope.projectIds));
+  if (scope.fileIds.length) conds.push(inArray(files.id, scope.fileIds));
+  if (!conds.length) return [];
+  return getDb().select({ id: files.id, name: files.name, summary: files.summary, docType: files.docType }).from(files)
+    .where(and(eq(files.workspaceId, scope.workspaceId), eq(files.status, 'ready'), conds.length === 1 ? conds[0] : or(...conds)))
+    .limit(60);
+}
+
+function dynamicSystem(a: {
+  mode: SendMessageInput['mode']; docs: { id: string; name: string; summary: string | null; docType: string | null }[];
+  moreDocs: boolean; sources: string[]; requestedSources: string[]; memory: string;
+}): string {
+  const lines: string[] = [`Today's date: ${new Date().toISOString().slice(0, 10)}.`];
+  if (a.docs.length) {
+    lines.push('Documents in scope (use search_documents / read_file):');
+    for (const d of a.docs) lines.push(`- ${d.name} (fileId: ${d.id})${d.docType ? ` — ${d.docType}` : ''}${d.summary ? `: ${d.summary.slice(0, 200)}` : ''}`);
+    if (a.moreDocs) lines.push('- … more documents are in scope; use search_documents to find them.');
+  } else {
+    lines.push('No documents are in scope for this turn.');
+  }
+  lines.push(a.sources.length ? `Public sources available via search_source: ${a.sources.join(', ')}.` : 'No public knowledge sources are enabled for this turn.');
+  const skipped = a.requestedSources.filter((s) => !a.sources.includes(s));
+  if (skipped.length) lines.push(`Requested but unavailable sources (disabled or not configured): ${skipped.join(', ')}. Mention this if it limits the answer.`);
+  if (!a.docs.length && !a.sources.length) {
+    lines.push('With no documents or sources, answer from general legal knowledge only, label it clearly as unsourced general information, and suggest which documents or sources would allow a cited answer. Do not use citation markers.');
+  }
+  if (a.mode === 'answer') lines.push('Output mode: ANSWER. Reply in the thread; do not call start_draft.');
+  if (a.mode === 'draft') lines.push('Output mode: DRAFT. After researching, call start_draft and write the complete document.');
+  if (a.memory) lines.push('', a.memory);
+  return lines.join('\n');
+}
+
+/**
+ * One Assist turn: agentic retrieval loop (search_documents, search_source, read_file, start_draft, propose_plan),
+ * streamed as StreamEvents, then citation post-processing + verification and persistence of the assistant message.
+ */
+export async function runAssistTurn(args: {
+  workspaceId: string; userId: string; threadId: string; userMessageId: string; input: SendMessageInput;
+  emit: (e: StreamEvent) => void; signal?: AbortSignal;
+}): Promise<{ messageId: string }> {
+  const { workspaceId, userId, threadId, input, emit, signal } = args;
+  const db = getDb();
+  const settings = await loadSettings(workspaceId);
+  const allowed = settings.allowedModelTiers;
+  const tier = resolveTier(input.modelTier ?? 'standard', allowed);
+  const model = modelFor(tier, allowed);
+  const context: QueryContext = {
+    sources: input.context?.sources ?? [], projectIds: input.context?.projectIds ?? [], fileIds: input.context?.fileIds ?? [],
+  };
+  const mode = input.mode ?? 'auto';
+
+  const [placeholder] = await db.insert(messages).values({
+    threadId, role: 'assistant', content: '', context, model,
+  }).returning({ id: messages.id });
+  const messageId = placeholder!.id;
+  emit({ type: 'message.start', messageId, model });
+
+  const usageCtx = { workspaceId, userId, feature: 'assist' };
+  let partial: Pick<LoopResult, 'content' | 'steps'> = { content: '', steps: [] };
+  try {
+    const threadFileRows = await db.select({ id: files.id }).from(files)
+      .where(and(eq(files.threadId, threadId), eq(files.workspaceId, workspaceId), eq(files.status, 'ready')));
+    const scope: DocScope = {
+      workspaceId,
+      projectIds: context.projectIds,
+      fileIds: [...new Set([...context.fileIds, ...threadFileRows.map((f) => f.id)])],
+    };
+    const sources = allowedSources(context, settings);
+    const registry = new CitationRegistry();
+    const memory = await memoryBlock(workspaceId, userId, settings);
+    const history = await loadHistory(threadId, messageId, args.userMessageId, input.content);
+
+    let result: LoopResult;
+    if (mode === 'plan') {
+      emit({ type: 'status', label: 'Planning the task' });
+      const plan = await generatePlan({ task: input.content, context, allowed, usage: { ...usageCtx, feature: 'agent' }, signal, memory });
+      const created = await createPlanRun({ workspaceId, userId, threadId, task: input.content, context, steps: plan.steps });
+      const md = planToMarkdown({ title: plan.title, steps: created.steps });
+      emit({ type: 'output.kind', kind: 'plan', title: plan.title });
+      emit({ type: 'plan.proposed', runId: created.runId, steps: created.steps });
+      emit({ type: 'text.delta', text: md });
+      result = { kind: 'plan', content: md, draft: null, draftTitle: null, steps: [{ tool: 'propose_plan', label: `Proposed a ${created.steps.length}-step plan` }], usage: { inputTokens: 0, outputTokens: 0 }, model: modelFor('deep', allowed), agentRunId: created.runId, plan: created.steps };
+    } else {
+      emit({ type: 'status', label: 'Thinking' });
+      const docs = await scopeFiles(scope);
+      result = await runAssistLoop({
+        tier, model, system: ASSIST_SYSTEM,
+        systemDynamic: dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory }),
+        history,
+        tools: makeAssistTools({ scope, sources, registry }),
+        registry, emit, mode, signal,
+        call: (req) => callLLM(req, usageCtx),
+        onPlan: async (plan) => {
+          const steps = plan.steps.map((s, i) => ({ id: `s${i + 1}`, title: s.title, detail: s.detail, kind: s.kind, status: 'pending' as const }));
+          return createPlanRun({ workspaceId, userId, threadId, task: input.content, context, steps });
+        },
+        mock: { query: input.content, sources },
+      });
+      partial = result;
+    }
+
+    // ── Citations: anchor check + quote extraction, then fast-tier verification. ──
+    let citations: Citation[] = [];
+    const combined = [result.content, result.draft ?? ''].join('\n\n');
+    const build = buildCitations(combined, registry);
+    if (build.citations.length) {
+      emit({ type: 'status', label: 'Verifying citations' });
+      citations = await verifyCitations(build, registry, { allowed, usage: usageCtx, signal });
+      for (const c of citations) emit({ type: 'citation', citation: c });
+    }
+    const content = buildCitations(result.content, registry).text;
+    const draft = result.draft != null ? buildCitations(result.draft, registry).text : null;
+
+    await db.update(messages).set({
+      content, outputKind: result.kind, draft, draftTitle: result.draftTitle, citations, steps: result.steps,
+      model: result.model, inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens,
+      agentRunId: result.agentRunId,
+    }).where(eq(messages.id, messageId));
+    await db.update(threads).set({ updatedAt: new Date(), context }).where(eq(threads.id, threadId));
+    emit({ type: 'message.done', messageId, usage: result.usage });
+  } catch (err) {
+    const aborted = isAbort(err, signal);
+    const note = aborted ? '\n\n_(Response stopped.)_' : '\n\n_(An error occurred while generating this response.)_';
+    await db.update(messages).set({
+      content: stripMarkers(partial.content) + note, outputKind: 'answer', steps: partial.steps,
+    }).where(eq(messages.id, messageId)).catch(() => undefined);
+    if (!aborted) {
+      console.error('[ai] runAssistTurn failed:', err);
+      emit({ type: 'error', message: err instanceof Error ? err.message : 'Assistant error' });
+    }
+    emit({ type: 'message.done', messageId });
+  }
+  return { messageId };
+}

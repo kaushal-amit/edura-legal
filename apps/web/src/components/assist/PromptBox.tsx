@@ -1,0 +1,550 @@
+'use client';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import {
+  ArrowUp, BookMarked, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, Globe, Paperclip, Search,
+  Sparkles, Square, WandSparkles, X,
+} from 'lucide-react';
+import {
+  MAX_KNOWLEDGE_SOURCES_PER_QUERY, MAX_PROJECTS_PER_QUERY, SUPPORTED_EXTENSIONS,
+  type FileDTO, type KnowledgeSourceId, type LibraryItemDTO, type ModelTier, type QueryContext, type SendMessageInput,
+} from '@edura/shared';
+import { api } from '@/lib/api';
+import { EMPTY_CONTEXT, MODE_LABELS, TIER_LABELS, usePromptDraft } from '@/lib/assist';
+import { errorMessage, useMe, useProjects, useSources } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+import {
+  Checkbox, Input, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger, Popover, PopoverContent,
+  PopoverTrigger, Skeleton, Spinner, Tooltip,
+} from '@/components/ui';
+
+export interface PromptBoxProps {
+  onSubmit(input: SendMessageInput): void | Promise<void>;
+  defaultContext?: QueryContext;
+  placeholder?: string;
+  compact?: boolean;
+  busy?: boolean;
+  /** Existing thread to attach loose files to. */
+  threadId?: string;
+  /** Called to create a thread when the user attaches a file before one exists. Attach is hidden when neither is given. */
+  ensureThread?: () => Promise<string>;
+  /** Shown as a stop button while `busy`. */
+  onStop?: () => void;
+  /** Files whose names are already known (for example the thread's attachments). */
+  knownFiles?: Pick<FileDTO, 'id' | 'name'>[];
+  autoFocus?: boolean;
+  className?: string;
+}
+
+type Mode = SendMessageInput['mode'];
+const ACCEPT = SUPPORTED_EXTENSIONS.map((e) => '.' + e).join(',');
+const MAX_HEIGHT = 280;
+
+export function PromptBox({
+  onSubmit, defaultContext, placeholder, compact, busy, threadId, ensureThread, onStop, knownFiles, autoFocus, className,
+}: PromptBoxProps) {
+  const me = useMe();
+  const [text, setText] = useState('');
+  const [context, setContext] = useState<QueryContext>(defaultContext ?? EMPTY_CONTEXT);
+  const [mode, setMode] = useState<Mode>('auto');
+  const [tier, setTier] = useState<ModelTier | 'default'>('default');
+  const [fileNames, setFileNames] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState(0);
+  const [improving, setImproving] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Adopt a new default context when the caller's scope changes (e.g. navigating between threads).
+  const ctxKey = JSON.stringify(defaultContext ?? null);
+  const lastCtxKey = useRef(ctxKey);
+  useEffect(() => {
+    if (lastCtxKey.current !== ctxKey) {
+      lastCtxKey.current = ctxKey;
+      setContext(defaultContext ?? EMPTY_CONTEXT);
+    }
+  }, [ctxKey, defaultContext]);
+
+  useEffect(() => {
+    if (!knownFiles?.length) return;
+    setFileNames((m) => {
+      const next = { ...m };
+      let changed = false;
+      for (const f of knownFiles) if (next[f.id] !== f.name) { next[f.id] = f.name; changed = true; }
+      return changed ? next : m;
+    });
+  }, [knownFiles]);
+
+  // Pick up text queued from the Library ("Use in Assist").
+  const pendingDraft = usePromptDraft((s) => s.pending);
+  const takeDraft = usePromptDraft((s) => s.take);
+  useEffect(() => {
+    if (pendingDraft === null) return;
+    const queued = takeDraft();
+    if (queued) {
+      setText(queued);
+      taRef.current?.focus();
+    }
+  }, [pendingDraft, takeDraft]);
+
+  useLayoutEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, MAX_HEIGHT) + 'px';
+    ta.style.overflowY = ta.scrollHeight > MAX_HEIGHT ? 'auto' : 'hidden';
+  }, [text]);
+
+  const allowedTiers = me.data?.settings.allowedModelTiers ?? [];
+  const canAttach = Boolean(threadId || ensureThread);
+  const canSend = text.trim().length > 0 && !busy && uploading === 0;
+
+  const submit = useCallback(async () => {
+    const content = text.trim();
+    if (!content || busy || uploading > 0) return;
+    const input: SendMessageInput = {
+      content,
+      context,
+      mode,
+      ...(tier !== 'default' && allowedTiers.includes(tier) ? { modelTier: tier } : {}),
+    };
+    setText('');
+    try {
+      await onSubmit(input);
+    } catch (e) {
+      setText((current) => current || content);
+      toast.error(errorMessage(e));
+    }
+  }, [text, busy, uploading, context, mode, tier, allowedTiers, onSubmit]);
+
+  async function attach(list: FileList | File[] | null) {
+    const files = Array.from(list ?? []);
+    if (!files.length || !canAttach) return;
+    setUploading((n) => n + files.length);
+    try {
+      const id = threadId ?? (await ensureThread!());
+      const uploaded = await api.upload<FileDTO[]>(`/threads/${id}/files`, files);
+      setFileNames((m) => ({ ...m, ...Object.fromEntries(uploaded.map((f) => [f.id, f.name])) }));
+      setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...uploaded.map((f) => f.id)])) }));
+      toast.success(uploaded.length === 1 ? `Attached ${uploaded[0]!.name}` : `Attached ${uploaded.length} files`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setUploading((n) => n - files.length);
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  }
+
+  async function improve() {
+    const original = text;
+    if (!original.trim() || improving) return;
+    setImproving(true);
+    try {
+      const { content } = await api.post<{ content: string }>('/assist/improve', { content: original.trim() });
+      setText(content);
+      toast.success('Prompt improved', { action: { label: 'Undo', onClick: () => setText(original) } });
+      taRef.current?.focus();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setImproving(false);
+    }
+  }
+
+  function insertFromLibrary(item: LibraryItemDTO) {
+    setText((t) => (t.trim() ? t.replace(/\s+$/, '') + '\n\n' + item.body : item.body));
+    api.post(`/library/${item.id}/use`).catch(() => undefined);
+    requestAnimationFrame(() => taRef.current?.focus());
+  }
+
+  const tool = cn(
+    'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-2 data-[state=open]:text-fg',
+  );
+  const contextCount = context.sources.length + context.projectIds.length + context.fileIds.length;
+
+  return (
+    <div
+      className={cn(
+        '@container relative rounded-xl border border-border-strong bg-surface shadow-card transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-[var(--ring)]',
+        dragOver && 'border-accent ring-2 ring-[var(--ring)]',
+        className,
+      )}
+      onDragOver={(e) => { if (canAttach && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => { if (!canAttach) return; e.preventDefault(); setDragOver(false); void attach(e.dataTransfer.files); }}
+    >
+      <textarea
+        ref={taRef}
+        value={text}
+        rows={compact ? 1 : 3}
+        autoFocus={autoFocus}
+        aria-label="Message"
+        placeholder={placeholder ?? 'Ask a question, request a draft, or describe a task…'}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            void submit();
+          }
+        }}
+        className={cn(
+          'block w-full resize-none bg-transparent px-4 text-[15px] leading-relaxed text-fg placeholder:text-fg-subtle focus:outline-none',
+          compact ? 'pb-1 pt-3' : 'pb-2 pt-4',
+        )}
+      />
+
+      <ContextChips
+        context={context}
+        fileNames={fileNames}
+        uploading={uploading}
+        onChange={setContext}
+      />
+
+      <div className="flex min-w-0 items-center gap-0.5 px-2 pb-2 pt-1">
+        <SourcesPopover context={context} onChange={setContext} onFileNames={(m) => setFileNames((p) => ({ ...p, ...m }))}>
+          <button type="button" className={tool} aria-label="Sources">
+            <Database className="h-3.5 w-3.5" />
+            <span className={cn(compact && 'hidden @[34rem]:inline')}>Sources</span>
+            {contextCount > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">{contextCount}</span>}
+          </button>
+        </SourcesPopover>
+
+        {canAttach && (
+          <>
+            <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => void attach(e.target.files)} />
+            <Tooltip content="Attach files to this thread">
+              <button type="button" className={tool} onClick={() => fileRef.current?.click()} disabled={uploading > 0} aria-label="Attach files">
+                {uploading > 0 ? <Spinner className="h-3.5 w-3.5" /> : <Paperclip className="h-3.5 w-3.5" />}
+                <span className="hidden @[34rem]:inline">Attach</span>
+              </button>
+            </Tooltip>
+          </>
+        )}
+
+        <LibraryPopover onPick={insertFromLibrary}>
+          <button type="button" className={tool} aria-label="Insert from library">
+            <BookMarked className="h-3.5 w-3.5" />
+            <span className="hidden @[34rem]:inline">Library</span>
+          </button>
+        </LibraryPopover>
+
+        <Tooltip content="Rewrite the prompt to be clearer and more specific">
+          <button type="button" className={tool} onClick={improve} disabled={!text.trim() || improving} aria-label="Improve prompt">
+            {improving ? <Spinner className="h-3.5 w-3.5" /> : <WandSparkles className="h-3.5 w-3.5" />}
+            <span className="hidden @[34rem]:inline">Improve</span>
+          </button>
+        </Tooltip>
+
+        <div className="ml-auto flex items-center gap-0.5">
+          <Menu>
+            <MenuTrigger asChild>
+              <button type="button" className={tool} aria-label={`Output mode: ${MODE_LABELS[mode].label}`}>
+                <Sparkles className="h-3.5 w-3.5" />
+                {MODE_LABELS[mode].label}
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </button>
+            </MenuTrigger>
+            <MenuContent align="end" className="w-64">
+              <MenuLabel>Output</MenuLabel>
+              <MenuRadioGroup value={mode} onValueChange={(v) => setMode(v as Mode)}>
+                {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
+                  <MenuRadioItem key={m} value={m}>
+                    <span className="flex flex-col">
+                      <span>{MODE_LABELS[m].label}</span>
+                      <span className="text-[11px] text-fg-subtle">{MODE_LABELS[m].hint}</span>
+                    </span>
+                  </MenuRadioItem>
+                ))}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
+
+          <Menu>
+            <MenuTrigger asChild>
+              <button type="button" className={tool} aria-label="Model">
+                <Cpu className="h-3.5 w-3.5" />
+                <span className="hidden @[34rem]:inline">{tier === 'default' ? 'Model' : TIER_LABELS[tier].label}</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </button>
+            </MenuTrigger>
+            <MenuContent align="end" className="w-64">
+              <MenuLabel>Model</MenuLabel>
+              <MenuRadioGroup value={tier} onValueChange={(v) => setTier(v as ModelTier | 'default')}>
+                <MenuRadioItem value="default">
+                  <span className="flex flex-col">
+                    <span>Automatic</span>
+                    <span className="text-[11px] text-fg-subtle">Chosen for each task</span>
+                  </span>
+                </MenuRadioItem>
+                {(Object.keys(TIER_LABELS) as ModelTier[]).map((t) => {
+                  const allowed = allowedTiers.includes(t);
+                  return (
+                    <MenuRadioItem key={t} value={t} disabled={!allowed}>
+                      <span className="flex flex-col">
+                        <span>{TIER_LABELS[t].label}</span>
+                        <span className="text-[11px] text-fg-subtle">{allowed ? TIER_LABELS[t].hint : 'Not enabled for this workspace'}</span>
+                      </span>
+                    </MenuRadioItem>
+                  );
+                })}
+              </MenuRadioGroup>
+            </MenuContent>
+          </Menu>
+
+          {busy && onStop ? (
+            <Tooltip content="Stop generating">
+              <button type="button" onClick={onStop} aria-label="Stop generating" className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg transition-opacity hover:opacity-85">
+                <Square className="h-3 w-3 fill-current" />
+              </button>
+            </Tooltip>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void submit()}
+              disabled={!canSend}
+              aria-label="Send"
+              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:bg-surface-3 disabled:text-fg-subtle"
+            >
+              {busy ? <Spinner className="h-4 w-4 text-current" /> : <ArrowUp className="h-4 w-4" />}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Selected context chips ──────────────────────────────
+function ContextChips({ context, fileNames, uploading, onChange }: {
+  context: QueryContext; fileNames: Record<string, string>; uploading: number; onChange: (c: QueryContext) => void;
+}) {
+  const sources = useSources(context.sources.length > 0);
+  const projects = useProjects(context.projectIds.length > 0);
+  if (!context.sources.length && !context.projectIds.length && !context.fileIds.length && !uploading) return null;
+  const chip = 'inline-flex max-w-[220px] items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pl-1.5 pr-0.5 text-xs text-fg-muted';
+  const remove = (label: string, fn: () => void) => (
+    <button type="button" onClick={fn} aria-label={`Remove ${label}`} className="rounded p-0.5 text-fg-subtle hover:bg-surface-3 hover:text-fg">
+      <X className="h-3 w-3" />
+    </button>
+  );
+  return (
+    <div className="flex flex-wrap gap-1.5 px-3 pb-1">
+      {context.sources.map((id) => {
+        const name = sources.data?.find((s) => s.id === id)?.name ?? id;
+        return (
+          <span key={id} className={chip}>
+            <Globe className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
+            {remove(name, () => onChange({ ...context, sources: context.sources.filter((s) => s !== id) }))}
+          </span>
+        );
+      })}
+      {context.projectIds.map((id) => {
+        const name = projects.data?.find((p) => p.id === id)?.name ?? 'Vault project';
+        return (
+          <span key={id} className={chip}>
+            <FolderLock className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
+            {remove(name, () => onChange({ ...context, projectIds: context.projectIds.filter((p) => p !== id) }))}
+          </span>
+        );
+      })}
+      {context.fileIds.map((id) => {
+        const name = fileNames[id] ?? 'Document';
+        return (
+          <span key={id} className={chip} title={name}>
+            <FileText className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
+            {remove(name, () => onChange({ ...context, fileIds: context.fileIds.filter((f) => f !== id) }))}
+          </span>
+        );
+      })}
+      {uploading > 0 && (
+        <span className={cn(chip, 'pr-1.5')}>
+          <Spinner className="h-3 w-3" /> Uploading {uploading} {uploading === 1 ? 'file' : 'files'}…
+        </span>
+      )}
+    </div>
+  );
+}
+
+// ── Sources popover ─────────────────────────────────────
+function SourcesPopover({ context, onChange, onFileNames, children }: {
+  context: QueryContext; onChange: (c: QueryContext) => void; onFileNames: (m: Record<string, string>) => void; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const sources = useSources(open);
+  const projects = useProjects(open);
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const sourcesFull = context.sources.length >= MAX_KNOWLEDGE_SOURCES_PER_QUERY;
+  const projectsFull = context.projectIds.length >= MAX_PROJECTS_PER_QUERY;
+
+  function toggleSource(id: KnowledgeSourceId) {
+    const has = context.sources.includes(id);
+    onChange({ ...context, sources: has ? context.sources.filter((s) => s !== id) : [...context.sources, id] });
+  }
+  function toggleProject(id: string) {
+    const has = context.projectIds.includes(id);
+    onChange({ ...context, projectIds: has ? context.projectIds.filter((p) => p !== id) : [...context.projectIds, id] });
+  }
+  function toggleFile(f: FileDTO) {
+    const has = context.fileIds.includes(f.id);
+    if (!has) onFileNames({ [f.id]: f.name });
+    onChange({ ...context, fileIds: has ? context.fileIds.filter((x) => x !== f.id) : [...context.fileIds, f.id] });
+  }
+
+  const heading = 'flex items-center justify-between px-3 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
+  const row = 'flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-surface-2';
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent className="w-[360px] max-w-[calc(100vw-24px)] p-0" side="top">
+        <div className="max-h-[min(460px,60vh)] overflow-y-auto pb-2">
+          <div className={heading}>
+            <span>Knowledge sources</span>
+            <span className="normal-case tracking-normal">{context.sources.length}/{MAX_KNOWLEDGE_SOURCES_PER_QUERY}</span>
+          </div>
+          <div className="px-1">
+            {sources.isLoading && <ListSkeleton />}
+            {sources.isError && <p className="px-2 py-1 text-xs text-fg-subtle">Could not load sources.</p>}
+            {sources.data?.map((s) => {
+              const checked = context.sources.includes(s.id);
+              const unavailable = !s.enabled || !s.configured;
+              const disabled = unavailable || (!checked && sourcesFull);
+              return (
+                <label key={s.id} className={cn(row, disabled && 'cursor-not-allowed opacity-55 hover:bg-transparent')}>
+                  <Checkbox checked={checked} disabled={disabled} onCheckedChange={() => toggleSource(s.id)} className="mt-0.5" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                      {s.name}
+                      <span className="rounded bg-surface-2 px-1 text-[10px] font-medium text-fg-subtle">{s.jurisdiction}</span>
+                    </span>
+                    <span className="block text-xs leading-snug text-fg-subtle">
+                      {!s.enabled ? 'Disabled by your workspace admin' : !s.configured ? 'Not configured on this server' : s.description}
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+
+          <div className={cn(heading, 'mt-1 border-t border-border')}>
+            <span>Vault projects</span>
+            <span className="normal-case tracking-normal">{context.projectIds.length}/{MAX_PROJECTS_PER_QUERY}</span>
+          </div>
+          <div className="px-1">
+            {projects.isLoading && <ListSkeleton />}
+            {projects.isError && <p className="px-2 py-1 text-xs text-fg-subtle">Could not load projects.</p>}
+            {projects.data?.length === 0 && <p className="px-2 py-1 text-xs leading-relaxed text-fg-subtle">No projects yet. Create one in Vault to search your own documents.</p>}
+            {projects.data?.map((p) => {
+              const checked = context.projectIds.includes(p.id);
+              const disabled = !checked && projectsFull;
+              const isOpen = expanded === p.id;
+              return (
+                <div key={p.id}>
+                  <div className={cn(row, 'items-center', disabled && 'opacity-55')}>
+                    <Checkbox checked={checked} disabled={disabled} onCheckedChange={() => toggleProject(p.id)} aria-label={`Search all of ${p.name}`} />
+                    <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => setExpanded(isOpen ? null : p.id)} aria-expanded={isOpen}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-medium">{p.name}</span>
+                        <span className="block text-xs text-fg-subtle">{p.readyCount} of {p.fileCount} files ready</span>
+                      </span>
+                      <span className="flex items-center gap-0.5 text-[11px] text-fg-subtle">
+                        Files <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', isOpen && 'rotate-90')} />
+                      </span>
+                    </button>
+                  </div>
+                  {isOpen && <ProjectFiles projectId={p.id} selected={context.fileIds} onToggle={toggleFile} />}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex items-center justify-between border-t border-border px-3 py-2 text-xs text-fg-subtle">
+          <span>Leave empty to let the assistant decide.</span>
+          <button type="button" className="font-medium text-fg-muted hover:text-fg disabled:opacity-40" disabled={!context.sources.length && !context.projectIds.length && !context.fileIds.length} onClick={() => onChange(EMPTY_CONTEXT)}>
+            Clear
+          </button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ProjectFiles({ projectId, selected, onToggle }: { projectId: string; selected: string[]; onToggle: (f: FileDTO) => void }) {
+  const [q, setQ] = useState('');
+  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`) });
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (files.data ?? []).filter((f) => !needle || f.name.toLowerCase().includes(needle)).slice(0, 100);
+  }, [files.data, q]);
+  return (
+    <div className="mb-1 ml-7 mr-2 rounded-md border border-border bg-surface-2/50 p-1.5">
+      {files.isLoading && <ListSkeleton />}
+      {files.isError && <p className="px-1 text-xs text-fg-subtle">Could not load files.</p>}
+      {files.data && files.data.length === 0 && <p className="px-1 text-xs text-fg-subtle">This project has no files.</p>}
+      {files.data && files.data.length > 8 && (
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter files" className="mb-1 h-7 text-xs" aria-label="Filter files" />
+      )}
+      <div className="max-h-44 overflow-y-auto">
+        {shown.map((f) => {
+          const ready = f.status === 'ready';
+          return (
+            <label key={f.id} className={cn('flex items-center gap-2 rounded px-1 py-1 text-xs hover:bg-surface-2', !ready && 'opacity-55')}>
+              <Checkbox checked={selected.includes(f.id)} disabled={!ready} onCheckedChange={() => onToggle(f)} />
+              <span className="min-w-0 flex-1 truncate" title={f.name}>{f.name}</span>
+              {!ready && <span className="text-[10px] text-fg-subtle">{f.status}</span>}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Library popover ─────────────────────────────────────
+function LibraryPopover({ onPick, children }: { onPick: (item: LibraryItemDTO) => void; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const items = useQuery({ queryKey: ['library', { q: '', tag: '' }], queryFn: () => api.get<LibraryItemDTO[]>('/library'), enabled: open });
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (items.data ?? []).filter((i) => !needle || i.title.toLowerCase().includes(needle) || i.body.toLowerCase().includes(needle) || i.tags.some((t) => t.toLowerCase().includes(needle)));
+  }, [items.data, q]);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverContent className="w-[360px] max-w-[calc(100vw-24px)] p-0" side="top">
+        <div className="relative border-b border-border">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search saved prompts" aria-label="Search saved prompts" className="h-10 w-full bg-transparent pl-9 pr-3 text-[13px] placeholder:text-fg-subtle focus:outline-none" />
+        </div>
+        <div className="max-h-72 overflow-y-auto p-1">
+          {items.isLoading && <ListSkeleton />}
+          {items.isError && <p className="px-2 py-2 text-xs text-fg-subtle">Could not load the library.</p>}
+          {items.data && shown.length === 0 && (
+            <p className="px-2 py-3 text-xs leading-relaxed text-fg-subtle">
+              {items.data.length === 0 ? 'No saved prompts yet. Add some in Library to reuse them here.' : 'No prompts match your search.'}
+            </p>
+          )}
+          {shown.map((i) => (
+            <button key={i.id} type="button" onClick={() => { onPick(i); setOpen(false); }} className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-surface-2">
+              <span className="block truncate text-[13px] font-medium">{i.title}</span>
+              <span className="line-clamp-2 text-xs leading-snug text-fg-subtle">{i.body}</span>
+            </button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ListSkeleton() {
+  return (
+    <div className="space-y-2 px-2 py-2">
+      <Skeleton className="h-3.5 w-2/3" />
+      <Skeleton className="h-3.5 w-1/2" />
+      <Skeleton className="h-3.5 w-3/5" />
+    </div>
+  );
+}

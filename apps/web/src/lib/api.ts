@@ -1,0 +1,86 @@
+import type { StreamEvent } from '@edura/shared';
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public details?: unknown) { super(message); }
+}
+
+async function handle<T>(res: Response): Promise<T> {
+  if (res.status === 204) return undefined as T;
+  const ct = res.headers.get('content-type') ?? '';
+  const body = ct.includes('application/json') ? await res.json() : await res.text();
+  if (!res.ok) {
+    const msg = typeof body === 'object' && body && 'message' in body ? String((body as { message: unknown }).message) : res.statusText;
+    if (res.status === 401 && typeof window !== 'undefined' && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/signup')) {
+      location.href = '/login?next=' + encodeURIComponent(location.pathname);
+    }
+    throw new ApiError(res.status, msg, body);
+  }
+  return body as T;
+}
+
+/** Typed JSON client for the Edura API (proxied same-origin at /api). */
+export const api = {
+  get: <T>(path: string) => fetch('/api' + path, { credentials: 'include' }).then((r) => handle<T>(r)),
+  post: <T>(path: string, body?: unknown) =>
+    fetch('/api' + path, {
+      method: 'POST', credentials: 'include',
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }).then((r) => handle<T>(r)),
+  put: <T>(path: string, body: unknown) =>
+    fetch('/api' + path, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r)),
+  patch: <T>(path: string, body: unknown) =>
+    fetch('/api' + path, { method: 'PATCH', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r)),
+  del: <T = void>(path: string) => fetch('/api' + path, { method: 'DELETE', credentials: 'include' }).then((r) => handle<T>(r)),
+  /** multipart upload; field name "files" (multiple). */
+  upload: <T>(path: string, files: File[], extra?: Record<string, string>) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append('files', f));
+    Object.entries(extra ?? {}).forEach(([k, v]) => fd.append(k, v));
+    return fetch('/api' + path, { method: 'POST', credentials: 'include', body: fd }).then((r) => handle<T>(r));
+  },
+  /** URL for direct downloads (export, file content). */
+  url: (path: string) => '/api' + path,
+};
+
+/**
+ * POST (or GET) an endpoint that responds with text/event-stream and yield parsed StreamEvents.
+ * Abort with the provided signal.
+ */
+export async function* streamEvents(
+  path: string,
+  opts: { method?: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal } = {},
+): AsyncGenerator<StreamEvent> {
+  const res = await fetch('/api' + path, {
+    method: opts.method ?? 'POST',
+    credentials: 'include',
+    headers: { accept: 'text/event-stream', ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
+  });
+  if (!res.ok || !res.body) {
+    await handle(res);
+    return;
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const frame = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('data:')) {
+          const data = line.slice(5).trim();
+          if (data && data !== '[DONE]') {
+            try { yield JSON.parse(data) as StreamEvent; } catch { /* skip */ }
+          }
+        }
+      }
+    }
+  }
+}

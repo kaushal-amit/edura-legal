@@ -1,0 +1,29 @@
+// LLM providers & routing
+export {
+  getLLM, isMockLLM, callLLM, setLLMForTesting, setUsageSinkForTesting,
+  AnthropicProvider, MockProvider, MOCK_PREFIX,
+} from './llm/index.js';
+export type { LLMProvider, ChatRequest, ChatResponse, ToolDef, TaskKind, UsageContext } from './llm/index.js';
+export { modelFor, resolveTier, allModels, DEFAULT_MODELS } from './routing.js';
+
+// Assist
+export { runAssistTurn } from './assist/index.js';
+export { improvePrompt, generateThreadTitle, summarizeFile } from './misc.js';
+
+// Citations
+export {
+  CitationRegistry, buildCitations, sanitizeMarkers, stripMarkers, markerIndices, bestQuote, formatCitable, MarkerStreamFilter,
+} from './citations.js';
+export type { CitableItem } from './citations.js';
+export { verifyCitations } from './verify.js';
+
+// Review grid
+export { proposeGridColumns, runGridCell, askGrid, analyzeCell, normalizeCellValue } from './grid.js';
+
+// Agents & workflows
+export { planAgentRun, executeAgentRun } from './agents/index.js';
+export { draftWorkflow, SYSTEM_WORKFLOWS } from './workflows.js';
+export type { SystemWorkflow } from './workflows.js';
+
+// Export
+export { markdownToDocx } from './docx.js';

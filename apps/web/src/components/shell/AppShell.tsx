@@ -1,0 +1,87 @@
+'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { FlaskConical, Menu as MenuIcon, SquarePen } from 'lucide-react';
+import { useMe, useStoredFlag } from '@/lib/hooks';
+import { Button, Skeleton } from '@/components/ui';
+import { Sidebar } from './Sidebar';
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const me = useMe();
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useStoredFlag('edura-rail-collapsed');
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMobileOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileOpen]);
+
+  if (me.isLoading) return <ShellSkeleton />;
+  if (!me.data) {
+    // A 401 already redirects to /login inside the API client; anything else is a real failure.
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
+        <div className="font-display text-xl">We could not reach Edura</div>
+        <p className="max-w-sm text-sm text-fg-muted">{me.error?.status === 401 ? 'Redirecting to sign in…' : 'The server did not respond. Check that the API is running, then try again.'}</p>
+        {me.error?.status !== 401 && <Button variant="outline" onClick={() => me.refetch()}>Retry</Button>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full">
+      <div className="hidden h-full lg:block">
+        <Sidebar me={me.data} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+      </div>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
+          <div className="absolute inset-y-0 left-0 shadow-pop">
+            <Sidebar me={me.data} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+          </div>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-surface px-2 lg:hidden">
+          <Button variant="ghost" size="icon" aria-label="Open navigation" onClick={() => setMobileOpen(true)}>
+            <MenuIcon className="h-4 w-4" />
+          </Button>
+          <Link href="/" className="font-display text-lg">Edura</Link>
+          <Link href="/" aria-label="New thread" className="flex h-8 w-8 items-center justify-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg">
+            <SquarePen className="h-4 w-4" />
+          </Link>
+        </header>
+        {me.data.mockLlm && (
+          <div role="status" className="flex shrink-0 items-center justify-center gap-2 border-b border-border bg-caution-soft px-4 py-1.5 text-center text-xs text-caution">
+            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+            <span>Demo mode: no model key is configured, so responses come from a built-in mock model.</span>
+          </div>
+        )}
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function ShellSkeleton() {
+  return (
+    <div className="flex h-full" aria-busy="true" aria-label="Loading workspace">
+      <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border bg-surface p-4 lg:flex">
+        <Skeleton className="h-6 w-20" />
+        <Skeleton className="mt-2 h-9 w-full" />
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-5 w-3/4" />)}
+      </div>
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6">
+        <Skeleton className="h-8 w-72 max-w-full" />
+        <Skeleton className="h-28 w-[640px] max-w-full" />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,13 @@
+/* Draft editor document surface (Tiptap). */
+.draft-doc { font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; }
+.draft-doc h1 { font-size: 1.6rem; margin-top: 0; }
+.draft-doc > :first-child { margin-top: 0; }
+.draft-doc mark { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
+.draft-doc hr { border: 0; border-top: 1px solid var(--border); margin: 1.4em 0; }
+.draft-doc p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--fg-subtle);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}

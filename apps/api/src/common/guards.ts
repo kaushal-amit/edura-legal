@@ -1,0 +1,115 @@
+import { createHash } from 'node:crypto';
+import {
+  ForbiddenException, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { and, eq, getDb, memberships, sessions, users, workspaces } from '@edura/db';
+import type { WorkspaceRole } from '@edura/shared';
+import {
+  ALLOW_VIEWER, IS_PUBLIC, ROLES, SESSION_COOKIE, clientIp, type AuthedRequest,
+} from './types.js';
+
+export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
+
+function isPublic(reflector: Reflector, ctx: ExecutionContext): boolean {
+  return reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]) === true;
+}
+
+/** Resolves the `edura_session` cookie to {user, workspace, role} and attaches it as `req.auth`. */
+@Injectable()
+export class SessionGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    if (isPublic(this.reflector, ctx)) return true;
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const token: unknown = req.cookies?.[SESSION_COOKIE];
+    if (typeof token !== 'string' || !token) throw new UnauthorizedException('Not authenticated');
+
+    const sessionId = hashToken(token);
+    const db = getDb();
+    const [row] = await db
+      .select({ session: sessions, user: users, workspace: workspaces, role: memberships.role })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .innerJoin(workspaces, eq(workspaces.id, sessions.workspaceId))
+      .innerJoin(memberships, and(eq(memberships.userId, sessions.userId), eq(memberships.workspaceId, sessions.workspaceId)))
+      .where(eq(sessions.id, sessionId))
+      .limit(1);
+    if (!row) throw new UnauthorizedException('Not authenticated');
+    if (row.session.expiresAt.getTime() <= Date.now()) {
+      await db.delete(sessions).where(eq(sessions.id, sessionId));
+      throw new UnauthorizedException('Session expired');
+    }
+    req.auth = { sessionId, user: row.user, workspace: row.workspace, role: row.role, ip: clientIp(req) };
+    return true;
+  }
+}
+
+function ipv4ToInt(ip: string): number | null {
+  const parts = ip.split('.');
+  if (parts.length !== 4) return null;
+  let n = 0;
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    const v = Number(p);
+    if (v > 255) return null;
+    n = n * 256 + v;
+  }
+  return n;
+}
+
+/** Exact match (v4/v6) or IPv4 CIDR match. */
+export function ipMatches(ip: string, rule: string): boolean {
+  const entry = rule.trim();
+  if (!entry) return false;
+  const norm = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+  if (!entry.includes('/')) return norm.toLowerCase() === entry.toLowerCase();
+  const [base, bitsRaw] = entry.split('/');
+  const bits = Number(bitsRaw);
+  const a = ipv4ToInt(norm);
+  const b = ipv4ToInt(base ?? '');
+  if (a === null || b === null || !Number.isInteger(bits) || bits < 0 || bits > 32) return false;
+  if (bits === 0) return true;
+  const size = 2 ** (32 - bits);
+  return Math.floor(a / size) === Math.floor(b / size);
+}
+
+/** Enforces the workspace IP allow-list (when non-empty) on every authenticated request. */
+@Injectable()
+export class IpAllowlistGuard implements CanActivate {
+  canActivate(ctx: ExecutionContext): boolean {
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const auth = req.auth;
+    if (!auth) return true; // public route; nothing to enforce against
+    const list = auth.workspace.settings?.ipAllowlist ?? [];
+    if (list.length === 0) return true;
+    const ip = auth.ip;
+    if (ip && list.some((rule) => ipMatches(ip, rule))) return true;
+    throw new ForbiddenException('Access from this IP address is not allowed for this workspace');
+  }
+}
+
+/** Viewers are read-only; `@Roles(...)` restricts a route to specific roles. */
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(ctx: ExecutionContext): boolean {
+    const req = ctx.switchToHttp().getRequest<AuthedRequest>();
+    const auth = req.auth;
+    if (!auth) return true;
+    const targets = [ctx.getHandler(), ctx.getClass()];
+    const required = this.reflector.getAllAndOverride<WorkspaceRole[] | undefined>(ROLES, targets);
+    if (required && required.length > 0 && !required.includes(auth.role)) {
+      throw new ForbiddenException('You do not have permission to do this');
+    }
+    const method = req.method.toUpperCase();
+    const readOnly = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+    if (auth.role === 'viewer' && !readOnly) {
+      const allowed = this.reflector.getAllAndOverride<boolean>(ALLOW_VIEWER, targets) === true;
+      if (!allowed) throw new ForbiddenException('Viewers have read-only access');
+    }
+    return true;
+  }
+}

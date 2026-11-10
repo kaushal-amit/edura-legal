@@ -1,0 +1,168 @@
+'use client';
+import { useMemo, useRef } from 'react';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import { ChevronDown, Pencil, Plus, RotateCw, Trash2 } from 'lucide-react';
+import type { GridCellDTO, GridColumnDTO, GridDetailDTO, GridRowDTO } from '@edura/shared';
+import { FileIcon, Menu, MenuItem, MenuSeparator } from '@/components/vault/shared';
+import { cn } from '@/lib/utils';
+import { COLUMN_TYPE_LABELS } from './ColumnEditor';
+import { CellContent, cellKey } from './cells';
+
+const DOC_W = 280;
+const COL_W = 248;
+const ADD_W = 132;
+const ROW_H = 60;
+const HEAD_H = 40;
+
+export interface ReviewGridProps {
+  grid: GridDetailDTO;
+  cellMap: Map<string, GridCellDTO>;
+  selectedCellId?: string | null;
+  canEdit: boolean;
+  onCellClick: (cell: GridCellDTO) => void;
+  onOpenFile: (fileId: string) => void;
+  onEditColumn: (col: GridColumnDTO) => void;
+  onRerunColumn: (col: GridColumnDTO) => void;
+  onDeleteColumn: (col: GridColumnDTO) => void;
+  onAddColumn: () => void;
+}
+
+export function ReviewGrid(props: ReviewGridProps) {
+  const { grid, cellMap, selectedCellId, canEdit, onCellClick, onOpenFile, onEditColumn, onRerunColumn, onDeleteColumn, onAddColumn } = props;
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const rows = useMemo(() => [...grid.rows].sort((a, b) => a.ordinal - b.ordinal), [grid.rows]);
+  const gridCols = useMemo(() => [...grid.columns].sort((a, b) => a.ordinal - b.ordinal), [grid.columns]);
+
+  const columns = useMemo<ColumnDef<GridRowDTO>[]>(
+    () => [
+      {
+        id: '__doc',
+        size: DOC_W,
+        header: () => <span className="px-3 text-xs font-medium text-fg-muted">Document</span>,
+        cell: ({ row }) => (
+          <button
+            type="button"
+            onClick={() => onOpenFile(row.original.fileId)}
+            title={row.original.fileName}
+            className="flex h-full w-full items-center gap-2 px-3 text-left hover:bg-surface-2 focus-visible:-outline-offset-2"
+          >
+            <span className="w-6 shrink-0 text-right text-[11px] tabular-nums text-fg-subtle">{row.index + 1}</span>
+            <FileIcon ext={row.original.fileName.slice(row.original.fileName.lastIndexOf('.') + 1)} />
+            <span className="line-clamp-2 min-w-0 flex-1 break-words text-[13px] font-medium leading-snug">{row.original.fileName}</span>
+          </button>
+        ),
+      },
+      ...gridCols.map<ColumnDef<GridRowDTO>>((col) => ({
+        id: col.id,
+        size: COL_W,
+        header: () => (
+          <div className="flex h-full w-full items-center gap-1 pl-3 pr-1">
+            <div className="min-w-0 flex-1" title={col.prompt}>
+              <div className="truncate text-xs font-medium text-fg">{col.title}</div>
+            </div>
+            <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{COLUMN_TYPE_LABELS[col.type]}</span>
+            {canEdit && (
+              <Menu
+                trigger={
+                  <button type="button" aria-label={`Column options: ${col.title}`} className="shrink-0 rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg">
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  </button>
+                }
+              >
+                <MenuItem icon={<Pencil />} onSelect={() => onEditColumn(col)}>Edit column</MenuItem>
+                <MenuItem icon={<RotateCw />} onSelect={() => onRerunColumn(col)}>Rerun column</MenuItem>
+                <MenuSeparator />
+                <MenuItem icon={<Trash2 />} danger onSelect={() => onDeleteColumn(col)}>Delete column</MenuItem>
+              </Menu>
+            )}
+          </div>
+        ),
+        cell: ({ row }) => {
+          const cell = cellMap.get(cellKey(row.original.id, col.id));
+          return (
+            <button
+              type="button"
+              disabled={!cell}
+              onClick={() => cell && onCellClick(cell)}
+              aria-label={`${col.title}: ${row.original.fileName}`}
+              className={cn(
+                'flex h-full w-full items-center px-3 text-left transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2',
+                cell && cell.id === selectedCellId && 'bg-accent-soft ring-1 ring-inset ring-accent hover:bg-accent-soft',
+              )}
+            >
+              <CellContent cell={cell} type={col.type} />
+            </button>
+          );
+        },
+      })),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gridCols, cellMap, selectedCellId, canEdit],
+  );
+
+  const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel(), getRowId: (r) => r.id });
+  const tableRows = table.getRowModel().rows;
+  const virtualizer = useVirtualizer({
+    count: tableRows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_H,
+    overscan: 12,
+  });
+  const totalWidth = DOC_W + gridCols.length * COL_W + (canEdit ? ADD_W : 0);
+
+  return (
+    <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto border-t border-border bg-surface" role="grid" aria-rowcount={rows.length} aria-colcount={gridCols.length + 1}>
+      <div style={{ width: totalWidth, minWidth: '100%' }}>
+        {/* Header */}
+        <div role="row" className="sticky top-0 z-20 flex border-b border-border bg-surface-2" style={{ height: HEAD_H }}>
+          {table.getHeaderGroups()[0]?.headers.map((h, i) => (
+            <div
+              key={h.id}
+              role="columnheader"
+              style={{ width: h.getSize() }}
+              className={cn('flex shrink-0 items-center border-r border-border bg-surface-2', i === 0 && 'sticky left-0 z-10 shadow-[1px_0_0_var(--border-strong)]')}
+            >
+              {flexRender(h.column.columnDef.header, h.getContext())}
+            </div>
+          ))}
+          {canEdit && (
+            <div style={{ width: ADD_W }} className="flex shrink-0 items-center px-2">
+              <button type="button" onClick={onAddColumn} className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-fg-muted hover:bg-surface-3 hover:text-fg">
+                <Plus className="h-3.5 w-3.5" />Add column
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Body (row-virtualised) */}
+        <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map((v) => {
+            const row = tableRows[v.index]!;
+            return (
+              <div
+                key={row.id}
+                role="row"
+                aria-rowindex={v.index + 1}
+                className="absolute left-0 flex w-full border-b border-border"
+                style={{ height: ROW_H, transform: `translateY(${v.start}px)` }}
+              >
+                {row.getVisibleCells().map((c, i) => (
+                  <div
+                    key={c.id}
+                    role="gridcell"
+                    style={{ width: c.column.getSize() }}
+                    className={cn('shrink-0 border-r border-border', i === 0 && 'sticky left-0 z-10 bg-surface shadow-[1px_0_0_var(--border-strong)]')}
+                  >
+                    {flexRender(c.column.columnDef.cell, c.getContext())}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

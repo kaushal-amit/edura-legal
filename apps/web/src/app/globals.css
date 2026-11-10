@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+/*
+ * Edura Legal design tokens (original). Cool slate neutrals, one deep-teal accent,
+ * editorial serif for display, Inter for UI. Light + dark, user-toggled via [data-theme].
+ */
+:root {
+  --bg: #f7f8fa;
+  --surface: #ffffff;
+  --surface-2: #f1f3f6;
+  --surface-3: #e7eaef;
+  --border: #e2e6ec;
+  --border-strong: #cdd3dc;
+  --fg: #11151c;
+  --fg-muted: #4b5563;
+  --fg-subtle: #7b8494;
+  --accent: #0f766e;
+  --accent-hover: #0d6560;
+  --accent-fg: #ffffff;
+  --accent-soft: #e6f4f2;
+  --positive: #059669;
+  --positive-soft: #e7f6ef;
+  --caution: #b45309;
+  --caution-soft: #fdf3e2;
+  --negative: #e11d48;
+  --negative-soft: #fde8ee;
+  --highlight: #fde68a;
+  --ring: #0f766e55;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-lg: 0 12px 32px -8px rgb(16 24 40 / 0.18);
+  --radius: 6px;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b0d12;
+  --surface: #12151c;
+  --surface-2: #181c24;
+  --surface-3: #212631;
+  --border: #252a35;
+  --border-strong: #343b49;
+  --fg: #e8ebf0;
+  --fg-muted: #a3acba;
+  --fg-subtle: #727c8c;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-fg: #062a27;
+  --accent-soft: #10302d;
+  --positive: #34d399;
+  --positive-soft: #0f2b22;
+  --caution: #fbbf24;
+  --caution-soft: #2e2410;
+  --negative: #fb7185;
+  --negative-soft: #33141c;
+  --highlight: #854d0e;
+  --ring: #2dd4bf55;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-highlight: var(--highlight);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-serif-display), ui-serif, Georgia, serif;
+  --radius-DEFAULT: var(--radius);
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--accent-soft); }
+*:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Display headings: editorial serif, tight leading */
+.font-display { font-family: var(--font-serif); letter-spacing: -0.01em; line-height: 1.1; }
+
+/* Markdown answers */
+.prose-edura { font-size: 0.9375rem; line-height: 1.65; color: var(--fg); }
+.prose-edura p { margin: 0.6em 0; }
+.prose-edura h1, .prose-edura h2, .prose-edura h3 { font-family: var(--font-serif); margin: 1.1em 0 0.4em; line-height: 1.25; }
+.prose-edura h1 { font-size: 1.5rem; } .prose-edura h2 { font-size: 1.25rem; } .prose-edura h3 { font-size: 1.075rem; }
+.prose-edura ul { list-style: disc; padding-left: 1.4em; margin: 0.5em 0; }
+.prose-edura ol { list-style: decimal; padding-left: 1.4em; margin: 0.5em 0; }
+.prose-edura li { margin: 0.25em 0; }
+.prose-edura table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.875rem; }
+.prose-edura th, .prose-edura td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+.prose-edura th { background: var(--surface-2); font-weight: 600; }
+.prose-edura code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
+.prose-edura blockquote { border-left: 3px solid var(--border-strong); padding-left: 0.9em; color: var(--fg-muted); }
+.prose-edura a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Citation-highlight mark in document viewer */
+mark.cite-hl { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
+
+/* Thin scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }

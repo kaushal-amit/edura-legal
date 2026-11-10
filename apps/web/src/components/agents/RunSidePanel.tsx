@@ -1,0 +1,154 @@
+'use client';
+import { useMemo } from 'react';
+import Link from 'next/link';
+import { useQuery } from '@tanstack/react-query';
+import { FileText, FolderClosed, Globe, Library } from 'lucide-react';
+import type { AgentRunDetailDTO, Citation, KnowledgeSourceId, ProjectDTO, WorkflowDTO } from '@edura/shared';
+import { api } from '@/lib/api';
+import { useMe } from '@/lib/hooks';
+import { SOURCE_LABELS } from '@/components/workflows/meta';
+import { MODEL_TIER_LABELS, timeAgo } from '@/components/vault/shared';
+import { RunStatusBadge, StepStatusIcon } from './status';
+
+function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section className="border-b border-border px-4 py-4 last:border-0">
+      <h2 className="mb-2.5 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">
+        {title}{count !== undefined && <span className="rounded-full bg-surface-2 px-1.5 text-fg-muted">{count}</span>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** Right-hand panel of the run view: Progress checklist, Context, Properties. */
+export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDetailDTO; liveCitations: Citation[]; onCite: (c: Citation, all: Citation[]) => void }) {
+  const me = useMe();
+  const hasProjects = (run.context?.projectIds?.length ?? 0) > 0;
+  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: hasProjects });
+  const workflow = useQuery({ queryKey: ['workflow', run.workflowId], queryFn: () => api.get<WorkflowDTO>('/workflows/' + run.workflowId), enabled: !!run.workflowId });
+
+  const citations = run.outputCitations?.length ? run.outputCitations : liveCitations;
+  // One entry per distinct file / source that was actually cited.
+  const used = useMemo(() => {
+    const seen = new Map<string, { label: string; kind: 'file' | 'source'; first: Citation; count: number }>();
+    for (const c of citations) {
+      const key = c.target.kind === 'file' ? 'f:' + c.target.fileId : 's:' + c.target.url;
+      const cur = seen.get(key);
+      if (cur) cur.count++;
+      else seen.set(key, { label: c.target.kind === 'file' ? c.target.fileName : c.target.title, kind: c.target.kind, first: c, count: 1 });
+    }
+    return [...seen.values()];
+  }, [citations]);
+
+  const done = run.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
+  const models = useMemo(() => Array.from(new Set(run.steps.map((s) => s.model).filter((m): m is string => !!m))), [run.steps]);
+  const tier = workflow.data?.definition.modelTier;
+  const sources = run.context?.sources ?? [];
+  const projectIds = run.context?.projectIds ?? [];
+  const fileIds = run.context?.fileIds ?? [];
+  const noScope = !sources.length && !projectIds.length && !fileIds.length;
+
+  return (
+    <aside className="w-[320px] shrink-0 overflow-auto border-l border-border bg-surface" aria-label="Run details">
+      <Section title="Progress" count={run.plan.length ? undefined : 0}>
+        {run.plan.length === 0 ? (
+          <p className="text-[13px] text-fg-subtle">{run.status === 'planning' ? 'The plan is being prepared…' : 'No plan.'}</p>
+        ) : (
+          <>
+            <div className="mb-3 flex items-center gap-2">
+              <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-3">
+                <div className="h-full bg-accent transition-all" style={{ width: Math.round((done / run.plan.length) * 100) + '%' }} />
+              </div>
+              <span className="text-xs tabular-nums text-fg-muted">{done}/{run.plan.length}</span>
+            </div>
+            <ol className="space-y-2">
+              {run.plan.map((s) => (
+                <li key={s.id} className="flex gap-2 text-[13px]">
+                  <StepStatusIcon status={s.status} className="mt-px" />
+                  <span className={s.status === 'done' ? 'text-fg-muted' : s.status === 'skipped' ? 'text-fg-subtle line-through' : s.status === 'running' ? 'font-medium' : ''}>{s.title}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
+      </Section>
+
+      <Section title="Context">
+        <div className="space-y-3 text-[13px]">
+          <div>
+            <div className="mb-1 text-xs text-fg-subtle">Scope</div>
+            {noScope ? (
+              <p className="text-fg-muted">No sources or projects were selected.</p>
+            ) : (
+              <ul className="space-y-1">
+                {projectIds.map((id) => (
+                  <li key={id}>
+                    <Link href={'/vault/' + id} className="flex items-center gap-2 rounded hover:text-accent">
+                      <FolderClosed className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+                      <span className="truncate">{projects.data?.find((p) => p.id === id)?.name ?? 'Vault project'}</span>
+                    </Link>
+                  </li>
+                ))}
+                {fileIds.length > 0 && (
+                  <li className="flex items-center gap-2"><FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{fileIds.length} selected file{fileIds.length === 1 ? '' : 's'}</li>
+                )}
+                {sources.map((s: KnowledgeSourceId) => (
+                  <li key={s} className="flex items-center gap-2"><Library className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{SOURCE_LABELS[s] ?? s}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div>
+            <div className="mb-1 text-xs text-fg-subtle">Cited in the output</div>
+            {used.length === 0 ? (
+              <p className="text-fg-muted">{run.status === 'completed' ? 'No sources were cited.' : 'Sources appear here as they are cited.'}</p>
+            ) : (
+              <ul className="space-y-0.5">
+                {used.map((u, i) => (
+                  <li key={i}>
+                    <button type="button" onClick={() => onCite(u.first, citations)} className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-surface-2">
+                      {u.kind === 'file' ? <FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /> : <Globe className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
+                      <span className="min-w-0 flex-1 truncate">{u.label}</span>
+                      <span className="shrink-0 text-[11px] tabular-nums text-fg-subtle">{u.count}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Properties">
+        <dl className="space-y-2 text-[13px]">
+          <Row label="Status"><RunStatusBadge status={run.status} /></Row>
+          <Row label="Model">
+            {models.length
+              ? models.join(', ')
+              : tier
+                ? `${MODEL_TIER_LABELS[tier].label}${me.data?.models?.[tier] ? ` (${me.data.models[tier]})` : ''}`
+                : me.data?.mockLlm ? 'Mock model' : 'Default'}
+          </Row>
+          <Row label="Workflow">
+            {run.workflowId ? (
+              <Link href={'/workflows/' + run.workflowId} className="text-accent underline-offset-2 hover:underline">{workflow.data?.name ?? 'View workflow'}</Link>
+            ) : 'Ad hoc task'}
+          </Row>
+          {run.threadId && <Row label="Thread"><Link href={'/t/' + run.threadId} className="text-accent underline-offset-2 hover:underline">Open thread</Link></Row>}
+          <Row label="Started">{timeAgo(run.createdAt)}</Row>
+          <Row label="Updated">{timeAgo(run.updatedAt)}</Row>
+        </dl>
+      </Section>
+    </aside>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <dt className="shrink-0 text-fg-subtle">{label}</dt>
+      <dd className="min-w-0 break-words text-right">{children}</dd>
+    </div>
+  );
+}

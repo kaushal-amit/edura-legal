@@ -1,0 +1,89 @@
+'use client';
+import { memo, useMemo } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import type { Citation, VerificationState } from '@edura/shared';
+import { cn } from '@/lib/utils';
+
+const CITE_HREF = '#cite-';
+
+export const VERIFICATION_LABEL: Record<VerificationState, string> = {
+  verified: 'Verified against the source',
+  partial: 'Partially supported by the source',
+  unsupported: 'Not supported by the source',
+  unchecked: 'Not yet verified',
+};
+
+const CHIP_TONE: Record<VerificationState, string> = {
+  verified: 'bg-positive-soft text-positive hover:ring-positive',
+  partial: 'bg-caution-soft text-caution hover:ring-caution',
+  unsupported: 'bg-negative-soft text-negative hover:ring-negative',
+  unchecked: 'bg-surface-3 text-fg-muted hover:ring-border-strong',
+};
+
+export function citationLabel(c: Citation): string {
+  return c.target.kind === 'file'
+    ? c.target.fileName + (c.target.page ? `, p. ${c.target.page}` : '')
+    : c.target.title;
+}
+
+/** Numbered superscript chip, coloured by verification state. */
+export function CitationChip({ citation, onClick, className }: { citation: Citation; onClick?: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`${citationLabel(citation)} · ${VERIFICATION_LABEL[citation.verification]}`}
+      aria-label={`Citation ${citation.index}: ${citationLabel(citation)}. ${VERIFICATION_LABEL[citation.verification]}`}
+      className={cn(
+        'mx-px inline-flex h-[17px] min-w-[17px] -translate-y-[3px] items-center justify-center rounded px-1 align-baseline text-[10.5px] font-semibold leading-none tabular-nums ring-1 ring-transparent transition-shadow',
+        CHIP_TONE[citation.verification],
+        className,
+      )}
+    >
+      {citation.index}
+    </button>
+  );
+}
+
+/** Turn `[[c:n]]` markers into links the renderer swaps for chips. Partial trailing markers (mid-stream) are hidden. */
+function prepare(content: string): string {
+  return content
+    .replace(/\[\[c:(\d+)\]\]/g, (_m, n: string) => `[${n}](${CITE_HREF}${n})`)
+    .replace(/\[\[?(c(:\d*\]?)?)?$/, '');
+}
+
+export interface MarkdownProps {
+  content: string;
+  citations: Citation[];
+  onCite(c: Citation): void;
+  className?: string;
+}
+
+function MarkdownImpl({ content, citations, onCite, className }: MarkdownProps) {
+  const text = useMemo(() => prepare(content), [content]);
+  const components = useMemo<Components>(() => {
+    const byIndex = new Map(citations.map((c) => [c.index, c]));
+    return {
+      a({ href, children }) {
+        if (href?.startsWith(CITE_HREF)) {
+          const c = byIndex.get(Number(href.slice(CITE_HREF.length)));
+          // A marker whose citation has not arrived (or was stripped) renders as nothing rather than a dead chip.
+          return c ? <CitationChip citation={c} onClick={() => onCite(c)} /> : null;
+        }
+        return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>;
+      },
+      table({ children }) {
+        return <div className="overflow-x-auto"><table>{children}</table></div>;
+      },
+    };
+  }, [citations, onCite]);
+
+  return (
+    <div className={cn('prose-edura break-words', className)}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{text}</ReactMarkdown>
+    </div>
+  );
+}
+
+export const Markdown = memo(MarkdownImpl);

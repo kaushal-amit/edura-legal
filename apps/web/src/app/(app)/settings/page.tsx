@@ -1,0 +1,85 @@
+'use client';
+import { Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { BarChart3, Brain, ScrollText, SlidersHorizontal, UserRound, Users } from 'lucide-react';
+import { isAdminRole, useMe } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+import { PageHeader, Skeleton } from '@/components/ui';
+import { MemorySection, ProfileSection } from '@/components/settings/ProfileMemory';
+import { MembersSection, WorkspaceSettingsSection } from '@/components/settings/AdminSections';
+import { AuditSection, UsageSection } from '@/components/settings/AuditUsage';
+
+const TABS = [
+  { id: 'profile', label: 'Profile', icon: UserRound, admin: false },
+  { id: 'memory', label: 'Memory', icon: Brain, admin: false },
+  { id: 'members', label: 'Members', icon: Users, admin: true },
+  { id: 'workspace', label: 'Workspace', icon: SlidersHorizontal, admin: true },
+  { id: 'audit', label: 'Audit log', icon: ScrollText, admin: true },
+  { id: 'usage', label: 'Usage', icon: BarChart3, admin: true },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+export default function SettingsPage() {
+  return (
+    <Suspense fallback={<div className="p-8"><Skeleton className="h-8 w-40" /></div>}>
+      <Settings />
+    </Suspense>
+  );
+}
+
+function Settings() {
+  const me = useMe();
+  const router = useRouter();
+  const params = useSearchParams();
+  if (!me.data) return null;
+
+  const admin = isAdminRole(me.data.role);
+  const tabs = TABS.filter((t) => !t.admin || admin);
+  const requested = params.get('tab');
+  const tab: TabId = tabs.find((t) => t.id === requested)?.id ?? 'profile';
+  const personal = tabs.filter((t) => !t.admin);
+  const workspace = tabs.filter((t) => t.admin);
+
+  const link = (t: (typeof TABS)[number]) => {
+    const active = t.id === tab;
+    return (
+      <button
+        key={t.id}
+        type="button"
+        role="tab"
+        aria-selected={active}
+        onClick={() => router.replace(t.id === 'profile' ? '/settings' : `/settings?tab=${t.id}`, { scroll: false })}
+        className={cn(
+          'flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors',
+          active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
+        )}
+      >
+        <t.icon className="h-4 w-4" /> {t.label}
+      </button>
+    );
+  };
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <PageHeader title="Settings" subtitle={admin ? `Your account and the ${me.data.workspace.name} workspace.` : 'Your account and preferences.'} />
+      <div className="flex flex-1 flex-col lg:flex-row">
+        <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="flex shrink-0 gap-1 overflow-x-auto border-b border-border px-4 py-2 lg:w-52 lg:flex-col lg:overflow-visible lg:border-b-0 lg:border-r lg:px-3 lg:py-5">
+          <div className="hidden px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle lg:block">Personal</div>
+          {personal.map(link)}
+          {workspace.length > 0 && <div className="hidden px-2.5 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wide text-fg-subtle lg:block">Workspace</div>}
+          {workspace.map(link)}
+        </div>
+        <div role="tabpanel" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
+          <div className={cn('mx-auto w-full', tab === 'audit' || tab === 'usage' || tab === 'members' ? 'max-w-[1040px]' : 'max-w-[820px]')}>
+            {tab === 'profile' && <ProfileSection me={me.data} />}
+            {tab === 'memory' && <MemorySection me={me.data} />}
+            {tab === 'members' && <MembersSection me={me.data} />}
+            {tab === 'workspace' && <WorkspaceSettingsSection />}
+            {tab === 'audit' && <AuditSection />}
+            {tab === 'usage' && <UsageSection />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

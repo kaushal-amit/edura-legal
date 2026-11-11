@@ -121,6 +121,7 @@ export function parseCitables(text: string): { index: number; title: string; tex
 }
 
 const MARKER_RE = /\[\[c:(\d+)\]\]/g;
+const MARKER_LITERAL_RE = /\[\[c:\d+\]\]/;
 
 export function stripMarkers(text: string): string {
   return text.replace(/\s?\[\[c:\d+\]\]/g, '');
@@ -229,25 +230,177 @@ export function bestQuote(claim: string, source: string, maxLen = 400): string {
 
 /** The sentence (markers removed) that precedes / contains the given marker occurrence. */
 export function claimAround(text: string, markerPos: number): string {
+  // In a markdown table a marker cites its own cell, not the rest of the row.
+  const cell = tableCellClaim(text, markerPos);
+  if (cell) return cell;
   let start = markerPos;
   while (start > 0) {
     const ch = text[start - 1]!;
-    if (ch === '\n' || ((ch === '.' || ch === '!' || ch === '?') && /\s/.test(text[start] ?? ' ') && start < markerPos - 1)) break;
+    if (ch === '\n') break;
+    // A sentence ends at . ! ? followed by whitespace, also when closing quotes / brackets or the previous
+    // sentence's own markers sit between the punctuation and the space: `said "no."  Next` / `ends.[[c:1]] Next`.
+    if (/\s/.test(text[start] ?? ' ') && /[.!?"'”’)\]]/.test(ch) && SENTENCE_END_RE.test(text.slice(Math.max(0, start - 120), start))
+      && /\S/.test(stripMarkers(text.slice(start, markerPos)))) break;
     start--;
   }
   let end = markerPos;
-  // include trailing markers / punctuation directly after
-  const after = text.slice(markerPos).match(/^(?:\[\[c:\d+\]\]|[ 	,;])*[.!?]?/);
+  // include trailing markers / punctuation (and closing quotes) directly after
+  const after = text.slice(markerPos).match(/^(?:\[\[c:\d+\]\]|[ 	,;])*[.!?]?["'”’)]*/);
   end += after ? after[0].length : 0;
-  const claim = stripMarkers(text.slice(start, end)).replace(/^[\s>*\-#\d.)]+/, '').trim();
-  // A terse list item ("- MSA-1001 [[c:3]]") means nothing alone: what it asserts is in the
-  // lead-in line above the list ("Terminate within 60 days of a Change of Control:").
-  // Terse = almost no real words, e.g. "MSA-1001" or "MSA-1000, 1003, 1006" (identifiers only).
-  if (terms(claim).filter((t) => /^\p{L}{3,}$/u.test(t) && t !== 'msa').length < 3) {
-    const leadIn = listLeadIn(text, start);
-    if (leadIn) return `${leadIn} ${claim}`.trim();
+  // Several markers in one sentence ("confirmed for: A (California) [[c:1]], B (Delaware) [[c:2]]"): each
+  // marker claims only the stretch since the previous marker, plus the sentence's lead-in up to a colon.
+  let segStart = start;
+  for (const m of text.slice(start, markerPos).matchAll(MARKER_RE)) {
+    const mEnd = start + m.index! + m[0].length;
+    if (/\S/.test(stripMarkers(text.slice(mEnd, markerPos)))) segStart = mEnd;
+  }
+  if (segStart > start) {
+    const segment = stripMarkers(text.slice(segStart, end)).replace(/^[\s,;]+(?:(?:and|or)\s+)?/i, '').replace(/\*\*|__/g, '').trim();
+    const firstMarker = text.slice(start, markerPos).search(MARKER_LITERAL_RE);
+    const lead = text.slice(start, start + firstMarker);
+    const colon = lead.lastIndexOf(':');
+    const leadIn = colon > 0 ? stripMarkers(lead.slice(0, colon)).replace(/^[\s>*\-#\d.)]+/, '').replace(/\*\*|__/g, '').trim() : '';
+    if (leadIn) return `${leadIn}: ${segment}`;
+    if (terms(segment).filter((t) => /^\p{L}{3,}$/u.test(t)).length >= 3) return segment;
+  }
+  const claim = stripMarkers(text.slice(start, end)).replace(/^[\s>*\-#\d.)]+/, '').replace(/\*\*|__/g, '').trim();
+  // A marker on a heading ("## Points to check [[c:2]]", "**Termination** [[c:2]]", "Key risks: [[c:2]]")
+  // cites what the section underneath says, so the claim is the heading plus its first block.
+  const heading = headingAt(text, markerPos);
+  if (heading !== null) {
+    const body = sectionBody(text, markerPos);
+    if (body) return `${heading} ${body}`.trim();
+  }
+  // A terse claim ("MSA-1001", "MSA-1000, 1003, 1006", "The term is 60 months") means little alone.
+  // Its context is, in order: the previous sentence on the same line ("Every cap is a fixed amount.
+  // Examples are MSA-1003 [[c:9]]"), the parent bullet of a nested item, or the lead-in line / heading
+  // above the list ("Terminate within 60 days of a Change of Control:").
+  if (isTerse(claim)) {
+    const context = previousSentence(text, start) ?? parentItem(text, start) ?? listLeadIn(text, start);
+    if (context) return `${context} ${claim}`.trim();
   }
   return claim;
+}
+
+/** Almost no real words: identifiers, numbers and one or two words. */
+const isTerse = (claim: string) => terms(claim).filter((t) => /^\p{L}{3,}$/u.test(t) && t !== 'msa').length < 3;
+
+const plainLine = (s: string) => stripMarkers(s).replace(/^[\s>*+\-#\d.)]+/, '').replace(/\*\*|__/g, '').trim();
+
+/** The last non-terse sentence before `start` on the same line, if any. */
+function previousSentence(text: string, start: number): string | null {
+  const lineBegin = text.lastIndexOf('\n', start - 1) + 1;
+  const before = plainLine(text.slice(lineBegin, start));
+  if (!before) return null;
+  const spans = sentenceSpans(before);
+  for (let i = spans.length - 1; i >= 0; i--) {
+    const s = before.slice(spans[i]![0], spans[i]![1]).trim();
+    if (!isTerse(s)) return s;
+  }
+  return null;
+}
+
+/** For an indented list item, the nearest less-indented list item above it (its parent). */
+function parentItem(text: string, start: number): string | null {
+  const lineBegin = text.lastIndexOf('\n', start - 1) + 1;
+  const nl = text.indexOf('\n', lineBegin);
+  const line = text.slice(lineBegin, nl < 0 ? text.length : nl);
+  const item = /^(\s*)(?:[-*+]|\d+[.)])\s/.exec(line);
+  if (!item || item[1]!.length === 0) return null;
+  const indent = item[1]!.length;
+  const before = text.slice(0, lineBegin).split('\n');
+  for (let i = before.length - 1; i >= 0; i--) {
+    const m = /^(\s*)(?:[-*+]|\d+[.)])\s/.exec(before[i]!);
+    if (!before[i]!.trim() || (m && m[1]!.length >= indent)) continue;
+    if (!m) return null; // left the list
+    return plainLine(before[i]!).replace(/[:\s]+$/, '') || null;
+  }
+  return null;
+}
+
+/** Cells of a markdown table row with their [start, end) offsets in `text` (outer pipes excluded). */
+function tableCells(text: string, lineBegin: number, line: string): { s: number; e: number; v: string }[] {
+  const cells: { s: number; e: number; v: string }[] = [];
+  let s = line.indexOf('|') + 1;
+  for (let i = s; i <= line.length; i++) {
+    if (i === line.length || line[i] === '|') {
+      if (i < line.length || line.slice(s).trim()) cells.push({ s: lineBegin + s, e: lineBegin + i, v: line.slice(s, i) });
+      s = i + 1;
+    }
+  }
+  return cells;
+}
+
+const cellText = (v: string) => stripMarkers(v).replace(/\*\*|__/g, '').trim();
+
+/** Header names of columns that only order rows (never a row label). */
+const RANK_HEADER_RE = /^(?:#|no\.?|rank(?:ing)?|order|position)$/i;
+
+/**
+ * The claim for a marker inside a markdown table cell, or null when the marker is not in a table body:
+ * - "<row label> — <column header>: <cell>" when the cell says something itself. The row label is the
+ *   first cell to its left with words in it, skipping rank columns.
+ * - "<lead-in above the table> — <header>: <cell>; …" for every other cell when the marked cell holds
+ *   only the marker (a "Source" column): then the source backs the whole row.
+ */
+function tableCellClaim(text: string, markerPos: number): string | null {
+  const lineBegin = text.lastIndexOf('\n', markerPos - 1) + 1;
+  const nl = text.indexOf('\n', markerPos);
+  const line = text.slice(lineBegin, nl < 0 ? text.length : nl);
+  if (!/^\s*\|/.test(line)) return null;
+  const cells = tableCells(text, lineBegin, line);
+  const col = cells.findIndex((c) => markerPos >= c.s && markerPos < c.e);
+  if (col < 0) return null;
+  // The header is the first line of this block of table lines.
+  const lines = text.slice(0, lineBegin).split('\n');
+  lines.pop(); // the empty remainder after the last newline
+  let header: string | null = null;
+  let headerAt = -1;
+  for (let i = lines.length - 1; i >= 0 && /^\s*\|/.test(lines[i]!); i--) { header = lines[i]!; headerAt = i; }
+  if (!header) return null;
+  const names = tableCells(text, 0, header).map((c) => cellText(c.v));
+  const values = cells.map((c) => cellText(c.v));
+  const own = values[col]!;
+  if (!/\p{L}{2,}|\d/u.test(own)) {
+    const pairs = values.map((v, i) => (i === col || !v ? '' : names[i] ? `${names[i]}: ${v}` : v)).filter(Boolean);
+    if (!pairs.length) return null;
+    const headerBegin = lines.slice(0, headerAt).reduce((n, l) => n + l.length + 1, 0);
+    const lead = listLeadIn(text, headerBegin);
+    return `${lead ? `${lead} — ` : ''}${pairs.join('; ')}`;
+  }
+  const label = values.slice(0, col).find((v, i) => /\p{L}/u.test(v) && !RANK_HEADER_RE.test(names[i] ?? '')) ?? '';
+  const name = names[col] ?? '';
+  return `${label ? `${label} — ` : ''}${name ? `${name}: ` : ''}${own}`;
+}
+
+const SENTENCE_END_RE =/[.!?]["'”’)]*(?:\s*\[\[c:\d+\]\])*$/;
+
+/** If the marker sits on a heading line, the heading text (markers and markup removed); otherwise null. */
+function headingAt(text: string, markerPos: number): string | null {
+  const lineBegin = text.lastIndexOf('\n', markerPos - 1) + 1;
+  const nl = text.indexOf('\n', markerPos);
+  const line = text.slice(lineBegin, nl < 0 ? text.length : nl);
+  const plain = stripMarkers(line).trim();
+  const isHeading = /^#{1,6}\s/.test(plain)
+    || /^(\*\*|__)[^*_]+\1:?$/.test(plain)
+    || (plain.endsWith(':') && plain.length <= 100 && !STRUCTURED_LINE_RE.test(line));
+  if (!isHeading) return null;
+  return plain.replace(/^#+\s*/, '').replace(/\*\*|__/g, '').replace(/:$/, '').trim();
+}
+
+/** The first block (paragraph or list) under the line containing `markerPos`, markers and bullets removed. */
+function sectionBody(text: string, markerPos: number, maxLen = 400): string {
+  const nl = text.indexOf('\n', markerPos);
+  if (nl < 0) return '';
+  const out: string[] = [];
+  for (const line of text.slice(nl + 1).split('\n')) {
+    if (!line.trim()) { if (out.length) break; continue; }
+    if (/^\s*#{1,6}\s/.test(line)) break;
+    if (/^\s*\|?[\s:|-]+\|?\s*$/.test(line)) continue; // table separator
+    out.push(stripMarkers(line).replace(/^[\s>*+\-\d.)|]+/, '').replace(/\*\*|__/g, '').trim());
+    if (out.join(' ').length >= maxLen) break;
+  }
+  return out.join(' ').slice(0, maxLen).trim();
 }
 
 /** List items and markdown table rows: lines whose meaning comes from the heading / lead-in above them. */

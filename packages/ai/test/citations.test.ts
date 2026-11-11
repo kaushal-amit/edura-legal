@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { setLLMForTesting, setUsageSinkForTesting } from '../src/llm/index.js';
+import { MockProvider } from '../src/llm/mock.js';
 import {
   bestQuote, buildCitations, CitationRegistry, claimAround, formatCitable, lexicalVerdict, MarkerStreamFilter,
   parseCitables, sanitizeMarkers, stripMarkers,
 } from '../src/citations.js';
 import { extractJson } from '../src/json.js';
+import { combineVerdicts, verifyCitations } from '../src/verify.js';
 
 const chunk = (id: string, text: string, page = 1) => ({ chunkId: id, fileId: 'f-' + id, fileName: `Doc ${id}.pdf`, page, section: 'Term', text });
 
@@ -106,7 +109,7 @@ describe('claims on terse list items', () => {
 
   it('uses the heading above a markdown table for terse rows', () => {
     const table = '## Agreements with a 90-day window (16)\n| Agreement | Source |\n|---|---|\n| MSA-1002 | [[c:4]] |\n| MSA-1005 | [[c:5]] |';
-    expect(claimAround(table, table.indexOf('[[c:5]]'))).toBe('Agreements with a 90-day window | MSA-1005 |');
+    expect(claimAround(table, table.indexOf('[[c:5]]'))).toBe('Agreements with a 90-day window — Agreement: MSA-1005');
   });
 
   it('treats an inline run of identifiers as terse and uses the heading above', () => {
@@ -127,5 +130,132 @@ describe('claims on terse list items', () => {
     r.addChunk(chunk('b', source));
     const build = buildCitations(answer, r);
     expect(build.citations.find((c) => c.index === 2)!.quote).toContain('Change of Control of Supplier');
+  });
+});
+
+describe('sentence boundaries and heading markers', () => {
+  it('ends a sentence at a closing quote after the full stop', () => {
+    const t = 'Clause 4 says the term is "five years." Either party may terminate for convenience [[c:2]].';
+    expect(claimAround(t, t.indexOf('[[c:2]]'))).toBe('Either party may terminate for convenience.');
+  });
+
+  it('ends a sentence when the previous sentence carries its own marker after the full stop', () => {
+    const t = 'The fee is fixed.[[c:1]] Late payments accrue interest at 1.5% per month [[c:2]].';
+    expect(claimAround(t, t.indexOf('[[c:2]]'))).toBe('Late payments accrue interest at 1.5% per month.');
+  });
+
+  it('keeps a marker placed after the full stop with its own sentence', () => {
+    const t = 'First point. Second point is here. [[c:1]]';
+    expect(claimAround(t, t.indexOf('[[c:1]]'))).toBe('Second point is here.');
+  });
+
+  it('includes a closing quote that follows the marker', () => {
+    const t = 'The clause reads "Supplier may assign freely [[c:3]]." Next sentence.';
+    expect(claimAround(t, t.indexOf('[[c:3]]'))).toBe('The clause reads "Supplier may assign freely."');
+  });
+
+  it('gives a marker on a markdown heading the paragraph under it', () => {
+    const t = '## Points to check [[c:2]]\nThe 60-day window runs from the Change of Control, not from notice.\n\n## Other';
+    expect(claimAround(t, t.indexOf('[[c:2]]')))
+      .toBe('Points to check The 60-day window runs from the Change of Control, not from notice.');
+  });
+
+  it('gives a marker on a bold or colon heading the list under it', () => {
+    const t = '**Termination rights:** [[c:1]]\n- Customer may terminate on 30 days notice [[c:1]].\n- Supplier may not terminate for convenience.\n\nDone.';
+    expect(claimAround(t, t.indexOf('[[c:1]]')))
+      .toBe('Termination rights Customer may terminate on 30 days notice. Supplier may not terminate for convenience.');
+  });
+});
+
+describe('table cell claims', () => {
+  const table = [
+    '## Ranking',
+    '| Rank | Agreement | Parties | Cap | CoC risk |',
+    '|---|---|---|---|---|',
+    '| 1= | **MSA-1003** | Cedar Health / Northwind Logistics [[c:17]] | Fixed USD 5,000,000 per party, aggregate [[c:8]] | **Low**: no CoC restriction [[c:8]] |',
+  ].join('\n');
+
+  it('claims only the cell, labelled with the row and the column header', () => {
+    expect(claimAround(table, table.indexOf('[[c:17]]'))).toBe('MSA-1003 — Parties: Cedar Health / Northwind Logistics');
+    expect(claimAround(table, table.indexOf('[[c:8]]'))).toBe('MSA-1003 — Cap: Fixed USD 5,000,000 per party, aggregate');
+    expect(claimAround(table, table.lastIndexOf('[[c:8]]'))).toBe('MSA-1003 — CoC risk: Low: no CoC restriction');
+  });
+
+  it('records each cell as a separate claim for the same source', () => {
+    const r = new CitationRegistry();
+    for (let i = 1; i <= 17; i++) r.addChunk(chunk(String(i), `Passage ${i}.`));
+    expect(buildCitations(table, r).claims.get(8)).toEqual([
+      'MSA-1003 — Cap: Fixed USD 5,000,000 per party, aggregate',
+      'MSA-1003 — CoC risk: Low: no CoC restriction',
+    ]);
+  });
+});
+
+describe('verifyCitations', () => {
+  const usage = { workspaceId: 'w', userId: 'u' } as never;
+  // Always the deterministic mock, even when ANTHROPIC_API_KEY is set in .env.
+  beforeEach(() => { setLLMForTesting(new MockProvider()); setUsageSinkForTesting(async () => undefined); });
+  afterEach(() => { setLLMForTesting(null); setUsageSinkForTesting(null); });
+
+  it('combines per-claim verdicts: all supported, some, none', () => {
+    expect(combineVerdicts(['verified', 'verified'])).toBe('verified');
+    expect(combineVerdicts(['verified', 'unsupported'])).toBe('partial');
+    expect(combineVerdicts(['partial'])).toBe('partial');
+    expect(combineVerdicts(['unsupported', 'unsupported'])).toBe('unsupported');
+  });
+
+  it('judges each claim against the passage on its own (mock model)', async () => {
+    const r = new CitationRegistry();
+    r.addChunk(chunk('a', 'Liability of each party is capped at USD 5,000,000 in aggregate. Customer may terminate within 60 days of a Change of Control of Supplier.'));
+    const answer = 'The liability cap is USD 5,000,000 in aggregate [[c:1]]. Customer may terminate within 60 days of a Change of Control [[c:1]].';
+    const [c] = await verifyCitations(buildCitations(answer, r), r, { usage });
+    expect(c!.verification).toBe('verified');
+    const mixed = answer + ' The agreement is governed by Delaware law and renews yearly [[c:1]].';
+    const [m] = await verifyCitations(buildCitations(mixed, r), r, { usage });
+    expect(m!.verification).toBe('partial');
+  });
+});
+
+describe('several markers in one sentence', () => {
+  const t = '- Governing law is confirmed for: MSA-1003 (California) [[c:18]], MSA-1009 (Delaware) [[c:30]], and MSA-1000 and MSA-1004 (New York) [[c:12]][[c:20]].';
+
+  it('gives each marker the stretch since the previous one, with the lead-in', () => {
+    expect(claimAround(t, t.indexOf('[[c:18]]'))).toBe('Governing law is confirmed for: MSA-1003 (California),');
+    expect(claimAround(t, t.indexOf('[[c:30]]'))).toBe('Governing law is confirmed for: MSA-1009 (Delaware),');
+  });
+
+  it('treats adjacent markers as one group', () => {
+    expect(claimAround(t, t.indexOf('[[c:20]]'))).toBe('Governing law is confirmed for: MSA-1000 and MSA-1004 (New York).');
+  });
+
+  it('uses the stretch alone in prose when it says enough, else the whole sentence', () => {
+    const p = 'The cap is USD 5,000,000 [[c:1]] and the notice period for termination is sixty days [[c:2]].';
+    expect(claimAround(p, p.indexOf('[[c:2]]'))).toBe('the notice period for termination is sixty days.');
+    const q = 'The cap is USD 5,000,000 [[c:1]] and USD 1m [[c:2]].';
+    expect(claimAround(q, q.indexOf('[[c:2]]'))).toBe('The cap is USD 5,000,000 and USD 1m.');
+  });
+});
+
+describe('context for terse claims and table rows', () => {
+  it('a nested item borrows its parent bullet, not the section heading', () => {
+    const t = '## 4. Other risks\n\n- **MSA-1007 (Atlas Retail / Bluefin Capital): Medium.**\n  - The term is 60 months [[c:1]], so a sale could unwind it.';
+    expect(claimAround(t, t.indexOf('[[c:1]]'))).toBe('MSA-1007 (Atlas Retail / Bluefin Capital): Medium. The term is 60 months,');
+  });
+
+  it('a terse sentence borrows the previous sentence on its line', () => {
+    const t = '**Method.**\n1. **Caps.** Every cap retrieved is a fixed aggregate amount in USD. Examples are MSA-1003 [[c:9]], MSA-1002 [[c:14]].';
+    expect(claimAround(t, t.indexOf('[[c:9]]'))).toBe('Every cap retrieved is a fixed aggregate amount in USD. Examples are MSA-1003,');
+  });
+
+  it('a Source-column marker claims the whole row under the table lead-in', () => {
+    const t = '**Documents reviewed.** Ten agreements were reviewed.\n\n| Agreement | Dated | Customer / Supplier | Source |\n|---|---|---|---|\n| MSA-1001 | 2 Mar 2025 | Acme Robotics / Orion Software | [[c:5]] |';
+    expect(claimAround(t, t.indexOf('[[c:5]]')))
+      .toBe('Documents reviewed. Ten agreements were reviewed. — Agreement: MSA-1001; Dated: 2 Mar 2025; Customer / Supplier: Acme Robotics / Orion Software');
+  });
+
+  it('labels a row from the left, skipping the rank column', () => {
+    const t = '| Rank | Agreement | Cap |\n|---|---|---|\n| 4= *(provisional)* | **MSA-1005**: Helix / Summit [[c:4]] | USD 1,000,000 [[c:3]] |';
+    expect(claimAround(t, t.indexOf('[[c:4]]'))).toBe('Agreement: MSA-1005: Helix / Summit');
+    expect(claimAround(t, t.indexOf('[[c:3]]'))).toBe('MSA-1005: Helix / Summit — Cap: USD 1,000,000');
   });
 });

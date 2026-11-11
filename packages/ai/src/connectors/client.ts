@@ -2,7 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { ConnectorTool } from '@edura/db';
 import { CONNECTOR_CALL_TIMEOUT_MS, CONNECTOR_RESULT_MAX_CHARS } from '@edura/shared';
-import { assertSafeConnectorUrl, type SafeUrlOptions } from './ssrf.js';
+import { Agent, fetch as undiciFetch, type RequestInit as UndiciRequestInit } from 'undici';
+import { assertSafeConnectorUrl, pinnedLookup, type SafeUrlOptions } from './ssrf.js';
 
 /** Raw responses above this size are cut off (protects the worker from a hostile server). */
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
@@ -31,13 +32,25 @@ function capBody(res: Response): Response {
   return new Response(limited, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
-/** fetch that re-runs the SSRF guard on every request (DNS can change between test and call). */
-function guardedFetch(opts: SafeUrlOptions): typeof fetch {
+/** An undici dispatcher whose sockets connect only to addresses the SSRF rules accept (checked at connect time). */
+export function pinnedDispatcher(opts: SafeUrlOptions): Agent {
+  return new Agent({ connect: { lookup: pinnedLookup(opts) as never }, connections: 4 });
+}
+
+/**
+ * fetch for connector traffic: re-runs the URL guard on every request (scheme, credentials, IP literals),
+ * and connects through `dispatcher`, whose DNS lookup re-checks every resolved address and pins the
+ * socket to it, so a name that rebinds to a private address after the check cannot be reached.
+ */
+export function guardedFetch(opts: SafeUrlOptions, dispatcher: Agent): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
     const target = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     await assertSafeConnectorUrl(target, opts);
-    const res = await fetch(input, { ...init, redirect: 'error' });
-    return capBody(res);
+    const fromRequest: RequestInit = input instanceof Request
+      ? { method: input.method, headers: input.headers, body: input.body, signal: input.signal, duplex: 'half' } as RequestInit
+      : {};
+    const res = await undiciFetch(target, { ...fromRequest, ...init, redirect: 'error', dispatcher } as UndiciRequestInit);
+    return capBody(res as unknown as Response);
   }) as typeof fetch;
 }
 
@@ -59,9 +72,11 @@ export async function withMcpClient<T>(endpoint: McpEndpoint, fn: (client: Clien
   opts.signal?.addEventListener('abort', onOuterAbort, { once: true });
   const headers: Record<string, string> = {};
   if (endpoint.authorization) headers.Authorization = endpoint.authorization;
+  const guard = { allowLocalhost: opts.allowLocalhost, resolve: opts.resolve };
+  const dispatcher = pinnedDispatcher(guard);
   const transport = new StreamableHTTPClientTransport(url, {
     requestInit: { headers, signal: ac.signal, redirect: 'error' },
-    fetch: guardedFetch({ allowLocalhost: opts.allowLocalhost, resolve: opts.resolve }),
+    fetch: guardedFetch(guard, dispatcher),
     reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 },
   });
   const client = new Client({ name: 'edura-legal', version: '0.2.0' }, { capabilities: {} });
@@ -72,6 +87,7 @@ export async function withMcpClient<T>(endpoint: McpEndpoint, fn: (client: Clien
     clearTimeout(timer);
     opts.signal?.removeEventListener('abort', onOuterAbort);
     await client.close().catch(() => undefined);
+    await dispatcher.close().catch(() => undefined);
   }
 }
 

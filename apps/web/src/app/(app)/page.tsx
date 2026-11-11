@@ -52,14 +52,17 @@ export default function AssistHome() {
     router.push(threadUrlWithPrompt(id, input));
   }
 
-  const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
+  // Guests (external collaborators) never use Assist: nothing is fetched or shown until the role is known.
+  const isGuest = me.data?.role === 'guest';
+  const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows'), enabled: !!me.data && !isGuest });
   const suggested = (workflows.data ?? []).filter((w) => w.published || w.system).slice(0, 6);
   const firstName = me.data?.user.name.trim().split(/\s+/)[0];
   const readOnly = me.data?.role === 'viewer';
 
+  if (!me.data || isGuest) return <GuestRedirect />;
+
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-12 pt-[9vh] sm:px-8">
-      <GuestRedirect />
       <h1 className="text-center font-display text-[32px] sm:text-[38px]">
         {hour === null ? <span className="invisible">Welcome</span> : <>{greeting(hour)}{firstName ? `, ${firstName}` : ''}</>}
       </h1>

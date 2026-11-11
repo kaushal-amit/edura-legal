@@ -11,6 +11,7 @@ import * as contractsHandler from './handlers/contracts.js';
 import * as mattersHandler from './handlers/matters.js';
 import * as schedulesHandler from './handlers/schedules.js';
 import * as watchHandler from './handlers/watch.js';
+import { sweepWorkspace } from './retention.js';
 import { deleteFile, ingestFile } from '@edura/retrieval';
 import { executeAgentRun, planAgentRun, runGridCell, summarizeFile } from '@edura/ai';
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
@@ -173,21 +174,9 @@ export async function retentionSweep(): Promise<{ threads: number; files: number
   for (const ws of wss) {
     const days = Number(ws.settings?.retentionDays ?? 0);
     if (!(days > 0)) continue;
-    const cutoff = new Date(Date.now() - days * 86_400_000);
-    const deletedThreads = await db.delete(threads)
-      .where(and(eq(threads.workspaceId, ws.id), lt(threads.updatedAt, cutoff)))
-      .returning({ id: threads.id });
-    threadCount += deletedThreads.length;
-    const oldFiles = await db.select({ id: files.id }).from(files)
-      .where(and(eq(files.workspaceId, ws.id), lt(files.createdAt, cutoff)));
-    for (const f of oldFiles) {
-      try {
-        await deleteFile(f.id);
-        fileCount++;
-      } catch (e) {
-        log.warn({ fileId: f.id, err: errMsg(e) }, 'retention: delete file failed');
-      }
-    }
+    const r = await sweepWorkspace(ws.id, days, (fileId, e) => log.warn({ fileId, err: errMsg(e) }, 'retention: delete file failed'));
+    threadCount += r.threads;
+    fileCount += r.files;
   }
   if (threadCount || fileCount) log.info({ threads: threadCount, files: fileCount }, 'retention sweep');
   return { threads: threadCount, files: fileCount };

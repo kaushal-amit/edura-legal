@@ -42,7 +42,7 @@ export default function ContractsPage() {
         actions={(
           <>
             <Link href="/contracts/obligations"><Button variant="secondary"><CalendarClock className="h-4 w-4" />Obligations</Button></Link>
-            <Link href="/contracts/playbooks"><Button variant="secondary"><BookOpenCheck className="h-4 w-4" />Playbooks</Button></Link>
+            {me.data && me.data.role !== 'guest' && <Link href="/contracts/playbooks"><Button variant="secondary"><BookOpenCheck className="h-4 w-4" />Playbooks</Button></Link>}
             {canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Upload contract</Button>}
           </>
         )}

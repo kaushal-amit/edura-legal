@@ -299,16 +299,19 @@ importers:
       fast-xml-parser:
         specifier: ^5.12.0
         version: 5.12.0
+      jszip:
+        specifier: ^3.10.2
+        version: 3.10.2
       marked:
         specifier: ^15.0.0
         version: 15.0.12
+      undici:
+        specifier: ~7.29.1
+        version: 7.29.1
       zod:
         specifier: ^3.25.0
         version: 3.25.76
     devDependencies:
-      jszip:
-        specifier: ^3.10.2
-        version: 3.10.2
       typescript:
         specifier: ^5.9.0
         version: 5.9.3
@@ -4603,6 +4606,10 @@ packages:
 
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
+
+  undici@7.29.1:
+    resolution: {integrity: sha512-RYONW2MeafgYlkVOKYKkA/Ag7BmXqgIWCa8t1m0JcxrQg9pI9lEqRhAOruOBCbAohOa/gkCF+iPi9hrgvTzu6Q==}
+    engines: {node: '>=20.18.1'}
 
   unified@11.0.5:
     resolution: {integrity: sha512-xKvGhPWw3k84Qjh8bI3ZeJjqnyadK+GEFtazSfZv/rKeTkTjOJho6mFqh2SM96iIcZokxiOpg78GazTSg8+KHA==}
@@ -9054,6 +9061,8 @@ snapshots:
   undici-types@7.24.6: {}
 
   undici-types@8.9.0: {}
+
+  undici@7.29.1: {}
 
   unified@11.0.5:
     dependencies:

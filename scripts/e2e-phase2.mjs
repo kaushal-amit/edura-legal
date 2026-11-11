@@ -11,6 +11,23 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const aiRequire = createRequire(new URL('../packages/ai/package.json', import.meta.url));
+const { Document, Packer, Paragraph, TextRun, HeadingLevel } = aiRequire('docx');
+const JSZip = aiRequire('jszip');
+
+/** The test MSA as a formatted .docx: bold headings, and clause numbers in their own bold run (clauses span runs). */
+async function msaDocx(text) {
+  const paragraphs = text.split('\n').map((line) => {
+    if (/^(ARTICLE\b|[A-Z][A-Z &]{6,}$)/.test(line.trim())) return new Paragraph({ heading: HeadingLevel.HEADING_2, children: [new TextRun({ text: line, bold: true })] });
+    const num = /^(\d+\.\d+)(\s.*)$/.exec(line);
+    if (num) return new Paragraph({ children: [new TextRun({ text: num[1], bold: true }), new TextRun({ text: num[2] })] });
+    return new Paragraph({ children: [new TextRun(line)] });
+  });
+  const doc = new Document({ styles: { default: { document: { run: { font: 'Georgia', size: 21 } } } }, sections: [{ children: paragraphs }] });
+  return Packer.toBuffer(doc);
+}
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((a, v, i, all) => (v.startsWith('--') ? [...a, [v.slice(2), all[i + 1]?.startsWith('--') ? true : all[i + 1] ?? true]] : a), []));
 const BASE = args.base ?? 'http://localhost:4000/api';
@@ -105,7 +122,8 @@ if (!saas) fail('SaaS MSA example playbook was not seeded');
 log(`playbooks seeded: ${playbooks.map((p) => p.name).join(', ')}`);
 {
   const form = new FormData();
-  form.append('files', new Blob([MSA], { type: 'text/plain' }), 'Brightline-MSA.txt');
+  var msaBuf = await msaDocx(MSA);
+  form.append('files', new Blob([msaBuf], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Brightline-MSA.docx');
   form.append('playbookId', saas.id);
   form.append('projectId', project.id);
   form.append('autoReview', 'true');
@@ -136,11 +154,19 @@ for (const f of toAccept) await owner.patch(`/contracts/${contractId}/findings/$
 const docx = await owner.get(`/contracts/${contractId}/export?format=docx`, { raw: true });
 const buf = Buffer.from(await docx.arrayBuffer());
 if (buf.subarray(0, 2).toString() !== 'PK') fail('redline export is not a .docx');
-const { default: JSZip } = await import(new URL('../packages/ai/node_modules/jszip/lib/index.js', import.meta.url));
-const xml = await (await JSZip.loadAsync(buf)).file('word/document.xml').async('string');
+const outZip = await JSZip.loadAsync(buf);
+const inZip = await JSZip.loadAsync(msaBuf);
+const xml = await outZip.file('word/document.xml').async('string');
 const ins = (xml.match(/<w:ins /g) ?? []).length; const del = (xml.match(/<w:del /g) ?? []).length;
 if (toAccept.length && (!ins || !del)) fail('redline .docx has no tracked changes');
-log(`redline .docx: ${buf.length} bytes, ${ins} insertions / ${del} deletions (accepted ${toAccept.length}), applied header ${docx.headers.get('x-edura-redline-applied')}`);
+// The original .docx is patched in place: same styles part, formatting kept, change tracking on.
+if (docx.headers.get('x-edura-redline-source') !== 'original') fail(`redline was rebuilt from text, not applied to the original .docx (source ${docx.headers.get('x-edura-redline-source')})`);
+if (await outZip.file('word/styles.xml').async('string') !== await inZip.file('word/styles.xml').async('string')) fail('redline changed the original styles part');
+const bold = (x) => (x.match(/<w:b\/>|<w:b w:val="true"\/>/g) ?? []).length;
+const inBold = bold(await inZip.file('word/document.xml').async('string'));
+if (bold(xml) < inBold) fail(`redline lost bold formatting (${bold(xml)} < ${inBold})`);
+if (!/<w:trackRevisions\/>/.test(await outZip.file('word/settings.xml').async('string'))) fail('track changes is not switched on in the redline');
+log(`redline .docx (in the original): ${buf.length} bytes, ${ins} insertions / ${del} deletions (accepted ${toAccept.length}), applied ${docx.headers.get('x-edura-redline-applied')}, unmatched ${docx.headers.get('x-edura-redline-unmatched')}; styles unchanged, ${bold(xml)} bold runs kept`);
 if (detail.summary) log(`summary: ${detail.summary.replace(/\s+/g, ' ').slice(0, 140)}…`);
 
 // ═════════ Matters ═════════

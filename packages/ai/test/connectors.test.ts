@@ -8,7 +8,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as db from '@edura/db';
 import { DEFAULT_WORKSPACE_SETTINGS, connectorExposedToolName, connectorSlug, isConnectorAllowAnswer } from '@edura/shared';
 import { assertSafeConnectorUrl, classifyAddress } from '../src/connectors/ssrf.js';
-import { listMcpTools, callMcpTool, truncateConnectorText } from '../src/connectors/client.js';
+import { listMcpTools, callMcpTool, guardedFetch, pinnedDispatcher, truncateConnectorText } from '../src/connectors/client.js';
+import { fetch as undiciFetch } from 'undici';
+import { createServer } from 'node:http';
 import { bindingsFor, connectorToolDef, makeConnectorAssistTools, toToolInputSchema } from '../src/connectors/tools.js';
 import { encryptConnectorAuth, decryptConnectorAuth } from '../src/connectors/secrets.js';
 import { runAssistLoop } from '../src/assist/loop.js';
@@ -374,5 +376,38 @@ describe.skipIf(!hasDb)('connectors (DB)', () => {
     expect(run!.status).toBe('completed');
     expect(run!.output).toBeTruthy();
     expect(srv.calls.length).toBe(callsBefore);
+  });
+});
+
+describe('connector SSRF: DNS rebinding', () => {
+  /** Answers with each list in turn: the first for the URL check, the next for the connection's own lookup. */
+  const sequence = (...answers: string[][]) => { let i = 0; return async () => answers[Math.min(i++, answers.length - 1)]!; };
+  const causeOf = async (p: Promise<unknown>) => p.then(() => null, (e: Error & { cause?: Error }) => e.cause ?? e);
+
+  it('rejects a name that passes the URL check and then resolves to a private address', async () => {
+    const opts = { allowLocalhost: false, resolve: sequence(['93.184.216.34'], ['10.0.0.5']) };
+    const dispatcher = pinnedDispatcher(opts);
+    try {
+      const err = await causeOf(guardedFetch(opts, dispatcher)('https://rebind.example/mcp', { method: 'POST' }));
+      expect(err).toBeInstanceOf(Error);
+      expect(err!.message).toMatch(/private network/);
+    } finally { await dispatcher.close(); }
+  });
+
+  it('connects only to the address the lookup checked', async () => {
+    const server = createServer((_req, res) => { res.end('ok'); });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as { port: number }).port;
+    const allowed = pinnedDispatcher({ allowLocalhost: true, resolve: async () => ['127.0.0.1'] });
+    const blocked = pinnedDispatcher({ allowLocalhost: false, resolve: async () => ['127.0.0.1'] });
+    try {
+      const res = await undiciFetch(`http://pinned.example:${port}/`, { dispatcher: allowed });
+      expect(await res.text()).toBe('ok');
+      const err = await causeOf(undiciFetch(`http://pinned.example:${port}/`, { dispatcher: blocked }));
+      expect(err!.message).toMatch(/localhost in production/);
+    } finally {
+      await allowed.close(); await blocked.close();
+      await new Promise((r) => server.close(r));
+    }
   });
 });

@@ -14,6 +14,8 @@ export interface Citation {
   /** Exact supporting passage text (from the chunk/snippet) used for highlighting. */
   quote: string;
   verification: VerificationState;
+  /** Each statement that cites this source, with its own verdict (in the order they appear). Absent before verification. */
+  checks?: { claim: string; verification: VerificationState }[];
 }
 
 export const CITATION_MARKER_RE = /\[\[c:(\d+)\]\]/g;

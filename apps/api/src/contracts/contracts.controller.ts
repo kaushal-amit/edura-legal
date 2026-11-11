@@ -320,16 +320,33 @@ export class ContractsController {
     const changes = accepted.filter((f) => f.suggestedRedline?.trim()).map((f) => ({
       original: f.clauseText, replacement: f.suggestedRedline!, label: f.ruleTitle,
     }));
-    const out = await ai().buildContractRedlineDocx({ title: contract.title, text: ft.text, changes, author: 'Edura' });
+    // A .docx original keeps its formatting: the tracked changes are applied inside the original package.
+    // Anything else (PDF, plain text) or a docx we cannot read/patch falls back to a rebuild from the text.
+    let out: Awaited<ReturnType<ReturnType<typeof ai>['buildContractRedlineDocx']>> | null = null;
+    let source: 'original' | 'text' = 'text';
+    const [file] = await getDb().select({ name: files.name, mimeType: files.mimeType, ext: files.ext }).from(files).where(eq(files.id, fileId)).limit(1);
+    const isDocx = !!file && (file.ext?.toLowerCase().replace(/^\./, '') === 'docx' || /\.docx$/i.test(file.name)
+      || file.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    if (isDocx) {
+      try {
+        const original = await retrieval().readFileContent(fileId);
+        out = await ai().applyContractRedlineToDocx({ original: original.buffer, changes, author: 'Edura' });
+        source = 'original';
+      } catch (e) {
+        this.logger.warn(`Redline in the original .docx failed for contract ${id}; rebuilding from text: ${(e as Error).message}`);
+      }
+    }
+    out ??= await ai().buildContractRedlineDocx({ title: contract.title, text: ft.text, changes, author: 'Edura' });
     await this.audit.log(auth, 'contract.export', { type: 'contract', id }, {
-      format: 'docx', versionNumber: version?.versionNumber ?? 1, applied: out.applied, unmatched: out.unmatched,
+      format: 'docx', versionNumber: version?.versionNumber ?? 1, applied: out.applied, unmatched: out.unmatched, source,
     });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     res.setHeader('Content-Disposition', contentDisposition(`${slugify(contract.title, 'contract')}-redline-v${version?.versionNumber ?? 1}.docx`));
     res.setHeader('Content-Length', String(out.buffer.length));
     res.setHeader('X-Edura-Redline-Applied', String(out.applied));
     res.setHeader('X-Edura-Redline-Unmatched', String(out.unmatched.length));
-    res.setHeader('Access-Control-Expose-Headers', 'X-Edura-Redline-Applied, X-Edura-Redline-Unmatched, Content-Disposition');
+    res.setHeader('X-Edura-Redline-Source', source);
+    res.setHeader('Access-Control-Expose-Headers', 'X-Edura-Redline-Applied, X-Edura-Redline-Unmatched, X-Edura-Redline-Source, Content-Disposition');
     res.end(out.buffer);
   }
 

@@ -121,16 +121,52 @@ export async function assertSafeConnectorUrl(raw: string, opts: SafeUrlOptions =
     try { addresses = await (opts.resolve ?? defaultResolver)(host); } catch { throw new ConnectorUrlError(`Could not resolve ${host}`); }
     if (!addresses.length) throw new ConnectorUrlError(`Could not resolve ${host}`);
   }
+  const loopbackOnly = assertAllowedAddresses(addresses, allowLocal);
+  if (url.protocol === 'http:' && !(loopbackOnly && allowLocal)) {
+    throw new ConnectorUrlError('Only https:// URLs are allowed (http:// is accepted for localhost in development only)');
+  }
+  return url;
+}
+
+/** Throws unless every address is public (or loopback, when allowed). Returns whether all are loopback. */
+export function assertAllowedAddresses(addresses: string[], allowLocal: boolean): boolean {
   const classes = addresses.map(classifyAddress);
-  const loopbackOnly = classes.every((c) => c === 'loopback');
   for (const c of classes) {
     if (c === 'public') continue;
     if (c === 'loopback' && allowLocal) continue;
     if (c === 'loopback') throw new ConnectorUrlError('Connectors cannot target localhost in production');
     throw new ConnectorUrlError(`Connectors cannot target ${c} network addresses`);
   }
-  if (url.protocol === 'http:' && !(loopbackOnly && allowLocal)) {
-    throw new ConnectorUrlError('Only https:// URLs are allowed (http:// is accepted for localhost in development only)');
-  }
-  return url;
+  return classes.every((c) => c === 'loopback');
+}
+
+type LookupAddress = { address: string; family: number };
+type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+/** Signature of the `lookup` option of net.connect / tls.connect (used by undici's connector). */
+export type ConnectLookup = (hostname: string, options: { all?: boolean; family?: number | string }, callback: LookupCallback) => void;
+
+/**
+ * DNS lookup for the connection itself: resolves the host, applies the same address rules as
+ * assertSafeConnectorUrl, and hands the socket exactly the addresses that were checked. This closes
+ * the DNS-rebinding window between the URL check and the connect (the name is not resolved twice).
+ * IP-literal hosts never reach a lookup; assertSafeConnectorUrl checks those before each request.
+ */
+export function pinnedLookup(opts: SafeUrlOptions = {}): ConnectLookup {
+  const allowLocal = opts.allowLocalhost ?? connectorLocalhostAllowed();
+  return (hostname, options, callback) => {
+    const host = hostname.replace(/^\[|\]$/g, '');
+    const resolved: Promise<string[]> = isIP(host) ? Promise.resolve([host])
+      : isLocalhostName(host) ? Promise.resolve(['127.0.0.1'])
+        : (opts.resolve ?? defaultResolver)(host);
+    resolved.then((addresses) => {
+      if (!addresses.length) throw new ConnectorUrlError(`Could not resolve ${host}`);
+      assertAllowedAddresses(addresses, allowLocal);
+      const list = addresses.map((address) => ({ address, family: isIP(address) === 6 ? 6 : 4 }));
+      if (options.all) callback(null, list);
+      else callback(null, list[0]!.address, list[0]!.family);
+    }).catch((err: unknown) => {
+      const e = (err instanceof ConnectorUrlError ? err : new ConnectorUrlError(`Could not resolve ${host}`)) as NodeJS.ErrnoException;
+      callback(e, '', 4);
+    });
+  };
 }

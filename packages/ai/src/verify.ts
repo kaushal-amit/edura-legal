@@ -39,11 +39,17 @@ export async function verifyCitations(
     const claims = (build.claims.get(c.index) ?? []).slice(0, MAX_CLAIMS_PER_CITATION);
     const source = registry.get(c.index)?.text.slice(0, 3000) ?? c.quote;
     const sourceName = (c.target.kind === 'file' ? c.target.fileName : c.target.title).replace(/["<>]/g, '');
-    return (claims.length ? claims : ['']).map((claim) => ({ citation: c.index, claim: claim.slice(0, 600), quote: c.quote, source, sourceName }));
+    return (claims.length ? claims : ['']).map((claim) => ({ citation: c.index, claim: claim.slice(0, 600), statement: claim, quote: c.quote, source, sourceName }));
   }).map((it, i) => ({ ...it, index: i + 1 }));
 
   const combine = (verdictOf: (it: (typeof items)[number]) => VerificationState): Citation[] =>
-    build.citations.map((c) => ({ ...c, verification: combineVerdicts(items.filter((it) => it.citation === c.index).map(verdictOf)) }));
+    build.citations.map((c) => {
+      const own = items.filter((it) => it.citation === c.index);
+      const checks = own
+        .filter((it) => it.statement.trim() !== '')
+        .map((it) => ({ claim: it.statement, verification: verdictOf(it) }));
+      return { ...c, verification: combineVerdicts(own.map(verdictOf)), checks };
+    });
   const lexical = (it: (typeof items)[number]) => lexicalVerdict(it.claim, it.quote, it.source);
 
   try {

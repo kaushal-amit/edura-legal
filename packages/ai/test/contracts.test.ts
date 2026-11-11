@@ -1,7 +1,11 @@
 import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { computeContractHistory, contractTrend, type ContractVersionDTO } from '@edura/shared';
+import {
+  AlignmentType, Document, Footer, Header, HeadingLevel, LevelFormat, Packer, Paragraph, Table, TableCell, TableRow, TextRun,
+} from 'docx';
 import { buildRedlineDocx } from '../src/contracts/redline.js';
+import { applyRedlineToDocx } from '../src/contracts/redline-docx.js';
 import { locateClause, mockIntake, mockRuleFinding, resolveClauseText, type ContractRuleLike } from '../src/contracts/heuristics.js';
 import { CONTRACT_PLAYBOOK_TEMPLATES } from '../src/contracts/templates.js';
 import { CONTRACT_INTAKE_SYSTEM, CONTRACT_OBLIGATIONS_SCHEMA, CONTRACT_PLAYBOOK_SCHEMA, CONTRACT_RULE_SCHEMA, CONTRACT_SUMMARY_SCHEMA, contractIntakeSchema } from '../src/contracts/prompts.js';
@@ -152,6 +156,201 @@ describe('redline docx', () => {
     const { doc } = await documentXml(out.buffer);
     expect((doc.match(/<w:del /g) ?? []).length).toBe(2);
     expect((doc.match(/<w:ins /g) ?? []).length).toBe(1);
+  });
+});
+
+describe('redline inside the original docx', () => {
+  const AUTHOR = 'Edura Reviewer';
+  const DATE = new Date('2026-03-04T05:06:07Z');
+
+  async function fixtureDocx(): Promise<Buffer> {
+    const doc = new Document({
+      creator: 'Fixture',
+      styles: { default: { document: { run: { font: 'Garamond', size: 24 } } } },
+      numbering: {
+        config: [{
+          reference: 'clauses',
+          levels: [{ level: 0, format: LevelFormat.DECIMAL, text: '%1.', alignment: AlignmentType.START }],
+        }],
+      },
+      sections: [{
+        headers: { default: new Header({ children: [new Paragraph('Confidential - draft')] }) },
+        footers: { default: new Footer({ children: [new Paragraph('Page footer')] }) },
+        children: [
+          new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun({ text: 'MASTER SERVICES AGREEMENT', bold: true })] }),
+          new Paragraph({ numbering: { reference: 'clauses', level: 0 }, children: [new TextRun('Payment is due within 60 days of invoice.')] }),
+          new Paragraph({
+            numbering: { reference: 'clauses', level: 0 },
+            children: [
+              new TextRun({ text: 'Liability.', bold: true }),
+              new TextRun(" The Supplier's "),
+              new TextRun({ text: 'total liability', bold: true }),
+              new TextRun({ text: ' shall not exceed', italics: true }),
+              new TextRun(' the fees paid in the month before the claim.'),
+            ],
+          }),
+          new Paragraph({ children: [new TextRun('Termination. Either party may terminate this Agreement')] }),
+          new Paragraph({ children: [new TextRun("on ninety days' notice in writing.")] }),
+          new Table({
+            rows: [new TableRow({
+              children: [
+                new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: 'Governing law', bold: true })] })] }),
+                new TableCell({ children: [new Paragraph('This Agreement is governed by the laws of England.')] }),
+              ],
+            })],
+          }),
+          new Paragraph('Signed by the parties.'),
+        ],
+      }],
+    });
+    return Packer.toBuffer(doc);
+  }
+
+  const decodeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+  /** Visible text after accepting or rejecting every tracked change; paragraphs joined by '\n'. */
+  function view(xml: string, mode: 'accept' | 'reject' | 'plain'): string {
+    let x = xml;
+    if (mode === 'accept') x = x.replace(/<w:del\b[^>]*[^/]>[\s\S]*?<\/w:del>/g, '');
+    if (mode === 'reject') {
+      x = x.replace(/<w:ins\b[^>]*[^/]>[\s\S]*?<\/w:ins>/g, '').replace(/<w:delText\b/g, '<w:t').replace(/<\/w:delText>/g, '</w:t>');
+    }
+    // A removed paragraph mark (deleted on accept, inserted on reject) merges the paragraph with the next one.
+    const mergeMark = mode === 'accept' ? /<w:pPr>[\s\S]*<w:rPr>[\s\S]*<w:del\b[^>]*\/>[\s\S]*<\/w:pPr>/
+      : mode === 'reject' ? /<w:pPr>[\s\S]*<w:rPr>[\s\S]*<w:ins\b[^>]*\/>[\s\S]*<\/w:pPr>/ : null;
+    let out = '';
+    for (const m of x.matchAll(/<w:p(?:\s[^>]*)?\/>|<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g)) {
+      const inner = m[1] ?? '';
+      const pPr = /<w:pPr>[\s\S]*?<\/w:pPr>/.exec(inner)?.[0] ?? '';
+      const content = inner.replace(/<w:pPr>[\s\S]*?<\/w:pPr>/, '');
+      for (const t of content.matchAll(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>/g)) {
+        out += t[0] === '<w:tab/>' ? '\t' : t[0] === '<w:br/>' ? '\n' : decodeXml(t[1] ?? '');
+      }
+      if (!(mergeMark && mergeMark.test(pPr))) out += '\n';
+    }
+    return out.replace(/\n$/, '');
+  }
+
+  async function parts(buf: Buffer): Promise<Map<string, Uint8Array>> {
+    const zip = await JSZip.loadAsync(buf);
+    const out = new Map<string, Uint8Array>();
+    for (const f of Object.values(zip.files)) if (!f.dir) out.set(f.name, await f.async('uint8array'));
+    return out;
+  }
+
+  it('applies tracked changes in place, keeping formatting and every other part untouched', async () => {
+    const original = await fixtureDocx();
+    const before = await parts(original);
+    const docBefore = Buffer.from(before.get('word/document.xml')!).toString('utf8');
+    const plain = view(docBefore, 'plain');
+    expect(plain).toContain("The Supplier's total liability shall not exceed the fees paid");
+
+    const out = await applyRedlineToDocx({
+      original, author: AUTHOR, date: DATE,
+      changes: [
+        { original: 'within 60 days', replacement: 'within 30 days', label: 'Payment' },
+        {
+          original: "Supplier's total liability shall not exceed the fees paid in the month",
+          replacement: "Supplier's aggregate liability is capped at the fees paid in the 12 months", label: 'Liability',
+        },
+        // mammoth-style text: paragraphs separated by a blank line
+        { original: "may terminate this Agreement\n\non ninety days' notice", replacement: "may terminate on thirty days' notice\n\nNotice must be given", label: 'Termination' },
+        { original: 'the laws of England', replacement: 'the laws of the State of New York', label: 'Governing law' },
+        { original: null, replacement: 'Data protection. The Supplier processes personal data only on documented instructions.', label: 'DPA' },
+        { original: 'Text that does not exist in the contract', replacement: 'x', label: 'Ghost rule' },
+        { original: 'within 60 days of invoice', replacement: 'overlaps the first change', label: 'Overlap' },
+      ],
+    });
+    expect(out.applied).toBe(5);
+    expect(out.unmatched).toEqual(['Ghost rule', 'Overlap']);
+
+    const after = await parts(out.buffer);
+    expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
+    for (const [name, bytes] of before) {
+      if (name === 'word/document.xml' || name === 'word/settings.xml') continue;
+      expect(Buffer.from(after.get(name)!).equals(Buffer.from(bytes)), `${name} unchanged`).toBe(true);
+    }
+    expect(before.has('word/styles.xml') && before.has('word/numbering.xml')).toBe(true);
+
+    const doc = Buffer.from(after.get('word/document.xml')!).toString('utf8');
+    const settings = Buffer.from(after.get('word/settings.xml')!).toString('utf8');
+    expect(settings).toMatch(/<w:trackRevisions\/>/);
+    expect(doc.startsWith('<?xml')).toBe(true);
+
+    // Untouched paragraphs are byte-identical, formatting included.
+    const heading = /<w:p>(?:(?!<\/w:p>)[\s\S])*MASTER SERVICES AGREEMENT[\s\S]*?<\/w:p>/.exec(docBefore)![0];
+    expect(heading).toContain('<w:b/>');
+    expect(doc).toContain(heading);
+    expect(doc).toMatch(/<w:numPr>/);
+    // Bold "Liability." stays a plain bold run; deleted pieces keep their own bold / italic w:rPr.
+    expect(doc).toMatch(/<w:r><w:rPr><w:b\/><w:bCs\/><\/w:rPr><w:t xml:space="preserve">Liability\.<\/w:t><\/w:r>/);
+    const liabilityDel = /<w:del [^>]*>(?:(?!<\/w:del>)[\s\S])*total liability[\s\S]*?<\/w:del>/.exec(doc)![0];
+    expect(liabilityDel).toContain('<w:r><w:rPr><w:b/><w:bCs/></w:rPr><w:delText xml:space="preserve">total liability</w:delText></w:r>');
+    expect(liabilityDel).toContain('<w:r><w:rPr><w:i/><w:iCs/></w:rPr><w:delText xml:space="preserve"> shall not exceed</w:delText></w:r>');
+    expect(liabilityDel).toContain('<w:r><w:delText xml:space="preserve"> the fees paid in the month</w:delText></w:r>');
+    // Split run: the untouched head of the plain run stays a normal w:t.
+    expect(doc).toContain('<w:t xml:space="preserve"> The </w:t>');
+    expect(doc).toContain('<w:delText xml:space="preserve">within 60 days</w:delText>');
+    expect(doc).toContain('<w:t xml:space="preserve"> before the claim.</w:t>');
+    expect(doc).toMatch(new RegExp(`<w:del w:id="\\d+" w:author="${AUTHOR}" w:date="2026-03-04T05:06:07Z">`));
+    expect(doc).toMatch(new RegExp(`<w:ins w:id="\\d+" w:author="${AUTHOR}" w:date="2026-03-04T05:06:07Z">`));
+    // Paragraph mark between the two termination paragraphs is deleted; the 2-paragraph replacement adds one.
+    expect(doc).toMatch(/<w:pPr><w:rPr><w:del w:id="\d+"[^>]*\/><\/w:rPr><\/w:pPr>/);
+    expect(doc).toMatch(/<w:pPr><w:rPr><w:ins w:id="\d+"[^>]*\/><\/w:rPr><\/w:pPr>/);
+    // The table-cell change stays in its cell.
+    expect(doc).toMatch(/<w:tc>(?:(?!<\/w:tc>)[\s\S])*<w:delText[^>]*>the laws of England<\/w:delText>[\s\S]*?the laws of the State of New York[\s\S]*?<\/w:tc>/);
+
+    const ids = [...doc.matchAll(/<w:(?:ins|del) w:id="(\d+)"/g)].map((m) => m[1]);
+    expect(ids.length).toBeGreaterThan(8);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    expect(view(doc, 'reject')).toBe(plain);
+    const expected = plain
+      .replace('within 60 days', 'within 30 days')
+      .replace("Supplier's total liability shall not exceed the fees paid in the month", "Supplier's aggregate liability is capped at the fees paid in the 12 months")
+      .replace("may terminate this Agreement\non ninety days' notice", "may terminate on thirty days' notice\nNotice must be given")
+      .replace('the laws of England', 'the laws of the State of New York')
+      + '\nData protection. The Supplier processes personal data only on documented instructions.';
+    expect(view(doc, 'accept')).toBe(expected);
+
+    // mammoth (what ingestion uses) still reads the result; it shows insertions and drops deletions.
+    const retrieval = await import('@edura/retrieval').catch(() => null);
+    if (retrieval) {
+      const mammoth = await retrieval.parseDocument(out.buffer, 'docx');
+      expect(mammoth.text).toContain('the laws of the State of New York');
+      expect(mammoth.text).toContain('Notice must be given in writing.');
+      expect(mammoth.text).not.toContain('the laws of England');
+    }
+  });
+
+  it('enables existing trackRevisions settings and avoids existing revision ids', async () => {
+    const zip = await JSZip.loadAsync(await fixtureDocx());
+    const docXml = (await zip.file('word/document.xml')!.async('string'))
+      .replace('Signed by the parties.', 'Signed by the</w:t></w:r><w:ins w:id="41" w:author="Other" w:date="2025-01-01T00:00:00Z"><w:r><w:t xml:space="preserve"> parties.');
+    zip.file('word/document.xml', docXml.replace(/(<w:t xml:space="preserve"> parties\.)<\/w:t><\/w:r>/, '$1</w:t></w:r></w:ins>'));
+    const settings = (await zip.file('word/settings.xml')!.async('string')).replace(/<w:trackRevisions[^>]*\/>/, '');
+    zip.file('word/settings.xml', settings.replace(/(<w:settings\b[^>]*>)/, '$1<w:zoom w:percent="100"/><w:trackRevisions w:val="false"/>'));
+    const input = await zip.generateAsync({ type: 'nodebuffer' });
+    // valid xml for our fixture?
+    expect(docXml.split('<w:ins w:id="41"').length).toBe(2);
+
+    const out = await applyRedlineToDocx({ original: input, author: AUTHOR, changes: [{ original: 'Signed by the parties', replacement: 'Executed by both parties' }] });
+    expect(out.applied).toBe(1);
+    const o = await JSZip.loadAsync(out.buffer);
+    const doc = await o.file('word/document.xml')!.async('string');
+    const s = await o.file('word/settings.xml')!.async('string');
+    expect(s).toContain('<w:zoom w:percent="100"/><w:trackRevisions/>');
+    const ids = [...doc.matchAll(/<w:(?:ins|del) w:id="(\d+)"/g)].map((m) => Number(m[1]));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter((i) => i !== 41).every((i) => i > 41)).toBe(true);
+    // Deleting text inside someone else's insertion nests w:del in that w:ins; our insertion is not nested.
+    expect(doc).toMatch(/<w:ins w:id="41"[^>]*><w:del [^>]*><w:r><w:delText xml:space="preserve"> parties<\/w:delText>/);
+    expect(doc).not.toMatch(/<w:ins w:id="41"[^>]*>(?:(?!<\/w:ins>)[\s\S])*<w:ins /);
+    expect(view(doc, 'accept')).toContain('Executed by both parties.');
+  });
+
+  it('rejects input that is not a docx so the caller can fall back', async () => {
+    await expect(applyRedlineToDocx({ original: Buffer.from('plain text'), changes: [] })).rejects.toThrow();
   });
 });
 

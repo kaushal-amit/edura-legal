@@ -214,6 +214,18 @@ describe('verifyCitations', () => {
     const [m] = await verifyCitations(buildCitations(mixed, r), r, { usage });
     expect(m!.verification).toBe('partial');
   });
+
+  it('returns each statement with its own verdict in checks', async () => {
+    const r = new CitationRegistry();
+    r.addChunk(chunk('a', 'Liability of each party is capped at USD 5,000,000 in aggregate. Customer may terminate within 60 days of a Change of Control of Supplier.'));
+    const answer = 'The liability cap is USD 5,000,000 in aggregate [[c:1]]. The agreement is governed by Delaware law and renews yearly [[c:1]].';
+    const [c] = await verifyCitations(buildCitations(answer, r), r, { usage });
+    expect(c!.verification).toBe('partial');
+    expect(c!.checks).toEqual([
+      { claim: 'The liability cap is USD 5,000,000 in aggregate.', verification: 'verified' },
+      { claim: 'The agreement is governed by Delaware law and renews yearly.', verification: 'unsupported' },
+    ]);
+  });
 });
 
 describe('several markers in one sentence', () => {

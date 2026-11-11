@@ -105,8 +105,29 @@ function CitationDetail({ citation }: { citation: Citation }) {
         <Badge tone={TONE[citation.verification]}>{VERIFICATION_LABEL[citation.verification]}</Badge>
         <span className="text-xs text-fg-subtle">Citation {citation.index}</span>
       </div>
+      {citation.checks && (citation.checks.length > 1 || citation.checks.some((c) => c.verification !== 'verified')) && (
+        <StatementChecks checks={citation.checks} />
+      )}
       {citation.target.kind === 'file' ? <FilePassage citation={citation} target={citation.target} /> : <SourceSnippet citation={citation} target={citation.target} />}
     </div>
+  );
+}
+
+/** Each statement that cites this source with its own verdict; statements that are not fully verified come first. */
+function StatementChecks({ checks }: { checks: NonNullable<Citation['checks']> }) {
+  const sorted = [...checks].sort((a, b) => Number(a.verification === 'verified') - Number(b.verification === 'verified'));
+  return (
+    <section aria-labelledby="statement-checks-heading" className="shrink-0 border-b border-border px-4 py-3">
+      <h3 id="statement-checks-heading" className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">Statements citing this source</h3>
+      <ul className="mt-2 max-h-60 space-y-2.5 overflow-y-auto">
+        {sorted.map((check, i) => (
+          <li key={i} className="flex items-start gap-2.5">
+            <Badge tone={TONE[check.verification]} className="mt-0.5 shrink-0">{VERIFICATION_LABEL[check.verification]}</Badge>
+            <p title={check.claim} className="line-clamp-3 min-w-0 text-[13px] leading-relaxed text-fg">{check.claim}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

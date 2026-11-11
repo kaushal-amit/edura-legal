@@ -142,7 +142,8 @@ export class AdminController {
       throw new BadRequestException(`The IP allow-list must include your current address (${auth.ip ?? 'unknown'})`);
     }
     const before = normalizeSettings(auth.workspace.settings);
-    await getDb().update(workspaces).set({ settings: next }).where(eq(workspaces.id, auth.workspace.id));
+    // Merge rather than replace, so keys owned by other modules (e.g. roi from /insights/roi) survive.
+    await getDb().update(workspaces).set({ settings: sql`${workspaces.settings} || ${JSON.stringify(next)}::jsonb` }).where(eq(workspaces.id, auth.workspace.id));
     const changed = (Object.keys(next) as Array<keyof WorkspaceSettings>)
       .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
     await this.audit.log(auth, 'admin.settings', { type: 'workspace', id: auth.workspace.id }, { changed });

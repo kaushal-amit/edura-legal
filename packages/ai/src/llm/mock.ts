@@ -298,7 +298,10 @@ export class MockProvider implements LLMProvider {
     const toolUses: ToolUse[] = [];
     let text = '';
 
-    switch (req.task) {
+    // Generic deterministic reply supplied by the caller (Phase 2 modules).
+    if (mock.reply !== undefined && !req.tools?.length) {
+      text = typeof mock.reply === 'string' ? mock.reply : JSON.stringify(mock.reply);
+    } else switch (req.task) {
       case 'assist': {
         const mode = String(mock.mode ?? 'auto');
         const kind = mode === 'auto' ? wantsKind(query) : (mode as 'answer' | 'draft' | 'plan');

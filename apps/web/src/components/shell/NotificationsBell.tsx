@@ -1,0 +1,168 @@
+'use client';
+// Phase 2 — owned by the Matters agent. Bell + unread count in the sidebar header; popover with live updates.
+import * as React from 'react';
+import { useRouter } from 'next/navigation';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, CheckCheck, Circle } from 'lucide-react';
+import { toast } from 'sonner';
+import type { NotificationDTO, NotificationListDTO } from '@edura/shared';
+import { Button, Popover, PopoverContent, PopoverTrigger, Skeleton, Tooltip } from '@/components/ui';
+import { api, streamEvents } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+const KEY = ['notifications'];
+
+function ago(iso: string): string {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** Subscribes to /notifications/stream (SSE) and refreshes the list on each event; reconnects with backoff. */
+function useNotificationStream(onEvent: (n: NotificationDTO) => void) {
+  const cb = React.useRef(onEvent);
+  cb.current = onEvent;
+  React.useEffect(() => {
+    const ctrl = new AbortController();
+    let delay = 3000;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const connect = async () => {
+      try {
+        for await (const e of streamEvents('/notifications/stream', { method: 'GET', signal: ctrl.signal })) {
+          delay = 3000;
+          const ev = e as unknown as { type: string; notification?: NotificationDTO };
+          if (ev.type === 'notification' && ev.notification) cb.current(ev.notification);
+        }
+      } catch { /* network error or abort */ }
+      if (!ctrl.signal.aborted) {
+        timer = setTimeout(() => void connect(), delay);
+        delay = Math.min(delay * 2, 60_000);
+      }
+    };
+    void connect();
+    return () => { ctrl.abort(); if (timer) clearTimeout(timer); };
+  }, []);
+}
+
+export function NotificationsBell({ collapsed }: { collapsed?: boolean }) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const [open, setOpen] = React.useState(false);
+  const list = useQuery({
+    queryKey: KEY,
+    queryFn: () => api.get<NotificationListDTO>('/notifications?limit=30'),
+    refetchInterval: 60_000,
+    staleTime: 10_000,
+  });
+
+  useNotificationStream((n) => {
+    qc.invalidateQueries({ queryKey: KEY });
+    // Live task / comment changes may affect the open matter views too.
+    if (n.kind.startsWith('task.') || n.kind.startsWith('comment.')) qc.invalidateQueries({ queryKey: ['matter'] });
+    toast(n.title, {
+      description: n.body ? (n.body.length > 120 ? n.body.slice(0, 117) + '...' : n.body) : undefined,
+      action: n.link ? { label: 'Open', onClick: () => router.push(n.link!) } : undefined,
+    });
+  });
+
+  const markRead = useMutation({
+    mutationFn: (id: string) => api.post<NotificationDTO>(`/notifications/${id}/read`),
+    onMutate: (id) => {
+      qc.setQueryData<NotificationListDTO>(KEY, (old) => old && ({
+        unreadCount: Math.max(0, old.unreadCount - (old.items.some((x) => x.id === id && !x.readAt) ? 1 : 0)),
+        items: old.items.map((x) => (x.id === id ? { ...x, readAt: x.readAt ?? new Date().toISOString() } : x)),
+      }));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+  const readAll = useMutation({
+    mutationFn: () => api.post('/notifications/read-all'),
+    onMutate: () => {
+      qc.setQueryData<NotificationListDTO>(KEY, (old) => old && ({ unreadCount: 0, items: old.items.map((x) => ({ ...x, readAt: x.readAt ?? new Date().toISOString() })) }));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+  });
+
+  const unread = list.data?.unreadCount ?? 0;
+  const items = list.data?.items ?? [];
+
+  const openItem = (n: NotificationDTO) => {
+    if (!n.readAt) markRead.mutate(n.id);
+    setOpen(false);
+    if (n.link) router.push(n.link);
+  };
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <Tooltip content={unread ? `${unread} unread notification${unread === 1 ? '' : 's'}` : 'Notifications'} side={collapsed ? 'right' : 'bottom'}>
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} className="relative">
+            <Bell className="h-4 w-4" />
+            {unread > 0 && (
+              <span className="absolute right-0.5 top-0.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-accent-fg">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </Button>
+        </PopoverTrigger>
+      </Tooltip>
+      <PopoverContent align="start" className="w-[360px] p-0">
+        <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+          <span className="font-display text-[15px]">Notifications</span>
+          <Button variant="ghost" size="sm" onClick={() => readAll.mutate()} disabled={!unread}>
+            <CheckCheck className="h-3.5 w-3.5" />Mark all read
+          </Button>
+        </div>
+        <div className="max-h-[420px] overflow-auto">
+          {list.isLoading ? (
+            <div className="space-y-2 p-3"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div>
+          ) : list.isError ? (
+            <p className="p-4 text-[13px] text-fg-muted">Could not load notifications.</p>
+          ) : items.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <Bell className="h-6 w-6 text-fg-subtle" />
+              <p className="text-[13px] text-fg-muted">You&apos;re all caught up.</p>
+              <p className="text-[12px] text-fg-subtle">Task assignments, review requests, mentions and reminders appear here.</p>
+            </div>
+          ) : (
+            <ul role="list">
+              {items.map((n) => (
+                <li key={n.id} className="group relative border-b border-border last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => openItem(n)}
+                    className={cn('flex w-full gap-2.5 px-3 py-2.5 pr-9 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none', !n.readAt && 'bg-accent-soft/40')}
+                  >
+                    <span className="mt-1.5 shrink-0">
+                      <Circle className={cn('h-2 w-2', n.readAt ? 'text-transparent' : 'fill-accent text-accent')} aria-label={n.readAt ? undefined : 'Unread'} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn('block text-[13px] leading-snug', !n.readAt && 'font-medium')}>{n.title}</span>
+                      {n.body && <span className="mt-0.5 line-clamp-2 block text-[12px] text-fg-muted">{n.body}</span>}
+                      <span className="mt-1 block text-[11px] text-fg-subtle">{ago(n.createdAt)}</span>
+                    </span>
+                  </button>
+                  {!n.readAt && (
+                    <Tooltip content="Mark read">
+                      <button
+                        type="button"
+                        onClick={() => markRead.mutate(n.id)}
+                        aria-label={`Mark "${n.title}" read`}
+                        className="absolute right-2 top-2.5 rounded p-1 text-fg-subtle opacity-0 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <CheckCheck className="h-3.5 w-3.5" />
+                      </button>
+                    </Tooltip>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

@@ -1,6 +1,6 @@
 import { defineConfig } from 'drizzle-kit';
 export default defineConfig({
-  schema: './src/schema.ts',
+  schema: ['./src/schema.ts', './src/schema-phase2.ts'],
   out: './drizzle',
   dialect: 'postgresql',
   dbCredentials: { url: process.env.DATABASE_URL ?? 'postgres://edura:edura@localhost:5433/edura' },

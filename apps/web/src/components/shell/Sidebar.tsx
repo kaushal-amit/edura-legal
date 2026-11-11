@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  BookMarked, Bot, FolderLock, LogOut, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+  BookMarked, Bot, Briefcase, FileSignature, FolderLock, Handshake, LineChart, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
   Pencil, Settings, SquarePen, Sun, Trash2, Users, Workflow,
 } from 'lucide-react';
 import type { MeDTO, ThreadSummaryDTO } from '@edura/shared';
@@ -16,13 +16,21 @@ import { cn } from '@/lib/utils';
 import {
   Button, Dialog, DialogContent, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Skeleton, Spinner, Tooltip,
 } from '@/components/ui';
+import { NotificationsBell } from './NotificationsBell';
 
-const NAV = [
+type NavItem = { href: string; label: string; icon: typeof Bot; match: (p: string) => boolean; guest?: boolean; admin?: boolean };
+const NAV: NavItem[] = [
   { href: '/', label: 'Assist', icon: MessagesSquare, match: (p: string) => p === '/' || p.startsWith('/t/') },
   { href: '/vault', label: 'Vault', icon: FolderLock, match: (p: string) => p.startsWith('/vault') },
   { href: '/workflows', label: 'Workflows', icon: Workflow, match: (p: string) => p.startsWith('/workflows') },
   { href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
   { href: '/library', label: 'Library', icon: BookMarked, match: (p: string) => p.startsWith('/library') },
+  // Phase 2
+  { href: '/matters', label: 'Matters', icon: Briefcase, match: (p: string) => p.startsWith('/matters'), guest: true },
+  { href: '/contracts', label: 'Contracts', icon: FileSignature, match: (p: string) => p.startsWith('/contracts') },
+  { href: '/spaces', label: 'Spaces', icon: Handshake, match: (p: string) => p.startsWith('/spaces'), guest: true },
+  { href: '/watch', label: 'Watch', icon: Radar, match: (p: string) => p.startsWith('/watch') },
+  { href: '/insights', label: 'Insights', icon: LineChart, match: (p: string) => p.startsWith('/insights'), admin: true },
 ];
 
 function initials(name: string): string {
@@ -32,7 +40,10 @@ function initials(name: string): string {
 export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; collapsed: boolean; onToggle?: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
   const { theme, toggle } = useTheme();
-  const canCreate = me.role !== 'viewer';
+  const canCreate = me.role !== 'viewer' && me.role !== 'guest';
+  const isAdmin = me.role === 'owner' || me.role === 'admin';
+  // Guests (external collaborators) only see the guest-enabled areas.
+  const nav = NAV.filter((n) => (me.role === 'guest' ? n.guest : true) && (!n.admin || isAdmin));
 
   const item = (active: boolean) =>
     cn(
@@ -51,6 +62,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
             Edura
           </Link>
         )}
+        {!collapsed && <NotificationsBell />}
         {onToggle && (
           <Tooltip content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
             <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
@@ -77,7 +89,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
             </Link>,
           )}
         <ul className="flex flex-col gap-0.5">
-          {NAV.map(({ href, label, icon: Icon, match }) => {
+          {nav.map(({ href, label, icon: Icon, match }) => {
             const active = match(pathname);
             return (
               <li key={href}>

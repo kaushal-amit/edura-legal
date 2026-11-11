@@ -11,12 +11,13 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@edura/shared": "workspace:*",
+    "@edura/ai": "workspace:*",
     "@edura/db": "workspace:*",
     "@edura/queue": "workspace:*",
     "@edura/retrieval": "workspace:*",
-    "@edura/ai": "workspace:*",
+    "@edura/shared": "workspace:*",
     "bullmq": "^5.56.0",
+    "cron-parser": "^5.10.4",
     "pino": "^9.7.0"
   },
   "devDependencies": {

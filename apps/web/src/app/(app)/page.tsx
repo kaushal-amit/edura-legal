@@ -10,6 +10,7 @@ import { threadUrlWithPrompt, usePromptDraft } from '@/lib/assist';
 import { useMe } from '@/lib/hooks';
 import { Card, Skeleton } from '@/components/ui';
 import { PromptBox } from '@/components/assist/PromptBox';
+import { GuestRedirect } from '@/components/spaces/GuestRedirect';
 
 const STARTERS = [
   { label: 'Summarise a contract', prompt: 'Summarise the key commercial terms, termination rights and liability caps in the attached agreement. Cite the clause for each point.' },
@@ -58,6 +59,7 @@ export default function AssistHome() {
 
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-12 pt-[9vh] sm:px-8">
+      <GuestRedirect />
       <h1 className="text-center font-display text-[32px] sm:text-[38px]">
         {hour === null ? <span className="invisible">Welcome</span> : <>{greeting(hour)}{firstName ? `, ${firstName}` : ''}</>}
       </h1>

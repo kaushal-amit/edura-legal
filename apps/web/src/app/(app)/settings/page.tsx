@@ -1,13 +1,17 @@
 'use client';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BarChart3, Brain, ScrollText, SlidersHorizontal, UserRound, Users } from 'lucide-react';
+import { BarChart3, Brain, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users } from 'lucide-react';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { PageHeader, Skeleton } from '@/components/ui';
 import { MemorySection, ProfileSection } from '@/components/settings/ProfileMemory';
 import { MembersSection, WorkspaceSettingsSection } from '@/components/settings/AdminSections';
 import { AuditSection, UsageSection } from '@/components/settings/AuditUsage';
+// Phase 2 sections (one file per owning agent)
+import { GroupsWallsSection } from '@/components/settings/GroupsWallsSection';
+import { ConnectorsSection } from '@/components/settings/ConnectorsSection';
+import { IdentitySection } from '@/components/settings/IdentitySection';
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: UserRound, admin: false },
@@ -16,6 +20,9 @@ const TABS = [
   { id: 'workspace', label: 'Workspace', icon: SlidersHorizontal, admin: true },
   { id: 'audit', label: 'Audit log', icon: ScrollText, admin: true },
   { id: 'usage', label: 'Usage', icon: BarChart3, admin: true },
+  { id: 'groups', label: 'Groups & walls', icon: ShieldBan, admin: true },
+  { id: 'connectors', label: 'Connectors', icon: Plug, admin: true },
+  { id: 'identity', label: 'SSO & SCIM', icon: KeyRound, admin: true },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -70,13 +77,16 @@ function Settings() {
           {workspace.map(link)}
         </div>
         <div role="tabpanel" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
-          <div className={cn('mx-auto w-full', tab === 'audit' || tab === 'usage' || tab === 'members' ? 'max-w-[1040px]' : 'max-w-[820px]')}>
+          <div className={cn('mx-auto w-full', tab === 'audit' || tab === 'usage' || tab === 'members' || tab === 'groups' || tab === 'connectors' ? 'max-w-[1040px]' : 'max-w-[820px]')}>
             {tab === 'profile' && <ProfileSection me={me.data} />}
             {tab === 'memory' && <MemorySection me={me.data} />}
             {tab === 'members' && <MembersSection me={me.data} />}
             {tab === 'workspace' && <WorkspaceSettingsSection />}
             {tab === 'audit' && <AuditSection />}
             {tab === 'usage' && <UsageSection />}
+            {tab === 'groups' && <GroupsWallsSection />}
+            {tab === 'connectors' && <ConnectorsSection />}
+            {tab === 'identity' && <IdentitySection />}
           </div>
         </div>
       </div>

@@ -4,8 +4,13 @@ import {
   agentRuns, and, closeDb, eq, files, getDb, gridCells, inArray, loadEnv, lt, ne, threads, workspaces,
 } from '@edura/db';
 import {
-  QUEUES, channel, publish, redisConnection, type AgentJob, type GridJob, type IngestJob,
+  QUEUES, channel, publish, redisConnection, tryLock, type AgentJob, type ContractJob, type GridJob, type IngestJob, type WatchJob,
 } from '@edura/queue';
+// Phase 2 handlers (one file per module, owned by that module's agent).
+import * as contractsHandler from './handlers/contracts.js';
+import * as mattersHandler from './handlers/matters.js';
+import * as schedulesHandler from './handlers/schedules.js';
+import * as watchHandler from './handlers/watch.js';
 import { deleteFile, ingestFile } from '@edura/retrieval';
 import { executeAgentRun, planAgentRun, runGridCell, summarizeFile } from '@edura/ai';
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
@@ -210,12 +215,34 @@ async function main(): Promise<void> {
       connection, concurrency: Number(process.env.AGENT_CONCURRENCY ?? 4),
       lockDuration: 5 * 60 * 1000,
     }), 'agent'),
+    attach(new Worker<ContractJob>(QUEUES.contract, contractsHandler.process, {
+      connection, concurrency: Number(process.env.CONTRACT_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
+    }), 'contract'),
+    attach(new Worker<WatchJob>(QUEUES.watch, watchHandler.process, {
+      connection, concurrency: Number(process.env.WATCH_JOB_CONCURRENCY ?? 2),
+    }), 'watch'),
   ];
   log.info({ queues: Object.values(QUEUES) }, 'worker started');
 
   const sweep = () => retentionSweep().catch((e) => log.error({ err: errMsg(e) }, 'retention sweep failed'));
   const firstSweep = setTimeout(sweep, 30_000);
   const sweeper = setInterval(sweep, RETENTION_INTERVAL_MS);
+
+  // Phase 2 periodic work: each module's tick() about once a minute, one worker at a time.
+  const tickers: Record<string, { tick(now: Date): Promise<void> }> = {
+    contracts: contractsHandler, matters: mattersHandler, schedules: schedulesHandler, watch: watchHandler,
+  };
+  const runTicks = async () => {
+    for (const [name, mod] of Object.entries(tickers)) {
+      try {
+        if (await tryLock('tick:' + name, 55)) await mod.tick(new Date());
+      } catch (e) {
+        log.error({ ticker: name, err: errMsg(e) }, 'tick failed');
+      }
+    }
+  };
+  const ticker = setInterval(() => void runTicks(), 60_000);
+  const firstTick = setTimeout(() => void runTicks(), 5_000);
 
   let stopping = false;
   const shutdown = async (signal: string) => {
@@ -224,6 +251,8 @@ async function main(): Promise<void> {
     log.info({ signal }, 'shutting down');
     clearTimeout(firstSweep);
     clearInterval(sweeper);
+    clearTimeout(firstTick);
+    clearInterval(ticker);
     const force = setTimeout(() => { log.error('forced exit after timeout'); process.exit(1); }, 30_000);
     force.unref();
     try {

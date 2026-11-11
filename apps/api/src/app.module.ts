@@ -13,6 +13,18 @@ import { ProjectsController } from './projects/projects.controller.js';
 import { SourcesController } from './sources/sources.controller.js';
 import { ThreadsController } from './threads/threads.controller.js';
 import { WorkflowsController } from './workflows/workflows.controller.js';
+// Phase 2
+import { SpacesModule } from './spaces/spaces.module.js';
+import { GroupsModule } from './groups/groups.module.js';
+import { MattersModule } from './matters/matters.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
+import { ContractsModule } from './contracts/contracts.module.js';
+import { WatchModule } from './watch/watch.module.js';
+import { InsightsModule } from './insights/insights.module.js';
+import { ConnectorsModule } from './connectors/connectors.module.js';
+import { SchedulesModule } from './schedules/schedules.module.js';
+import { SsoModule } from './sso/sso.module.js';
+import { ScimModule } from './scim/scim.module.js';
 
 @Module({ controllers: [AuthController] })
 export class AuthModule {}
@@ -45,6 +57,7 @@ export class HealthModule {}
   imports: [
     CommonModule, AuthModule, ThreadsModule, AssistModule, ProjectsModule, FilesModule, GridsModule,
     WorkflowsModule, AgentsModule, SourcesModule, LibraryModule, MemoriesModule, AdminModule, HealthModule,
+    SpacesModule, GroupsModule, MattersModule, NotificationsModule, ContractsModule, WatchModule, InsightsModule, ConnectorsModule, SchedulesModule, SsoModule, ScimModule,
   ],
 })
 export class AppModule {}

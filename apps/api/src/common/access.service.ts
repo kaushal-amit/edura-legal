@@ -1,13 +1,15 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  agentRuns, and, eq, files, getDb, grids, inArray, memberships, projects, shares, threads, users, workflows,
+  agentRuns, and, contracts, contractVersions, eq, files, getDb, grids, inArray, memberships, projects, shares, threads, users, workflows,
 } from '@edura/db';
 import type { QueryContext, SharePermission } from '@edura/shared';
+import { spacePermission, wallBlocks, type ScreenedType } from './screening.js';
 import { isAdminRole, type AuthContext } from './types.js';
 
 export type Need = 'view' | 'edit' | 'owner';
 export type Permission = 'owner' | 'admin' | SharePermission;
-type ShareType = 'thread' | 'project' | 'grid' | 'workflow';
+/** Resource types that can carry `shares` rows (Phase 2 adds matter / contract / space). */
+export type ShareType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -33,12 +35,34 @@ export class AccessService {
     return row?.permission ?? null;
   }
 
+  /**
+   * Order: ethical wall (blocks everything) → owner → workspace admin → share row → space grant.
+   * Guests are never treated as admins and only reach resources through spaces or explicit shares.
+   */
   private async resolve(
     auth: AuthContext, type: ShareType, resourceId: string, ownerId: string | null,
   ): Promise<Permission | null> {
+    if (await wallBlocks(auth, type as ScreenedType, resourceId)) return null;
     if (ownerId && ownerId === auth.user.id) return 'owner';
     if (isAdminRole(auth.role)) return 'admin';
-    return this.sharePermission(type, resourceId, auth.user.id);
+    const shared = await this.sharePermission(type, resourceId, auth.user.id);
+    const viaSpace = await spacePermission(auth, type as ScreenedType, resourceId);
+    if (shared === 'edit' || viaSpace === 'edit') return 'edit';
+    return shared ?? viaSpace;
+  }
+
+  /**
+   * Phase 2 generic check for module resources (matter, contract, space, …). Caller loads the row
+   * (already scoped to auth.workspace.id) and passes its owner. 404 when no access, 403 when too little.
+   */
+  async resource(auth: AuthContext, type: ShareType, resourceId: string, ownerId: string | null, need: Need = 'view', what = 'Resource'): Promise<Permission> {
+    assertUuid(resourceId, what);
+    return this.check(await this.resolve(auth, type, resourceId, ownerId), need, what);
+  }
+
+  /** Like resource() but returns null instead of throwing (for filtering lists). */
+  async permissionFor(auth: AuthContext, type: ShareType, resourceId: string, ownerId: string | null): Promise<Permission | null> {
+    return this.resolve(auth, type, resourceId, ownerId);
   }
 
   private check(p: Permission | null, need: Need, what: string): Permission {
@@ -62,8 +86,8 @@ export class AccessService {
       .where(and(eq(projects.id, id), eq(projects.workspaceId, auth.workspace.id))).limit(1);
     if (!project) throw new NotFoundException('Project not found');
     let p = await this.resolve(auth, 'project', id, project.ownerId);
-    // Knowledge-base projects are readable by everyone in the workspace.
-    if (!p && project.isKnowledgeBase) p = 'view';
+    // Knowledge-base projects are readable by internal members, unless an ethical wall screens them.
+    if (!p && project.isKnowledgeBase && auth.role !== 'guest' && !(await wallBlocks(auth, 'project', id))) p = 'view';
     const permission = this.check(p, need, 'Project');
     return { project, permission };
   }
@@ -73,22 +97,31 @@ export class AccessService {
     const [file] = await getDb().select().from(files)
       .where(and(eq(files.id, id), eq(files.workspaceId, auth.workspace.id))).limit(1);
     if (!file) throw new NotFoundException('File not found');
-    let permission: Permission;
+    let p: Permission | null = null;
     if (file.projectId) {
       const viaProject = await this.project(auth, file.projectId, 'view').catch(() => null);
-      let p: Permission | null = viaProject?.permission ?? null;
+      p = viaProject?.permission ?? null;
       // The uploader may always manage their own upload while they can still see the project.
       if (p && file.uploadedBy === auth.user.id && p === 'view') p = need === 'view' ? p : 'edit';
-      permission = this.check(p, need, 'File');
     } else if (file.threadId) {
       const viaThread = await this.thread(auth, file.threadId, 'view').catch(() => null);
-      let p: Permission | null = viaThread?.permission ?? null;
+      p = viaThread?.permission ?? null;
       if (!p && file.uploadedBy === auth.user.id) p = 'owner';
-      permission = this.check(p, need, 'File');
     } else {
-      const p: Permission | null = file.uploadedBy === auth.user.id ? 'owner' : isAdminRole(auth.role) ? 'admin' : null;
-      permission = this.check(p, need, 'File');
+      p = file.uploadedBy === auth.user.id ? 'owner' : isAdminRole(auth.role) ? 'admin' : null;
     }
+    if (!p) {
+      // Phase 2: a contract's files (any version) are also reachable through the contract itself, so someone
+      // who can see the contract (share, space grant, matter) can read its text even without the Vault project.
+      const [c] = await getDb().select({ id: contracts.id, ownerId: contracts.ownerId }).from(contracts)
+        .innerJoin(contractVersions, eq(contractVersions.contractId, contracts.id))
+        .where(and(eq(contractVersions.fileId, id), eq(contracts.workspaceId, auth.workspace.id))).limit(1);
+      if (c) {
+        const cp = await this.resolve(auth, 'contract', c.id, c.ownerId);
+        p = cp === 'owner' || cp === 'admin' ? 'edit' : cp;
+      }
+    }
+    const permission = this.check(p, need, 'File');
     return { file, permission };
   }
 

@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Press releases - RSS</title>
+    <link>https://ec.europa.eu/commission/presscorner/api/rss?language=en</link>
+    <description>Search={format=RSS,size=10}</description>
+    <language>en</language>
+    <copyright>Copyright European Commission DG COMM</copyright>
+    <item>
+      <title>Commissioner Šuica delivers a keynote speech at the European Parliament event “Beyond promises: Building a Digital Future that Works for Children”</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/speech_26_2406</link>
+      <description>European Commission Speech Brussels, 10 Nov 2026 Dear Mr López-Istúriz White,Dear Co-Chairs, Ms Incir and Ms Vautmans,Honourable Members of the European Parliament,Prince Harry, Duke of Sussex,Dear families,La...</description>
+      <category>POLICY_AREA=JFRC,DEMOGRAPHY</category>
+      <pubDate>Tue, 10 Nov 2026 16:23:53 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/speech_26_2406</guid>
+    </item>
+    <item>
+      <title>Opening remarks by Commissioner Kubilius at the second board meeting of the EU-Ukraine drone alliance</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/speech_26_2398</link>
+      <description>European Commission Speech Brussels, 10 Nov 2026 Ladies and gentlemen,
+Welcome back.
+Since our first Board Meeting, the Alliance has turned ambition into action. Companies are signing up. Others outside this r...</description>
+      <category>POLICY_AREA=DEFENCE</category>
+      <pubDate>Tue, 10 Nov 2026 14:46:44 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/speech_26_2398</guid>
+    </item>
+    <item>
+      <title>Commissioner Šuica addresses the Senior Officials Meeting on the launch of the second iteration of the Action Plan of the Pact of the Mediterranean</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/speech_26_2395</link>
+      <description>European Commission Speech Brussels, 10 Nov 2026 Thank you, Michael, and Hélène,
+Dear Acting Secretary-General the Union for the Mediterranean, Ambassador Hajali,
+Dear Rapporteur of ARLEM, President Maupertuis...</description>
+      <category>POLICY_AREA=MED</category>
+      <pubDate>Tue, 10 Nov 2026 14:03:52 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/speech_26_2395</guid>
+    </item>
+    <item>
+      <title>Daily News 10 / 11 / 2026</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/mex_26_2394</link>
+      <description>European Commission Daily news Brussels, 10 Nov 2026 Commission greenlights final payment requests from Estonia and Luxembourg under NextGenerationEU for €190.6 million and €59 million respectively
+Today, the Euro...</description>
+      <category>POLICY_AREA=GENINFO</category>
+      <pubDate>Tue, 10 Nov 2026 10:40:27 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/mex_26_2394</guid>
+    </item>
+    <item>
+      <title>Statement by President von der Leyen with Bulgarian Prime Minister Radev</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2392</link>
+      <description>European Commission Statement Varna, 10 Nov 2026 Dear Prime Minister,
+Dear Rumen,
+I also want to express my deepest condolences to the victims of the multiple cars crash, the wounded, their families, but also ...</description>
+      <category>POLICY_AREA=PRESIDENCY</category>
+      <pubDate>Tue, 10 Nov 2026 09:22:38 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2392</guid>
+    </item>
+    <item>
+      <title>Updated Action Plan brings a total of 30 actions in one year under the Pact for the Mediterranean</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2391</link>
+      <description>European Commission Press release Brussels, 10 Nov 2026 One year after its launch, the Pact for the Mediterranean is delivering concrete benefits and new opportunities for citizens, businesses and communities on all shores of our shared sea.</description>
+      <category>POLICY_AREA=MED</category>
+      <pubDate>Tue, 10 Nov 2026 09:16:42 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2391</guid>
+    </item>
+    <item>
+      <title>Statement on today's meeting in Abu Dhabi between the EU, France, Germany, Italy, United Kingdom, Ukraine, United States and NATO</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2390</link>
+      <description>European Commission Statement Abu Dhabi, 10 Nov 2026 Ahead of the upcoming trilateral discussions with Russia, representatives of the European partners, Ukraine and the United States met to continue their close co...</description>
+      <category>POLICY_AREA=HREXTRELS</category>
+      <pubDate>Tue, 10 Nov 2026 09:12:37 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/statement_26_2390</guid>
+    </item>
+    <item>
+      <title>Commission greenlights Luxembourg's final payment request for €59 million under NextGenerationEU</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2388</link>
+      <description>European Commission Press release Brussels, 10 Nov 2026 Today, the European Commission positively assessed Luxembourg's fourth and final payment request for €59 million under the Recovery and Resilience Facility (RRF), the centrepiece of NextGenerationEU. </description>
+      <category>POLICY_AREA=RECOVERY</category>
+      <pubDate>Tue, 10 Nov 2026 09:07:46 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2388</guid>
+    </item>
+    <item>
+      <title>Commission greenlights Estonia's final payment request for €190.6 million under NextGenerationEU</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2387</link>
+      <description>European Commission Press release Brussels, 10 Nov 2026 Today, the European Commission greenlighted Estonia's fifth and final payment request for €190.6 million under the Recovery and Resilience Facility (RRF), the centrepiece of NextGenerationEU.</description>
+      <category>POLICY_AREA=RECOVERY</category>
+      <pubDate>Tue, 10 Nov 2026 09:07:29 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2387</guid>
+    </item>
+    <item>
+      <title>Commission approves €2 billion Belgian State aid to support offshore wind energy</title>
+      <link>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2373</link>
+      <description>European Commission Press release Brussels, 10 Nov 2026 The European Commission has approved a €2.04 billion Belgian scheme to support offshore wind energy in line with the objectives of the Clean Industrial Deal. This measure will contribute to the transition towards a net-zero economy.</description>
+      <category>POLICY_AREA=COMPETY,STATAID</category>
+      <pubDate>Mon, 09 Nov 2026 23:00:00 GMT</pubDate>
+      <guid>https://ec.europa.eu/commission/presscorner/detail/en/ip_26_2373</guid>
+    </item>
+  </channel>
+</rss>

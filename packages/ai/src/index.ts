@@ -27,3 +27,10 @@ export type { SystemWorkflow } from './workflows.js';
 
 // Export
 export { markdownToDocx } from './docx.js';
+
+// Phase 2 modules
+export * from './modules/contracts.js';
+export * from './modules/matters.js';
+export * from './modules/watch.js';
+export * from './modules/insights.js';
+export * from './modules/connectors.js';

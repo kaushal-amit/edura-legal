@@ -15,6 +15,8 @@ import { AGENT_DRAFT_SYSTEM, AGENT_WORKER_SYSTEM } from '../prompts.js';
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
 import { generatePlan, workflowToPlan } from './plan.js';
+import { ConnectorConfirmationPause, runConnectorToolLoop, type ConnectorLoopState } from '../connectors/agent-loop.js';
+import { loadConnectorBindings, type ConnectorBinding } from '../connectors/tools.js';
 
 export { generatePlan, workflowToPlan, createPlanRun, normalisePlanSteps } from './plan.js';
 
@@ -23,7 +25,8 @@ type RunRow = typeof agentRuns.$inferSelect;
 type StepRow = typeof agentSteps.$inferSelect;
 
 interface StepOutcome {
-  status: 'done' | 'error' | 'skipped';
+  /** 'paused': waiting for a connector-call confirmation (not recorded; the step stays pending). */
+  status: 'done' | 'error' | 'skipped' | 'paused';
   summary: string;
   text: string;
   citables: CitableItem[];
@@ -137,6 +140,10 @@ class RunExecutor {
   private guidance: string[] = [];
   private memory = '';
   private usage!: { workspaceId: string; userId: string; feature: string };
+  /** Phase 2: allowed MCP connector tools (empty => Phase 1 behaviour, no tools offered). */
+  private connectorBindings: ConnectorBinding[] = [];
+  /** Phase 2: first confirmation question raised during this execution (pauses the run). */
+  private pause: { questionId: string; question: string; options: string[] } | null = null;
 
   constructor(private run: RunRow, private plan: PlanStep[], private priorSteps: StepRow[], private emit: Emit) {}
 
@@ -146,6 +153,7 @@ class RunExecutor {
     this.def = await loadWorkflow(run);
     this.inputs = { ...(run.inputs ?? {}) };
     this.memory = await memoryBlock(run.workspaceId, run.userId, this.settings);
+    this.connectorBindings = await loadConnectorBindings(run.workspaceId);
     this.usage = { workspaceId: run.workspaceId, userId: run.userId, feature: run.workflowId ? 'workflow' : 'agent' };
     this.ordinal = this.priorSteps.reduce((m, s) => Math.max(m, s.ordinal), -1) + 1;
     let threadFileIds: string[] = [];
@@ -163,6 +171,8 @@ class RunExecutor {
     for (const s of this.priorSteps) {
       const out = s.output as Partial<StepOutcome> & { answer?: string } | null;
       for (const c of out?.citables ?? []) this.registry.restore(c);
+      // Phase 2: citables registered before a connector-confirmation pause.
+      if (s.kind === 'question') for (const c of (s.input as { citables?: CitableItem[] } | null)?.citables ?? []) this.registry.restore(c);
       if (s.planStepId && (s.kind === 'worker') && out?.status) {
         this.outputs.set(s.planStepId, { status: out.status, summary: out.summary ?? '', text: out.text ?? '', citables: [] });
       }
@@ -273,18 +283,22 @@ class RunExecutor {
     return { status: 'done', summary: `${found.length} passages found`, text, citables: found };
   }
 
-  private async llmStep(step: PlanStep, task: TaskKind, tier: ModelTier, instructions: string, onText?: (d: string) => void): Promise<StepOutcome> {
+  private async stepPrompt(step: PlanStep, instructions: string): Promise<string> {
     if (this.registry.size === 0 && hasDocScope(this.scope)) {
       await searchDocuments(this.scope, this.registry, (step.detail || step.title).slice(0, 500), { k: 10 });
     }
-    const filter = new MarkerStreamFilter((n) => this.registry.has(n));
-    const model = modelFor(tier, this.settings.allowedModelTiers);
-    const prompt = [
+    return [
       this.contextPreamble(),
       this.priorOutputsBlock(step.id) ? `Outputs of earlier steps:\n\n${this.priorOutputsBlock(step.id)}` : null,
       `Evidence (cite as [[c:N]]):\n\n${this.evidenceBlock() || '(no evidence retrieved)'}`,
       `Current step: ${step.title}\n${instructions}`,
     ].filter(Boolean).join('\n\n---\n\n');
+  }
+
+  private async llmStep(step: PlanStep, task: TaskKind, tier: ModelTier, instructions: string, onText?: (d: string) => void): Promise<StepOutcome> {
+    const prompt = await this.stepPrompt(step, instructions);
+    const filter = new MarkerStreamFilter((n) => this.registry.has(n));
+    const model = modelFor(tier, this.settings.allowedModelTiers);
     const res = await callLLM({
       task, tier, model, system: task === 'agent_analyze' ? AGENT_WORKER_SYSTEM : AGENT_DRAFT_SYSTEM,
       systemDynamic: this.memory || undefined,
@@ -302,7 +316,71 @@ class RunExecutor {
     const d = this.defStep(step.id);
     const tier: ModelTier = d?.type === 'llm' ? d.modelTier : 'standard';
     const instr = fillTemplate(d?.type === 'llm' ? d.prompt : step.detail || step.title, this.inputs);
+    if (this.connectorBindings.length) return this.connectorAnalyze(step, tier, instr);
     return this.llmStep(step, 'agent_analyze', tier, instr);
+  }
+
+  // -- Phase 2: connector (MCP) tools in analyze steps, with per-call human confirmation --
+
+  /** Latest connector-confirmation question stored for this step (if any) and its answer. */
+  private savedConfirmation(stepId: string): { questionId: string; question: string; state: ConnectorLoopState; answer: string | null } | null {
+    const q = this.priorSteps
+      .filter((s) => s.kind === 'question' && s.planStepId === stepId && (s.input as { connector?: unknown } | null)?.connector)
+      .sort((x, y) => x.ordinal - y.ordinal).pop();
+    if (!q) return null;
+    const out = { ...(q.output as { questionId: string; question: string }), connector: (q.input as { connector: ConnectorLoopState }).connector };
+    const ans = this.priorSteps.filter((s) => s.kind === 'answer' && s.ordinal > q.ordinal)
+      .map((s) => ({ ...(s.input as object ?? {}), ...(s.output as object ?? {}) } as { questionId?: string; answer?: string }))
+      .filter((b) => b.questionId === out.questionId && typeof b.answer === 'string').pop();
+    return { questionId: out.questionId, question: out.question, state: out.connector, answer: ans?.answer ?? null };
+  }
+
+  private async connectorAnalyze(step: PlanStep, tier: ModelTier, instructions: string): Promise<StepOutcome> {
+    const model = modelFor(tier, this.settings.allowedModelTiers);
+    const saved = this.savedConfirmation(step.id);
+    const prompt = saved ? '' : await this.stepPrompt(step, `${instructions}\n\nConnector tools (mcp__...) are available: call them when this step needs data they provide, and cite their results.`);
+    let n = this.priorSteps.filter((s) => s.kind === 'question' && s.planStepId === step.id).length;
+    try {
+      const r = await runConnectorToolLoop({
+        bindings: this.connectorBindings,
+        messages: [{ role: 'user', content: prompt }],
+        resume: saved ?? undefined,
+        nextQuestionId: () => `cf-${step.id}-${++n}`,
+        ctx: { workspaceId: this.run.workspaceId, userId: this.run.userId, registry: this.registry, mode: 'agent', runId: this.run.id },
+        call: (messages, tools) => callLLM({
+          task: 'agent_analyze', tier, model, system: AGENT_WORKER_SYSTEM, systemDynamic: this.memory || undefined,
+          messages, tools, maxTokens: 8000, mock: { query: `${step.title}: ${step.detail ?? this.run.task}` },
+        }, this.usage),
+        onCall: async ({ binding, status, summary }) => {
+          this.emit({ type: 'status', label: `${binding.connectorName}: ${binding.tool} (${status})` });
+          await this.db.insert(agentSteps).values({
+            runId: this.run.id, planStepId: step.id, ordinal: this.ordinal++, kind: 'tool', label: `${binding.connectorName} · ${binding.tool}`,
+            input: { connectorId: binding.connectorId, tool: binding.tool }, output: { status, summary },
+          });
+        },
+      });
+      const text = buildCitations(r.text, this.registry).text;
+      return { status: 'done', summary: `${text.length} characters written`, text, citables: [], model: r.model };
+    } catch (err) {
+      if (!(err instanceof ConnectorConfirmationPause)) throw err;
+      const pending = { questionId: err.pending.questionId, question: err.pending.question, options: err.pending.options };
+      if (!err.existing) {
+        await this.db.insert(agentSteps).values({
+          runId: this.run.id, planStepId: step.id, ordinal: this.ordinal++, kind: 'question', label: `Confirm ${err.binding.connectorName} · ${err.binding.tool}`,
+          // Loop state lives in `input` (not returned by the API); `output` is the visible question.
+          input: { connectorId: err.binding.connectorId, tool: err.binding.tool, connector: err.state, citables: this.registry.all() },
+          output: pending,
+        });
+      }
+      this.pause ??= pending;
+      return { status: 'paused', summary: 'Waiting for your confirmation', text: '', citables: [] };
+    }
+  }
+
+  private async pauseForConfirmation(): Promise<void> {
+    const pending = this.pause!;
+    await this.setRunStatus('awaiting_input', { pendingQuestion: pending });
+    this.emit({ type: 'agent.question', runId: this.run.id, ...pending });
   }
 
   private async draft(step: PlanStep, stream: boolean): Promise<StepOutcome> {
@@ -369,6 +447,10 @@ class RunExecutor {
     } catch (err) {
       out = { status: 'error', summary: errMsg(err).slice(0, 300), text: '', citables: [] };
     }
+    if (out.status === 'paused') {
+      await this.setStepStatus(step.id, 'running', out.summary);
+      return out;
+    }
     this.outputs.set(step.id, out);
     await this.recordStep(step, 'worker', { kind: step.kind, detail: step.detail ?? null },
       { status: out.status, summary: out.summary, text: out.text, citables: out.citables.length ? out.citables : this.registry.all() },
@@ -432,6 +514,7 @@ class RunExecutor {
           if (r === 'cancelled') { await this.setRunStatus('cancelled'); return; }
         } else {
           await this.runWorker(step, step.id === lastDraftId);
+          if (this.pause) { await this.pauseForConfirmation(); return; }
         }
         i++;
         continue;
@@ -445,6 +528,7 @@ class RunExecutor {
       }
       this.emit({ type: 'status', label: wave.length > 1 ? `Running ${wave.length} steps in parallel` : wave[0]!.title });
       await mapLimit(wave, 4, (s) => this.runWorker(s, false));
+      if (this.pause) { await this.pauseForConfirmation(); return; }
       i = j;
     }
 

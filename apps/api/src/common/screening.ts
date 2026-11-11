@@ -1,0 +1,159 @@
+import {
+  and, contracts, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, grids, groupMembers,
+  inArray, or, spaceMembers, spaceResources, spaces,
+} from '@edura/db';
+import type { SharePermission } from '@edura/shared';
+import type { AuthContext } from './types.js';
+
+/**
+ * Phase 2 — owned by the Spaces agent. AccessService calls these for EVERY resource check
+ * (threads, projects, files via project, grids, workflows, matters, contracts, spaces).
+ */
+export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space';
+
+// ───────────────────────── Ethical walls ─────────────────────────
+
+interface WallEntry { expires: number; keys: Set<string>; types: Set<string> }
+
+const WALL_TTL_MS = 30_000;
+const WALL_CACHE_MAX = 1000;
+/** userId+workspace → the `type:id` keys this user is screened out of. Insertion order = LRU order. */
+const wallCache = new Map<string, WallEntry>();
+let wallGeneration = 0;
+
+/** Drop all cached wall lookups (call after any wall / group / group-membership change). */
+export function invalidateScreening(): void {
+  wallGeneration++;
+  wallCache.clear();
+}
+
+/** One query: every resource screened from this user by an active wall, directly or via a group. */
+async function loadWallEntry(workspaceId: string, userId: string): Promise<WallEntry> {
+  const key = `${workspaceId}:${userId}`;
+  const hit = wallCache.get(key);
+  const now = Date.now();
+  if (hit && hit.expires > now) {
+    wallCache.delete(key);
+    wallCache.set(key, hit); // refresh LRU position
+    return hit;
+  }
+  const generation = wallGeneration;
+  const rows = await getDb()
+    .selectDistinct({ type: ethicalWallResources.resourceType, id: ethicalWallResources.resourceId })
+    .from(ethicalWallResources)
+    .innerJoin(ethicalWalls, eq(ethicalWalls.id, ethicalWallResources.wallId))
+    .innerJoin(ethicalWallPrincipals, eq(ethicalWallPrincipals.wallId, ethicalWalls.id))
+    .where(and(
+      eq(ethicalWalls.workspaceId, workspaceId),
+      eq(ethicalWalls.active, true),
+      or(
+        and(eq(ethicalWallPrincipals.principalType, 'user'), eq(ethicalWallPrincipals.principalId, userId)),
+        and(
+          eq(ethicalWallPrincipals.principalType, 'group'),
+          inArray(ethicalWallPrincipals.principalId,
+            getDb().select({ id: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId))),
+        ),
+      ),
+    ));
+  const entry: WallEntry = {
+    expires: now + WALL_TTL_MS,
+    keys: new Set(rows.map((r) => `${r.type}:${r.id}`)),
+    types: new Set(rows.map((r) => r.type)),
+  };
+  // Do not cache a result that raced with an invalidation.
+  if (generation === wallGeneration) {
+    wallCache.set(key, entry);
+    while (wallCache.size > WALL_CACHE_MAX) {
+      const oldest = wallCache.keys().next().value;
+      if (oldest === undefined) break;
+      wallCache.delete(oldest);
+    }
+  }
+  return entry;
+}
+
+/**
+ * True when an active ethical wall screens this user (directly or through a group) out of the resource.
+ * A wall overrides ownership, shares, space access and admin rights. AccessService answers 404.
+ *
+ * Derived resources inherit their parent's wall: a grid is screened when its project is, and a contract
+ * when its project or matter is. Those extra lookups only run when the user is screened from a parent type.
+ */
+export async function wallBlocks(auth: AuthContext, type: ScreenedType, resourceId: string): Promise<boolean> {
+  const entry = await loadWallEntry(auth.workspace.id, auth.user.id);
+  if (entry.keys.size === 0) return false;
+  if (entry.keys.has(`${type}:${resourceId}`)) return true;
+  const db = getDb();
+  if (type === 'grid' && entry.types.has('project')) {
+    const [g] = await db.select({ projectId: grids.projectId }).from(grids).where(eq(grids.id, resourceId)).limit(1);
+    return !!g && entry.keys.has(`project:${g.projectId}`);
+  }
+  if (type === 'contract' && (entry.types.has('project') || entry.types.has('matter'))) {
+    const [c] = await db.select({ projectId: contracts.projectId, matterId: contracts.matterId })
+      .from(contracts).where(eq(contracts.id, resourceId)).limit(1);
+    if (!c) return false;
+    return (!!c.projectId && entry.keys.has(`project:${c.projectId}`)) || (!!c.matterId && entry.keys.has(`matter:${c.matterId}`));
+  }
+  return false;
+}
+
+/** Ids of resources of a type the caller is screened out of (for filtering list endpoints). */
+export async function wallScreenedIds(auth: AuthContext, type: ScreenedType): Promise<Set<string>> {
+  const entry = await loadWallEntry(auth.workspace.id, auth.user.id);
+  const out = new Set<string>();
+  const prefix = `${type}:`;
+  for (const k of entry.keys) if (k.startsWith(prefix)) out.add(k.slice(prefix.length));
+  return out;
+}
+
+// ───────────────────────── Space grants ─────────────────────────
+
+/**
+ * Permission granted through Spaces: the user is a member of an active space where this resource was
+ * shared and fully approved (both sides). null when none.
+ *
+ * For type 'space' it is the caller's membership of the space itself: host → edit, member/guest → view.
+ */
+export async function spacePermission(auth: AuthContext, type: ScreenedType, resourceId: string): Promise<SharePermission | null> {
+  const db = getDb();
+  if (type === 'workflow') return null;
+  if (type === 'space') {
+    const [m] = await db.select({ role: spaceMembers.role }).from(spaceMembers)
+      .innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
+      .where(and(
+        eq(spaceMembers.spaceId, resourceId), eq(spaceMembers.userId, auth.user.id), eq(spaces.workspaceId, auth.workspace.id),
+      ))
+      .limit(1);
+    if (!m) return null;
+    return m.role === 'host' ? 'edit' : 'view';
+  }
+  const rows = await db.select({ permission: spaceResources.permission }).from(spaceResources)
+    .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
+    .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaceResources.spaceId), eq(spaceMembers.userId, auth.user.id)))
+    .where(and(
+      eq(spaces.workspaceId, auth.workspace.id),
+      eq(spaces.status, 'active'),
+      eq(spaceResources.resourceType, type),
+      eq(spaceResources.resourceId, resourceId),
+      eq(spaceResources.status, 'approved'),
+    ))
+    .limit(10);
+  if (rows.length === 0) return null;
+  return rows.some((r) => r.permission === 'edit') ? 'edit' : 'view';
+}
+
+/** Ids of resources of a type the caller reaches through approved space shares (for list endpoints). */
+export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'workflow'>): Promise<Map<string, SharePermission>> {
+  const rows = await getDb().select({ id: spaceResources.resourceId, permission: spaceResources.permission }).from(spaceResources)
+    .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
+    .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaceResources.spaceId), eq(spaceMembers.userId, auth.user.id)))
+    .where(and(
+      eq(spaces.workspaceId, auth.workspace.id),
+      eq(spaces.status, 'active'),
+      eq(spaceResources.resourceType, type),
+      eq(spaceResources.status, 'approved'),
+    ));
+  const out = new Map<string, SharePermission>();
+  for (const r of rows) if (out.get(r.id) !== 'edit') out.set(r.id, r.permission);
+  return out;
+}

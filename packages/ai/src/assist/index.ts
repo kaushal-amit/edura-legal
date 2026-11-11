@@ -9,7 +9,7 @@ import { ASSIST_SYSTEM } from '../prompts.js';
 import { modelFor, resolveTier } from '../routing.js';
 import { verifyCitations } from '../verify.js';
 import { planToMarkdown, runAssistLoop, type LoopResult } from './loop.js';
-import { allowedSources, makeAssistTools, type DocScope } from './tools.js';
+import { allowedSources, makeAssistTools, makeConnectorAssistTools, type DocScope } from './tools.js';
 
 const HISTORY_LIMIT = 20;
 
@@ -131,7 +131,7 @@ export async function runAssistTurn(args: {
         tier, model, system: ASSIST_SYSTEM,
         systemDynamic: dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory }),
         history,
-        tools: makeAssistTools({ scope, sources, registry }),
+        tools: [...makeAssistTools({ scope, sources, registry }), ...await makeConnectorAssistTools({ workspaceId, userId, registry })],
         registry, emit, mode, signal,
         call: (req) => callLLM(req, usageCtx),
         onPlan: async (plan) => {

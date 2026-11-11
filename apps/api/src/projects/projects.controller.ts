@@ -16,6 +16,7 @@ import { AccessService, assertUuid, type Permission } from '../common/access.ser
 import { AuditService } from '../common/audit.service.js';
 import { retrieval } from '../common/lazy.js';
 import { iso, toFileDTO, toFolderDTO } from '../common/mappers.js';
+import { spaceGrantedIds, wallScreenedIds } from '../common/screening.js';
 import { SseService } from '../common/sse.service.js';
 import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
 import { UploadFiles, storeUploads } from '../common/uploads.js';
@@ -75,17 +76,21 @@ export class ProjectsController {
     const shareRows = await db.select({ id: shares.resourceId, permission: shares.permission }).from(shares)
       .where(and(eq(shares.workspaceId, auth.workspace.id), eq(shares.resourceType, 'project'), eq(shares.userId, auth.user.id)));
     const shared = new Map(shareRows.map((r) => [r.id, r.permission]));
+    // Phase 2: ethical walls hide projects; approved space shares grant them; guests never see knowledge bases.
+    const walled = await wallScreenedIds(auth, 'project');
+    const viaSpace = admin ? new Map<string, 'view' | 'edit'>() : await spaceGrantedIds(auth, 'project');
     const visible = admin ? undefined : or(
       eq(projects.ownerId, auth.user.id),
-      eq(projects.isKnowledgeBase, true),
+      auth.role === 'guest' ? undefined : eq(projects.isKnowledgeBase, true),
       shared.size ? inArray(projects.id, [...shared.keys()]) : undefined,
+      viaSpace.size ? inArray(projects.id, [...viaSpace.keys()]) : undefined,
     );
-    const rows = await db.select().from(projects)
+    const rows = (await db.select().from(projects)
       .where(and(eq(projects.workspaceId, auth.workspace.id), visible))
-      .orderBy(desc(projects.updatedAt));
+      .orderBy(desc(projects.updatedAt))).filter((p) => !walled.has(p.id));
     const stats = await this.stats(rows.map((r) => r.id));
     return rows.map((p) => {
-      const permission: Permission = p.ownerId === auth.user.id ? 'owner' : admin ? 'admin' : shared.get(p.id) ?? 'view';
+      const permission: Permission = p.ownerId === auth.user.id ? 'owner' : admin ? 'admin' : shared.get(p.id) ?? viaSpace.get(p.id) ?? 'view';
       return this.dto(p, permission, stats.get(p.id));
     });
   }

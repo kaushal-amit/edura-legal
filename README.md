@@ -7,8 +7,15 @@ An AI workspace for legal teams. Every answer cites the exact passage it relies 
 - **Review grids:** bulk extraction, one row per document and one column per question.
 - **Workflows and agents:** plan → approve → run, with human checkpoints.
 - **Workspace tools:** Library, Memory, and an admin console (members, roles, settings, audit log, usage).
+- **Contracts:** playbook review with an exact clause and citations for every rule, Word redlines with real tracked changes, negotiation history across versions, and an obligations register.
+- **Matters:** templates, phases and tasks assigned to people, agents or clients, review gates, comments with @mentions, and notifications.
+- **Spaces:** external collaboration with guest accounts and two-sided approval, plus groups and ethical walls.
+- **Watch:** regulatory feeds scored against what each user tracks, with digests and actions (draft client email, save to Vault).
+- **Insights:** adoption, usage, cost and ROI for admins, including questions in plain English.
+- **Connectors:** MCP servers with an admin tool allow-list and per-tool human confirmation. Scheduled agents run on a cron schedule.
+- **Identity:** SAML SSO with JIT provisioning and enforced SSO, and SCIM 2.0 provisioning.
 
-Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md).
+Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1) and [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2).
 
 ## Stack
 
@@ -57,7 +64,10 @@ Open http://localhost:3000 and create a workspace.
 ```bash
 pnpm test                        # unit + API e2e (needs Docker for the DB-backed suites)
 node scripts/e2e-smoke.mjs       # full Phase 1 flow against a running stack
+node scripts/e2e-phase2.mjs      # Phase 2: contracts, matters, spaces + guest isolation, watch, insights, connectors, schedules, SCIM
 ```
+
+To try connectors locally, start the test MCP server with `node apps/api/scripts/dev-mcp-server.mjs --port 8765 --token devtoken`. Then add it in Settings → Connectors with the URL `http://localhost:8765/mcp` and the authorization value `Bearer devtoken`.
 
 The smoke test checks one complete pass through Phase 1:
 1. Sign up.
@@ -72,15 +82,9 @@ The smoke test checks one complete pass through Phase 1:
 
 The local database has a test account, created during development: `demo@edura.test` / `edura-demo-2026`. It is for local use only.
 
-## Not yet built (Phases 2–3)
+## Not yet built (Phase 3)
 
-- Spaces (external collaboration, guests, ethical walls)
-- Matters and task orchestration
-- Contract Intelligence
-- Horizon scanning
-- Adoption analytics
 - Word and Outlook add-ins
-- MCP connector library
 - Facts and chronologies
 - Intake
-- SAML SSO and SCIM
+- Mobile / PWA

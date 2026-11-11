@@ -1,23 +1,25 @@
-import { randomBytes } from 'node:crypto';
 import {
-  ConflictException, Controller, Get, HttpCode, Post, Req, Res, UnauthorizedException,
+  ConflictException, Controller, ForbiddenException, Get, HttpCode, Post, Req, Res, UnauthorizedException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import {
-  and, asc, eq, getDb, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, users, workspaces,
+  and, asc, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaces,
 } from '@edura/db';
 import {
-  DEFAULT_WORKSPACE_SETTINGS, LoginSchema, SignupSchema, type MeDTO, type WorkspaceRole,
+  DEFAULT_WORKSPACE_SETTINGS, LoginSchema, SignupSchema, SsoDiscoverSchema,
+  type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
 } from '@edura/shared';
 import { AuditService } from '../common/audit.service.js';
 import { hashToken } from '../common/guards.js';
 import { modelsFor, normalizeSettings, usingMockLlm } from '../common/mappers.js';
 import {
-  AllowViewer, Auth, Public, SESSION_COOKIE, SESSION_TTL_MS, clientIp, type AuthContext,
+  AllowViewer, Auth, Public, SESSION_COOKIE, clientIp, type AuthContext,
 } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
+import { emailDomain, isInactiveInWorkspace, spUrls } from '../sso/identity.js';
+import { cookieOptions, startSession } from './session.js';
 
 type UserRow = typeof users.$inferSelect;
 type WorkspaceRow = typeof workspaces.$inferSelect;
@@ -34,14 +36,8 @@ function meDto(user: UserRow, workspace: WorkspaceRow, role: WorkspaceRole): MeD
   };
 }
 
-function cookieOptions() {
-  return {
-    httpOnly: true,
-    sameSite: 'lax' as const,
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-  };
-}
+export const SSO_REQUIRED_MESSAGE = 'Your organisation requires single sign-on. Use “Continue with SSO” to sign in.';
+export const DEACTIVATED_MESSAGE = 'This account has been deactivated. Contact your workspace administrator.';
 
 // Compared against when the email is unknown, so login timing does not reveal which emails exist.
 const DUMMY_HASH = bcrypt.hashSync('edura-timing-equaliser', 10);
@@ -49,19 +45,6 @@ const DUMMY_HASH = bcrypt.hashSync('edura-timing-equaliser', 10);
 @Controller('auth')
 export class AuthController {
   constructor(private readonly audit: AuditService) {}
-
-  private async startSession(req: Request, res: Response, userId: string, workspaceId: string): Promise<void> {
-    const token = randomBytes(32).toString('hex');
-    await getDb().insert(sessions).values({
-      id: hashToken(token),
-      userId,
-      workspaceId,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-      ip: clientIp(req),
-      userAgent: (req.headers['user-agent'] ?? '').slice(0, 500) || null,
-    });
-    res.cookie(SESSION_COOKIE, token, { ...cookieOptions(), maxAge: SESSION_TTL_MS });
-  }
 
   @Public()
   @Post('signup')
@@ -103,7 +86,7 @@ export class AuthController {
       throw err;
     }
 
-    await this.startSession(req, res, result.user.id, result.workspace.id);
+    await startSession(req, res, result.user.id, result.workspace.id);
     await this.audit.log(
       { user: result.user, workspace: result.workspace, ip: clientIp(req) },
       'auth.signup', { type: 'user', id: result.user.id }, { invited: result.invited },
@@ -136,16 +119,65 @@ export class AuthController {
       workspaceId = invite.workspaceId;
     }
 
-    const rows = await db.select({ workspace: workspaces, role: memberships.role }).from(memberships)
+    if (!user.active) throw new ForbiddenException(DEACTIVATED_MESSAGE);
+
+    const rows = await db.select({ workspace: workspaces, role: memberships.role, sso: ssoConfigs }).from(memberships)
       .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
+      .leftJoin(ssoConfigs, eq(ssoConfigs.workspaceId, memberships.workspaceId))
       .where(eq(memberships.userId, user.id))
       .orderBy(asc(memberships.createdAt));
-    const chosen = rows.find((r) => r.workspace.id === workspaceId) ?? rows[0];
-    if (!chosen) throw new UnauthorizedException('This account does not belong to any workspace');
+    if (rows.length === 0) throw new UnauthorizedException('This account does not belong to any workspace');
 
-    await this.startSession(req, res, user.id, chosen.workspace.id);
+    // Workspaces this password login may open: not SCIM-deactivated there, and not SSO-enforced for
+    // this email domain. Workspace owners keep password access (break-glass). Enforcement only ever
+    // applies to workspaces the person is a member of, so one tenant cannot lock out another's users.
+    const domain = emailDomain(email);
+    let ssoBlocked = false;
+    let deactivated = false;
+    const allowed = rows.filter((r) => {
+      if (r.sso && isInactiveInWorkspace(r.sso.metadata, user.id)) { deactivated = true; return false; }
+      const enforced = !!r.sso && r.sso.enabled && r.sso.enforced && r.sso.emailDomains.includes(domain);
+      if (enforced && r.role !== 'owner') { ssoBlocked = true; return false; }
+      return true;
+    });
+    const chosen = allowed.find((r) => r.workspace.id === workspaceId) ?? allowed[0];
+    if (!chosen) {
+      if (ssoBlocked) throw new ForbiddenException(SSO_REQUIRED_MESSAGE);
+      if (deactivated) throw new ForbiddenException(DEACTIVATED_MESSAGE);
+      throw new UnauthorizedException('This account does not belong to any workspace');
+    }
+
+    await startSession(req, res, user.id, chosen.workspace.id);
     await this.audit.log({ user, workspace: chosen.workspace, ip: clientIp(req) }, 'auth.login', { type: 'user', id: user.id });
     return meDto(user, chosen.workspace, chosen.role);
+  }
+
+  /**
+   * Home-realm discovery: returns the SP-initiated login URL when the email's domain belongs to an
+   * enabled SSO config. If several workspaces claim the domain, the one the person already belongs to
+   * wins; if that is still ambiguous, no URL is returned.
+   */
+  @Public()
+  @Post('sso/discover')
+  @HttpCode(200)
+  async ssoDiscover(@ZBody(SsoDiscoverSchema) body: z.infer<typeof SsoDiscoverSchema>): Promise<SsoDiscoverDTO> {
+    const db = getDb();
+    const email = body.email.trim().toLowerCase();
+    const domain = emailDomain(email);
+    if (!domain) return { ssoUrl: null };
+    const configs = await db.select({ workspaceId: ssoConfigs.workspaceId }).from(ssoConfigs)
+      .where(and(eq(ssoConfigs.enabled, true), sql`${ssoConfigs.emailDomains} @> ${JSON.stringify([domain])}::jsonb`));
+    let candidates = configs.map((c) => c.workspaceId);
+    if (candidates.length > 1) {
+      const [user] = await db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
+      const mine = user
+        ? await db.select({ workspaceId: memberships.workspaceId }).from(memberships)
+          .where(and(eq(memberships.userId, user.id), inArray(memberships.workspaceId, candidates)))
+        : [];
+      candidates = mine.map((m) => m.workspaceId);
+    }
+    if (candidates.length !== 1) return { ssoUrl: null };
+    return { ssoUrl: spUrls(candidates[0]!).loginUrl };
   }
 
   /** Idempotent: clears the cookie even when there is no (valid) session. */

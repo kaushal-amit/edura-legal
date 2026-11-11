@@ -15,6 +15,7 @@ import { AccessService, assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
 import { ai, retrieval } from '../common/lazy.js';
 import { DOCX_MIME, contentDisposition, iso, slugify, toFileDTO, toMessageDTO } from '../common/mappers.js';
+import { spaceGrantedIds, wallScreenedIds } from '../common/screening.js';
 import { SseService } from '../common/sse.service.js';
 import { Auth, type AuthContext } from '../common/types.js';
 import { UploadFiles, storeUploads } from '../common/uploads.js';
@@ -57,7 +58,9 @@ export class ThreadsController {
 
   @Get()
   async list(@Auth() auth: AuthContext, @Query('q') q?: string): Promise<ThreadSummaryDTO[]> {
-    const sharedIds = await this.access.sharedIds(auth, 'thread');
+    // Phase 2: include threads granted through approved space shares; hide walled threads.
+    const sharedIds = [...new Set([...await this.access.sharedIds(auth, 'thread'), ...(await spaceGrantedIds(auth, 'thread')).keys()])];
+    const walled = await wallScreenedIds(auth, 'thread');
     const mine = sharedIds.length
       ? or(eq(threads.ownerId, auth.user.id), inArray(threads.id, sharedIds))
       : eq(threads.ownerId, auth.user.id);
@@ -71,7 +74,7 @@ export class ThreadsController {
       .orderBy(desc(threads.updatedAt))
       .limit(500);
     const sharedSet = await this.access.idsWithShares('thread', rows.map((r) => r.id));
-    return rows.map((r) => summary(r, sharedSet.has(r.id)));
+    return rows.filter((r) => !walled.has(r.id)).map((r) => summary(r, sharedSet.has(r.id)));
   }
 
   @Post()

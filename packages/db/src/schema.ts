@@ -24,6 +24,8 @@ export const users = pgTable('users', {
   email: text('email').notNull(),
   name: text('name').notNull(),
   passwordHash: text('password_hash'),
+  /** false => deactivated (SCIM / admin); sessions are refused. */
+  active: boolean('active').notNull().default(true),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('users_email_uq').on(sql`lower(${t.email})`)]);
 
@@ -305,7 +307,7 @@ export const memories = pgTable('memories', {
 export const shares = pgTable('shares', {
   id: id(),
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow'>().notNull(),
+  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space'>().notNull(),
   resourceId: uuid('resource_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   permission: text('permission').$type<SharePermission>().notNull(),

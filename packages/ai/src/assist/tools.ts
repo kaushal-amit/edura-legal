@@ -163,3 +163,7 @@ export function makeAssistTools(a: {
   }
   return tools;
 }
+
+// Phase 2 (Connectors): allowed MCP connector tools, named mcp__<slug>__<tool>. Confirm-required tools are
+// offered but never executed in Assist (the result tells the user to run the request as an agent task).
+export { makeConnectorAssistTools } from '../connectors/tools.js';

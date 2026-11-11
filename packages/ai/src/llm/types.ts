@@ -18,7 +18,9 @@ export interface ToolDef {
 export type TaskKind =
   | 'assist' | 'plan' | 'draft' | 'grid_cell' | 'grid_columns' | 'grid_ask'
   | 'workflow_draft' | 'title' | 'improve' | 'summary' | 'verify'
-  | 'agent_analyze' | 'agent_draft' | 'agent_final';
+  | 'agent_analyze' | 'agent_draft' | 'agent_final'
+  // Phase 2. The MockProvider answers these with `mock.reply` (see ChatRequest.mock).
+  | 'contract' | 'matter' | 'watch' | 'insights' | 'connector' | 'space';
 
 export interface ChatRequest {
   task: TaskKind;
@@ -39,7 +41,11 @@ export interface ChatRequest {
   /** Streaming text callback. */
   onText?: (delta: string) => void;
   signal?: AbortSignal;
-  /** Structured hints for the MockProvider (ignored by real providers). */
+  /**
+   * Structured hints for the MockProvider (ignored by real providers).
+   * `mock.reply`: the exact reply the mock returns — a string verbatim, anything else JSON.stringify'd.
+   * Phase 2 code should always pass a deterministic, realistic `reply` derived from its inputs.
+   */
   mock?: Record<string, unknown>;
 }
 

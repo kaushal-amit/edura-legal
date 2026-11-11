@@ -3,7 +3,7 @@ import {
   ForbiddenException, Injectable, UnauthorizedException, type CanActivate, type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { and, eq, getDb, memberships, sessions, users, workspaces } from '@edura/db';
+import { and, eq, getDb, memberships, sessions, sql, ssoConfigs, users, workspaces } from '@edura/db';
 import type { WorkspaceRole } from '@edura/shared';
 import {
   ALLOW_VIEWER, IS_PUBLIC, ROLES, SESSION_COOKIE, clientIp, type AuthedRequest,
@@ -29,17 +29,26 @@ export class SessionGuard implements CanActivate {
     const sessionId = hashToken(token);
     const db = getDb();
     const [row] = await db
-      .select({ session: sessions, user: users, workspace: workspaces, role: memberships.role })
+      .select({ session: sessions, user: users, workspace: workspaces, role: memberships.role,
+        // Per-workspace SCIM deactivation (see sso/identity.ts); only this user's flag is read.
+        scimInactive: sql<boolean>`coalesce((${ssoConfigs.metadata} #>> array['scim', 'users', ${users.id}::text, 'inactive']) = 'true', false)`,
+      })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .innerJoin(workspaces, eq(workspaces.id, sessions.workspaceId))
       .innerJoin(memberships, and(eq(memberships.userId, sessions.userId), eq(memberships.workspaceId, sessions.workspaceId)))
+      .leftJoin(ssoConfigs, eq(ssoConfigs.workspaceId, sessions.workspaceId))
       .where(eq(sessions.id, sessionId))
       .limit(1);
     if (!row) throw new UnauthorizedException('Not authenticated');
     if (row.session.expiresAt.getTime() <= Date.now()) {
       await db.delete(sessions).where(eq(sessions.id, sessionId));
       throw new UnauthorizedException('Session expired');
+    }
+    // Deactivated users (SCIM active:false, globally or in this workspace) have no valid sessions.
+    if (!row.user.active || row.scimInactive) {
+      await db.delete(sessions).where(eq(sessions.id, sessionId));
+      throw new UnauthorizedException('This account has been deactivated');
     }
     req.auth = { sessionId, user: row.user, workspace: row.workspace, role: row.role, ip: clientIp(req) };
     return true;

@@ -8,6 +8,8 @@ import { Button, Skeleton } from '@/components/ui';
 import { useFocusTrap } from '@/components/pwa/useFocusTrap';
 import { NotificationsBell } from './NotificationsBell';
 import { Sidebar } from './Sidebar';
+import { AccentTheme, WorkspaceNotice } from './WorkspaceExperience';
+import { CommandPalette } from '@/components/search/CommandPalette';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const me = useMe();
@@ -70,8 +72,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span>Demo mode: no model key is configured, so responses come from a built-in mock model.</span>
           </div>
         )}
+        <WorkspaceNotice />
+        <AccentTheme />
         <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
       </div>
+      <CommandPalette />
     </div>
   );
 }

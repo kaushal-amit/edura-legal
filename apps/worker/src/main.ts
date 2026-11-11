@@ -1,11 +1,11 @@
 import { Worker, type Job } from 'bullmq';
 import pino from 'pino';
 import {
-  agentRuns, and, closeDb, eq, files, getDb, gridCells, inArray, loadEnv, lt, ne, threads, workspaces,
+  agentRuns, and, closeDb, eq, files, getDb, loadEnv, lt, threads, workspaces,
 } from '@edura/db';
 import {
-  QUEUES, channel, publish, queuePrefix, redisConnection, tryLock, type AgentJob, type ChannelsJob, type ChronologyJob, type CiteCheckJob, type ContractJob, type DmsJob, type GridJob, type IntakeJob, type PrecedentJob,
-  type ResearchJob, type GraphJob, type EvalJob, type SiemJob, type MailJob, type IngestJob, type WatchJob,
+  QUEUES, channel, emitDomainEvent, publish, queuePrefix, redisConnection, tryLock, type AgentJob, type ChannelsJob, type ChronologyJob, type CiteCheckJob, type ContractJob, type DmsJob, type GridJob, type IntakeJob, type PrecedentJob,
+  type ResearchJob, type GraphJob, type EvalJob, type SiemJob, type MailJob, type WebhooksJob, type ReembedJob, type IngestJob, type WatchJob,
 } from '@edura/queue';
 // Phase 2 handlers (one file per module, owned by that module's agent).
 import * as contractsHandler from './handlers/contracts.js';
@@ -23,9 +23,15 @@ import * as graphHandler from './handlers/graph.js';
 import * as evalHandler from './handlers/eval.js';
 import * as siemHandler from './handlers/siem.js';
 import * as mailHandler from './handlers/mail.js';
+import { traceMixin } from '@edura/observability';
+import { startHealthServer } from './health.js';
+// Phase 6 handlers.
+import * as webhooksHandler from './handlers/webhooks.js';
+import * as reembedHandler from './handlers/reembed.js';
 import { sweepWorkspace } from './retention.js';
+import { vaultGovernanceSweep } from './vault-p7.js'; // Phase 7 — C
 import { deleteFile, ingestFile } from '@edura/retrieval';
-import { executeAgentRun, planAgentRun, registerSecurityHooks, runGridCell, summarizeFile } from '@edura/ai';
+import { executeAgentRun, planAgentRun, registerSecurityHooks, runGridJob, summarizeFile } from '@edura/ai';
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
 
 loadEnv();
@@ -34,6 +40,8 @@ registerSecurityHooks();
 
 const log = pino({
   name: 'edura-worker',
+  // Phase 6: trace_id / span_id on every line when tracing is on.
+  mixin: traceMixin,
   level: process.env.LOG_LEVEL ?? 'info',
 });
 
@@ -67,7 +75,7 @@ export async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Pr
 async function handleIngest(job: Job<IngestJob>): Promise<void> {
   const { fileId } = job.data;
   const db = getDb();
-  const [file] = await db.select({ id: files.id, projectId: files.projectId }).from(files).where(eq(files.id, fileId));
+  const [file] = await db.select({ id: files.id, projectId: files.projectId, workspaceId: files.workspaceId, name: files.name }).from(files).where(eq(files.id, fileId));
   if (!file) {
     log.info({ fileId }, 'ingest: file no longer exists, skipping');
     return;
@@ -95,55 +103,21 @@ async function handleIngest(job: Job<IngestJob>): Promise<void> {
   } catch (e) {
     log.warn({ fileId, err: errMsg(e) }, 'summarizeFile failed (non-fatal)');
   }
+  await emitDomainEvent(file.workspaceId, 'file.ready', { type: 'file', id: fileId }, { projectId: file.projectId, name: file.name });
 }
 
 // ───────────────────────── grid ─────────────────────────
 
 async function handleGrid(job: Job<GridJob>): Promise<void> {
-  const { gridId, cellIds } = job.data;
-  const db = getDb();
-  const where = cellIds?.length
-    ? and(eq(gridCells.gridId, gridId), inArray(gridCells.id, cellIds))
-    : and(eq(gridCells.gridId, gridId), eq(gridCells.status, 'pending'));
-  const cells = await db.select({ id: gridCells.id, rowId: gridCells.rowId, columnId: gridCells.columnId })
-    .from(gridCells).where(where);
-  if (!cells.length) return;
-
-  await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() })
-    .where(and(inArray(gridCells.id, cells.map((c) => c.id)), ne(gridCells.status, 'edited')));
-  for (const c of cells) {
-    await safePublish(channel.grid(gridId), { type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'running' });
-  }
-
-  let done = 0;
-  let failed = 0;
-  await mapLimit(cells, GRID_CELL_CONCURRENCY, async (c) => {
-    try {
-      const r = await runGridCell(c.id);
-      // Never overwrite a cell the user edited while it was running.
-      const saved = await db.update(gridCells).set({
-        status: 'done', value: r.value, verdict: r.verdict, rationale: r.rationale, citations: r.citations,
-        error: null, updatedAt: new Date(),
-      }).where(and(eq(gridCells.id, c.id), ne(gridCells.status, 'edited'))).returning({ id: gridCells.id });
-      done++;
-      if (!saved.length) return;
-      await safePublish(channel.grid(gridId), {
-        type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'done',
-        value: r.value, verdict: r.verdict, citations: r.citations,
-      });
-    } catch (e) {
-      const msg = errMsg(e);
-      failed++;
-      log.warn({ gridId, cellId: c.id, err: msg }, 'grid cell failed');
-      await db.update(gridCells).set({ status: 'error', error: msg.slice(0, 2000), updatedAt: new Date() })
-        .where(and(eq(gridCells.id, c.id), ne(gridCells.status, 'edited'))).catch(() => undefined);
-      await safePublish(channel.grid(gridId), {
-        type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'error', value: null,
-      });
-    }
-    await job.updateProgress(Math.round(((done + failed) / cells.length) * 100)).catch(() => undefined);
+  // Phase 7 — B: runGridJob orders conditional columns, keeps verified / locked / edited cells and skips manual columns.
+  const { gridId } = job.data;
+  const r = await runGridJob(job.data, {
+    publish: (e) => safePublish(channel.grid(gridId), e),
+    progress: (pct) => job.updateProgress(pct).catch(() => undefined),
+    warn: (data, msg) => log.warn(data, msg),
+    concurrency: GRID_CELL_CONCURRENCY,
   });
-  log.info({ gridId, done, failed }, 'grid run finished');
+  log.info({ gridId, ...r }, 'grid run finished');
 }
 
 // ───────────────────────── agent ─────────────────────────
@@ -180,6 +154,10 @@ export async function retentionSweep(): Promise<{ threads: number; files: number
   const redis = redisConnection();
   const got = await redis.set(RETENTION_LOCK, String(process.pid), 'EX', 50 * 60, 'NX');
   if (!got) return { threads: 0, files: 0 }; // another worker swept recently
+
+  // Phase 7 — C: per-project retention, recycle-bin purge, expired admin exports (independent of the Assist retention period).
+  const vault = await vaultGovernanceSweep((what, e) => log.warn({ what, err: errMsg(e) }, 'vault governance sweep'));
+  if (vault.recycledByRetention || vault.purgedProjects || vault.purgedFiles || vault.expiredExports) log.info(vault, 'vault governance sweep');
 
   const db = getDb();
   let threadCount = 0;
@@ -259,6 +237,12 @@ async function main(): Promise<void> {
     attach(new Worker<MailJob>(QUEUES.mail, mailHandler.process, {
       connection, prefix: queuePrefix(), concurrency: Number(process.env.MAIL_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
     }), 'mail'),
+    attach(new Worker<WebhooksJob>(QUEUES.webhooks, webhooksHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.WEBHOOK_JOB_CONCURRENCY ?? 8),
+    }), 'webhooks'),
+    attach(new Worker<ReembedJob>(QUEUES.reembed, reembedHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.REEMBED_JOB_CONCURRENCY ?? 1), lockDuration: 10 * 60 * 1000,
+    }), 'reembed'),
   ];
   log.info({ queues: Object.values(QUEUES) }, 'worker started');
 
@@ -272,6 +256,7 @@ async function main(): Promise<void> {
     chronology: chronologyHandler, intake: intakeHandler,
     research: researchHandler, citecheck: citecheckHandler, precedent: precedentHandler, dms: dmsHandler, channels: channelsHandler,
     graph: graphHandler, eval: evalHandler, siem: siemHandler, mail: mailHandler,
+    webhooks: webhooksHandler, reembed: reembedHandler,
   };
   const runTicks = async () => {
     for (const [name, mod] of Object.entries(tickers)) {
@@ -282,6 +267,10 @@ async function main(): Promise<void> {
       }
     }
   };
+  // Phase 6: /live, /ready and /metrics for probes and Prometheus.
+  // A port clash (e.g. a second local worker) only loses the endpoints, never the worker.
+  const health = startHealthServer(Number(process.env.WORKER_HEALTH_PORT ?? 9464))
+    .catch((e) => { log.warn({ err: errMsg(e) }, 'health server not started'); return null; });
   const ticker = setInterval(() => void runTicks(), 60_000);
   const firstTick = setTimeout(() => void runTicks(), 5_000);
 
@@ -294,6 +283,7 @@ async function main(): Promise<void> {
     clearInterval(sweeper);
     clearTimeout(firstTick);
     clearInterval(ticker);
+    void health.then((s) => s?.close());
     const force = setTimeout(() => { log.error('forced exit after timeout'); process.exit(1); }, 30_000);
     force.unref();
     try {

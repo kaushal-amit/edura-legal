@@ -7,18 +7,29 @@ import {
   playbookRules, sql,
 } from '@edura/db';
 import { getFileText } from '@edura/retrieval';
-import { tryLock } from '@edura/queue';
-import type {
-  Citation, ContractFindingDTO, ContractFindingStatus, ContractStatus, ContractStreamEvent, PlaybookSeverity,
+import { emitDomainEvent, tryLock } from '@edura/queue';
+import {
+  readFindingP7, readReviewMode, readReviewParams, ruleStructure,
+  type Citation, type ContractFindingDTO, type ContractFindingP7Extra, type ContractFindingStatus, type ContractStatus,
+  type ContractStreamEvent, type PlaybookSeverity,
 } from '@edura/shared';
 import { loadSettings } from '../context.js';
-import { analyzeContractRule, extractContractObligations, summarizeContractFindings } from './analyze.js';
+import { analyzeContractRuleP7 } from '../playbook-p7/analyze.js';
+import { extractContractObligations, summarizeContractFindings } from './analyze.js';
 import { detectParties } from './heuristics.js';
 
 export const CONTRACT_RULE_CONCURRENCY = 6;
 
 type FindingRow = typeof contractFindings.$inferSelect;
 type Emit = (e: ContractStreamEvent) => void | Promise<void>;
+
+/** A `contract.finding` event; Phase 7 — D adds the finding's review detail (`p7`) for the live UI. */
+function findingEvent(contractId: string, f: FindingRow): ContractStreamEvent {
+  const e: ContractStreamEvent & ContractFindingP7Extra = {
+    type: 'contract.finding', contractId, finding: toContractFindingDTO(f), p7: readFindingP7(f.id, f.metadata),
+  };
+  return e;
+}
 
 export function toContractFindingDTO(f: FindingRow): ContractFindingDTO {
   const m = (f.metadata ?? {}) as Record<string, unknown>;
@@ -169,6 +180,14 @@ export async function runContractReview(contractId: string, opts: {
   const ruleIds = pending.map((f) => f.ruleId).filter((x): x is string => !!x);
   const rules = ruleIds.length ? await db.select().from(playbookRules).where(inArray(playbookRules.id, ruleIds)) : [];
   const ruleById = new Map(rules.map((r) => [r.id, r]));
+  // Phase 7 — D: review parameters and mode (contracts.metadata), and the changes already agreed in this version.
+  const cmeta = (contract.metadata ?? {}) as Record<string, unknown>;
+  const params = readReviewParams(cmeta.reviewParams);
+  const mode = readReviewMode(cmeta.reviewMode);
+  const accepted = await db.select({ id: contractFindings.id, ruleTitle: contractFindings.ruleTitle, redline: contractFindings.suggestedRedline })
+    .from(contractFindings).where(and(
+      eq(contractFindings.contractId, contractId), eq(contractFindings.versionId, version.id), eq(contractFindings.status, 'accepted'),
+    ));
 
   let done = 0; let failed = 0;
   await mapLimit(pending, CONTRACT_RULE_CONCURRENCY, async (f) => {
@@ -176,28 +195,37 @@ export async function runContractReview(contractId: string, opts: {
     const [claimed] = await db.update(contractFindings).set({ status: 'running', error: null, updatedAt: new Date() })
       .where(and(eq(contractFindings.id, f.id), eq(contractFindings.status, 'pending'))).returning();
     if (!claimed) return; // another orchestrator has it
-    await emit?.({ type: 'contract.finding', contractId, finding: toContractFindingDTO(claimed) });
+    await emit?.(findingEvent(contractId, claimed));
     try {
       const rule = f.ruleId ? ruleById.get(f.ruleId) : undefined;
       if (!rule) throw new Error('The playbook rule for this finding was deleted');
-      const r = await analyzeContractRule({
+      const detail = readFindingP7(f.id, claimed.metadata);
+      const agreed = accepted.filter((x) => x.id !== f.id && x.redline?.trim()).map((x) => ({ ruleTitle: x.ruleTitle, text: x.redline! }));
+      const r = await analyzeContractRuleP7({
         workspaceId: contract.workspaceId, userId: contract.ownerId, allowed: settings.allowedModelTiers, signal: opts.signal,
         fileId: version.fileId, fileName: file?.name ?? contract.title, fullText,
-        rule: { title: rule.title, standardPosition: rule.standardPosition, fallbackPositions: rule.fallbackPositions ?? [], redFlags: rule.redFlags ?? [], guidance: rule.guidance, severity: rule.severity },
+        rule: {
+          title: rule.title, standardPosition: rule.standardPosition, fallbackPositions: rule.fallbackPositions ?? [], redFlags: rule.redFlags ?? [],
+          guidance: rule.guidance, severity: rule.severity, ...ruleStructure(rule),
+        },
+        ctx: { params, mode, target: detail.target, instruction: detail.instruction, agreed },
       });
       const [saved] = await db.update(contractFindings).set({
         status: 'done', label: r.label, clauseText: r.clauseText, explanation: r.explanation, suggestedRedline: r.suggestedRedline,
         citations: r.citations, error: null, editedBy: null, updatedAt: new Date(),
-        metadata: { ...(claimed.metadata ?? {}), clauseExact: r.clauseExact, originalRedline: null },
+        metadata: {
+          ...(claimed.metadata ?? {}), clauseExact: r.clauseExact, originalRedline: null,
+          p7: { matched: r.matched, mode, agreedChanges: agreed.length },
+        },
       }).where(and(eq(contractFindings.id, f.id), eq(contractFindings.status, 'running'))).returning();
       done++;
-      if (saved) await emit?.({ type: 'contract.finding', contractId, finding: toContractFindingDTO(saved) });
+      if (saved) await emit?.(findingEvent(contractId, saved));
     } catch (e) {
       failed++;
       const msg = (e instanceof Error ? e.message : String(e)).slice(0, 1000);
       const [saved] = await db.update(contractFindings).set({ status: 'error', error: msg, updatedAt: new Date() })
         .where(and(eq(contractFindings.id, f.id), eq(contractFindings.status, 'running'))).returning();
-      if (saved) await emit?.({ type: 'contract.finding', contractId, finding: toContractFindingDTO(saved) });
+      if (saved) await emit?.(findingEvent(contractId, saved));
     }
   });
 
@@ -247,6 +275,10 @@ export async function finalizeContractReview(contractId: string, opts: { emit?: 
     status, summary, error: null, updatedAt: new Date(),
     metadata: { ...(contract.metadata ?? {}), ...meta, reviewedAt: new Date().toISOString(), reviewedVersion: version.versionNumber },
   }).where(eq(contracts.id, contractId));
+  await emitDomainEvent(contract.workspaceId, 'contract.review_completed', { type: 'contract', id: contractId }, {
+    title: contract.title, status, version: version.versionNumber, findings: findings.length,
+    riskLevel: (meta.riskLevel as string | undefined) ?? null, summaryFailed: 'summaryError' in meta,
+  });
   await opts.emit?.({ type: 'contract.summary', contractId });
   await opts.emit?.({ type: 'contract.status', contractId, status, error: null });
   return true;

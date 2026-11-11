@@ -295,3 +295,26 @@ describe('sentence splitting for quotes', () => {
     expect(src.includes(q)).toBe(true);
   });
 });
+
+describe('sentenceSpans: legal abbreviations of the source language', () => {
+  const split = (src: string) => sentenceSpans(src).map(([s, e]) => src.slice(s, e).trim());
+
+  it('keeps German "Abs. 2" and "vgl." inside one sentence', () => {
+    const de = 'Die Haftung des Lieferanten ist gemäß Abs. 2 der Vereinbarung begrenzt, vgl. die Anlage zu dem Vertrag. Der Kunde zahlt innerhalb von dreißig Tagen.';
+    expect(split(de)).toEqual([
+      'Die Haftung des Lieferanten ist gemäß Abs. 2 der Vereinbarung begrenzt, vgl. die Anlage zu dem Vertrag.',
+      'Der Kunde zahlt innerhalb von dreißig Tagen.',
+    ]);
+  });
+
+  it('does not apply other languages\' abbreviations to English text', () => {
+    // "Abs." before a number is a German abbreviation only; in English text the period still ends the sentence.
+    const en = 'The supplier shall keep the records for the customer and the auditors in the file marked Abs. 2 copies are kept by the customer for the year.';
+    expect(split(en)).toEqual([
+      'The supplier shall keep the records for the customer and the auditors in the file marked Abs.',
+      '2 copies are kept by the customer for the year.',
+    ]);
+    // The same words in a German source stay together.
+    expect(split('Die Unterlagen werden gemäß Abs. 2 der Vereinbarung für die Dauer des Vertrags aufbewahrt und sind nicht öffentlich.')).toHaveLength(1);
+  });
+});

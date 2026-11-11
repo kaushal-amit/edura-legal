@@ -3,10 +3,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, ChevronLeft, Download, FilePlus2, ListChecks, MoreHorizontal, Play, Trash2 } from 'lucide-react';
+import { BadgeCheck, CheckCheck, ChevronLeft, Download, FilePlus2, FileText, ListChecks, MoreHorizontal, Play, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type {
-  Citation, ContractBenchmarksDTO, ContractDetailDTO, ContractFindingDTO, ContractStatus, ObligationDTO, PlaybookDTO,
+  Citation, ContractBenchmarksDTO, ContractDetailDTO, ContractFindingDTO, ContractReviewP7DTO, ContractStatus, FindingP7Detail, ObligationDTO, PlaybookDTO,
 } from '@edura/shared';
 import {
   Button, Card, EmptyState, Menu, MenuContent, MenuItem, MenuTrigger, Select, Skeleton, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
@@ -21,6 +22,10 @@ import { HistoryTab } from '@/components/contracts/HistoryTab';
 import { NewVersionDialog } from '@/components/contracts/NewVersionDialog';
 import { ObligationsTable } from '@/components/contracts/ObligationsTable';
 import { errText, LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
+// Phase 7 — D: review parameters and modes, per-rule follow-ups, accept-and-re-run, review memo.
+import { ReviewSetupDialog } from '@/components/contracts/p7/ReviewSetupDialog';
+import { FollowUpPanel } from '@/components/contracts/p7/FollowUpPanel';
+import { AcceptRerunDialog, downloadReviewMemo } from '@/components/contracts/p7/AcceptRerunDialog';
 import { api } from '@/lib/api';
 
 const TABS = ['review', 'summary', 'history', 'obligations', 'discussion'] as const;
@@ -38,6 +43,12 @@ export default function ContractPage() {
   const [filter, setFilter] = useState<FindingFilter>('all');
   const [cite, setCite] = useState<{ citation: Citation; all: Citation[] } | null>(null);
   const [versionOpen, setVersionOpen] = useState(false);
+  const tp = useTranslations('playbookP7');
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [acceptOpen, setAcceptOpen] = useState(false);
+  const [memoBusy, setMemoBusy] = useState(false);
+  const p7Key = useMemo(() => ['contract-p7', contractId] as const, [contractId]);
+  const p7 = useQuery({ queryKey: p7Key, queryFn: () => api.get<ContractReviewP7DTO>(`/contracts/${contractId}/p7`) });
 
   const q = useQuery({
     queryKey: key,
@@ -67,11 +78,15 @@ export default function ContractPage() {
   }, [qc, key]);
 
   useEventStream(c ? `/contracts/${contractId}/stream` : null, (ev) => {
-    if (ev.type === 'contract.finding') patchFinding(ev.finding as ContractFindingDTO);
-    else if (ev.type === 'contract.status' || ev.type === 'contract.summary') {
+    if (ev.type === 'contract.finding') {
+      patchFinding(ev.finding as ContractFindingDTO);
+      const d = ev.p7 as FindingP7Detail | undefined;
+      if (d) qc.setQueryData<ContractReviewP7DTO>(p7Key, (x) => (x ? { ...x, findings: { ...x.findings, [d.findingId]: d } } : x));
+    } else if (ev.type === 'contract.status' || ev.type === 'contract.summary') {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['contract-history', contractId] });
       void qc.invalidateQueries({ queryKey: benchmarksKey });
+      void qc.invalidateQueries({ queryKey: p7Key });
       if (ev.type === 'contract.status' && (ev.status as ContractStatus) === 'failed') toast.error(String(ev.error ?? 'The review failed'));
     } else if (ev.type === 'contract.obligations') {
       setExtracting(false);
@@ -184,9 +199,20 @@ export default function ContractPage() {
               </Select>
             ) : c.playbookName && <span className="text-sm text-fg-muted">Playbook: {c.playbookName}</span>}
             {canEdit && (
-              <Button onClick={() => review.mutate({})} disabled={!c.playbookId || reviewing} loading={review.isPending}>
+              <Button onClick={() => setSetupOpen(true)} disabled={!c.playbookId || reviewing} loading={review.isPending}>
                 {!review.isPending && <Play className="h-4 w-4" />}{c.findings.length ? 'Re-run review' : 'Run review'}
               </Button>
+            )}
+            {canEdit && c.findings.length > 0 && (
+              <Button variant="secondary" onClick={() => setAcceptOpen(true)} disabled={reviewing} title={tp('accept.description')}>
+                <CheckCheck className="h-4 w-4" />{tp('accept.button')}
+              </Button>
+            )}
+            {c.findings.length > 0 && (
+              <Button variant="secondary" loading={memoBusy} onClick={async () => {
+                setMemoBusy(true);
+                try { await downloadReviewMemo(c.id); toast.success(tp('memo.done')); } catch (e) { toast.error(errText(e, tp('memo.failed'))); } finally { setMemoBusy(false); }
+              }}>{!memoBusy && <FileText className="h-4 w-4" />}{tp('memo.button')}</Button>
             )}
             {canEdit && <Button variant="secondary" onClick={() => setVersionOpen(true)}><FilePlus2 className="h-4 w-4" />New version</Button>}
             {canEdit && c.status !== 'signed' && (
@@ -232,7 +258,7 @@ export default function ContractPage() {
               description={c.playbookId
                 ? `Run the review to check every rule of ${c.playbookName ?? 'the playbook'} against this contract.`
                 : 'Pick the playbook to review this contract against, then run the review.'}
-              action={canEdit && c.playbookId ? <Button onClick={() => review.mutate({})} loading={review.isPending}><Play className="h-4 w-4" />Run review</Button> : undefined}
+              action={canEdit && c.playbookId ? <Button onClick={() => setSetupOpen(true)} loading={review.isPending}><Play className="h-4 w-4" />Run review</Button> : undefined}
             />
           ) : (
             <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -248,6 +274,15 @@ export default function ContractPage() {
                     </div>
                     <div className="line-clamp-3"><Markdown content={c.summary.split('\n\n')[0] ?? ''} citations={c.summaryCitations} onCite={(x) => setCite({ citation: x, all: c.summaryCitations })} className="text-[13px]" /></div>
                   </Card>
+                )}
+                {finding && (
+                  <div className="mb-4">
+                    <FollowUpPanel
+                      contractId={c.id} finding={finding} detail={p7.data?.findings[finding.id]} canEdit={canEdit}
+                      rule={finding.ruleId ? p7.data?.rules[finding.ruleId] : undefined}
+                      onStarted={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
+                    />
+                  </div>
                 )}
                 {finding
                   ? <FindingPanel
@@ -302,6 +337,14 @@ export default function ContractPage() {
 
       <NewVersionDialog contract={c} open={versionOpen} onOpenChange={setVersionOpen} onUploaded={(d) => { qc.setQueryData(key, d); setSelected(null); setTab('review'); }} />
       <SourceOverlay cite={cite} onClose={() => setCite(null)} />
+      <ReviewSetupDialog
+        contractId={c.id} open={setupOpen} onOpenChange={setSetupOpen} current={p7.data}
+        onStarted={(n) => { toast.success(`Reviewing ${n} rule${n === 1 ? '' : 's'}…`); void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
+      />
+      <AcceptRerunDialog
+        contractId={c.id} findings={c.findings} open={acceptOpen} onOpenChange={setAcceptOpen}
+        onDone={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
+      />
     </div>
   );
 }

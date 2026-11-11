@@ -1,16 +1,23 @@
-import { and, asc, eq, files, getDb, inArray, messages, or, threads } from '@edura/db';
-import type { Citation, QueryContext, SendMessageInput, StreamEvent } from '@edura/shared';
+import { and, asc, eq, files, getDb, inArray, messages, or, threads, isNull } from '@edura/db';
+import type { AssistTurnOptions, Citation, KnowledgeSourceId, QueryContext, SendMessageInput, StreamEvent } from '@edura/shared';
 import { createPlanRun, generatePlan } from '../agents/plan.js';
 import { startMentionedAgentRun } from '../agent-builder/assist.js';
 import { buildCitations, CitationRegistry, stripMarkers } from '../citations.js';
-import { loadSettings, memoryBlock } from '../context.js';
+import { answerLanguageBlock, loadSettings, memoryBlock } from '../context.js';
 import { callLLM, PolicyBlockedError, UsageLimitError } from '../llm/index.js';
 import type { MessageParam } from '../llm/types.js';
 import { ASSIST_SYSTEM } from '../prompts.js';
 import { modelFor, resolveTier } from '../routing.js';
 import { verifyCitations } from '../verify.js';
+import { redactWithWorkspacePolicy } from '../security/filter.js';
 import { planToMarkdown, runAssistLoop, type LoopResult } from './loop.js';
 import { allowedSources, makeAssistTools, makeConnectorAssistTools, type DocScope } from './tools.js';
+// Phase 7 — A: writing styles, model picker, saved source filters, help guide (each behind its feature gate).
+import { isAssistFeatureOn } from '../assist-p7/features.js';
+import { runHelpTurn } from '../assist-p7/help.js';
+import {
+  loadAssistSettings, loadWritingStyle, resolveAssistModel, resolveSourceFilters, writingStyleBlock,
+} from '../assist-p7/settings.js';
 
 const HISTORY_LIMIT = 20;
 
@@ -47,7 +54,7 @@ async function scopeFiles(scope: DocScope): Promise<{ id: string; name: string; 
   if (scope.fileIds.length) conds.push(inArray(files.id, scope.fileIds));
   if (!conds.length) return [];
   return getDb().select({ id: files.id, name: files.name, summary: files.summary, docType: files.docType }).from(files)
-    .where(and(eq(files.workspaceId, scope.workspaceId), eq(files.status, 'ready'), conds.length === 1 ? conds[0] : or(...conds)))
+    .where(and(eq(files.workspaceId, scope.workspaceId), eq(files.status, 'ready'), isNull(files.deletedAt), conds.length === 1 ? conds[0] : or(...conds)))
     .limit(60);
 }
 
@@ -80,15 +87,23 @@ function dynamicSystem(a: {
  * streamed as StreamEvents, then citation post-processing + verification and persistence of the assistant message.
  */
 export async function runAssistTurn(args: {
-  workspaceId: string; userId: string; threadId: string; userMessageId: string; input: SendMessageInput;
+  workspaceId: string; userId: string; threadId: string; userMessageId: string;
+  /** Phase 7: `assist` carries the turn options (writing style, model, source filters, help mode). */
+  input: SendMessageInput & { assist?: AssistTurnOptions };
   emit: (e: StreamEvent) => void; signal?: AbortSignal;
 }): Promise<{ messageId: string }> {
   const { workspaceId, userId, threadId, input, emit, signal } = args;
   const db = getDb();
   const settings = await loadSettings(workspaceId);
   const allowed = settings.allowedModelTiers;
-  const tier = resolveTier(input.modelTier ?? 'standard', allowed);
-  const model = modelFor(tier, allowed);
+  const opts: AssistTurnOptions = input.assist ?? {};
+  const gate = (k: Parameters<typeof isAssistFeatureOn>[0]) => isAssistFeatureOn(k, workspaceId, userId).catch(() => true);
+  // A5: a specific model chosen in the picker (validated against the workspace's allowed tiers and models).
+  const picked = opts.model && opts.model !== 'auto' && await gate('model_picker')
+    ? resolveAssistModel(opts.model, settings, await loadAssistSettings(workspaceId))
+    : null;
+  const tier = picked?.tier ?? resolveTier(input.modelTier ?? 'standard', allowed);
+  const model = picked?.model ?? modelFor(tier, allowed);
   const context: QueryContext = {
     sources: input.context?.sources ?? [], projectIds: input.context?.projectIds ?? [], fileIds: input.context?.fileIds ?? [],
   };
@@ -104,22 +119,36 @@ export async function runAssistTurn(args: {
   let partial: Pick<LoopResult, 'content' | 'steps'> = { content: '', steps: [] };
   try {
     const threadFileRows = await db.select({ id: files.id }).from(files)
-      .where(and(eq(files.threadId, threadId), eq(files.workspaceId, workspaceId), eq(files.status, 'ready')));
+      .where(and(eq(files.threadId, threadId), eq(files.workspaceId, workspaceId), eq(files.status, 'ready'), isNull(files.deletedAt)));
     const scope: DocScope = {
       workspaceId,
       projectIds: context.projectIds,
       fileIds: [...new Set([...context.fileIds, ...threadFileRows.map((f) => f.id)])],
     };
-    const sources = allowedSources(context, settings);
+    let sources = allowedSources(context, settings);
+    if (sources.includes('web') && !(await gate('web_search'))) sources = sources.filter((s) => s !== 'web');
     const registry = new CitationRegistry();
-    const memory = await memoryBlock(workspaceId, userId, settings);
+    const language = await answerLanguageBlock(userId, settings);
+    // A4: the chosen writing style is applied to drafting. A3: saved source filters (explicit choice or default).
+    const style = opts.styleId && await gate('writing_styles') ? await loadWritingStyle(workspaceId, userId, opts.styleId) : null;
+    const filters = sources.length && await gate('source_filters')
+      ? await resolveSourceFilters(workspaceId, userId, sources as KnowledgeSourceId[], opts.sourceFilters ?? {})
+      : undefined;
+    const memory = [await memoryBlock(workspaceId, userId, settings), language, writingStyleBlock(style)].filter(Boolean).join('\n\n');
     const history = await loadHistory(threadId, messageId, args.userMessageId, input.content);
 
     let result: LoopResult;
+    const helpMode = opts.help === true && await gate('help');
     // Phase 4: "@handle" of a custom agent the user can run starts that agent with this thread's context.
-    const mentioned = await startMentionedAgentRun({ workspaceId, userId, threadId, content: input.content, context })
+    const mentioned = helpMode ? null : await startMentionedAgentRun({ workspaceId, userId, threadId, content: input.content, context })
       .catch((err) => { console.warn('[ai] custom agent mention failed:', err instanceof Error ? err.message : err); return null; });
-    if (mentioned) {
+    if (helpMode) {
+      // A8: "Ask how to use Edura" — answered only from the in-app help articles, with citations to them.
+      emit({ type: 'status', label: 'Checking the help guide' });
+      const help = await runHelpTurn({ workspaceId, userId, question: input.content, history, registry, emit, tier, model, signal });
+      result = { kind: 'answer', content: help.content, draft: null, draftTitle: null, steps: help.steps, usage: help.usage, model: help.model, agentRunId: null, plan: null };
+      partial = result;
+    } else if (mentioned) {
       emit({ type: 'status', label: `Starting @${mentioned.handle}` });
       emit({ type: 'output.kind', kind: 'plan', title: mentioned.title });
       emit({ type: 'plan.proposed', runId: mentioned.runId, steps: mentioned.steps });
@@ -141,7 +170,7 @@ export async function runAssistTurn(args: {
         tier, model, system: ASSIST_SYSTEM,
         systemDynamic: dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory }),
         history,
-        tools: [...makeAssistTools({ scope, sources, registry }), ...await makeConnectorAssistTools({ workspaceId, userId, registry })],
+        tools: [...makeAssistTools({ scope, sources, registry, filters }), ...await makeConnectorAssistTools({ workspaceId, userId, registry })],
         registry, emit, mode, signal,
         call: (req) => callLLM(req, usageCtx),
         onPlan: async (plan) => {
@@ -152,6 +181,10 @@ export async function runAssistTurn(args: {
       });
       partial = result;
     }
+
+    // Phase 7: show the applied writing style and source filters in the "Work" disclosure.
+    if (style && !helpMode) result.steps.unshift({ tool: 'writing_style', label: `Applied writing style "${style.name}"` });
+    for (const [s, f] of filters ?? []) if (!helpMode) result.steps.unshift({ tool: 'source_filter', label: `Filter "${f.name}" applied to ${s}` });
 
     // ── Citations: anchor check + quote extraction, then fast-tier verification. ──
     let citations: Citation[] = [];
@@ -176,6 +209,16 @@ export async function runAssistTurn(args: {
     const aborted = isAbort(err, signal);
     // Policy and limit refusals are expected outcomes: keep their plain-English reason on the saved reply.
     const policy = err instanceof PolicyBlockedError || err instanceof UsageLimitError;
+    // A prompt the data-loss policy blocked must not stay in the thread history either: store it redacted.
+    if (err instanceof PolicyBlockedError) {
+      const [own] = await db.select({ content: messages.content }).from(messages).where(eq(messages.id, args.userMessageId)).catch(() => []);
+      if (own) {
+        const redacted = await redactWithWorkspacePolicy(workspaceId, own.content).catch(() => null);
+        if (redacted != null && redacted !== own.content) {
+          await db.update(messages).set({ content: redacted }).where(eq(messages.id, args.userMessageId)).catch(() => undefined);
+        }
+      }
+    }
     const note = aborted ? '\n\n_(Response stopped.)_'
       : policy ? `\n\n_(${(err as Error).message})_`
         : '\n\n_(An error occurred while generating this response.)_';

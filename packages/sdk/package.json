@@ -1,0 +1,25 @@
+{
+  "name": "@edura/sdk",
+  "version": "1.0.0",
+  "description": "Typed client for the Edura Legal public API (/api/v1) and webhook signature verification.",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "openapi.json"
+  ],
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "example": "node examples/quickstart.mts"
+  },
+  "devDependencies": {
+    "@edura/shared": "workspace:*",
+    "openapi-typescript": "^7.13.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

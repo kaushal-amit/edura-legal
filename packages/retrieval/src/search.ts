@@ -1,7 +1,8 @@
-import { and, asc, chunks, desc, eq, fileTexts, files, getDb, inArray, isNotNull, or, sql } from '@edura/db';
+import { and, asc, chunks, desc, eq, fileTexts, files, getDb, inArray, isNotNull, or, sql, isNull } from '@edura/db';
 
 type SQL = ReturnType<typeof eq>;
-import { embedTexts, voyageKey, voyagePost } from './embed.js';
+import { detectLanguage, ftsConfigFor } from '@edura/shared';
+import { activeEmbeddingTarget, embedWith, voyageKey, voyagePost, type EmbeddingTarget } from './embed.js';
 import type { ParsedPage, RetrievedChunk } from './types.js';
 
 /**
@@ -31,14 +32,15 @@ export const toVectorLiteral = (v: number[]) => '[' + v.map((x) => (Number.isFin
  */
 const QUERY_CACHE_MAX = 500;
 const queryCache = new Map<string, Promise<string>>();
-function queryVector(query: string): Promise<string> {
-  const key = (voyageKey() ? 'voyage:' : 'local:') + query;
+function queryVector(query: string, target: EmbeddingTarget): Promise<string> {
+  // Keyed by model: a query vector is only ever compared with vectors of the same model.
+  const key = target.model + ':' + query;
   const hit = queryCache.get(key);
   if (hit) {
     queryCache.delete(key); queryCache.set(key, hit); // LRU: mark as recently used
     return hit;
   }
-  const p = embedTexts([query], 'query').then(([v]) => toVectorLiteral(v!));
+  const p = embedWith(target, [query], 'query').then(([v]) => toVectorLiteral(v!));
   p.catch(() => queryCache.delete(key)); // never cache a failure
   queryCache.set(key, p);
   if (queryCache.size > QUERY_CACHE_MAX) queryCache.delete(queryCache.keys().next().value!);
@@ -88,6 +90,8 @@ async function rerank(query: string, rows: Row[], k: number): Promise<{ row: Row
  */
 export async function hybridSearch(q: {
   workspaceId: string; query: string; projectIds?: string[]; fileIds?: string[]; k?: number;
+  /** Phase 6: the user's locale, used for the full-text config when the query language is not detected. */
+  locale?: string | null;
 }): Promise<RetrievedChunk[]> {
   const k = Math.max(1, Math.min(q.k ?? 12, 100));
   const projectIds = [...new Set(q.projectIds ?? [])];
@@ -98,10 +102,17 @@ export async function hybridSearch(q: {
   const scopes: SQL[] = [];
   if (projectIds.length) scopes.push(inArray(chunks.projectId, projectIds));
   if (fileIds.length) scopes.push(inArray(chunks.fileId, fileIds));
-  const scope = and(eq(chunks.workspaceId, q.workspaceId), eq(files.status, 'ready'), scopes.length === 1 ? scopes[0] : or(...scopes))!;
+  const target = activeEmbeddingTarget();
+  // Same-model rule: only vectors produced by the active model are compared. Chunks written before Phase 6
+  // have no chunks.embeddingModel, so their file's metadata.embeddingModel (written at ingest) is used instead.
+  const sameModel = sql`coalesce(${chunks.embeddingModel}, ${files.metadata}->>'embeddingModel') = ${target.model}`;
+  const scope = and(eq(chunks.workspaceId, q.workspaceId), eq(files.status, 'ready'), isNull(files.deletedAt) /* Phase 7 — C: recycle bin */, scopes.length === 1 ? scopes[0] : or(...scopes))!;
+  // Only the vector branch is restricted to the active model; full-text search does not compare vectors.
   const candidates = Math.max(40, k * 4);
 
-  const vec = await queryVector(query);
+  const language = detectLanguage(query) ?? (q.locale ? q.locale : null);
+  const ftsConfig = ftsConfigFor(language);
+  const vec = await queryVector(query, target);
   const db = getDb();
 
   const { vectorRows, ftsRows } = await db.transaction(async (tx) => {
@@ -110,13 +121,16 @@ export async function hybridSearch(q: {
     const dist = sql`${chunks.embedding} <=> ${vec}::vector`;
     const vectorRows = await tx.select(selection).from(chunks)
       .innerJoin(files, eq(files.id, chunks.fileId))
-      .where(and(scope, isNotNull(chunks.embedding)))
+      .where(and(scope, sameModel, isNotNull(chunks.embedding)))
       .orderBy(dist)
       .limit(candidates);
-    const tsq = sql`websearch_to_tsquery('english', ${query})`;
+    // Chunks are indexed with the config of their own language; the 'simple' branch also matches chunks of
+    // unknown language and exact tokens across languages.
+    const tsq = sql`websearch_to_tsquery(${ftsConfig}::regconfig, ${query})`;
+    const tsqSimple = sql`websearch_to_tsquery('simple'::regconfig, ${query})`;
     const ftsRows = await tx.select(selection).from(chunks)
       .innerJoin(files, eq(files.id, chunks.fileId))
-      .where(and(scope, sql`${chunks.tsv} @@ ${tsq}`))
+      .where(and(scope, sql`(${chunks.tsv} @@ ${tsq} OR ${chunks.tsv} @@ ${tsqSimple})`))
       .orderBy(desc(sql`ts_rank_cd(${chunks.tsv}, ${tsq}, 32)`))
       .limit(candidates);
     return { vectorRows: vectorRows as Row[], ftsRows: ftsRows as Row[] };

@@ -2,7 +2,8 @@ import {
   Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { and, chunks, eq, getDb } from '@edura/db';
+import { and, chunks, eq, files, getDb } from '@edura/db';
+import { assertNotRestrictedViewer } from '../vault-p7/controls.js';
 import type { ChunkDTO, FileDTO, FileTextDTO } from '@edura/shared';
 import { AccessService, assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
@@ -43,7 +44,8 @@ export class FilesController {
   /** Original bytes (decrypted). Audited; optionally blocked for viewers by workspace policy. */
   @Get(':id/content')
   async content(@Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response): Promise<void> {
-    const { file } = await this.access.file(auth, id, 'view');
+    const { file, permission } = await this.access.file(auth, id, 'view');
+    await assertNotRestrictedViewer(file, permission); // Phase 7 — C: per-project view-only restriction
     if (auth.role === 'viewer' && auth.workspace.settings?.blockDownloadsForViewers) {
       throw new ForbiddenException('Downloads are disabled for viewers in this workspace');
     }
@@ -60,7 +62,12 @@ export class FilesController {
   @HttpCode(204)
   async remove(@Auth() auth: AuthContext, @Param('id') id: string): Promise<void> {
     const { file } = await this.access.file(auth, id, 'edit');
-    await retrieval().deleteFile(id);
-    await this.audit.log(auth, 'file.delete', { type: 'file', id }, { name: file.name, projectId: file.projectId });
+    // Phase 7 — C: Vault files go to the recycle bin; loose thread uploads are removed outright.
+    if (file.projectId) {
+      await getDb().update(files).set({ deletedAt: new Date(), deletedBy: auth.user.id }).where(eq(files.id, id));
+    } else {
+      await retrieval().deleteFile(id);
+    }
+    await this.audit.log(auth, 'file.delete', { type: 'file', id }, { name: file.name, projectId: file.projectId, recycled: !!file.projectId });
   }
 }

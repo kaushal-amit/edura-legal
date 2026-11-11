@@ -38,6 +38,10 @@ Value formats by column type:
 - currency: amount with currency code, e.g. "USD 5,000,000" (null if absent).
 - classification: exactly one of the provided options.
 - list: items separated by "; ".
+- duration: a length of time as "<number> <unit>", e.g. "3 years", "30 days" (null if absent).
+- verbatim: the exact words copied from the document, character for character, with no paraphrase, ellipsis or added words (null if no passage answers).
+
+The user message may also give table instructions (apply them to every column) and answers already given in other columns for this document (use them as context).
 
 Verdict: positive = favourable / standard / low risk for the reviewing party; caution = unusual, ambiguous or needs review; negative = unfavourable or high risk; neutral = purely factual.
 If the document does not address the question, set value to null, verdict "caution", and say so in the rationale.
@@ -46,9 +50,9 @@ ${CITATION_RULES}`;
 
 export const GRID_COLUMNS_SYSTEM = `You design review tables for legal document review. Given a sample of documents and an optional goal, propose 4 to 8 columns that a senior associate would extract to review this set.
 
-Return ONLY a JSON array: [{"title": "...", "prompt": "...", "type": "text"|"yes_no"|"date"|"number"|"currency"|"classification"|"list", "options": ["..."]}]
+Return ONLY a JSON array: [{"title": "...", "prompt": "...", "type": "text"|"yes_no"|"date"|"number"|"currency"|"classification"|"list"|"duration"|"verbatim", "options": ["..."]}]
 - title: 1-4 words. prompt: a precise question answerable from a single document.
-- Choose the most specific type (yes_no for presence of a clause, date for dates, currency for amounts, classification with 2-6 options for categories).
+- Choose the most specific type (yes_no for presence of a clause, date for dates, duration for periods and terms, verbatim when the exact clause wording is needed, currency for amounts, classification with 2-6 options for categories).
 - options only for classification.`;
 
 export const GRID_ASK_SYSTEM = `You answer questions about a legal review table. The table's cells and the document passages behind them are provided. Aggregate across rows when asked (counts, comparisons, outliers), name the documents you refer to, and cite the supporting passages.

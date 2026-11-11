@@ -1,0 +1,159 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build, typecheck and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: edura
+          POSTGRES_PASSWORD: edura
+          POSTGRES_DB: edura
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U edura -d edura"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://edura:edura@localhost:5432/edura
+      REDIS_URL: redis://localhost:6379
+      # Jobs from tests and e2e runs stay in their own BullMQ prefix, away from any dev worker on the same Redis.
+      EDURA_QUEUE_PREFIX: bull-ci
+      # CI-only values. Not secrets: they only protect throwaway test data.
+      MASTER_KEY_HEX: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      SESSION_SECRET: ci-session-secret-not-for-production
+      API_PORT: "4000"
+      LOG_LEVEL: warn
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        # Version comes from the packageManager field in package.json (pnpm 11).
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Migrate the test database
+        run: pnpm db:migrate
+
+      - name: Unit and API end-to-end tests
+        run: pnpm test
+
+      - name: Start API and worker for the scripted end-to-end flows
+        run: |
+          node --import ./apps/api/dist/instrumentation.js apps/api/dist/main.js > api.log 2>&1 &
+          node --import ./apps/worker/dist/instrumentation.js apps/worker/dist/main.js > worker.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:4000/api/health/ready > /dev/null; then
+              echo "API ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "API did not become ready"
+          cat api.log || true
+          exit 1
+
+      - name: Scripted end-to-end flows (phases 1 to 5)
+        run: |
+          node scripts/e2e-smoke.mjs
+          node scripts/e2e-phase2.mjs
+          node scripts/e2e-phase3.mjs
+          node scripts/e2e-phase4.mjs
+          node scripts/e2e-phase5.mjs --skip-eval
+
+      - name: Show service logs on failure
+        if: failure()
+        run: |
+          echo "--- api.log"; tail -n 200 api.log || true
+          echo "--- worker.log"; tail -n 200 worker.log || true
+
+  chart:
+    name: Lint and render the Helm chart
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.2
+
+      - name: Lint
+        run: helm lint deploy/helm/edura --strict
+
+      - name: Render with defaults
+        run: helm template edura deploy/helm/edura > rendered.yaml
+
+      - name: Render with observability and ingress enabled
+        run: |
+          helm template edura deploy/helm/edura \
+            --set serviceMonitor.enabled=true \
+            --set ingress.enabled=true \
+            --set config.OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 > rendered-obs.yaml
+
+      - name: Validate rendered manifests parse as YAML
+        run: |
+          pip install --quiet pyyaml
+          python - <<'PY'
+          import yaml
+          for path in ["rendered.yaml", "rendered-obs.yaml"]:
+              docs = [d for d in yaml.safe_load_all(open(path)) if d]
+              kinds = sorted({d["kind"] for d in docs})
+              print(path, len(docs), "objects:", ", ".join(kinds))
+          PY
+
+  workflows:
+    name: Lint workflow files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: actionlint
+        uses: raven-actions/actionlint@v2

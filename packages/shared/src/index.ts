@@ -28,3 +28,19 @@ export * from './modules/live-sync.js';
 export * from './modules/mail.js';
 export * from './modules/teams.js';
 export * from './modules/security.js';
+export * from './modules/i18n.js';
+export * from './modules/documents.js';
+// Phase 6 — public API & webhooks (agent P)
+export * from './modules/public-api.js';
+// Phase 7 — C (Vault and governance)
+export * from './modules/vault-p7.js';
+// Phase 7 — G (admin, features, spaces)
+export * from './modules/admin-p7.js';
+// Phase 7 — F (file outputs, Outlook agents, memory)
+export * from './modules/files-p7.js';
+// Phase 7 — A (Assist upgrades)
+export * from './modules/assist-p7.js';
+// Phase 7 — B (review grids)
+export * from './modules/grid-p7.js';
+// Phase 7 — D (playbook review)
+export * from './modules/playbook-p7.js';

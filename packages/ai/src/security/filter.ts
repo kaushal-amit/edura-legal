@@ -59,6 +59,15 @@ export async function loadDlpPolicy(workspaceId: string): Promise<DlpPolicy | nu
 const active = (p: DlpPolicy | null): p is DlpPolicy =>
   !!p && p.mode !== 'off' && (p.detectors.length > 0 || p.customPatterns.length > 0);
 
+/**
+ * The text with the workspace policy's detections replaced by tokens ([CARD_1], …), or unchanged when no policy is
+ * active. Used to keep a prompt the policy blocked out of stored history as well as away from the model.
+ */
+export async function redactWithWorkspacePolicy(workspaceId: string, text: string): Promise<string> {
+  const policy = await loadDlpPolicy(workspaceId);
+  return active(policy) ? redactText(text, policy).text : text;
+}
+
 // ───────────────────────── request rewriting ─────────────────────────
 
 export interface DlpApplyResult {

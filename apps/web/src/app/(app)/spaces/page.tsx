@@ -2,19 +2,23 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Handshake, Plus, Search } from 'lucide-react';
+import { Handshake, LayoutTemplate, Plus, Search } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { SpaceDTO } from '@edura/shared';
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Skeleton } from '@/components/ui';
 import { useMe } from '@/lib/hooks';
 import { useSpaces } from '@/components/spaces/api';
 import { CreateSpaceDialog } from '@/components/spaces/CreateSpaceDialog';
+import { SpaceTemplatesDialog } from '@/components/spaces/SpaceP7'; // Phase 7 — G5
 import { ErrorNote, timeAgo } from '@/components/vault/shared';
 
 export default function SpacesPage() {
   const router = useRouter();
   const me = useMe();
   const spaces = useSpaces();
+  const tr = useTranslations('adminP7.templates');
   const [open, setOpen] = useState(false);
+  const [tplOpen, setTplOpen] = useState(false);
   const [q, setQ] = useState('');
   const guest = me.data?.role === 'guest';
   const canCreate = !!me.data && !guest && me.data.role !== 'viewer';
@@ -32,7 +36,12 @@ export default function SpacesPage() {
         subtitle={guest
           ? `Shared rooms with ${me.data?.workspace.name ?? 'the firm'}. You see only what both sides have approved.`
           : 'Collaborate with clients and co-counsel. Every shared item needs approval from both sides.'}
-        actions={canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New space</Button>}
+        actions={canCreate && (
+          <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setTplOpen(true)}><LayoutTemplate className="h-4 w-4" />{tr('fromTemplate')}</Button>
+            <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New space</Button>
+          </div>
+        )}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {(spaces.data?.length ?? 0) > 3 && (
@@ -62,6 +71,7 @@ export default function SpacesPage() {
           </div>
         )}
       </div>
+      <SpaceTemplatesDialog open={tplOpen} onOpenChange={setTplOpen} />
       <CreateSpaceDialog open={open} onOpenChange={setOpen} onCreated={(s) => router.push('/spaces/' + s.id)} />
     </div>
   );

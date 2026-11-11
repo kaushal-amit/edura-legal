@@ -51,13 +51,13 @@ export function CellContent({ cell, type }: { cell: GridCellDTO | undefined; typ
     <div className="flex min-w-0 flex-1 items-start gap-1.5">
       <div className="min-w-0 flex-1">
         {!value ? (
-          <span className="text-fg-subtle">Not found</span>
+          <span className="text-fg-subtle">{type === 'manual' ? '—' : 'Not found'}</span>
         ) : asChip ? (
           <VerdictChip verdict={cell.verdict!}>{value}</VerdictChip>
         ) : (
           <>
             {cell.verdict && cell.verdict !== 'neutral' && <VerdictChip verdict={cell.verdict} className="mb-1" />}
-            <div className={cn('text-[13px] leading-snug text-fg', cell.verdict && cell.verdict !== 'neutral' ? 'line-clamp-1' : 'line-clamp-2', (type === 'number' || type === 'currency' || type === 'date') && 'tabular-nums')}>
+            <div className={cn('text-[13px] leading-snug text-fg', type === 'verbatim' && 'italic', cell.verdict && cell.verdict !== 'neutral' ? 'line-clamp-1' : 'line-clamp-2', (type === 'number' || type === 'currency' || type === 'date') && 'tabular-nums')}>
               {value}
             </div>
           </>

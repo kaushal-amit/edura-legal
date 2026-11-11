@@ -2,7 +2,7 @@
 import { memo, useMemo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { Citation, VerificationState } from '@edura/shared';
+import { citationLocation, type Citation, type VerificationState } from '@edura/shared';
 import { cn } from '@/lib/utils';
 import { PrecedentFlagChip } from '@/components/graph/PrecedentFlagChip';
 import { usePrecedentFlags } from '@/components/graph/usePrecedentFlags';
@@ -26,9 +26,8 @@ const CHIP_TONE: Record<VerificationState, string> = {
 };
 
 export function citationLabel(c: Citation): string {
-  return c.target.kind === 'file'
-    ? c.target.fileName + (c.target.page ? `, p. ${c.target.page}` : '')
-    : c.target.title;
+  // Phase 7 F2: spreadsheet citations read "file.xlsx, Sheet1!B12".
+  return citationLocation(c);
 }
 
 /** Numbered superscript chip, coloured by verification state. */

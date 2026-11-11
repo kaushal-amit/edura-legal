@@ -1,15 +1,15 @@
 import {
-  ConflictException, Controller, ForbiddenException, Get, HttpCode, Post, Req, Res, UnauthorizedException,
+  ConflictException, Controller, ForbiddenException, Get, HttpCode, Patch, Post, Req, Res, UnauthorizedException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
-import type { z } from 'zod';
+import { z } from 'zod';
 import {
-  and, asc, auditEvents, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaces,
+  and, asc, auditEvents, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaceExperience, workspaces,
 } from '@edura/db';
 import {
-  DEFAULT_WORKSPACE_SETTINGS, LoginSchema, SignupSchema, SsoDiscoverSchema,
-  type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
+  DEFAULT_WORKSPACE_SETTINGS, LOCALES, LoginSchema, SignupSchema, SsoDiscoverSchema,
+  type Locale, type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
 } from '@edura/shared';
 import { AuditService } from '../common/audit.service.js';
 import { hashToken, sessionTokenFrom } from '../common/guards.js';
@@ -21,13 +21,15 @@ import { ZBody } from '../common/zod.pipe.js';
 import { emailDomain, isInactiveInWorkspace, spUrls } from '../sso/identity.js';
 import { cookieOptions, startSession } from './session.js';
 
+const SetLocaleSchema = z.object({ locale: z.enum(LOCALES).nullable() });
+
 type UserRow = typeof users.$inferSelect;
 type WorkspaceRow = typeof workspaces.$inferSelect;
 
 export function meDto(user: UserRow, workspace: WorkspaceRow, role: WorkspaceRole): MeDTO {
   const settings = normalizeSettings(workspace.settings);
   return {
-    user: { id: user.id, email: user.email, name: user.name },
+    user: { id: user.id, email: user.email, name: user.name, locale: (user.locale as Locale | null) ?? null },
     workspace: { id: workspace.id, name: workspace.name, region: workspace.region },
     role,
     settings,
@@ -187,7 +189,13 @@ export class AuthController {
       candidates = mine.map((m) => m.workspaceId);
     }
     if (candidates.length !== 1) return { ssoUrl: null };
-    return { ssoUrl: spUrls(candidates[0]!).loginUrl };
+    const [exp] = await db.select({ loginMessage: workspaceExperience.loginMessage, displayName: workspaceExperience.displayName })
+      .from(workspaceExperience).where(eq(workspaceExperience.workspaceId, candidates[0]!)).limit(1);
+    return {
+      ssoUrl: spUrls(candidates[0]!).loginUrl,
+      loginMessage: exp?.loginMessage?.trim() || null,
+      workspaceName: exp?.displayName?.trim() || null,
+    };
   }
 
   /** Idempotent: clears the cookie even when there is no (valid) session. */
@@ -215,5 +223,13 @@ export class AuthController {
   @Get('me')
   me(@Auth() auth: AuthContext): MeDTO {
     return meDto(auth.user, auth.workspace, auth.role);
+  }
+
+  /** Phase 6: the caller's own language (null = follow the workspace default). Any role, including viewers and guests. */
+  @Patch('me/locale')
+  @AllowViewer()
+  @HttpCode(204)
+  async setLocale(@Auth() auth: AuthContext, @ZBody(SetLocaleSchema) body: z.infer<typeof SetLocaleSchema>): Promise<void> {
+    await getDb().update(users).set({ locale: body.locale }).where(eq(users.id, auth.user.id));
   }
 }

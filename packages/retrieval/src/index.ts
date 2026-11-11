@@ -6,3 +6,8 @@ export { chunkText, detectHeading, estimateTokens } from './chunk.js';
 export { ingestFile, FileNotFoundError } from './ingest.js';
 export { embedTexts, embeddingBackend, padTo, batchTexts, LOCAL_EMBEDDING_MODEL } from './embed.js';
 export { hybridSearch, getFileChunks, getFileText, rrfFuse, toVectorLiteral } from './search.js';
+export { reembedFile, readyFileIds } from './reembed.js';
+export { activeEmbeddingTarget, targetForModel, embedWith, LOCAL_MULTILINGUAL_EMBEDDING_MODEL, type EmbeddingTarget } from './embed.js';
+export { ftsVector } from './ingest.js';
+// Phase 7 — C: recycle bin purge/sweep helpers
+export { purgeFileById, purgeProjectById, sweepRecycleBin, sweepProjectRetention, retentionPreview, recycleDaysFor, RECYCLE_DEFAULT_DAYS as RECYCLE_DEFAULT_DAYS_RT } from './recycle.js';

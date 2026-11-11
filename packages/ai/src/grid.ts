@@ -1,4 +1,4 @@
-import { and, asc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, ne } from '@edura/db';
+import { and, asc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, ne, isNull } from '@edura/db';
 import { getFileChunks, getFileText, hybridSearch } from '@edura/retrieval';
 import {
   GRID_COLUMN_TYPES, GridColumnInputSchema, VERDICTS,
@@ -11,14 +11,15 @@ import { callLLM } from './llm/index.js';
 import { GRID_ASK_SYSTEM, GRID_CELL_SYSTEM, GRID_COLUMNS_SYSTEM } from './prompts.js';
 import { modelFor } from './routing.js';
 import { verifyCitations } from './verify.js';
+import { cellNotProtected, exactQuoteFrom, loadCellContext, normalizeDuration, p7CellContext } from './grid-p7-core.js';
 
 // ───────────────────────── Column proposals ─────────────────────────
 
 export async function proposeGridColumns(a: { workspaceId: string; projectId: string; fileIds?: string[]; goal?: string }): Promise<GridColumnInput[]> {
   const db = getDb();
   const where = a.fileIds?.length
-    ? and(eq(files.workspaceId, a.workspaceId), inArray(files.id, a.fileIds))
-    : and(eq(files.workspaceId, a.workspaceId), eq(files.projectId, a.projectId), eq(files.status, 'ready'));
+    ? and(eq(files.workspaceId, a.workspaceId), inArray(files.id, a.fileIds), isNull(files.deletedAt))
+    : and(eq(files.workspaceId, a.workspaceId), eq(files.projectId, a.projectId), eq(files.status, 'ready'), isNull(files.deletedAt));
   const sample = await db.select({ id: files.id, name: files.name, docType: files.docType, summary: files.summary })
     .from(files).where(where).orderBy(asc(files.createdAt)).limit(6);
   const excerpts = await Promise.all(sample.map(async (f) => {
@@ -47,7 +48,7 @@ export function parseColumns(text: string): GridColumnInput[] {
   const arr = Array.isArray(raw) ? raw : (raw as { columns?: unknown[] } | null)?.columns ?? [];
   const out: GridColumnInput[] = [];
   for (const c of arr as Record<string, unknown>[]) {
-    const type = (GRID_COLUMN_TYPES as readonly string[]).includes(String(c?.type)) ? String(c.type) : 'text';
+    const type = (GRID_COLUMN_TYPES as readonly string[]).includes(String(c?.type)) && String(c.type) !== 'manual' ? String(c.type) : 'text';
     const candidate = {
       title: String(c?.title ?? '').slice(0, 120),
       prompt: String(c?.prompt ?? c?.title ?? '').slice(0, 4000),
@@ -63,7 +64,7 @@ export function parseColumns(text: string): GridColumnInput[] {
 // ───────────────────────── Cells ─────────────────────────
 
 export interface CellColumn { title: string; prompt: string; type: GridColumnType; options?: string[] | null; referenceFileId?: string | null }
-export interface CellResult { value: string | null; verdict: Verdict | null; rationale: string; citations: Citation[] }
+export interface CellResult { value: string | null; verdict: Verdict | null; rationale: string; citations: Citation[]; /** Phase 7 — B: not written (protected, edited or manual). */ skipped?: boolean }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
@@ -103,6 +104,12 @@ export function normalizeCellValue(type: GridColumnType, raw: unknown, options?:
       const partial = options.find((o) => v.toLowerCase().includes(o.toLowerCase()) || o.toLowerCase().includes(v.toLowerCase()));
       return partial ?? v;
     }
+    case 'duration':
+      return normalizeDuration(v);
+    case 'verbatim':
+      return v.replace(/^["“'‘]+|["”'’]+$/g, '').trim() || null;
+    case 'manual':
+      return v.length > 10_000 ? v.slice(0, 10_000) : v;
     case 'list':
       return v.split(/\s*(?:;|\n|•|•)\s*/).map((s) => s.replace(/^[-*\d.)\s]+/, '').trim()).filter(Boolean).join('; ');
     default:
@@ -114,11 +121,15 @@ export function normalizeCellValue(type: GridColumnType, raw: unknown, options?:
 export async function analyzeCell(a: {
   workspaceId: string; userId?: string | null; fileId: string; fileName: string; column: CellColumn;
   allowed?: ModelTier[]; tier?: ModelTier; feature?: string;
+  /** Phase 7 — B: extra files grouped into the row, table instructions, answers of the columns this one depends on. */
+  groupFiles?: { id: string; name: string }[]; instructions?: string | null; dependencies?: { title: string; value: string | null }[];
 }): Promise<CellResult> {
   const registry = new CitationRegistry();
   const query = `${a.column.title}: ${a.column.prompt}`;
-  let chunks = await hybridSearch({ workspaceId: a.workspaceId, query, fileIds: [a.fileId], k: 8 });
-  if (!chunks.length) chunks = await getFileChunks(a.fileId, { limit: 6 });
+  const group = a.groupFiles ?? [];
+  const fileIds = [a.fileId, ...group.map((g) => g.id)];
+  let chunks = await hybridSearch({ workspaceId: a.workspaceId, query, fileIds, k: group.length ? 12 : 8 });
+  if (!chunks.length) chunks = (await Promise.all(fileIds.map((f) => getFileChunks(f, { limit: group.length ? 3 : 6 }).catch(() => [])))).flat();
   const items = chunks.map((c) => registry.addChunk(c));
 
   let reference = '';
@@ -132,7 +143,7 @@ export async function analyzeCell(a: {
     task: 'grid_cell', tier, model: modelFor(tier, a.allowed), system: GRID_CELL_SYSTEM,
     messages: [{
       role: 'user',
-      content: `Document: ${a.fileName}\n\nColumn: ${a.column.title}\nType: ${a.column.type}${a.column.options?.length ? `\nOptions: ${a.column.options.join(' | ')}` : ''}\nQuestion: ${a.column.prompt}${reference}\n\nPassages from the document:\n\n${items.map((i) => formatCitable(i)).join('\n\n') || '(no text extracted)'}`,
+      content: `Document: ${a.fileName}${group.length ? `\nGrouped with: ${group.map((g) => g.name).join('; ')} (treat the group as one record)` : ''}${p7CellContext(a.instructions, a.dependencies)}\n\nColumn: ${a.column.title}\nType: ${a.column.type}${a.column.options?.length ? `\nOptions: ${a.column.options.join(' | ')}` : ''}\nQuestion: ${a.column.prompt}${reference}\n\nPassages from the document:\n\n${items.map((i) => formatCitable(i)).join('\n\n') || '(no text extracted)'}`,
     }],
     maxTokens: 4000, mock: { column: a.column, query }, jsonSchema: GRID_CELL_SCHEMA,
   }, usage);
@@ -146,10 +157,20 @@ export async function analyzeCell(a: {
   const citations = build.citations.length
     ? await verifyCitations(build, registry, { allowed: a.allowed, usage })
     : [];
+  const rationale = buildCitations(rationaleRaw, registry).text;
+  let value = normalizeCellValue(a.column.type, valueRaw, a.column.options);
+  if (a.column.type === 'verbatim' && value) {
+    // Exact-quote columns never show paraphrase: an answer that is not in the document is discarded.
+    const exact = exactQuoteFrom(value, chunks.map((c) => c.text));
+    if (!exact) {
+      return { value: null, verdict: 'caution', rationale: `The proposed quote could not be found word for word in the document, so it was discarded. ${rationale}`.trim(), citations };
+    }
+    value = exact;
+  }
   return {
-    value: normalizeCellValue(a.column.type, valueRaw, a.column.options),
+    value,
     verdict: verdict ?? (valueRaw == null ? 'caution' : 'neutral'),
-    rationale: buildCitations(rationaleRaw, registry).text,
+    rationale,
     citations,
   };
 }
@@ -177,22 +198,34 @@ export async function runGridCell(cellId: string): Promise<CellResult> {
     .innerJoin(files, eq(files.id, gridRows.fileId))
     .where(eq(gridCells.id, cellId));
   if (!row) throw new Error(`Grid cell ${cellId} not found`);
-  await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() }).where(and(eq(gridCells.id, cellId), ne(gridCells.status, 'edited')));
+  // Phase 7 — B: verified / locked cells are never overwritten; manual columns are never sent to the model.
+  const writable = and(eq(gridCells.id, cellId), ne(gridCells.status, 'edited'), cellNotProtected());
+  if (row.column.type === 'manual') {
+    await db.update(gridCells).set({ status: 'done', error: null, updatedAt: new Date() })
+      .where(and(writable, inArray(gridCells.status, ['pending', 'running', 'error'])));
+    return { value: row.cell.value, verdict: row.cell.verdict, rationale: row.cell.rationale ?? '', citations: row.cell.citations ?? [] };
+  }
+  const claimed = await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() }).where(writable).returning({ id: gridCells.id });
+  if (!claimed.length) {
+    return { value: row.cell.value, verdict: row.cell.verdict, rationale: row.cell.rationale ?? '', citations: row.cell.citations ?? [], skipped: true };
+  }
   try {
     const settings = await loadSettings(row.grid.workspaceId);
+    const ctx = await loadCellContext(cellId);
     const result = await analyzeCell({
       workspaceId: row.grid.workspaceId, userId: row.grid.ownerId, fileId: row.fileId, fileName: row.fileName,
       column: { title: row.column.title, prompt: row.column.prompt, type: row.column.type, options: row.column.options, referenceFileId: row.column.referenceFileId },
       allowed: settings.allowedModelTiers,
+      groupFiles: ctx.groupFiles, instructions: ctx.instructions, dependencies: ctx.dependencies,
     });
-    await db.update(gridCells).set({
+    const saved = await db.update(gridCells).set({
       status: 'done', value: result.value, verdict: result.verdict, rationale: result.rationale,
       citations: result.citations, error: null, updatedAt: new Date(),
-    }).where(and(eq(gridCells.id, cellId), ne(gridCells.status, 'edited')));
-    return result;
+    }).where(writable).returning({ id: gridCells.id });
+    return saved.length ? result : { ...result, skipped: true };
   } catch (err) {
     await db.update(gridCells).set({ status: 'error', error: err instanceof Error ? err.message.slice(0, 1000) : 'Cell failed', updatedAt: new Date() })
-      .where(and(eq(gridCells.id, cellId), ne(gridCells.status, 'edited')));
+      .where(writable);
     throw err;
   }
 }
@@ -217,7 +250,7 @@ export async function askGrid(a: { gridId: string; question: string; emit: (e: S
 
     const cols = await db.select().from(gridColumns).where(eq(gridColumns.gridId, grid.id)).orderBy(asc(gridColumns.ordinal));
     const rows = await db.select({ id: gridRows.id, ordinal: gridRows.ordinal, fileName: files.name })
-      .from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId)).where(eq(gridRows.gridId, grid.id)).orderBy(asc(gridRows.ordinal));
+      .from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId)).where(and(eq(gridRows.gridId, grid.id), isNull(files.deletedAt))).orderBy(asc(gridRows.ordinal));
     const cells = await db.select().from(gridCells).where(eq(gridCells.gridId, grid.id));
     const byKey = new Map(cells.map((c) => [`${c.rowId}:${c.columnId}`, c]));
 

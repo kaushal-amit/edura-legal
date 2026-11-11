@@ -12,8 +12,7 @@
  */
 import {
   and, caseTreatments, chronologies, contracts, desc, entities, eq, factEntities, facts, files, getDb, gt, inArray, kgNodes,
-  isNull, matters, ne, researchRuns, citeChecks, lt, or, sql,
-} from '@edura/db';
+  isNull, matters, ne, researchRuns, citeChecks, lt, or, sql } from '@edura/db';
 import { authorityKeyFor, eurlexUrl, normalizeCelex, type Citation, type CiteCheckResult, type GraphIngestSource } from '@edura/shared';
 import type { GraphJob } from '@edura/queue';
 import { articleFromLocation, describeLocation, eurlexGraphClient, type EurlexGraphClient } from './eurlex.js';
@@ -325,7 +324,7 @@ export async function ingestMatter(matterId: string): Promise<IngestResult> {
   }
   if (m.projectId) {
     const docs = await db.select({ id: files.id, name: files.name, docType: files.docType, createdAt: files.createdAt }).from(files)
-      .where(and(eq(files.projectId, m.projectId), eq(files.workspaceId, m.workspaceId))).orderBy(desc(files.createdAt)).limit(MAX_MATTER_FILES);
+      .where(and(eq(files.projectId, m.projectId), eq(files.workspaceId, m.workspaceId), isNull(files.deletedAt))).orderBy(desc(files.createdAt)).limit(MAX_MATTER_FILES);
     for (const f of docs) {
       const d = n.node(await upsertNode({
         workspaceId: m.workspaceId, kind: 'document', externalKey: `file:${f.id}`, label: f.name,

@@ -12,7 +12,7 @@ export type FileStatus = (typeof FILE_STATUSES)[number];
 export const MODEL_TIERS = ['deep', 'standard', 'fast'] as const;
 export type ModelTier = (typeof MODEL_TIERS)[number];
 
-export const GRID_COLUMN_TYPES = ['text', 'yes_no', 'date', 'number', 'currency', 'classification', 'list'] as const;
+export const GRID_COLUMN_TYPES = ['text', 'yes_no', 'date', 'number', 'currency', 'classification', 'list', /* Phase 7 — B */ 'duration', 'verbatim', 'manual'] as const;
 export type GridColumnType = (typeof GRID_COLUMN_TYPES)[number];
 
 export const CELL_STATUSES = ['pending', 'running', 'done', 'error', 'edited'] as const;
@@ -84,5 +84,44 @@ export const AUDIT_ACTIONS = [
   'dms.watch', 'teams.configure', 'teams.message', 'mail.connect', 'mail.disconnect', 'mail.file',
   'security.key_configure', 'security.key_rotate', 'security.key_revoke', 'security.region_update', 'security.dlp_update',
   'security.dlp_hit', 'security.siem_configure', 'security.siem_test', 'security.limit_update', 'security.limit_hit',
+  // Phase 6
+  'api_key.create', 'api_key.revoke', 'api.request',
+  'webhook.create', 'webhook.update', 'webhook.delete', 'webhook.rotate_secret', 'webhook.test', 'webhook.replay',
+  'document.create', 'document.update', 'document.delete', 'document.share', 'document.restore', 'document.import', 'document.export',
+  'document.comment', 'document.ai',
+  'workspace.locale_update', 'reembed.start',
+  // Phase 7 — A (Assist)
+  'writing_style.create', 'writing_style.update', 'writing_style.delete',
+  'source_filter.create', 'source_filter.update', 'source_filter.delete',
+  'assist.settings_update', 'assist.translate', 'assist.translation_save',
+  'assist.draft_create', 'assist.draft_update', 'assist.draft_delete', 'assist.draft_save',
+  // Phase 7 — B (review grids)
+  'grid.settings', 'grid.cell_mark', 'grid.comment', 'grid.rows', 'grid.star', 'grid.action_plan', 'grid.action_apply', 'grid.export_ready',
+  // Phase 7 — C (Vault and governance)
+  'project.restore', 'project.purge', 'file.restore', 'file.purge', 'file.duplicate', 'file.log_export',
+  'project.controls_update', 'project.transfer', 'project.convert', 'project.folder_upload',
+  'retention.update', 'retention.sweep', 'client_matter.import', 'client_matter.update', 'client_matter.tag',
+  'client_matter.ack', 'governance.update', 'export.create', 'export.download',
+  // Phase 7 — D (playbook review)
+  'playbook.member_update', 'playbook.builder', 'contract.review_params', 'contract.follow_up', 'contract.memo_export',
+  'addin.alternatives', 'addin.agent_run',
+  // Phase 7 — F (file outputs, Outlook agents, memory)
+  'export.generate', 'memory.suggest', 'memory.suggestion_accept', 'memory.suggestion_dismiss', 'memory.policy_update', 'outlook.triage', 'outlook.triage_apply',
+  // Phase 7 — G (admin, features, spaces)
+  'feature.update', 'branding.update', 'notice.update', 'space_template.create', 'space_template.update', 'space_template.delete', 'space.from_template', 'space.org_access', 'space.preview', 'agent.export',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+/**
+ * Phase 6 — domain events delivered to webhooks and listed at `/api/v1/events` (`emitDomainEvent` in @edura/queue).
+ * Adding a type is additive; never rename or remove one (it is part of the public API).
+ */
+export const DOMAIN_EVENT_TYPES = [
+  'file.ready', 'contract.review_completed', 'intake.request_created', 'intake.request_resolved',
+  'agent.run_completed', 'research.run_completed', 'chronology.ready', 'document.updated',
+] as const;
+export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
+
+/** Phase 6 — UI and answer languages. */
+export const LOCALES = ['en', 'de', 'fr', 'es'] as const;
+export type Locale = (typeof LOCALES)[number];

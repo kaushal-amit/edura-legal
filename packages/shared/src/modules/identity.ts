@@ -84,7 +84,12 @@ export interface SsoConfigDTO {
 
 /** POST /auth/sso/discover */
 export const SsoDiscoverSchema = z.object({ email: z.string().trim().email() });
-export interface SsoDiscoverDTO { ssoUrl: string | null }
+export interface SsoDiscoverDTO {
+  ssoUrl: string | null;
+  /** Phase 7: the workspace's sign-in message (Settings → Experience), when exactly one SSO workspace owns the domain. */
+  loginMessage?: string | null;
+  workspaceName?: string | null;
+}
 
 /** POST /scim/tokens */
 export const CreateScimTokenSchema = z.object({ name: z.string().trim().min(1).max(120) });

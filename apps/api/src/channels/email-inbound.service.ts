@@ -12,7 +12,7 @@ import type { ChannelsInboundEmail } from '@edura/ai';
 import { AuditService } from '../common/audit.service.js';
 import { ai } from '../common/lazy.js';
 import {
-  CLOSED_STATUSES, adminUserId, auditAnonymous, insertRequest, newStatusToken, notifyUsers, postMessage, publishIntake,
+  CLOSED_STATUSES, adminUserId, auditAnonymous, announceNewRequest, insertRequest, newStatusToken, notifyUsers, postMessage, publishIntake,
   queueIntake, sha256, saveIntakeFiles, type RequestRow,
 } from '../intake/intake.service.js';
 import { MattersService } from '../matters/matters.service.js';
@@ -169,7 +169,7 @@ export class EmailInboundService {
     }
     try { await queueIntake(row.id, 'triage'); } catch { logger.warn(`triage could not be queued for ${row.reference}; the team can re-run it`); }
     await auditAnonymous(ws, 'intake.submit', row.id, { reference: row.reference, channel: 'email', files: files.length, skipped: skipped.length });
-    await publishIntake(ws, row.id, 'new');
+    await announceNewRequest(row);
 
     if (inboxMeta(inbox).notify !== false) {
       const link = `${ai().channelsWebOrigin()}/portal/r/${token}`;

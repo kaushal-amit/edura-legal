@@ -1,8 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   agentRuns, and, chronologies, chronologySources, contracts, contractVersions, eq, files, getDb, grids, inArray, intakeRequests,
-  memberships, projects, shares, threads, users, workflows,
-} from '@edura/db';
+  memberships, projects, shares, threads, users, workflows, isNull } from '@edura/db';
 import type { QueryContext, SharePermission } from '@edura/shared';
 import { spacePermission, wallBlocks, type ScreenedType } from './screening.js';
 import { isAdminRole, type AuthContext } from './types.js';
@@ -10,7 +9,7 @@ import { isAdminRole, type AuthContext } from './types.js';
 export type Need = 'view' | 'edit' | 'owner';
 export type Permission = 'owner' | 'admin' | SharePermission;
 /** Resource types that can carry `shares` rows (Phase 2 adds matter / contract / space). */
-export type ShareType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request';
+export type ShareType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -84,7 +83,7 @@ export class AccessService {
   async project(auth: AuthContext, id: string, need: Need = 'view') {
     assertUuid(id, 'Project');
     const [project] = await getDb().select().from(projects)
-      .where(and(eq(projects.id, id), eq(projects.workspaceId, auth.workspace.id))).limit(1);
+      .where(and(eq(projects.id, id), eq(projects.workspaceId, auth.workspace.id), isNull(projects.deletedAt))).limit(1); // Phase 7 — C: recycle bin
     if (!project) throw new NotFoundException('Project not found');
     let p = await this.resolve(auth, 'project', id, project.ownerId);
     // Knowledge-base projects are readable by internal members, unless an ethical wall screens them.
@@ -96,7 +95,7 @@ export class AccessService {
   async file(auth: AuthContext, id: string, need: Need = 'view') {
     assertUuid(id, 'File');
     const [file] = await getDb().select().from(files)
-      .where(and(eq(files.id, id), eq(files.workspaceId, auth.workspace.id))).limit(1);
+      .where(and(eq(files.id, id), eq(files.workspaceId, auth.workspace.id), isNull(files.deletedAt))).limit(1); // Phase 7 — C: recycle bin
     if (!file) throw new NotFoundException('File not found');
     let p: Permission | null = null;
     if (file.projectId) {
@@ -152,6 +151,9 @@ export class AccessService {
     const [grid] = await getDb().select().from(grids)
       .where(and(eq(grids.id, id), eq(grids.workspaceId, auth.workspace.id))).limit(1);
     if (!grid) throw new NotFoundException('Grid not found');
+    // Phase 7 — C: grids of a recycled project are hidden.
+    const [recycled] = await getDb().select({ d: projects.deletedAt }).from(projects).where(eq(projects.id, grid.projectId)).limit(1);
+    if (recycled?.d) throw new NotFoundException('Grid not found');
     let p = await this.resolve(auth, 'grid', id, grid.ownerId);
     if (!p || !satisfies(p, need)) {
       const viaProject = await this.project(auth, grid.projectId, 'view').catch(() => null);

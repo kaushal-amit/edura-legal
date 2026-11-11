@@ -1,0 +1,99 @@
+{{- if .Values.collab.enabled }}
+{{- $name := printf "%s-collab" (include "edura.fullname" .) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "edura.labels" . | nindent 4 }}
+    app.kubernetes.io/component: collab
+spec:
+  replicas: {{ .Values.collab.replicas }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "edura.selectorLabels" (dict "root" . "component" "collab") | nindent 6 }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        {{- include "edura.selectorLabels" (dict "root" . "component" "collab") | nindent 8 }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # Open WebSocket sessions are closed on SIGTERM; give them time to persist their last changes.
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: collab
+          image: {{ include "edura.image" (dict "root" . "image" .Values.collab.image) | quote }}
+          imagePullPolicy: {{ .Values.global.imagePullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.collab.port }}
+          env:
+            - name: COLLAB_PORT
+              value: {{ .Values.collab.port | quote }}
+          envFrom:
+            {{- include "edura.envFrom" . | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.collab.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "edura.labels" . | nindent 4 }}
+    app.kubernetes.io/component: collab
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "edura.selectorLabels" (dict "root" . "component" "collab") | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .Values.collab.port }}
+      targetPort: http
+{{- if and .Values.collab.pdb.enabled (gt (int .Values.collab.replicas) 1) }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "edura.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.collab.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "edura.selectorLabels" (dict "root" . "component" "collab") | nindent 6 }}
+{{- end }}
+{{- end }}

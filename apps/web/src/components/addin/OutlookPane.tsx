@@ -15,6 +15,7 @@ import { addinApi, addinErrorMessage } from './api';
 import { openInBrowser } from './office';
 import { displayOutlookReply, readOutlookAttachment, readOutlookEmail, type OutlookEmail } from './outlook-host';
 import { CitationList, Notice, PaneShell, SectionTitle, useAddinProjects } from './ui';
+import { ProjectSuggestion, TriageSection } from './OutlookTriage';
 
 /** Reply HTML for Outlook: markdown rendered, citation markers removed (sources are internal). */
 export function replyHtml(markdown: string): string {
@@ -83,6 +84,8 @@ export function OutlookPane() {
             <SaveSection key={`v-${data.email.subject}-${data.email.date}`} data={data} />
           </>
         )}
+        {/* Phase 7 F4: mailbox-level agent action, independent of the open message. */}
+        <TriageSection />
       </div>
     </PaneShell>
   );
@@ -275,6 +278,7 @@ function SaveSection({ data }: { data: OutlookEmail }) {
   return (
     <section aria-label="Save to Vault">
       <SectionTitle>Save to Vault</SectionTitle>
+      <ProjectSuggestion email={data.email} onUse={setProjectId} />
       <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className="h-8 text-xs" disabled={projects.isLoading}>
           {projects.isLoading && <option>Loading…</option>}

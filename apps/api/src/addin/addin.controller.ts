@@ -1,8 +1,9 @@
 import {
-  BadGatewayException, BadRequestException, Body, Controller, HttpCode, HttpException, Logger, Post, UploadedFiles, UseInterceptors,
+  BadGatewayException, BadRequestException, Body, Controller, ConflictException, ForbiddenException, Get, HttpCode, HttpException, Logger,
+  NotFoundException, Param, Post, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { asc, eq, getDb, playbookRules, type files } from '@edura/db';
+import { and, asc, customAgents, eq, getDb, playbookRules, type files } from '@edura/db';
 import { enqueueIngest } from '@edura/queue';
 import {
   ADDIN_MAX_ATTACHMENT_BYTES, ADDIN_MAX_ATTACHMENTS, ADDIN_MAX_TEXT_CHARS, AddinDraftReplySchema, AddinEmailSchema,
@@ -18,6 +19,11 @@ import { AllowViewer, Auth, type AuthContext } from '../common/types.js';
 import { UploadFiles, uploadName } from '../common/uploads.js';
 import { ZBody } from '../common/zod.pipe.js';
 import { ContractsService } from '../contracts/contracts.service.js';
+import {
+  AddinAlternativesSchema, AddinWordAgentRunSchema,
+  type AddinAlternativesDTO, type AddinWordAgentDTO, type AddinWordAgentRunDTO,
+} from '@edura/shared';
+import { assertUuid } from '../common/access.service.js';
 import { buildAddinEml, emlFileName } from './eml.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -95,6 +101,74 @@ export class AddinController {
       return await ai().suggestAddinEdits({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook });
     } catch (e) {
       this.modelFailure(e, 'suggest edits');
+    }
+  }
+
+  private async playbookContext(auth: AuthContext, playbookId: string | null | undefined) {
+    if (!playbookId) return null;
+    const p = await this.contractsSvc.playbook(auth, playbookId, 'view');
+    const rules = await getDb().select().from(playbookRules).where(eq(playbookRules.playbookId, p.id)).orderBy(asc(playbookRules.ordinal));
+    return {
+      name: p.name,
+      rules: rules.map((r) => ({ title: r.title, standardPosition: r.standardPosition, fallbackPositions: r.fallbackPositions ?? [], redFlags: r.redFlags ?? [], guidance: r.guidance })),
+    };
+  }
+
+  /** Phase 7 — D7: 2-3 alternative wordings per edit, shown side by side. Read-only, so viewers may use it. */
+  @AllowViewer()
+  @Post('word/alternatives')
+  @HttpCode(200)
+  async alternatives(@Auth() auth: AuthContext, @ZBody(AddinAlternativesSchema) body: z.infer<typeof AddinAlternativesSchema>): Promise<AddinAlternativesDTO> {
+    const playbook = await this.playbookContext(auth, body.playbookId);
+    try {
+      const out = await ai().suggestAddinAlternatives({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook, count: body.count });
+      await this.audit.log(auth, 'addin.alternatives', null, { scope: body.scope, suggestions: out.suggestions.length, count: body.count });
+      return out;
+    } catch (e) {
+      this.modelFailure(e, 'suggest alternatives');
+    }
+  }
+
+  /** Phase 7 — D7: custom agents the caller can run whose deliverable is text (no required file inputs). */
+  @Get('word/agents')
+  async wordAgents(@Auth() auth: AuthContext): Promise<AddinWordAgentDTO[]> {
+    if (!ai().customAgentRoleMayRun(auth.role)) return [];
+    const rows = await ai().runnableCustomAgents(auth.workspace.id, auth.user.id, auth.role);
+    return rows.filter(({ row }) => !row.archived).map(({ row, access }) => {
+      const version = ai().customAgentVersionToRun(row, access);
+      const config = ai().customAgentConfigAt(row, version) ?? ai().customAgentConfig(row);
+      return { row, version, config };
+    }).filter(({ config }) => !config.inputs.some((f) => f.type === 'file' && f.required))
+      .map(({ row, version, config }) => ({ id: row.id, name: config.name, handle: row.handle, description: config.description, version, inputs: config.inputs.filter((f) => f.type !== 'file') }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** Phase 7 — D7: runs a text-based custom agent over the open document (nothing is stored). */
+  @Post('word/agents/:id/run')
+  @HttpCode(200)
+  async runWordAgent(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(AddinWordAgentRunSchema) body: z.infer<typeof AddinWordAgentRunSchema>): Promise<AddinWordAgentRunDTO> {
+    assertUuid(id, 'Agent');
+    if (!ai().customAgentRoleMayRun(auth.role)) throw new ForbiddenException('Your role cannot run agents');
+    const [row] = await getDb().select().from(customAgents).where(and(eq(customAgents.id, id), eq(customAgents.workspaceId, auth.workspace.id))).limit(1);
+    const access = row ? await ai().customAgentAccessFor(row, auth.user.id, auth.role) : null;
+    if (!row || !access) throw new NotFoundException('Agent not found');
+    if (!ai().customAgentLevelAtLeast(access.level, 'run')) throw new ForbiddenException('You need run access to this agent');
+    if (row.archived) throw new ConflictException('This agent is archived');
+    const version = ai().customAgentVersionToRun(row, access);
+    const config = ai().customAgentConfigAt(row, version) ?? ai().customAgentConfig(row);
+    const { inputs, errors } = ai().normaliseCustomAgentInputs(config.inputs, body.inputs);
+    if (errors.length) throw new BadRequestException(errors.join('; '));
+    const missing = ai().customAgentRequiredInputs(config).filter((k) => !inputs[k]);
+    if (missing.length) {
+      const labels = missing.map((k) => config.inputs.find((f) => f.key === k)?.label ?? k);
+      throw new BadRequestException(`Fill in: ${labels.join(', ')}`);
+    }
+    try {
+      const out = await ai().runWordCustomAgent({ ...this.ctx(auth), config, inputs, task: body.task, text: body.text, scope: body.scope });
+      await this.audit.log(auth, 'addin.agent_run', { type: 'custom_agent', id: row.id }, { version, scope: body.scope, chars: body.text.length });
+      return { agentId: row.id, agentName: config.name, version, markdown: out.markdown, passages: out.passages };
+    } catch (e) {
+      this.modelFailure(e, 'run the agent');
     }
   }
 

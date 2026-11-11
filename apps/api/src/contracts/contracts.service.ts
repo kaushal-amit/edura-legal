@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, matters, playbookRules, playbooks, sql, users,
+  and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, matters, playbookMembers, playbookRules, playbooks, sql, users,
 } from '@edura/db';
 import { channel, enqueueContract, enqueuePrecedent, publish } from '@edura/queue';
 import {
@@ -122,22 +122,33 @@ export class ContractsService {
   }
 
   // ── Playbooks: visible to their owner, admins, and everyone in the workspace once published. ──
+  // Phase 7 — D: plus explicit editor / viewer roles (playbook_members). An editor can change the playbook;
+  // a viewer can see it while it is still a draft.
 
-  canSeePlaybook(auth: AuthContext, p: PlaybookRow): boolean {
-    if (auth.role === 'guest') return false;
-    return p.published || p.ownerId === auth.user.id || isAdminRole(auth.role);
+  /** The caller's editor / viewer roles on these playbooks. */
+  async memberRoles(auth: AuthContext, ids: string[]): Promise<Map<string, 'editor' | 'viewer'>> {
+    if (!ids.length) return new Map();
+    const rows = await getDb().select({ id: playbookMembers.playbookId, role: playbookMembers.role }).from(playbookMembers)
+      .where(and(eq(playbookMembers.userId, auth.user.id), inArray(playbookMembers.playbookId, ids)));
+    return new Map(rows.map((r) => [r.id, r.role]));
   }
 
-  canEditPlaybook(auth: AuthContext, p: PlaybookRow): boolean {
-    return auth.role !== 'viewer' && auth.role !== 'guest' && (p.ownerId === auth.user.id || isAdminRole(auth.role));
+  canSeePlaybook(auth: AuthContext, p: PlaybookRow, role?: 'editor' | 'viewer' | null): boolean {
+    if (auth.role === 'guest') return false;
+    return p.published || p.ownerId === auth.user.id || isAdminRole(auth.role) || !!role;
+  }
+
+  canEditPlaybook(auth: AuthContext, p: PlaybookRow, role?: 'editor' | 'viewer' | null): boolean {
+    return auth.role !== 'viewer' && auth.role !== 'guest' && (p.ownerId === auth.user.id || isAdminRole(auth.role) || role === 'editor');
   }
 
   async playbook(auth: AuthContext, id: string, need: 'view' | 'edit' = 'view'): Promise<PlaybookRow> {
     assertUuid(id, 'Playbook');
     const [p] = await getDb().select().from(playbooks)
       .where(and(eq(playbooks.id, id), eq(playbooks.workspaceId, auth.workspace.id))).limit(1);
-    if (!p || !this.canSeePlaybook(auth, p)) throw new NotFoundException('Playbook not found');
-    if (need === 'edit' && !this.canEditPlaybook(auth, p)) throw new ForbiddenException('Only the playbook owner or an admin can change it');
+    const role = p ? (await this.memberRoles(auth, [p.id])).get(p.id) ?? null : null;
+    if (!p || !this.canSeePlaybook(auth, p, role)) throw new NotFoundException('Playbook not found');
+    if (need === 'edit' && !this.canEditPlaybook(auth, p, role)) throw new ForbiddenException('Only the playbook owner, an editor or an admin can change it');
     return p;
   }
 
@@ -160,21 +171,23 @@ export class ContractsService {
     const counts = await getDb().select({ id: playbookRules.playbookId, n: sql<number>`count(*)::int` }).from(playbookRules)
       .where(inArray(playbookRules.playbookId, rows.map((r) => r.id))).groupBy(playbookRules.playbookId);
     const byId = new Map(counts.map((c) => [c.id, Number(c.n)]));
-    return rows.map((p) => this.playbookDTO(auth, p, byId.get(p.id) ?? 0));
+    const roles = await this.memberRoles(auth, rows.map((r) => r.id));
+    return rows.map((p) => this.playbookDTO(auth, p, byId.get(p.id) ?? 0, roles.get(p.id) ?? null));
   }
 
-  playbookDTO(auth: AuthContext, p: PlaybookRow, ruleCount: number): PlaybookDTO {
+  playbookDTO(auth: AuthContext, p: PlaybookRow, ruleCount: number, role?: 'editor' | 'viewer' | null): PlaybookDTO {
     return {
       id: p.id, name: p.name, description: p.description, contractType: p.contractType, partySide: p.partySide,
       published: p.published, ownerId: p.ownerId, ruleCount,
       template: typeof p.metadata?.template === 'string' ? p.metadata.template : null,
-      canEdit: this.canEditPlaybook(auth, p), updatedAt: iso(p.updatedAt),
+      canEdit: this.canEditPlaybook(auth, p, role), updatedAt: iso(p.updatedAt),
     };
   }
 
   async playbookDetail(auth: AuthContext, p: PlaybookRow): Promise<PlaybookDetailDTO> {
     const rules = await getDb().select().from(playbookRules).where(eq(playbookRules.playbookId, p.id)).orderBy(asc(playbookRules.ordinal));
-    return { ...this.playbookDTO(auth, p, rules.length), rules: rules.map(toRuleDTO) };
+    const role = (await this.memberRoles(auth, [p.id])).get(p.id) ?? null;
+    return { ...this.playbookDTO(auth, p, rules.length, role), rules: rules.map(toRuleDTO) };
   }
 
   // ── Contract DTOs ──

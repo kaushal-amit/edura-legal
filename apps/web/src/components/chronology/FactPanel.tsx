@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Check, FileText, Pencil, RotateCcw, Tag, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import {
+import { cellRefFromQuote,
   CHRONOLOGY_SIGNIFICANCE, formatChronologyDate,
   type ChronologyEntityDTO, type ChronologyFactDTO, type ChronologyFactStatus, type ChronologyIssueDTO, type ChronologySignificance, type Citation,
 } from '@edura/shared';
@@ -154,7 +154,9 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
                 <div className="mb-1.5 flex items-center gap-1.5 text-xs text-fg-muted">
                   <FileText className="h-3.5 w-3.5" />
                   <span className="truncate">{c.target.kind === 'file' ? c.target.fileName : c.target.title}</span>
-                  {c.target.kind === 'file' && c.target.page ? <span>p. {c.target.page}</span> : null}
+                  {c.target.kind === 'file' && /\.(xlsx|xls|xlsm|csv)$/i.test(c.target.fileName ?? '') && cellRefFromQuote(c.quote)
+                    ? <span>{cellRefFromQuote(c.quote)!.ref}</span>
+                    : c.target.kind === 'file' && c.target.page ? <span>p. {c.target.page}</span> : null}
                 </div>
                 <blockquote className="border-l-2 border-accent pl-2 text-[13px] italic leading-snug">{c.quote}</blockquote>
                 <Button variant="ghost" size="sm" className="mt-1.5" onClick={() => onCite(c, fact.citations)}>View in source</Button>

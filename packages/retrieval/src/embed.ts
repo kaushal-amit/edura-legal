@@ -61,8 +61,50 @@ export function batchTexts(texts: string[], maxItems: number, maxChars: number):
   return out;
 }
 
-async function embedVoyage(texts: string[], kind: 'document' | 'query'): Promise<number[][]> {
-  const model = process.env.EMBEDDING_MODEL || 'voyage-law-2';
+// ───────────── models ─────────────
+
+/** Default local model (English-focused, 384 dims, zero-padded to EMBEDDING_DIMS). Recorded ids are the HF ids. */
+export const LOCAL_EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
+/**
+ * Local multilingual option (384 dims, zero-padded like the default). Selected with EMBEDDING_MODEL=multilingual-minilm.
+ * The weights are downloaded on first use only; nothing is fetched until the option is enabled.
+ */
+export const LOCAL_MULTILINGUAL_EMBEDDING_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2';
+
+/** EMBEDDING_MODEL aliases that select a local model. */
+const LOCAL_ALIASES: Record<string, string> = {
+  'all-minilm': LOCAL_EMBEDDING_MODEL,
+  'multilingual-minilm': LOCAL_MULTILINGUAL_EMBEDDING_MODEL,
+};
+const LOCAL_MODEL_IDS = new Set([LOCAL_EMBEDDING_MODEL, LOCAL_MULTILINGUAL_EMBEDDING_MODEL]);
+
+export type EmbeddingTarget = { provider: 'voyage' | 'local'; model: string };
+
+/**
+ * The embedding model used for new work, from env: EMBEDDING_MODEL=multilingual-minilm (or a local model id)
+ * selects a local model; otherwise Voyage (EMBEDDING_MODEL, default voyage-law-2) when VOYAGE_API_KEY is set;
+ * otherwise the default local model. The `model` string is what gets recorded in chunks.embeddingModel.
+ */
+export function activeEmbeddingTarget(): EmbeddingTarget {
+  loadEnv();
+  const configured = (process.env.EMBEDDING_MODEL ?? '').trim();
+  const local = LOCAL_ALIASES[configured] ?? (LOCAL_MODEL_IDS.has(configured) ? configured : null);
+  if (local) return { provider: 'local', model: local };
+  if (voyageKey()) return { provider: 'voyage', model: configured || 'voyage-law-2' };
+  return { provider: 'local', model: LOCAL_EMBEDDING_MODEL };
+}
+
+/** The target for a model id recorded on a chunk or job (a local alias or HF id, else a Voyage model name). */
+export function targetForModel(model: string): EmbeddingTarget {
+  const local = LOCAL_ALIASES[model] ?? (LOCAL_MODEL_IDS.has(model) ? model : null);
+  if (local) return { provider: 'local', model: local };
+  if (!voyageKey()) throw new Error(`Embedding model ${model} needs VOYAGE_API_KEY (or use EMBEDDING_MODEL=multilingual-minilm)`);
+  return { provider: 'voyage', model };
+}
+
+// ───────────── Voyage ─────────────
+
+async function embedVoyage(texts: string[], kind: 'document' | 'query', model: string): Promise<number[][]> {
   const out: number[][] = [];
   // voyage-law-2: max 128 inputs, 120k tokens per request (~4 chars/token; stay well under).
   for (const batch of batchTexts(texts, 64, 240_000)) {
@@ -75,24 +117,25 @@ async function embedVoyage(texts: string[], kind: 'document' | 'query'): Promise
   return out;
 }
 
-// ───────────── local fallback (transformers.js) ─────────────
+// ───────────── local (transformers.js) ─────────────
 
-export const LOCAL_EMBEDDING_MODEL = 'Xenova/all-MiniLM-L6-v2';
-let extractorP: Promise<any> | null = null;
+const extractors = new Map<string, Promise<any>>();
 
-function localExtractor(): Promise<any> {
-  if (!extractorP) {
-    extractorP = (async () => {
+function localExtractor(model: string): Promise<any> {
+  let p = extractors.get(model);
+  if (!p) {
+    p = (async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
       if (process.env.TRANSFORMERS_CACHE) env.cacheDir = process.env.TRANSFORMERS_CACHE;
-      return pipeline('feature-extraction', LOCAL_EMBEDDING_MODEL, { dtype: 'fp32' } as any);
-    })().catch((e) => { extractorP = null; throw e; });
+      return pipeline('feature-extraction', model, { dtype: 'fp32' } as any);
+    })().catch((e) => { extractors.delete(model); throw e; });
+    extractors.set(model, p);
   }
-  return extractorP;
+  return p;
 }
 
-async function embedLocal(texts: string[]): Promise<number[][]> {
-  const extractor = await localExtractor();
+async function embedLocal(texts: string[], model: string): Promise<number[][]> {
+  const extractor = await localExtractor(model);
   const out: number[][] = [];
   for (const batch of batchTexts(texts, 32, 64_000)) {
     const tensor = await extractor(batch.map((t) => t || ' '), { pooling: 'mean', normalize: true });
@@ -102,13 +145,32 @@ async function embedLocal(texts: string[]): Promise<number[][]> {
   return out;
 }
 
-/** Embeds texts (always 1024 dims). Voyage voyage-law-2 when VOYAGE_API_KEY is set, else local MiniLM zero-padded. */
-export async function embedTexts(texts: string[], kind: 'document' | 'query'): Promise<number[][]> {
+// ───────────── public API ─────────────
+
+/** Embeds texts with a specific target (used by ingest, re-embedding and query-side caching). */
+export async function embedWith(target: EmbeddingTarget, texts: string[], kind: 'document' | 'query'): Promise<number[][]> {
   if (!texts.length) return [];
-  return voyageKey() ? embedVoyage(texts, kind) : embedLocal(texts);
+  return target.provider === 'voyage'
+    ? embedVoyage(texts, kind, target.model)
+    : embedLocal(texts, target.model);
 }
 
-/** Which embedding backend is active (recorded in chunk metadata / health). */
+/** Embeds texts (always EMBEDDING_DIMS dims) with the active model. */
+export async function embedTexts(texts: string[], kind: 'document' | 'query'): Promise<number[][]> {
+  return embedWith(activeEmbeddingTarget(), texts, kind);
+}
+
+/** Which embedding model is active (recorded in chunks.embeddingModel and file metadata). */
 export function embeddingBackend(): string {
-  return voyageKey() ? (process.env.EMBEDDING_MODEL || 'voyage-law-2') : LOCAL_EMBEDDING_MODEL;
+  return activeEmbeddingTarget().model;
+}
+
+/**
+ * The model a chunk's vector was made with: chunks.embeddingModel, or for chunks written before Phase 6 the
+ * file's metadata.embeddingModel. Search compares only vectors whose effective model is the active one.
+ */
+export function effectiveEmbeddingModel(chunkModel: string | null | undefined, fileMetadata: Record<string, unknown> | null | undefined): string | null {
+  if (chunkModel) return chunkModel;
+  const fromFile = fileMetadata?.embeddingModel;
+  return typeof fromFile === 'string' && fromFile ? fromFile : null;
 }

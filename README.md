@@ -26,8 +26,17 @@ An AI workspace for legal teams. Every answer cites the exact passage it relies 
 - **Quality and evals:** built-in golden sets for Assist, grids, contract review and chronologies, graded by a model judge against rubrics. Runs show the cost estimate first and need it confirmed; a dashboard tracks scores and regressions over time.
 - **Live sync, mailboxes and Teams:** DMS folders update on push notifications, Assist can search Drive or SharePoint live and import files, Gmail and Outlook mailboxes can be summarised and filed to Vault, and a Teams bot answers with citations.
 - **Enterprise hardening:** data-loss prevention on prompts, uploads and exports (warn, redact or block), customer-managed keys (AWS KMS, Vault Transit), data residency by region, SIEM export (webhook, Splunk, Datadog, Sentinel) and usage limits per workspace, user or feature.
+- **Documents:** real-time co-editing with presence, anchored comments, suggestion mode (accept or reject by author), version history, AI rewrite and cited drafting, and Word import and export with tracked changes.
+- **Public API and webhooks:** `/api/v1` with scoped API keys and per-key rate limits, an OpenAPI document at `/api/v1/openapi.json`, signed webhooks (Standard Webhooks) with retries and a delivery log, and a typed SDK in `packages/sdk`.
+- **Languages:** English, German, French and Spanish. Answers follow the user's language and quote sources verbatim; search is language-aware.
+- **Assist extras:** Ctrl/Cmd+K search across everything you can access, @-mentions for files, projects and sources, saved source filters, writing styles, a model picker, translation (Word files keep their formatting), drafts per thread, and an in-app help guide.
+- **Review grid extras:** duration, verbatim and manual columns; columns that use other columns' answers; table instructions; cell comments, flags, verify and lock; row assignment; a grids home page; and plain-language table changes you confirm before they run.
+- **Governance:** a 30-day recycle bin, file logs, per-project download restrictions, ownership transfer, folder upload, retention with a preview, client-matter numbers (optionally required before the first question), and an admin exports page.
+- **Playbook review:** review settings (side, whose paper, round, strictness, precedents), ordered fallbacks, redline-only mode, per-rule follow-ups, a Word memo, a chat-based playbook builder, and alternative wordings and custom agents in Word.
+- **Files and Outlook:** export answers, grids and agent runs as Excel, PowerPoint or PDF; spreadsheet citations to exact cells; Word tracked changes read at upload; inbox triage in Outlook; and "Remember this?" memory suggestions.
+- **Feature controls:** admins switch optional features on or off for the workspace or for chosen groups, and set branding, a sign-in message and a workspace notice.
 
-Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1), [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2), [`docs/04-phase3-contracts.md`](docs/04-phase3-contracts.md) (Phase 3), [`docs/05-phase4-contracts.md`](docs/05-phase4-contracts.md) (Phase 4) and [`docs/06-phase5-contracts.md`](docs/06-phase5-contracts.md) (Phase 5). The Phase 6 design is in [`docs/07-phase6-contracts.md`](docs/07-phase6-contracts.md).
+Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1), [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2), [`docs/04-phase3-contracts.md`](docs/04-phase3-contracts.md) (Phase 3), [`docs/05-phase4-contracts.md`](docs/05-phase4-contracts.md) (Phase 4) and [`docs/06-phase5-contracts.md`](docs/06-phase5-contracts.md) (Phase 5), [`docs/07-phase6-contracts.md`](docs/07-phase6-contracts.md) (Phase 6) and [`docs/08-phase7-gap-analysis.md`](docs/08-phase7-gap-analysis.md) (Phase 7, from the November 2026 research refresh).
 
 ## Stack
 
@@ -41,7 +50,10 @@ Research and design notes are in [`docs/`](docs/). The binding interfaces betwee
 | `packages/sources` | SEC EDGAR, EUR-Lex, CourtListener, eCFR, legislation.gov.uk, web search |
 | `packages/db` | Drizzle schema + migrations, envelope encryption |
 | `packages/shared` | Types, zod schemas, DTOs, stream events |
-| `packages/queue` | Queues and Redis pub/sub |
+| `packages/queue` | Queues, Redis pub/sub, domain events |
+| `apps/collab` | Real-time document server (Hocuspocus, Yjs) |
+| `packages/observability` | OpenTelemetry tracing and Prometheus metrics (off unless configured) |
+| `packages/sdk` | Typed client for the public API |
 
 ## Run locally
 
@@ -58,10 +70,13 @@ pnpm db:migrate
 Run each of these in its own terminal:
 
 ```bash
-node apps/api/dist/main.js
-node apps/worker/dist/main.js
-pnpm --filter @edura/web dev
+pnpm --filter @edura/api start       # API on :4000
+pnpm --filter @edura/worker start    # background jobs; health and metrics on :9464
+pnpm --filter @edura/collab start    # real-time document editing on :4100
+pnpm --filter @edura/web dev         # web app on :3000
 ```
+
+`SESSION_SECRET` must be the same for the API and the collaboration server. Deployment files (Docker, Helm, CI, backups, load tests) are in [`deploy/`](deploy/README.md).
 
 Open http://localhost:3000 and create a workspace.
 
@@ -80,6 +95,7 @@ node scripts/e2e-phase2.mjs      # Phase 2: contracts, matters, spaces + guest i
 node scripts/e2e-phase3.mjs      # Phase 3: chronologies, intake portal, add-in pairing and edits, scanning
 node scripts/e2e-phase4.mjs      # Phase 4: research + cite check, custom agents, precedent bank, inbound email
 node scripts/e2e-phase5.mjs      # Phase 5: knowledge graph + flags, DLP and usage limits, live-sync status, one eval run
+node scripts/e2e-phase7.mjs      # Phases 6–7: public API + webhooks, documents, search, translate, file exports, feature switches, recycle bin
 ```
 
 `e2e-phase5.mjs` runs the smallest built-in eval set on the configured model (about $0.30 with a real key; pass `--skip-eval` to leave it out).

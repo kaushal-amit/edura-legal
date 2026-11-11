@@ -39,6 +39,16 @@ function companyName(hit: EftsHit): string {
   return n.replace(/\s+\(CIK \d+\)\s*$/, '').replace(/\s{2,}/g, ' ').trim();
 }
 
+/** EFTS search URL with optional form-type and filing-date filters (Phase 7 saved filters). */
+export function edgarSearchUrl(q: string, filters?: { forms?: string[]; dateFrom?: string; dateTo?: string }): string {
+  let url = `${EFTS}?q=${encodeURIComponent(q)}`;
+  if (filters?.forms?.length) url += `&forms=${encodeURIComponent(filters.forms.join(','))}`;
+  if (filters?.dateFrom || filters?.dateTo) {
+    url += `&dateRange=custom&startdt=${filters.dateFrom ?? '2001-01-01'}&enddt=${filters.dateTo ?? new Date().toISOString().slice(0, 10)}`;
+  }
+  return url;
+}
+
 export const edgar: KnowledgeSource = {
   id: 'edgar',
   name: 'SEC EDGAR',
@@ -50,7 +60,7 @@ export const edgar: KnowledgeSource = {
     const headers = { 'User-Agent': userAgent(), Accept: 'application/json' };
     try {
       const q = query.trim();
-      const data = await getJson<EftsResponse>(`${EFTS}?q=${encodeURIComponent(q)}`, { headers });
+      const data = await getJson<EftsResponse>(edgarSearchUrl(q, opts?.filters), { headers });
       const hits = (data.hits?.hits ?? []).slice(0, limit);
       // Fetch the top few documents for real passages; the rest get metadata-only text.
       const FETCH_N = Math.min(3, hits.length);

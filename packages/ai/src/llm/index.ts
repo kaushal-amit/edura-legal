@@ -1,3 +1,4 @@
+import { recordModelUsage } from '@edura/observability';
 import { getDb, loadEnv, usageEvents } from '@edura/db';
 import type { ModelTier } from '@edura/shared';
 import { AnthropicProvider } from './anthropic.js';
@@ -126,6 +127,8 @@ export async function callLLM(req: ChatRequest, ctx: UsageContext): Promise<Chat
       };
       await sink(record);
       usageListener?.(record);
+      // Phase 6: Prometheus token counters (never throws; inputTokens already include cache reads and writes).
+      recordModelUsage({ model: res.model, feature: ctx.feature, usage: { inputTokens: record.inputTokens, outputTokens: record.outputTokens } });
     } catch (err) {
       console.warn('[ai] failed to record usage:', err instanceof Error ? err.message : err);
     }

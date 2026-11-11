@@ -32,6 +32,17 @@ export interface CourtListenerSource extends KnowledgeSource {
   client(opts?: CourtListenerClientOptions): CourtListenerClient;
 }
 
+/** v4 opinion search URL with optional court and filing-date filters (Phase 7 saved filters). */
+export function courtListenerSearchUrl(query: string, filters?: { court?: string; dateFrom?: string; dateTo?: string }): string {
+  let url = `${courtListenerBaseUrl()}/api/rest/v4/search/?type=o&order_by=score%20desc&q=${encodeURIComponent(query)}`;
+  if (filters?.court?.trim()) url += `&court=${encodeURIComponent(filters.court.trim())}`;
+  // CourtListener expects MM/DD/YYYY for filed_after / filed_before.
+  const us = (d: string) => `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}`;
+  if (filters?.dateFrom) url += `&filed_after=${encodeURIComponent(us(filters.dateFrom))}`;
+  if (filters?.dateTo) url += `&filed_before=${encodeURIComponent(us(filters.dateTo))}`;
+  return url;
+}
+
 export const courtlistener: CourtListenerSource = {
   id: 'courtlistener',
   name: 'CourtListener',
@@ -44,7 +55,7 @@ export const courtlistener: CourtListenerSource = {
     const limit = clampLimit(opts?.limit, 5, 20);
     if (!token()) return [];
     try {
-      const url = `${courtListenerBaseUrl()}/api/rest/v4/search/?type=o&order_by=score%20desc&q=${encodeURIComponent(query)}`;
+      const url = courtListenerSearchUrl(query, opts?.filters);
       const data = await getJson<ClResponse>(url, { headers: { Authorization: `Token ${token()}` } });
       return (data.results ?? []).slice(0, limit).map((r): SourceResult => {
         const name = r.caseName || r.caseNameFull || 'Unnamed case';

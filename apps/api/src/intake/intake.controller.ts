@@ -7,7 +7,7 @@ import type { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
 import type { z } from 'zod';
 import { and, desc, eq, getDb, ilike, inArray, intakeRequests, intakeRequestTypes, isNull, notInArray, or } from '@edura/db';
-import { channel } from '@edura/queue';
+import { emitDomainEvent, channel } from '@edura/queue';
 import {
   CreateIntakeRequestSchema, INTAKE_PUBLIC_MAX_FILE_BYTES, IntakeMessageSchema, IntakeQuerySchema,
   ResolveIntakeRequestSchema, UpdateIntakeRequestSchema,
@@ -19,7 +19,7 @@ import { SseService } from '../common/sse.service.js';
 import { AllowViewer, Auth, type AuthContext } from '../common/types.js';
 import { ZQuery } from '../common/zod.pipe.js';
 import {
-  answersFor, CLOSED_STATUSES, INTAKE_MAX_FILES, assertTeamUsers, assertUploadsAllowed, insertRequest, isTeam, likeOf, messageDTO,
+  answersFor, CLOSED_STATUSES, INTAKE_MAX_FILES, assertTeamUsers, assertUploadsAllowed, announceNewRequest, insertRequest, isTeam, likeOf, messageDTO,
   notifyUsers, parseJsonField, parseOrThrow, postMessage, publishIntake, queueIntake, requestDetail, requireRequest, requireTeam,
   saveIntakeFiles, summaries, teamMembers,
 } from './intake.service.js';
@@ -106,7 +106,7 @@ export class IntakeController {
     await saveIntakeFiles({ workspaceId: auth.workspace.id, uploaderId: auth.user.id, requestId: row.id, uploaded: files });
     await queueIntake(row.id, 'triage');
     await this.audit.log(auth, 'intake.submit', { type: 'intake_request', id: row.id }, { reference: row.reference, typeId: type.id, files: files.length, fields: fields.length });
-    await publishIntake(auth.workspace.id, row.id, 'new');
+    await announceNewRequest(row);
     return { id: row.id, reference: row.reference };
   }
 
@@ -255,6 +255,7 @@ export class IntakeController {
     });
     await this.audit.log(auth, 'intake.resolve', { type: 'intake_request', id }, { reference: row.reference });
     await publishIntake(auth.workspace.id, row.id, 'resolved');
+    await emitDomainEvent(auth.workspace.id, 'intake.request_resolved', { type: 'intake_request', id: row.id }, { reference: row.reference, title: row.title });
     const [fresh] = await getDb().select().from(intakeRequests).where(eq(intakeRequests.id, row.id)).limit(1);
     return requestDetail(auth, fresh!);
   }

@@ -1,0 +1,19 @@
+# BuildKit reads this file for deploy/docker/Dockerfile.node (same name plus .dockerignore).
+**/node_modules
+**/dist
+**/.next
+**/.next-build
+**/.turbo
+**/.data
+**/coverage
+**/playwright-report
+**/test-results
+**/*.log
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+deploy/helm
+load
+out

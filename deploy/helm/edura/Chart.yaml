@@ -1,0 +1,12 @@
+apiVersion: v2
+name: edura
+description: Edura Legal - web, API, worker and collaboration server, with migrations, autoscaling and secrets
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - legal
+  - ai
+  - edura
+# Cluster prerequisites (not vendored here): External Secrets Operator (ExternalSecret CRD), KEDA (ScaledObject CRD)
+# for the worker, and Prometheus Operator (ServiceMonitor) if serviceMonitor.enabled is true.

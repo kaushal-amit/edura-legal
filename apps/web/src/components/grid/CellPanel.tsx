@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { cellRefFromQuote } from '@edura/shared';
 import { useMutation } from '@tanstack/react-query';
 import { ExternalLink, FileText, Globe, Pencil, RotateCw, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,6 +11,8 @@ import { cn } from '@/lib/utils';
 import { errMsg } from '@/components/vault/shared';
 import { COLUMN_TYPE_LABELS } from './ColumnEditor';
 import { VerdictChip } from './cells';
+import type { GridCellMarkDTO } from '@edura/shared';
+import { CellStateSection } from '@/components/grid-p7/CellState';
 
 const VERIFICATION: Record<VerificationState, { label: string; tone: 'positive' | 'caution' | 'negative' | 'neutral' }> = {
   verified: { label: 'Verified', tone: 'positive' },
@@ -39,7 +42,9 @@ export function CitationList({ citations, onCite }: { citations: Citation[]; onC
                   {isFile ? <FileText className="h-3 w-3 shrink-0 text-fg-subtle" /> : <Globe className="h-3 w-3 shrink-0 text-fg-subtle" />}
                   <span className="truncate">
                     {c.target.kind === 'file' ? c.target.fileName : c.target.title}
-                    {c.target.kind === 'file' && c.target.page != null && <span className="font-normal text-fg-subtle"> · p. {c.target.page}</span>}
+                    {c.target.kind === 'file' && (/\.(xlsx|xls|xlsm|csv)$/i.test(c.target.fileName ?? '') && cellRefFromQuote(c.quote)
+                      ? <span className="font-normal text-fg-subtle"> · {cellRefFromQuote(c.quote)!.ref}</span>
+                      : c.target.page != null && <span className="font-normal text-fg-subtle"> · p. {c.target.page}</span>)}
                   </span>
                   {!isFile && <ExternalLink className="h-3 w-3 shrink-0 text-fg-subtle" />}
                 </span>
@@ -55,9 +60,11 @@ export function CitationList({ citations, onCite }: { citations: Citation[]; onC
 }
 
 /** Inline right-hand panel with a single cell's answer, reasoning and sources. */
-export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite, onCellChange }: {
+export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite, onCellChange, mark, onMark }: {
   gridId: string; cell: GridCellDTO; column: GridColumnDTO | undefined; row: GridRowDTO | undefined; canEdit: boolean;
   onClose: () => void; onCite: (c: Citation, all: Citation[]) => void; onCellChange: (patch: Partial<GridCellDTO> & { id: string }) => void;
+  /** Phase 7 — B: verify / lock / flag state and comments. */
+  mark?: GridCellMarkDTO; onMark?: (m: GridCellMarkDTO) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(cell.value ?? '');
@@ -123,15 +130,19 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
               {cell.value?.trim() || <span className="text-fg-subtle">Not found in this document.</span>}
             </div>
           )}
-          {canEdit && !editing && !busy && (
+          {canEdit && !editing && !busy && !mark?.locked && (
             <div className="mt-2 flex gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />Edit</Button>
-              <Button variant="secondary" size="sm" loading={rerun.isPending} onClick={() => rerun.mutate()}>
-                {!rerun.isPending && <RotateCw className="h-3.5 w-3.5" />}Rerun
-              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{column?.type === 'manual' ? 'Enter value' : 'Edit'}</Button>
+              {column?.type !== 'manual' && !mark?.verified && (
+                <Button variant="secondary" size="sm" loading={rerun.isPending} onClick={() => rerun.mutate()}>
+                  {!rerun.isPending && <RotateCw className="h-3.5 w-3.5" />}Rerun
+                </Button>
+              )}
             </div>
           )}
         </section>
+
+        {onMark && <CellStateSection gridId={gridId} cellId={cell.id} mark={mark} canEdit={canEdit} onMark={onMark} />}
 
         {!busy && cell.rationale && (
           <section>

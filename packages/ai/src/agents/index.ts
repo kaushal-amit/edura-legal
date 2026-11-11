@@ -1,5 +1,5 @@
-import { agentRuns, agentSteps, and, asc, customAgents, eq, files, getDb, inArray, or, playbookRules, playbooks, workflows } from '@edura/db';
-import { cancelKey, redisConnection } from '@edura/queue';
+import { agentRuns, agentSteps, and, asc, customAgents, eq, files, getDb, inArray, or, playbookRules, playbooks, workflows, isNull } from '@edura/db';
+import { cancelKey, emitDomainEvent, redisConnection } from '@edura/queue';
 import { getFileChunks } from '@edura/retrieval';
 import {
   CUSTOM_AGENT_MAX_MAP_DOCS, CUSTOM_AGENT_MAX_WORKERS, WorkflowDefinitionSchema, customAgentLinkOf,
@@ -230,7 +230,7 @@ class RunExecutor {
     let threadFileIds: string[] = [];
     if (run.threadId) {
       const rows = await this.db.select({ id: files.id }).from(files)
-        .where(and(eq(files.threadId, run.threadId), eq(files.workspaceId, run.workspaceId), eq(files.status, 'ready')));
+        .where(and(eq(files.threadId, run.threadId), eq(files.workspaceId, run.workspaceId), eq(files.status, 'ready'), isNull(files.deletedAt)));
       threadFileIds = rows.map((r) => r.id);
     }
     this.scope = {
@@ -479,7 +479,7 @@ class RunExecutor {
     if (this.scope.fileIds.length) conds.push(inArray(files.id, this.scope.fileIds));
     if (!conds.length) return [];
     return this.db.select({ id: files.id, name: files.name }).from(files)
-      .where(and(eq(files.workspaceId, this.run.workspaceId), eq(files.status, 'ready'), conds.length === 1 ? conds[0] : or(...conds)))
+      .where(and(eq(files.workspaceId, this.run.workspaceId), eq(files.status, 'ready'), isNull(files.deletedAt), conds.length === 1 ? conds[0] : or(...conds)))
       .orderBy(asc(files.createdAt), asc(files.id)).limit(limit);
   }
 
@@ -770,6 +770,9 @@ class RunExecutor {
       for (const c of citations) this.emit({ type: 'citation', citation: c });
     }
     await this.setRunStatus('completed', { output: build.text, outputCitations: citations });
+    await emitDomainEvent(this.run.workspaceId, 'agent.run_completed', { type: 'agent_run', id: this.run.id }, {
+      steps: this.plan.length, citations: citations.length,
+    });
     await audit({
       workspaceId: this.run.workspaceId, userId: this.run.userId, action: 'agent.complete', resourceType: 'agent_run', resourceId: this.run.id,
       metadata: { steps: this.plan.length, citations: citations.length },

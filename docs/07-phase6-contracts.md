@@ -10,7 +10,33 @@ Each area is built by one agent. The background is in `docs/research/07-phase6-f
 
 Phases 1–5 must keep working, and every end-to-end script must keep passing.
 
-**Status:** this is a draft written before the Phase 6 scaffold. The lead creates the scaffold after Phase 5 is integrated and committed, then updates this file with the final names.
+**Status:** final. Phase 5 is committed (`a9d7581`) and the scaffold below is in place, migrated and typechecked. Section 0 lists the exact names; where it differs from the draft in section 1, section 0 wins.
+
+---
+
+## 0. Scaffold as built (lead)
+
+- **Schema:** `packages/db/src/schema-phase6.ts` (exported from `@edura/db`), migration `packages/db/drizzle/0006_phase6.sql` (applied).
+  - Tables: `apiKeys`, `webhookEndpoints`, `webhookDeliveries` (has `workspaceId` and `error`), `domainEvents`, `documents`, `documentSnapshots`, `documentComments`.
+  - `documentComments` stores the anchor as two columns, `anchorStart` and `anchorEnd` (encoded `Y.RelativePosition`, bytea).
+  - `webhookEndpoints.secretEnc` is bytea: encrypt it with the workspace data key: `encryptBytes(await workspaceDataKey(workspaceId), Buffer.from(secret))` and `decryptBytes(...)` (`encryptBytes` / `decryptBytes` from `@edura/db`, `workspaceDataKey` from `@edura/retrieval`). That way customer-managed keys (Phase 5) also protect webhook secrets.
+  - Status types: `WebhookEndpointStatus` (`active | failing | disabled`), `WebhookDeliveryStatus` (`pending | delivered | failed | dead`).
+  - New columns: `chunks.language`, `chunks.embeddingModel`, `users.locale` (all nullable). `shares.resourceType` accepts `'document'`.
+- **Shared enums** (`@edura/shared`): `DOMAIN_EVENT_TYPES` / `DomainEventType`, `LOCALES` / `Locale` (`en | de | fr | es`), Phase 6 `AUDIT_ACTIONS` (`api_key.*`, `api.request`, `webhook.*`, `document.*`, `workspace.locale_update`, `reembed.start`). `WorkspaceSettings.defaultLocale` (default `'en'`).
+- **Queues** (`@edura/queue`): `QUEUES.webhooks` with `WebhooksJob { action: 'fanout' | 'deliver'; eventId?; deliveryId? }` and `enqueueWebhooks(job, { delayMs? })` (attempts 1: retries are the handler's job, via `nextAttemptAt` and a delayed `deliver`); `QUEUES.reembed` with `ReembedJob { action: 'file' | 'workspace'; workspaceId; fileId?; model }` and `enqueueReembed`.
+- **`emitDomainEvent(workspaceId, type, { type, id }, data)`** in `@edura/queue`: inserts `domain_events` and queues `fanout`. It never throws. Already called at:
+  - `file.ready`: worker `handleIngest`, after ingestion and summary (`apps/worker/src/main.ts`).
+  - `contract.review_completed`: `finalizeContractReview` (`packages/ai/src/contracts/review.ts`).
+  - `agent.run_completed`: the agent executor (`packages/ai/src/agents/index.ts`).
+  - `research.run_completed`: `executeResearchRun` (`packages/ai/src/research/run.ts`).
+  - `chronology.ready`: `analyze` when no source is still extracting (`packages/ai/src/chronology/run.ts`).
+  - `intake.request_created`: `announceNewRequest(row)` (`apps/api/src/intake/intake.service.ts`), called at all five creation paths after attachments are saved.
+  - `intake.request_resolved`: the resolve route (`apps/api/src/intake/intake.controller.ts`).
+  - `document.updated` is **agent E's** to emit (debounced: at most once a minute per document, plus on snapshot and restore).
+- **Worker:** `apps/worker/src/handlers/webhooks.ts` (P) and `handlers/reembed.ts` (M) are stubs exporting `process(job)` and `tick(now)`. They are already registered as workers and tickers in `main.ts`.
+- **`/api/v1`:** the API's global prefix is `api`, so a controller declared as `@Controller('v1/…')` serves `/api/v1/…`. Mark every v1 route `@Public()` (so the cookie `SessionGuard` skips it) and apply P's API-key guard, which sets `req.auth` the way the session guard does and rejects any request that carries only a session cookie.
+- **Web:** sidebar entry `/documents` (stub page `app/(app)/documents/page.tsx`, E's); Settings tabs `language` (`components/settings/LanguageSection.tsx`, M's), `api-keys` (`ApiKeysSection.tsx`, P's) and `webhooks` (`WebhooksSection.tsx`, P's). Each is a stub its owner replaces; keep the export names.
+- **Access:** `ShareType` and `ScreenedType` include `'document'`. `wallBlocks` screens a document when its project or matter is walled. Agent E adds `'document'` handling to `AccessService.resolve` (owner, admin, share; inherit from the linked project or matter) and reports the diff.
 
 ---
 

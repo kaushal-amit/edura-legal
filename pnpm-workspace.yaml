@@ -10,3 +10,4 @@ allowBuilds:
   tesseract.js: true
   "@nestjs/core": true
   "@swc/core": true
+  '@parcel/watcher': false

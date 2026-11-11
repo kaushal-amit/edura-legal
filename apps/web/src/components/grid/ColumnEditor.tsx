@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { GRID_COLUMN_TYPES, type GridColumnInput, type GridColumnType } from '@edura/shared';
 import { Button, Input, Textarea } from '@/components/ui';
 import { Field, Select } from '@/components/vault/shared';
+import { ManualColumnHint, SuggestTypeButton } from '@/components/grid-p7/SuggestType';
 
 export const COLUMN_TYPE_LABELS: Record<GridColumnType, string> = {
   text: 'Text',
@@ -12,18 +13,24 @@ export const COLUMN_TYPE_LABELS: Record<GridColumnType, string> = {
   currency: 'Currency',
   classification: 'Classification',
   list: 'List',
+  // Phase 7 — B
+  duration: 'Duration',
+  verbatim: 'Exact quote',
+  manual: 'Manual input',
 };
 
 export const emptyColumn = (): GridColumnInput => ({ title: '', prompt: '', type: 'text' });
 
 export function isColumnValid(c: GridColumnInput): boolean {
-  return c.title.trim().length > 0 && c.prompt.trim().length > 0;
+  return c.title.trim().length > 0 && (c.type === 'manual' || c.prompt.trim().length > 0);
 }
 
 /** Trim and drop empty classification options before sending to the API. */
 export function cleanColumn(c: GridColumnInput): GridColumnInput {
   const options = c.type === 'classification' ? (c.options ?? []).map((o) => o.trim()).filter(Boolean) : undefined;
-  return { title: c.title.trim(), prompt: c.prompt.trim(), type: c.type, ...(options && options.length ? { options } : {}) };
+  // Manual-input columns have no question for the model; the title doubles as the prompt.
+  const prompt = c.type === 'manual' && !c.prompt.trim() ? c.title.trim() : c.prompt.trim();
+  return { title: c.title.trim(), prompt, type: c.type, ...(options && options.length ? { options } : {}) };
 }
 
 /** Fields for a single column definition. */
@@ -40,9 +47,16 @@ export function ColumnFields({ value, onChange, autoFocus }: { value: GridColumn
           </Select>
         </Field>
       </div>
-      <Field label="Question for each document">
-        <Textarea value={value.prompt} maxLength={4000} onChange={(e) => onChange({ ...value, prompt: e.target.value })} placeholder="e.g. Which jurisdiction's law governs this agreement?" className="min-h-16" />
-      </Field>
+      {value.type === 'manual' ? (
+        <ManualColumnHint />
+      ) : (
+        <>
+          <Field label="Question for each document">
+            <Textarea value={value.prompt} maxLength={4000} onChange={(e) => onChange({ ...value, prompt: e.target.value })} placeholder="e.g. Which jurisdiction's law governs this agreement?" className="min-h-16" />
+          </Field>
+          <SuggestTypeButton value={value} onChange={onChange} />
+        </>
+      )}
       {value.type === 'classification' && (
         <Field label="Allowed values" hint="Comma-separated. Each document is assigned one of these.">
           <Input

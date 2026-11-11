@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
-import type { FileDTO, FileTextDTO } from '@edura/shared';
+import type { FileDTO, FileTextDTO, ProjectControlsDTO, ProjectDTO } from '@edura/shared';
 import { Badge, Button } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn, formatBytes } from '@/lib/utils';
@@ -19,6 +19,11 @@ export function FileDrawer({ fileId, onClose }: { fileId: string | null; onClose
     refetchInterval: (q) => (q.state.data && ['uploaded', 'parsing', 'embedding'].includes(q.state.data.status) ? 4000 : false),
   });
   const f = file.data;
+  // Phase 7 — C: no download for view-only users when the project restricts them (the API enforces it too).
+  const pid = f?.projectId ?? null;
+  const projectInfo = useQuery({ queryKey: ['project', pid], queryFn: () => api.get<ProjectDTO>('/projects/' + pid), enabled: !!pid });
+  const projectControls = useQuery({ queryKey: ['project-controls', pid], queryFn: () => api.get<ProjectControlsDTO>(`/projects/${pid}/controls`), enabled: !!pid });
+  const downloadBlocked = !!projectControls.data?.restrictViewers && projectInfo.data?.permission === 'view';
 
   return (
     <Drawer
@@ -38,7 +43,7 @@ export function FileDrawer({ fileId, onClose }: { fileId: string | null; onClose
         )
       }
       footer={
-        f && (
+        f && !downloadBlocked && (
           <a href={api.url(`/files/${f.id}/content`)} download={f.name}>
             <Button variant="outline" size="sm"><Download className="h-3.5 w-3.5" />Download original</Button>
           </a>

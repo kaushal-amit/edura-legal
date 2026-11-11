@@ -2,8 +2,10 @@
 import { useMemo, useRef } from 'react';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, Pencil, Plus, RotateCw, Trash2 } from 'lucide-react';
-import type { GridCellDTO, GridColumnDTO, GridDetailDTO, GridRowDTO } from '@edura/shared';
+import { ChevronDown, Layers, Pencil, Plus, RotateCw, Star, Trash2 } from 'lucide-react';
+import type { GridCellDTO, GridColumnDTO, GridDetailDTO, GridMemberDTO, GridRowDTO } from '@edura/shared';
+import { CellMarkIcons, FlagBar } from '@/components/grid-p7/CellState';
+import type { MarkMap, RowMetaMap } from '@/components/grid-p7/overlay';
 import { FileIcon, Menu, MenuItem, MenuSeparator } from '@/components/vault/shared';
 import { cn } from '@/lib/utils';
 import { COLUMN_TYPE_LABELS } from './ColumnEditor';
@@ -26,13 +28,27 @@ export interface ReviewGridProps {
   onRerunColumn: (col: GridColumnDTO) => void;
   onDeleteColumn: (col: GridColumnDTO) => void;
   onAddColumn: () => void;
+  // Phase 7 — B: cell marks, row meta, multi-select, row filters, stars and file groups.
+  marks?: MarkMap;
+  rowMeta?: RowMetaMap;
+  members?: GridMemberDTO[];
+  selectedIds?: Set<string>;
+  visibleRowIds?: Set<string> | null;
+  /** Returns true when the click was a multi-select gesture (then the cell panel is not opened). */
+  onCellSelect?: (cell: GridCellDTO, e: React.MouseEvent) => boolean;
+  onToggleStar?: (row: GridRowDTO) => void;
+  onGroupRow?: (row: GridRowDTO) => void;
 }
 
 export function ReviewGrid(props: ReviewGridProps) {
   const { grid, cellMap, selectedCellId, canEdit, onCellClick, onOpenFile, onEditColumn, onRerunColumn, onDeleteColumn, onAddColumn } = props;
+  const { marks, rowMeta, members, selectedIds, visibleRowIds, onCellSelect, onToggleStar, onGroupRow } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const rows = useMemo(() => [...grid.rows].sort((a, b) => a.ordinal - b.ordinal), [grid.rows]);
+  const rows = useMemo(
+    () => [...grid.rows].filter((r) => !visibleRowIds || visibleRowIds.has(r.id)).sort((a, b) => a.ordinal - b.ordinal),
+    [grid.rows, visibleRowIds],
+  );
   const gridCols = useMemo(() => [...grid.columns].sort((a, b) => a.ordinal - b.ordinal), [grid.columns]);
 
   const columns = useMemo<ColumnDef<GridRowDTO>[]>(
@@ -41,18 +57,45 @@ export function ReviewGrid(props: ReviewGridProps) {
         id: '__doc',
         size: DOC_W,
         header: () => <span className="px-3 text-xs font-medium text-fg-muted">Document</span>,
-        cell: ({ row }) => (
-          <button
-            type="button"
-            onClick={() => onOpenFile(row.original.fileId)}
-            title={row.original.fileName}
-            className="flex h-full w-full items-center gap-2 px-3 text-left hover:bg-surface-2 focus-visible:-outline-offset-2"
-          >
-            <span className="w-6 shrink-0 text-right text-[11px] tabular-nums text-fg-subtle">{row.index + 1}</span>
-            <FileIcon ext={row.original.fileName.slice(row.original.fileName.lastIndexOf('.') + 1)} />
-            <span className="line-clamp-2 min-w-0 flex-1 break-words text-[13px] font-medium leading-snug">{row.original.fileName}</span>
-          </button>
-        ),
+        cell: ({ row }) => {
+          const meta = rowMeta?.get(row.original.id);
+          const assignee = meta?.assigneeId ? members?.find((m) => m.id === meta.assigneeId) : undefined;
+          const group = meta?.groupFiles ?? [];
+          return (
+            <div className="group/doc flex h-full w-full items-center hover:bg-surface-2">
+              <button
+                type="button"
+                onClick={() => onOpenFile(row.original.fileId)}
+                title={[row.original.fileName, ...group.map((g) => g.fileName)].join(', ')}
+                className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left focus-visible:-outline-offset-2"
+              >
+                <span className="w-6 shrink-0 text-right text-[11px] tabular-nums text-fg-subtle">{row.index + 1}</span>
+                <FileIcon ext={row.original.fileName.slice(row.original.fileName.lastIndexOf('.') + 1)} />
+                <span className="min-w-0 flex-1">
+                  <span className="line-clamp-2 break-words text-[13px] font-medium leading-snug">{row.original.fileName}</span>
+                  {(group.length > 0 || assignee) && (
+                    <span className="flex items-center gap-2 text-[10px] text-fg-muted">
+                      {group.length > 0 && <span className="flex items-center gap-0.5"><Layers className="h-3 w-3" />+{group.length}</span>}
+                      {assignee && <span className="truncate">@{assignee.name}</span>}
+                    </span>
+                  )}
+                </span>
+              </button>
+              {onToggleStar && (
+                <button type="button" onClick={() => onToggleStar(row.original)} aria-pressed={!!meta?.starred} aria-label={meta?.starred ? 'Unstar row' : 'Star row'}
+                  className={cn('shrink-0 rounded p-1', meta?.starred ? 'text-amber-500' : 'text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100')}>
+                  <Star className={cn('h-3.5 w-3.5', meta?.starred && 'fill-current')} />
+                </button>
+              )}
+              {onGroupRow && canEdit && (
+                <button type="button" onClick={() => onGroupRow(row.original)} aria-label="Group files into this row"
+                  className="mr-1 shrink-0 rounded p-1 text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
+                  <Layers className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          );
+        },
       },
       ...gridCols.map<ColumnDef<GridRowDTO>>((col) => ({
         id: col.id,
@@ -81,25 +124,31 @@ export function ReviewGrid(props: ReviewGridProps) {
         ),
         cell: ({ row }) => {
           const cell = cellMap.get(cellKey(row.original.id, col.id));
+          const mark = cell ? marks?.get(cell.id) : undefined;
+          const multi = !!cell && !!selectedIds?.has(cell.id);
           return (
             <button
               type="button"
               disabled={!cell}
-              onClick={() => cell && onCellClick(cell)}
+              onClick={(e) => { if (!cell) return; if (onCellSelect?.(cell, e)) return; onCellClick(cell); }}
               aria-label={`${col.title}: ${row.original.fileName}`}
+              aria-pressed={multi || undefined}
               className={cn(
-                'flex h-full w-full items-center px-3 text-left transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2',
+                'relative flex h-full w-full items-center gap-1 px-3 text-left transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2',
                 cell && cell.id === selectedCellId && 'bg-accent-soft ring-1 ring-inset ring-accent hover:bg-accent-soft',
+                multi && 'bg-accent-soft ring-2 ring-inset ring-accent',
               )}
             >
+              <FlagBar flag={mark?.flag} />
               <CellContent cell={cell} type={col.type} />
+              <CellMarkIcons mark={mark} />
             </button>
           );
         },
       })),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gridCols, cellMap, selectedCellId, canEdit],
+    [gridCols, cellMap, selectedCellId, canEdit, marks, rowMeta, members, selectedIds],
   );
 
   const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel(), getRowId: (r) => r.id });

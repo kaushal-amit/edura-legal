@@ -1,3 +1,4 @@
+import { detectLanguage, legalAbbreviationsFor } from '@edura/shared';
 import type { Citation, CitationTarget, VerificationState } from '@edura/shared';
 
 /** Something retrieved during the current run that the model is allowed to cite as [[c:index]]. */
@@ -208,6 +209,8 @@ export function overlap(claim: string, passage: string): number {
 
 /** Sentence spans of `text` as [start, end) offsets into the original string. */
 export function sentenceSpans(text: string): [number, number][] {
+  // Phase 6: the source's own language adds its legal abbreviations ("gem.", "art.") — never a union of all languages.
+  const extra = legalAbbreviationsFor(detectLanguage(text));
   const spans: [number, number][] = [];
   const push = (s: number, e: number) => {
     while (s < e && /\s/.test(text[s]!)) s++;
@@ -226,7 +229,7 @@ export function sentenceSpans(text: string): [number, number][] {
     // A sentence ends only before whitespace or the end of the text: "4.1", "s.2" and "e.g.," never split.
     if (j < text.length && !/\s/.test(text[j]!)) { i = j - 1; continue; }
     // A full stop inside a closing quote or bracket (`no."`) always ends the sentence.
-    if (ch === '.' && !/["'”’)\]]/.test(text.slice(i + 1, j)) && !isSentenceEndingPeriod(text, start, i, j)) { i = j - 1; continue; }
+    if (ch === '.' && !/["'”’)\]]/.test(text.slice(i + 1, j)) && !isSentenceEndingPeriod(text, start, i, j, extra)) { i = j - 1; continue; }
     push(start, j);
     start = j;
     i = j - 1;
@@ -243,7 +246,12 @@ const NUMBERED_ABBREVIATIONS = new Set(('no nos art arts para paras sec secs s s
   'jan feb mar apr jun jul aug sep sept oct nov dec').split(' '));
 
 /** Whether the full stop at `dot` ends a sentence (not an abbreviation, initial or clause number). */
-function isSentenceEndingPeriod(text: string, lineStart: number, dot: number, after: number): boolean {
+type LegalAbbreviations = ReturnType<typeof legalAbbreviationsFor>;
+const NO_EXTRA: LegalAbbreviations = legalAbbreviationsFor(null);
+
+function isSentenceEndingPeriod(
+  text: string, lineStart: number, dot: number, after: number, extra: LegalAbbreviations = NO_EXTRA,
+): boolean {
   let k = dot;
   while (k > lineStart && /[\p{L}\p{N}.]/u.test(text[k - 1]!)) k--;
   const word = text.slice(k, dot);
@@ -253,8 +261,8 @@ function isSentenceEndingPeriod(text: string, lineStart: number, dot: number, af
   // Initials and dotted abbreviations: "U.S.A", "N.Y", "e.g", "i.e", "J".
   if (/^(?:\p{L}\.)*\p{L}$/u.test(word) && word.replace(/\./g, '').length <= 3 && (word.includes('.') || /^\p{Lu}$/u.test(word))) return false;
   const lower = word.toLowerCase();
-  if (ABBREVIATIONS.has(lower)) return false;
-  if (NUMBERED_ABBREVIATIONS.has(lower) && /^\s*\d/.test(text.slice(after, after + 4))) return false;
+  if (ABBREVIATIONS.has(lower) || extra.abbreviations.has(lower)) return false;
+  if ((NUMBERED_ABBREVIATIONS.has(lower) || extra.numbered.has(lower)) && /^\s*\d/.test(text.slice(after, after + 4))) return false;
   return true;
 }
 

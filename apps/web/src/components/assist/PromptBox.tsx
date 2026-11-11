@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import {
   ArrowUp, AtSign, BookMarked, Bot, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, FolderSearch, Globe, Paperclip, Search,
-  Mic, Sparkles, Square, WandSparkles, X,
+  LifeBuoy, Mic, Sparkles, Square, WandSparkles, X,
 } from 'lucide-react';
 import {
   CUSTOM_AGENT_MENTION_RE, MAX_KNOWLEDGE_SOURCES_PER_QUERY, MAX_PROJECTS_PER_QUERY, SUPPORTED_EXTENSIONS,
@@ -17,13 +18,19 @@ import { cn } from '@/lib/utils';
 import { useDictation } from '@/components/pwa/useDictation';
 import { DmsSearchSource } from '@/components/integrations/DmsSearchSource';
 import { useAgents } from '@/components/agent-builder/hooks';
+// Phase 7 — A: writing style, model picker, saved source filters, web notice, help mode, @-mention of context.
+import {
+  FilterChips, ModelMenu, StyleMenu, WebSearchNotice, useAssistOptions, useContextMentionItems, type ContextMention,
+} from '@/components/assist-p7/PromptExtras';
+import type { SendMessageP7Input } from '@edura/shared';
 import {
   Checkbox, Input, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger, Popover, PopoverContent,
   PopoverTrigger, Skeleton, Spinner, Tooltip,
 } from '@/components/ui';
 
 export interface PromptBoxProps {
-  onSubmit(input: SendMessageInput): void | Promise<void>;
+  /** Phase 7: the input may carry `assist` options (style, model, filters, help mode). */
+  onSubmit(input: SendMessageP7Input): void | Promise<void>;
   defaultContext?: QueryContext;
   placeholder?: string;
   compact?: boolean;
@@ -47,6 +54,7 @@ const MAX_HEIGHT = 280;
 export function PromptBox({
   onSubmit, defaultContext, placeholder, compact, busy, threadId, ensureThread, onStop, knownFiles, autoFocus, className,
 }: PromptBoxProps) {
+  const tr = useTranslations();
   const me = useMe();
   const [text, setText] = useState('');
   const [context, setContext] = useState<QueryContext>(defaultContext ?? EMPTY_CONTEXT);
@@ -61,7 +69,20 @@ export function PromptBox({
   // Dictated phrases are appended to the draft; interim text is shown while the user speaks.
   const dictation = useDictation((phrase) => setText((t) => (t.trim() ? t.replace(/\s+$/, '') + ' ' : '') + phrase));
   // Phase 4: @-mention custom agents and the suggested-agent chip (members and admins only).
-  const mentions = useAgentMentions(text, setText, taRef, Boolean(me.data && ['owner', 'admin', 'member'].includes(me.data.role)), busy);
+  const assist = useAssistOptions();
+  // Phase 7 (A2): the @ menu also lists Vault projects, files and knowledge sources; picking one adds it as a chip.
+  const addMention = useCallback((item: ContextMention) => {
+    if (item.kind === 'file') setFileNames((m) => ({ ...m, [item.id]: item.name }));
+    setContext((c) => {
+      if (item.kind === 'source') return c.sources.includes(item.id) || c.sources.length >= MAX_KNOWLEDGE_SOURCES_PER_QUERY ? c : { ...c, sources: [...c.sources, item.id] };
+      if (item.kind === 'project') return c.projectIds.includes(item.id) || c.projectIds.length >= MAX_PROJECTS_PER_QUERY ? c : { ...c, projectIds: [...c.projectIds, item.id] };
+      return c.fileIds.includes(item.id) ? c : { ...c, fileIds: [...c.fileIds, item.id] };
+    });
+  }, []);
+  const mentions = useAgentMentions(
+    text, setText, taRef, Boolean(me.data && ['owner', 'admin', 'member'].includes(me.data.role)), busy,
+    { enabled: Boolean(assist.features?.mentions), onPick: addMention },
+  );
 
   // Adopt a new default context when the caller's scope changes (e.g. navigating between threads).
   const ctxKey = JSON.stringify(defaultContext ?? null);
@@ -111,11 +132,13 @@ export function PromptBox({
     const content = text.trim();
     if (!content || busy || uploading > 0) return;
     if (dictation.listening) dictation.stop();
-    const input: SendMessageInput = {
+    const options = assist.toOptions();
+    const input: SendMessageP7Input = {
       content,
       context,
-      mode,
+      mode: options?.help ? 'answer' : mode,
       ...(tier !== 'default' && allowedTiers.includes(tier) ? { modelTier: tier } : {}),
+      ...(options ? { assist: options } : {}),
     };
     setText('');
     try {
@@ -124,7 +147,7 @@ export function PromptBox({
       setText((current) => current || content);
       toast.error(errorMessage(e));
     }
-  }, [text, busy, uploading, context, mode, tier, allowedTiers, onSubmit]);
+  }, [text, busy, uploading, context, mode, tier, allowedTiers, onSubmit, assist]);
 
   async function attach(list: FileList | File[] | null) {
     const files = Array.from(list ?? []);
@@ -151,7 +174,7 @@ export function PromptBox({
     try {
       const { content } = await api.post<{ content: string }>('/assist/improve', { content: original.trim() });
       setText(content);
-      toast.success('Prompt improved', { action: { label: 'Undo', onClick: () => setText(original) } });
+      toast.success(tr('assist.promptImproved'), { action: { label: tr('common.undo'), onClick: () => setText(original) } });
       taRef.current?.focus();
     } catch (e) {
       toast.error(errorMessage(e));
@@ -188,7 +211,7 @@ export function PromptBox({
         rows={compact ? 1 : 3}
         autoFocus={autoFocus}
         aria-label="Message"
-        placeholder={placeholder ?? 'Ask a question, request a draft, or describe a task…'}
+        placeholder={placeholder ?? tr('assist.placeholder')}
         onChange={(e) => { setText(e.target.value); mentions.onCaret(e.target); }}
         onSelect={(e) => mentions.onCaret(e.currentTarget)}
         onBlur={() => mentions.close()}
@@ -229,12 +252,14 @@ export function PromptBox({
         uploading={uploading}
         onChange={setContext}
       />
+      <FilterChips o={assist} context={context} />
+      <WebSearchNotice o={assist} context={context} />
 
       <div className="flex min-w-0 items-center gap-0.5 px-2 pb-2 pt-1">
         <SourcesPopover context={context} onChange={setContext} onFileNames={(m) => setFileNames((p) => ({ ...p, ...m }))}>
-          <button type="button" className={tool} aria-label="Sources">
+          <button type="button" className={tool} aria-label={tr('assist.sources')}>
             <Database className="h-3.5 w-3.5" />
-            <span className={cn(compact && 'hidden @[34rem]:inline')}>Sources</span>
+            <span className={cn(compact && 'hidden @[34rem]:inline')}>{tr('assist.sources')}</span>
             {contextCount > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">{contextCount}</span>}
           </button>
         </SourcesPopover>
@@ -243,9 +268,9 @@ export function PromptBox({
           <>
             <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => void attach(e.target.files)} />
             <Tooltip content="Attach files to this thread">
-              <button type="button" className={tool} onClick={() => fileRef.current?.click()} disabled={uploading > 0} aria-label="Attach files">
+              <button type="button" className={tool} onClick={() => fileRef.current?.click()} disabled={uploading > 0} aria-label={tr('assist.attachFiles')}>
                 {uploading > 0 ? <Spinner className="h-3.5 w-3.5" /> : <Paperclip className="h-3.5 w-3.5" />}
-                <span className="hidden @[34rem]:inline">Attach</span>
+                <span className="hidden @[34rem]:inline">{tr('assist.attach')}</span>
               </button>
             </Tooltip>
             <DmsSearchSource
@@ -256,7 +281,7 @@ export function PromptBox({
                 setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...files.map((f) => f.id)])) }));
               }}
             >
-              <button type="button" className={tool} aria-label="Search DMS">
+              <button type="button" className={tool} aria-label={tr('assist.searchDms')}>
                 <FolderSearch className="h-3.5 w-3.5" />
                 <span className="hidden @[40rem]:inline">DMS</span>
               </button>
@@ -280,31 +305,39 @@ export function PromptBox({
         )}
 
         <LibraryPopover onPick={insertFromLibrary}>
-          <button type="button" className={tool} aria-label="Insert from library">
+          <button type="button" className={tool} aria-label={tr('assist.insertFromLibrary')}>
             <BookMarked className="h-3.5 w-3.5" />
-            <span className="hidden @[34rem]:inline">Library</span>
+            <span className="hidden @[34rem]:inline">{tr('assist.library')}</span>
           </button>
         </LibraryPopover>
 
         <Tooltip content="Rewrite the prompt to be clearer and more specific">
-          <button type="button" className={tool} onClick={improve} disabled={!text.trim() || improving} aria-label="Improve prompt">
+          <button type="button" className={tool} onClick={improve} disabled={!text.trim() || improving} aria-label={tr('assist.improvePrompt')}>
             {improving ? <Spinner className="h-3.5 w-3.5" /> : <WandSparkles className="h-3.5 w-3.5" />}
-            <span className="hidden @[34rem]:inline">Improve</span>
+            <span className="hidden @[34rem]:inline">{tr('assist.improve')}</span>
           </button>
         </Tooltip>
 
         <div className="ml-auto flex items-center gap-0.5">
+          <StyleMenu o={assist} />
           <Menu>
             <MenuTrigger asChild>
-              <button type="button" className={tool} aria-label={`Output mode: ${MODE_LABELS[mode].label}`}>
-                <Sparkles className="h-3.5 w-3.5" />
-                {MODE_LABELS[mode].label}
+              <button type="button" className={cn(tool, assist.help && 'text-accent')} aria-label={`Output mode: ${assist.help ? tr('assistP7.help.mode') : MODE_LABELS[mode].label}`}>
+                {assist.help ? <LifeBuoy className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                {assist.help ? tr('assistP7.help.mode') : MODE_LABELS[mode].label}
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
             </MenuTrigger>
             <MenuContent align="end" className="w-64">
-              <MenuLabel>Output</MenuLabel>
-              <MenuRadioGroup value={mode} onValueChange={(v) => setMode(v as Mode)}>
+              <MenuLabel>{tr('assist.output')}</MenuLabel>
+              <MenuRadioGroup
+                value={assist.help ? 'help' : mode}
+                onValueChange={(v) => {
+                  if (v === 'help') { assist.setHelp(true); return; }
+                  assist.setHelp(false);
+                  setMode(v as Mode);
+                }}
+              >
                 {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
                   <MenuRadioItem key={m} value={m}>
                     <span className="flex flex-col">
@@ -313,25 +346,33 @@ export function PromptBox({
                     </span>
                   </MenuRadioItem>
                 ))}
+                {assist.features?.help && (
+                  <MenuRadioItem value="help">
+                    <span className="flex flex-col">
+                      <span>{tr('assistP7.help.mode')}</span>
+                      <span className="text-[11px] text-fg-subtle">{tr('assistP7.help.modeHint')}</span>
+                    </span>
+                  </MenuRadioItem>
+                )}
               </MenuRadioGroup>
             </MenuContent>
           </Menu>
 
-          <Menu>
+          {assist.features?.model_picker ? <ModelMenu o={assist} /> : <Menu>
             <MenuTrigger asChild>
-              <button type="button" className={tool} aria-label="Model">
+              <button type="button" className={tool} aria-label={tr('assist.model')}>
                 <Cpu className="h-3.5 w-3.5" />
                 <span className="hidden @[34rem]:inline">{tier === 'default' ? 'Model' : TIER_LABELS[tier].label}</span>
                 <ChevronDown className="h-3 w-3 opacity-60" />
               </button>
             </MenuTrigger>
             <MenuContent align="end" className="w-64">
-              <MenuLabel>Model</MenuLabel>
+              <MenuLabel>{tr('assist.model')}</MenuLabel>
               <MenuRadioGroup value={tier} onValueChange={(v) => setTier(v as ModelTier | 'default')}>
                 <MenuRadioItem value="default">
                   <span className="flex flex-col">
-                    <span>Automatic</span>
-                    <span className="text-[11px] text-fg-subtle">Chosen for each task</span>
+                    <span>{tr('assist.automatic')}</span>
+                    <span className="text-[11px] text-fg-subtle">{tr('assist.automaticHint')}</span>
                   </span>
                 </MenuRadioItem>
                 {(Object.keys(TIER_LABELS) as ModelTier[]).map((t) => {
@@ -347,11 +388,11 @@ export function PromptBox({
                 })}
               </MenuRadioGroup>
             </MenuContent>
-          </Menu>
+          </Menu>}
 
           {busy && onStop ? (
             <Tooltip content="Stop generating">
-              <button type="button" onClick={onStop} aria-label="Stop generating" className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg transition-opacity hover:opacity-85">
+              <button type="button" onClick={onStop} aria-label={tr('assist.stopGenerating')} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg transition-opacity hover:opacity-85">
                 <Square className="h-3 w-3 fill-current" />
               </button>
             </Tooltip>
@@ -360,7 +401,7 @@ export function PromptBox({
               type="button"
               onClick={() => void submit()}
               disabled={!canSend}
-              aria-label="Send"
+              aria-label={tr('assist.send')}
               className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:bg-surface-3 disabled:text-fg-subtle"
             >
               {busy ? <Spinner className="h-4 w-4 text-current" /> : <ArrowUp className="h-4 w-4" />}
@@ -376,8 +417,12 @@ export function PromptBox({
 const MENTION_AT_CARET = /(?:^|\s)@([a-z0-9-]{0,40})$/;
 const SUGGEST_MIN_CHARS = 24;
 
+type MentionItem = { kind: 'agent'; agent: CustomAgentSummaryDTO } | ContextMention;
+
 function useAgentMentions(
   text: string, setText: (t: string) => void, taRef: React.RefObject<HTMLTextAreaElement | null>, enabled: boolean, busy?: boolean,
+  /** Phase 7 (A2): also mention Vault projects, files and knowledge sources. */
+  context?: { enabled: boolean; onPick: (item: ContextMention) => void },
 ) {
   const agents = useAgents('runnable', false, enabled);
   const [query, setQuery] = useState<{ q: string; start: number; end: number } | null>(null);
@@ -387,16 +432,20 @@ function useAgentMentions(
   const asked = useRef('');
   const listId = 'agent-mention-list';
   const list = useMemo(() => agents.data ?? [], [agents.data]);
+  const contextOn = Boolean(enabled && context?.enabled);
+  const contextItems = useContextMentionItems(query ? query.q : null, contextOn);
 
-  const items = useMemo(() => {
-    if (!query) return [] as CustomAgentSummaryDTO[];
+  const items = useMemo((): MentionItem[] => {
+    if (!query) return [];
     const q = query.q.toLowerCase();
-    return list.filter((a) => !q || a.handle.includes(q) || a.name.toLowerCase().includes(q)).slice(0, 8);
-  }, [list, query]);
+    const agentItems: MentionItem[] = list.filter((a) => !q || a.handle.includes(q) || a.name.toLowerCase().includes(q)).slice(0, 6)
+      .map((agent) => ({ kind: 'agent', agent }));
+    return [...agentItems, ...contextItems].slice(0, 14);
+  }, [list, query, contextItems]);
   const open = !!query && items.length > 0;
 
   const onCaret = useCallback((ta: HTMLTextAreaElement) => {
-    if (!enabled || !list.length) { setQuery(null); return; }
+    if (!enabled || (!list.length && !contextOn)) { setQuery(null); return; }
     const caret = ta.selectionStart ?? ta.value.length;
     if (caret !== (ta.selectionEnd ?? caret)) { setQuery(null); return; }
     const m = ta.value.slice(0, caret).match(MENTION_AT_CARET);
@@ -404,7 +453,7 @@ function useAgentMentions(
     const q = m[1]!;
     setQuery((prev) => (prev && prev.q === q && prev.end === caret ? prev : { q, start: caret - q.length - 1, end: caret }));
     setActive(0);
-  }, [enabled, list.length]);
+  }, [enabled, list.length, contextOn]);
 
   const pick = useCallback((a: Pick<CustomAgentSummaryDTO, 'handle'>) => {
     const ta = taRef.current;
@@ -421,14 +470,27 @@ function useAgentMentions(
     setSuggestion(null);
   }, [query, text, setText, taRef]);
 
+  /** Agents are written into the prompt (@handle); projects, files and sources become context chips. */
+  const pickItem = useCallback((item: MentionItem) => {
+    if (item.kind === 'agent') { pick(item.agent); return; }
+    const ta = taRef.current;
+    if (query) {
+      setText(`${text.slice(0, query.start)}${text.slice(query.end)}`);
+      const pos = query.start;
+      requestAnimationFrame(() => { ta?.focus(); ta?.setSelectionRange(pos, pos); });
+    }
+    context?.onPick(item);
+    setQuery(null);
+  }, [pick, query, text, setText, taRef, context]);
+
   const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
     if (!open) return false;
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % items.length); return true; }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % items.length); return true; }
-    if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); pick(items[active] ?? items[0]!); return true; }
+    if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); pickItem(items[active] ?? items[0]!); return true; }
     if (e.key === 'Escape') { e.preventDefault(); setQuery(null); return true; }
     return false;
-  }, [open, items, active, pick]);
+  }, [open, items, active, pickItem]);
 
   // Suggested agent: after a pause in typing, ask the API (fast-tier match over the agents the user can run).
   const hasMention = CUSTOM_AGENT_MENTION_RE.test(text);
@@ -446,33 +508,54 @@ function useAgentMentions(
   }, [text, enabled, busy, list.length, hasMention, dismissed]);
 
   return {
-    open, items, active, setActive, listId, pick, onCaret, onKeyDown,
+    open, items, active, setActive, listId, pick, pickItem, onCaret, onKeyDown,
     close: () => { setTimeout(() => setQuery(null), 120); },
     suggestion: hasMention ? null : suggestion,
     dismiss: (id: string) => { setDismissed((s) => new Set(s).add(id)); setSuggestion(null); },
   };
 }
 
+const MENTION_ICON = { project: FolderLock, file: FileText, source: Globe } as const;
+
 function MentionMenu({ m }: { m: ReturnType<typeof useAgentMentions> }) {
+  const tr = useTranslations('assistP7.mentions');
   if (!m.open) return null;
+  let last = '';
   return (
-    <div className="absolute bottom-full left-2 right-2 z-30 mb-2 max-w-sm rounded-lg border border-border bg-surface p-1 shadow-card">
-      <p className="flex items-center gap-1 px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle"><AtSign className="h-3 w-3" aria-hidden />Run a custom agent</p>
-      <ul id={m.listId} role="listbox" aria-label="Custom agents">
-        {m.items.map((a, i) => (
-          <li
-            key={a.id}
-            id={`${m.listId}-${i}`}
-            role="option"
-            aria-selected={i === m.active}
-            onMouseDown={(e) => { e.preventDefault(); m.pick(a); }}
-            onMouseEnter={() => m.setActive(i)}
-            className={cn('cursor-pointer rounded-md px-2 py-1.5', i === m.active ? 'bg-surface-2' : 'hover:bg-surface-2')}
-          >
-            <span className="flex items-baseline gap-2 text-[13px]"><span className="font-medium">{a.name}</span><span className="text-xs text-fg-subtle">@{a.handle}</span></span>
-            {a.description && <span className="line-clamp-1 text-xs text-fg-subtle">{a.description}</span>}
-          </li>
-        ))}
+    <div className="absolute bottom-full left-2 right-2 z-30 mb-2 max-h-80 max-w-sm overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-card">
+      <ul id={m.listId} role="listbox" aria-label={tr('label')}>
+        {m.items.map((it, i) => {
+          const group = it.kind === 'agent' ? tr('agents') : tr(it.kind === 'project' ? 'projects' : it.kind === 'file' ? 'files' : 'sources');
+          const header = group !== last ? group : null;
+          last = group;
+          const Icon = it.kind === 'agent' ? Bot : MENTION_ICON[it.kind];
+          return (
+            <li key={`${it.kind}:${it.kind === 'agent' ? it.agent.id : it.id}`} role="presentation">
+              {header && <p className="flex items-center gap-1 px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle"><AtSign className="h-3 w-3" aria-hidden />{header}</p>}
+              <div
+                id={`${m.listId}-${i}`}
+                role="option"
+                aria-selected={i === m.active}
+                onMouseDown={(e) => { e.preventDefault(); m.pickItem(it); }}
+                onMouseEnter={() => m.setActive(i)}
+                className={cn('flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5', i === m.active ? 'bg-surface-2' : 'hover:bg-surface-2')}
+              >
+                <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+                {it.kind === 'agent' ? (
+                  <span className="min-w-0">
+                    <span className="flex items-baseline gap-2 text-[13px]"><span className="font-medium">{it.agent.name}</span><span className="text-xs text-fg-subtle">@{it.agent.handle}</span></span>
+                    {it.agent.description && <span className="line-clamp-1 text-xs text-fg-subtle">{it.agent.description}</span>}
+                  </span>
+                ) : (
+                  <span className="min-w-0">
+                    <span className="block truncate text-[13px] font-medium">{it.name}</span>
+                    {it.sub && <span className="block truncate text-xs text-fg-subtle">{it.sub}</span>}
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

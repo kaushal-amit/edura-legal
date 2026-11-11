@@ -12,6 +12,8 @@ import {
   type AuditAction, type AuditEventDTO, type InvitationDTO, type MemberDTO, type Paginated, type UsageReportDTO,
   type WorkspaceSettings,
 } from '@edura/shared';
+import { enqueueReembed } from '@edura/queue';
+import { activeEmbeddingTarget, readyFileIds } from '@edura/retrieval';
 import { assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
 import { ipMatches } from '../common/guards.js';
@@ -148,6 +150,20 @@ export class AdminController {
       .filter((k) => JSON.stringify(before[k]) !== JSON.stringify(next[k]));
     await this.audit.log(auth, 'admin.settings', { type: 'workspace', id: auth.workspace.id }, { changed });
     return next;
+  }
+
+  /**
+   * Phase 6: re-embed every ready file of the workspace with the configured embedding model (opt-in, background).
+   * Until it finishes, vector search covers only files already embedded with that model; full-text search covers all.
+   */
+  @Post('reembed')
+  @HttpCode(202)
+  async reembed(@Auth() auth: AuthContext): Promise<{ queued: number; model: string }> {
+    const model = activeEmbeddingTarget().model;
+    const ids = await readyFileIds(auth.workspace.id);
+    await enqueueReembed({ action: 'workspace', workspaceId: auth.workspace.id, model });
+    await this.audit.log(auth, 'reembed.start', { type: 'workspace', id: auth.workspace.id }, { model, files: ids.length });
+    return { queued: ids.length, model };
   }
 
   /** Newest first; `cursor` is the opaque value returned as `nextCursor`. */

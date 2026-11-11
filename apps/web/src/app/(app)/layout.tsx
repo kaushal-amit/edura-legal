@@ -1,6 +1,7 @@
 import { AppShell } from '@/components/shell/AppShell';
 import { MobileTabBar } from '@/components/pwa/MobileTabBar';
 import { PwaRegistrar } from '@/components/pwa/PwaRegistrar';
+import { LocaleSync } from '@/i18n/LocaleSync';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -11,6 +12,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </AppShell>
       <MobileTabBar />
       <PwaRegistrar />
+      <LocaleSync />
     </>
   );
 }

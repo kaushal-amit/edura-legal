@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import {
-  BookMarked, Bot, Briefcase, CalendarRange, FileSignature, FolderLock, Handshake, Gauge, Inbox, LineChart, Network, ScanLine, Telescope, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
-  Pencil, Settings, SquarePen, Sun, Trash2, Users, Workflow,
+  BookMarked, Bot, Briefcase, CalendarRange, FilePen, FileSignature, FolderLock, Handshake, Gauge, Inbox, LineChart, Network, ScanLine, Telescope, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+  Bell, CircleHelp, Landmark, Languages, Pencil, Table2, Settings, SquarePen, Sun, Trash2, Users, Workflow,
 } from 'lucide-react';
 import type { MeDTO, ThreadSummaryDTO } from '@edura/shared';
 import { api } from '@/lib/api';
@@ -17,26 +18,35 @@ import {
   Button, Dialog, DialogContent, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Skeleton, Spinner, Tooltip,
 } from '@/components/ui';
 import { NotificationsBell } from './NotificationsBell';
+import { BrandMark } from './WorkspaceExperience';
+import { useFeatureFlags } from '@/lib/features';
+import { FEATURE_DEFINITIONS, type FeatureKey } from '@edura/shared';
 
-type NavItem = { href: string; label: string; icon: typeof Bot; match: (p: string) => boolean; guest?: boolean; admin?: boolean; editor?: boolean };
+type NavItem = { href: string; label: string; icon: typeof Bot; match: (p: string) => boolean; guest?: boolean; admin?: boolean; editor?: boolean; feature?: FeatureKey };
 const NAV: NavItem[] = [
-  { href: '/', label: 'Assist', icon: MessagesSquare, match: (p: string) => p === '/' || p.startsWith('/t/') },
-  { href: '/vault', label: 'Vault', icon: FolderLock, match: (p: string) => p.startsWith('/vault') },
-  { href: '/workflows', label: 'Workflows', icon: Workflow, match: (p: string) => p.startsWith('/workflows') },
-  { href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
-  { href: '/library', label: 'Library', icon: BookMarked, match: (p: string) => p.startsWith('/library') },
-  { href: '/research', label: 'Research', icon: Telescope, match: (p: string) => p.startsWith('/research') },
-  { href: '/graph', label: 'Graph', icon: Network, match: (p: string) => p.startsWith('/graph') },
+  { href: '/', label: 'nav.assist', icon: MessagesSquare, match: (p: string) => p === '/' || p.startsWith('/t/') },
+  { href: '/grids', label: 'gridP7.nav', icon: Table2, match: (p: string) => p.startsWith('/grids') },
+  { href: '/vault', label: 'nav.vault', icon: FolderLock, match: (p: string) => p.startsWith('/vault') },
+  { href: '/workflows', label: 'nav.workflows', icon: Workflow, match: (p: string) => p.startsWith('/workflows') },
+  { href: '/agents', label: 'nav.agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
+  { href: '/library', label: 'nav.library', icon: BookMarked, match: (p: string) => p.startsWith('/library') },
+  { href: '/research', label: 'nav.research', icon: Telescope, match: (p: string) => p.startsWith('/research') },
+  { href: '/graph', label: 'nav.graph', icon: Network, match: (p: string) => p.startsWith('/graph') },
   // Phase 2
-  { href: '/matters', label: 'Matters', icon: Briefcase, match: (p: string) => p.startsWith('/matters'), guest: true },
-  { href: '/contracts', label: 'Contracts', icon: FileSignature, match: (p: string) => p.startsWith('/contracts') },
-  { href: '/chronologies', label: 'Chronologies', icon: CalendarRange, match: (p: string) => p.startsWith('/chronologies') },
-  { href: '/intake', label: 'Intake', icon: Inbox, match: (p: string) => p.startsWith('/intake') },
-  { href: '/scan', label: 'Scan', icon: ScanLine, match: (p: string) => p.startsWith('/scan'), editor: true },
-  { href: '/spaces', label: 'Spaces', icon: Handshake, match: (p: string) => p.startsWith('/spaces'), guest: true },
-  { href: '/watch', label: 'Watch', icon: Radar, match: (p: string) => p.startsWith('/watch') },
-  { href: '/insights', label: 'Insights', icon: LineChart, match: (p: string) => p.startsWith('/insights'), admin: true },
-  { href: '/quality', label: 'Quality', icon: Gauge, match: (p: string) => p.startsWith('/quality'), admin: true },
+  { href: '/matters', label: 'nav.matters', icon: Briefcase, match: (p: string) => p.startsWith('/matters'), guest: true },
+  { href: '/documents', label: 'nav.documents', icon: FilePen, match: (p: string) => p.startsWith('/documents'), feature: 'documents' },
+  { href: '/contracts', label: 'nav.contracts', icon: FileSignature, match: (p: string) => p.startsWith('/contracts') },
+  { href: '/chronologies', label: 'nav.chronologies', icon: CalendarRange, match: (p: string) => p.startsWith('/chronologies') },
+  { href: '/intake', label: 'nav.intake', icon: Inbox, match: (p: string) => p.startsWith('/intake') },
+  { href: '/scan', label: 'nav.scan', icon: ScanLine, match: (p: string) => p.startsWith('/scan'), editor: true },
+  { href: '/spaces', label: 'nav.spaces', icon: Handshake, match: (p: string) => p.startsWith('/spaces'), guest: true },
+  { href: '/notifications', label: 'adminP7.nav.notifications', icon: Bell, match: (p: string) => p.startsWith('/notifications'), guest: true },
+  { href: '/watch', label: 'nav.watch', icon: Radar, match: (p: string) => p.startsWith('/watch') },
+  { href: '/insights', label: 'nav.insights', icon: LineChart, match: (p: string) => p.startsWith('/insights'), admin: true },
+  { href: '/quality', label: 'nav.quality', icon: Gauge, match: (p: string) => p.startsWith('/quality'), admin: true },
+  { href: '/translate', label: 'assistP7.nav.translate', icon: Languages, match: (p: string) => p.startsWith('/translate'), feature: 'translate' },
+  { href: '/help', label: 'assistP7.nav.help', icon: CircleHelp, match: (p: string) => p.startsWith('/help'), guest: true },
+  { href: '/governance', label: 'vaultP7.nav.governance', icon: Landmark, match: (p: string) => p.startsWith('/governance'), admin: true },
 ];
 
 function initials(name: string): string {
@@ -45,11 +55,14 @@ function initials(name: string): string {
 
 export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; collapsed: boolean; onToggle?: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
+  const tr = useTranslations();
   const { theme, toggle } = useTheme();
   const canCreate = me.role !== 'viewer' && me.role !== 'guest';
   const isAdmin = me.role === 'owner' || me.role === 'admin';
   // Guests (external collaborators) only see the guest-enabled areas.
-  const nav = NAV.filter((n) => (me.role === 'guest' ? n.guest : true) && (!n.admin || isAdmin) && (!n.editor || canCreate));
+  const flags = useFeatureFlags().data?.flags;
+  const nav = NAV.filter((n) => (me.role === 'guest' ? n.guest : true) && (!n.admin || isAdmin) && (!n.editor || canCreate)
+    && (!n.feature || (flags?.[n.feature] ?? FEATURE_DEFINITIONS[n.feature].defaultEnabled)));
 
   const item = (active: boolean) =>
     cn(
@@ -65,13 +78,13 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
       <div className={cn('flex h-14 items-center', collapsed ? 'justify-center' : 'justify-between pl-4 pr-2')}>
         {!collapsed && (
           <Link href="/" onClick={onNavigate} className="rounded font-display text-[21px]">
-            Edura
+            <BrandMark />
           </Link>
         )}
         {!collapsed && <NotificationsBell />}
         {onToggle && (
-          <Tooltip content={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} side="right">
-            <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+          <Tooltip content={collapsed ? tr('shell.expandSidebar') : tr('shell.collapseSidebar')} side="right">
+            <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? tr('shell.expandSidebar') : tr('shell.collapseSidebar')}>
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </Button>
           </Tooltip>
@@ -81,7 +94,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
       <div className="px-2">
         {canCreate &&
           wrap(
-            'New thread',
+            tr('shell.newThread'),
             <Link
               href="/"
               onClick={onNavigate}
@@ -91,7 +104,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
               )}
             >
               <SquarePen className="h-4 w-4" />
-              {!collapsed && 'New thread'}
+              {!collapsed && tr('shell.newThread')}
             </Link>,
           )}
         <ul className="flex flex-col gap-0.5">
@@ -100,10 +113,10 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
             return (
               <li key={href}>
                 {wrap(
-                  label,
+                  tr(label),
                   <Link href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={item(active)}>
                     <Icon className="h-4 w-4 shrink-0" />
-                    {!collapsed && label}
+                    {!collapsed && tr(label)}
                   </Link>,
                 )}
               </li>
@@ -120,19 +133,19 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
         <ul className="flex flex-col gap-0.5">
           <li>
             {wrap(
-              'Settings',
+              tr('shell.settings'),
               <Link href="/settings" onClick={onNavigate} aria-current={pathname.startsWith('/settings') ? 'page' : undefined} className={item(pathname.startsWith('/settings'))}>
                 <Settings className="h-4 w-4 shrink-0" />
-                {!collapsed && 'Settings'}
+                {!collapsed && tr('shell.settings')}
               </Link>,
             )}
           </li>
           <li>
             {wrap(
-              theme === 'dark' ? 'Light theme' : 'Dark theme',
+              theme === 'dark' ? tr('shell.lightTheme') : tr('shell.darkTheme'),
               <button type="button" onClick={toggle} className={cn(item(false), 'w-full')}>
                 {theme === 'dark' ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
-                {!collapsed && (theme === 'dark' ? 'Light theme' : 'Dark theme')}
+                {!collapsed && (theme === 'dark' ? tr('shell.lightTheme') : tr('shell.darkTheme'))}
               </button>,
             )}
           </li>
@@ -145,6 +158,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
 
 function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean; onNavigate?: () => void }) {
   const router = useRouter();
+  const tr = useTranslations();
   const admin = me.role === 'admin' || me.role === 'owner';
   async function logout() {
     try {
@@ -160,7 +174,7 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
         <button
           type="button"
           className={cn('mt-1 flex w-full items-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-surface-2', collapsed && 'justify-center')}
-          aria-label="Account menu"
+          aria-label={tr('shell.accountMenu')}
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
             {initials(me.user.name)}
@@ -180,16 +194,16 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
         </MenuLabel>
         <MenuSeparator />
         <MenuItem onSelect={() => { onNavigate?.(); router.push('/settings'); }}>
-          <Settings className="h-4 w-4 text-fg-subtle" /> Settings
+          <Settings className="h-4 w-4 text-fg-subtle" /> {tr('shell.settings')}
         </MenuItem>
         {admin && (
           <MenuItem onSelect={() => { onNavigate?.(); router.push('/settings?tab=members'); }}>
-            <Users className="h-4 w-4 text-fg-subtle" /> Members
+            <Users className="h-4 w-4 text-fg-subtle" /> {tr('shell.members')}
           </MenuItem>
         )}
         <MenuSeparator />
         <MenuItem onSelect={logout}>
-          <LogOut className="h-4 w-4 text-fg-subtle" /> Sign out
+          <LogOut className="h-4 w-4 text-fg-subtle" /> {tr('shell.signOut')}
         </MenuItem>
       </MenuContent>
     </Menu>
@@ -197,6 +211,7 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
 }
 
 function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+  const tr = useTranslations();
   const threads = useThreads();
   const streaming = useThreadStreams((s) => s.turns);
   const [renaming, setRenaming] = useState<ThreadSummaryDTO | null>(null);
@@ -204,15 +219,15 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
 
   return (
     <>
-      <div className="px-4 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">Recents</div>
+      <div className="px-4 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{tr('shell.recents')}</div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {threads.isLoading && (
           <div className="space-y-2 px-2 pt-1">
             {[72, 88, 60, 80].map((w) => <Skeleton key={w} className="h-3.5" style={{ width: `${w}%` }} />)}
           </div>
         )}
-        {threads.isError && <p className="px-2 text-xs text-fg-subtle">Could not load threads.</p>}
-        {threads.data?.length === 0 && <p className="px-2 text-xs leading-relaxed text-fg-subtle">Your threads will appear here.</p>}
+        {threads.isError && <p className="px-2 text-xs text-fg-subtle">{tr('shell.threadsError')}</p>}
+        {threads.data?.length === 0 && <p className="px-2 text-xs leading-relaxed text-fg-subtle">{tr('shell.threadsEmpty')}</p>}
         <ul className="flex flex-col gap-px">
           {threads.data?.slice(0, 50).map((t) => {
             const active = pathname === `/t/${t.id}`;
@@ -229,8 +244,8 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
                   )}
                 >
                   {streaming[t.id] && <Spinner className="h-3 w-3 shrink-0" />}
-                  <span className="truncate">{t.title || 'Untitled thread'}</span>
-                  {t.shared && <Users className="h-3 w-3 shrink-0 text-fg-subtle" aria-label="Shared" />}
+                  <span className="truncate">{t.title || tr('shell.untitledThread')}</span>
+                  {t.shared && <Users className="h-3 w-3 shrink-0 text-fg-subtle" aria-label={tr('shell.shared')} />}
                 </Link>
                 <Menu>
                   <MenuTrigger asChild>
@@ -259,6 +274,7 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
 }
 
 export function RenameThreadDialog({ thread, onClose }: { thread: Pick<ThreadSummaryDTO, 'id' | 'title'>; onClose: () => void }) {
+  const tr = useTranslations();
   const qc = useQueryClient();
   const [title, setTitle] = useState(thread.title);
   const save = useMutation({
@@ -272,12 +288,12 @@ export function RenameThreadDialog({ thread, onClose }: { thread: Pick<ThreadSum
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Rename thread" className="w-[min(440px,calc(100vw-32px))]">
+      <DialogContent title={tr('shell.renameThread')} className="w-[min(440px,calc(100vw-32px))]">
         <form onSubmit={(e) => { e.preventDefault(); if (title.trim()) save.mutate(); }} className="flex flex-col gap-4">
-          <Input autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} aria-label="Thread title" />
+          <Input autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} aria-label={tr('shell.threadTitle')} />
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={!title.trim()}>Save</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>{tr('common.cancel')}</Button>
+            <Button type="submit" loading={save.isPending} disabled={!title.trim()}>{tr('common.save')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -286,13 +302,14 @@ export function RenameThreadDialog({ thread, onClose }: { thread: Pick<ThreadSum
 }
 
 export function DeleteThreadDialog({ thread, active, onClose }: { thread: Pick<ThreadSummaryDTO, 'id' | 'title'>; active: boolean; onClose: () => void }) {
+  const tr = useTranslations();
   const qc = useQueryClient();
   const router = useRouter();
   const del = useMutation({
     mutationFn: () => api.del(`/threads/${thread.id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['threads'] });
-      toast.success('Thread deleted');
+      toast.success(tr('shell.threadDeleted'));
       onClose();
       if (active) router.push('/');
     },
@@ -300,10 +317,10 @@ export function DeleteThreadDialog({ thread, active, onClose }: { thread: Pick<T
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Delete thread?" description={`"${thread.title || 'Untitled thread'}" and its messages will be permanently removed.`} className="w-[min(440px,calc(100vw-32px))]">
+      <DialogContent title={tr('shell.deleteThreadTitle')} description={tr('shell.deleteThreadDescription', { title: thread.title || tr('shell.untitledThread') })} className="w-[min(440px,calc(100vw-32px))]">
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" loading={del.isPending} onClick={() => del.mutate()}>Delete</Button>
+          <Button variant="ghost" onClick={onClose}>{tr('common.cancel')}</Button>
+          <Button variant="danger" loading={del.isPending} onClick={() => del.mutate()}>{tr('common.delete')}</Button>
         </div>
       </DialogContent>
     </Dialog>

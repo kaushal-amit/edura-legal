@@ -1,0 +1,151 @@
+# Default values for the Edura chart. Override per environment with -f values.<env>.yaml.
+# Secrets are never set here: they come from the ExternalSecret (remote store) into secrets.name.
+
+global:
+  # Registry prefix for the four images (edura-web, edura-api, edura-worker, edura-collab).
+  imageRegistry: ghcr.io/edura-legal
+  # Pin a release tag in production. The release workflow publishes semver tags.
+  imageTag: "0.1.0"
+  imagePullPolicy: IfNotPresent
+  imagePullSecrets: []
+
+nameOverride: ""
+
+# Non-secret environment, shared by api, worker and collab (rendered into a ConfigMap).
+config:
+  LOG_LEVEL: info
+  WEB_ORIGIN: https://app.example.com
+  API_PUBLIC_URL: https://app.example.com
+  TRUST_PROXY: "true"
+  SECURITY_ALLOW_HTTP: "false"
+  EDURA_GRAPH_AUTO_INGEST: "on"
+  STORAGE_DRIVER: s3
+  S3_BUCKET: edura-files
+  S3_ENDPOINT: ""
+  EMAIL_TRANSPORT: postmark
+  WORKER_HEALTH_PORT: "9464"
+  COLLAB_PORT: "4100"
+  # Leave empty to keep tracing off. Set to the collector's OTLP/HTTP base URL to enable it.
+  OTEL_EXPORTER_OTLP_ENDPOINT: ""
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+
+secrets:
+  # Kubernetes Secret read by every workload through envFrom. Created by the ExternalSecret below.
+  name: edura-secrets
+
+externalSecret:
+  enabled: true
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-secrets-manager
+  refreshInterval: 1h
+  # Remote secret whose JSON keys become environment variables (DATABASE_URL, REDIS_URL, SESSION_SECRET,
+  # MASTER_KEY_HEX, ANTHROPIC_API_KEY, VOYAGE_API_KEY, S3_ACCESS_KEY, S3_SECRET_KEY, POSTMARK_SERVER_TOKEN,
+  # METRICS_TOKEN, ...). See deploy/env.prod.example for the full list.
+  remoteKey: edura/production
+
+migrations:
+  # Runs `node packages/db/dist/migrate.js` as a pre-install / pre-upgrade hook, once per release.
+  enabled: true
+  backoffLimit: 4
+  activeDeadlineSeconds: 900
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+
+api:
+  image: edura-api
+  port: 4000
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+  extraEnv: []
+
+web:
+  image: edura-web
+  port: 3000
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  hpa:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+worker:
+  image: edura-worker
+  healthPort: 9464
+  # Used when KEDA is disabled. With KEDA, the ScaledObject owns the replica count.
+  replicas: 2
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 3Gi }
+  pdb:
+    enabled: true
+    minAvailable: 1
+  keda:
+    enabled: true
+    minReplicaCount: 1
+    maxReplicaCount: 20
+    pollingInterval: 30
+    cooldownPeriod: 300
+    # Target waiting + active + delayed jobs per worker replica.
+    queueLengthTarget: 20
+    # Must point at a Prometheus that scrapes the worker's /metrics (see serviceMonitor).
+    prometheusServerAddress: http://prometheus-operated.monitoring.svc:9090
+
+collab:
+  enabled: true
+  image: edura-collab
+  port: 4100
+  replicas: 2
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 1Gi }
+  # Hocuspocus keeps WebSocket sessions, so scale it by hand; no HPA by default.
+  pdb:
+    enabled: true
+    minAvailable: 1
+
+ingress:
+  enabled: false
+  className: nginx
+  host: app.example.com
+  tlsSecretName: edura-tls
+  annotations: {}
+  # Paths routed straight to the API and the collab server. Everything else goes to the web app.
+  apiPath: /api
+  collabPath: /collab
+
+serviceMonitor:
+  # Needs the Prometheus Operator CRDs. The API scrapes /api/metrics, the worker scrapes /metrics on healthPort.
+  enabled: false
+  interval: 30s
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: [ALL]

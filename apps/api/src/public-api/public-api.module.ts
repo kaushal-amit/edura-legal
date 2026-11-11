@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { WebhooksModule } from '../webhooks/webhooks.module.js';
+import { ApiKeyGuard } from './api-key.guard.js';
+import { V1AccountController, V1DocsController, V1FallbackController } from './v1-account.controller.js';
+import { V1AssistController } from './v1-assist.controller.js';
+import { V1DocumentsController, V1EventsController, V1IntakeController } from './v1-data.controller.js';
+import { V1FilesController } from './v1-files.controller.js';
+import { V1ContractsController, V1GridsController } from './v1-review.controller.js';
+import { V1AgentsController, V1ResearchController } from './v1-runs.controller.js';
+import { Internal } from './v1.common.js';
+
+// Phase 6 — the public API (/api/v1, API-key authenticated) plus the Settings endpoints (WebhooksModule).
+// Register this module in AppModule; it must come after the modules whose controllers it calls (it resolves them
+// lazily through ModuleRef, so import order only matters for route registration: the v1 fallback route is last).
+@Module({
+  imports: [WebhooksModule],
+  controllers: [
+    V1DocsController, V1AccountController, V1FilesController, V1AssistController, V1GridsController, V1ContractsController,
+    V1IntakeController, V1ResearchController, V1AgentsController, V1DocumentsController, V1EventsController,
+    V1FallbackController, // keep last
+  ],
+  providers: [ApiKeyGuard, Internal],
+})
+export class PublicApiModule {}

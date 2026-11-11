@@ -1,0 +1,42 @@
+# syntax=docker/dockerfile:1.7
+#
+# Next.js web app, built as a standalone server (NEXT_OUTPUT=standalone switches next.config.ts to output: 'standalone' and
+# outputFileTracingRoot to the repository root, so server.js lands at apps/web/server.js).
+#
+#   docker build -f deploy/docker/Dockerfile.web -t edura-web:local . --build-arg API_URL=http://api:4000
+#
+# API_URL is read at BUILD time: the /api/* rewrite in next.config.ts is written into the server's routes manifest.
+# Set it to the internal URL of the API service the web container will reach.
+
+ARG NODE_IMAGE=node:24-slim
+ARG TURBO_VERSION=2.11.10
+
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true TURBO_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false
+RUN corepack enable && corepack prepare pnpm@11.0.8 --activate
+WORKDIR /repo
+
+FROM base AS prune
+ARG TURBO_VERSION
+COPY . .
+RUN pnpm dlx turbo@${TURBO_VERSION} prune @edura/web --docker
+
+FROM base AS build
+ARG API_URL=http://api:4000
+ENV API_URL=${API_URL} NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
+COPY --from=prune /repo/out/json/ ./
+RUN pnpm install --frozen-lockfile
+COPY --from=prune /repo/out/full/ ./
+RUN pnpm exec turbo run build --filter=@edura/web
+
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 TZ=UTC
+WORKDIR /app
+COPY --from=build --chown=node:node /repo/apps/web/.next-build/standalone/ ./
+COPY --from=build --chown=node:node /repo/apps/web/.next-build/static/ ./apps/web/.next-build/static/
+COPY --from=build --chown=node:node /repo/apps/web/public/ ./apps/web/public/
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"
+CMD ["node", "apps/web/server.js"]

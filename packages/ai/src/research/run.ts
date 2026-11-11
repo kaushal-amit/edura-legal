@@ -4,6 +4,7 @@
  * `conductResearch` is the database-free core; `planResearchRun` / `executeResearchRun` load and save the row.
  */
 import { eq, getDb, researchRuns, sql } from '@edura/db';
+import { emitDomainEvent } from '@edura/queue';
 import {
   RESEARCH_DEFAULT_BUDGET, RESEARCH_MAX_BUDGET,
   type Citation, type KnowledgeSourceId, type ModelTier, type ResearchBudget, type ResearchPlanStep, type ResearchSearch,
@@ -371,6 +372,9 @@ export async function executeResearchRun(runId: string, opts: ResearchJobOptions
     metadata: metaPatch({ usage: out.usage }),
   }).where(sql`${researchRuns.id} = ${runId} and ${researchRuns.status} = 'running'`).returning({ id: researchRuns.id });
   if (!saved) return { skipped: false, cancelled: true };
+  await emitDomainEvent(row.workspaceId, 'research.run_completed', { type: 'research_run', id: runId }, {
+    question: row.question.slice(0, 300), citations: out.citations.length,
+  });
   // Phase 5 (knowledge graph): record the authorities the report cites (best effort, queued).
   if (out.citations.length) void queueGraphJob({ action: 'ingest', workspaceId: row.workspaceId, source: 'research', sourceId: runId });
   await opts.emit?.({ type: 'research.status', runId, status: 'done' });

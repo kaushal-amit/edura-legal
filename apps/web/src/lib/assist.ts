@@ -1,6 +1,6 @@
 'use client';
 import { create } from 'zustand';
-import { SendMessageSchema, type QueryContext, type SendMessageInput } from '@edura/shared';
+import { SendMessageP7Schema, type QueryContext, type SendMessageInput, type SendMessageP7Input } from '@edura/shared';
 
 export const EMPTY_CONTEXT: QueryContext = { sources: [], projectIds: [], fileIds: [] };
 
@@ -22,7 +22,7 @@ export function threadUrlWithPrompt(threadId: string, input: SendMessageInput): 
 }
 
 /** Read and remove the pending first message for a thread. */
-export function takePendingPrompt(threadId: string): SendMessageInput | null {
+export function takePendingPrompt(threadId: string): SendMessageP7Input | null {
   try {
     const raw = sessionStorage.getItem(pendingKey(threadId));
     sessionStorage.removeItem(pendingKey(threadId));
@@ -32,10 +32,11 @@ export function takePendingPrompt(threadId: string): SendMessageInput | null {
   }
 }
 
-export function parsePromptParam(raw: string | null): SendMessageInput | null {
+export function parsePromptParam(raw: string | null): SendMessageP7Input | null {
   if (!raw) return null;
   try {
-    const parsed = SendMessageSchema.safeParse(JSON.parse(raw));
+    // Phase 7: keep the Assist options (style, model, filters, help) of the first message.
+    const parsed = SendMessageP7Schema.safeParse(JSON.parse(raw));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;

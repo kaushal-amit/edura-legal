@@ -79,7 +79,8 @@ export class PlaybooksController {
   async list(@Auth() auth: AuthContext): Promise<PlaybookDTO[]> {
     await this.autoSeed(auth);
     const rows = await getDb().select().from(playbooks).where(eq(playbooks.workspaceId, auth.workspace.id)).orderBy(desc(playbooks.updatedAt));
-    return this.svc.playbookDTOs(auth, rows.filter((p) => this.svc.canSeePlaybook(auth, p)));
+    const roles = await this.svc.memberRoles(auth, rows.map((r) => r.id)); // Phase 7 — D: editor / viewer roles
+    return this.svc.playbookDTOs(auth, rows.filter((p) => this.svc.canSeePlaybook(auth, p, roles.get(p.id))));
   }
 
   @Get('templates')

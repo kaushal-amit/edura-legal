@@ -7,8 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
   and, asc, chronologies, chronologyIssues, chronologySources, desc, entities, eq, factEntities, factIssues, facts, files, getDb, gte,
-  ilike, inArray, inconsistencies, lt, matters, sql,
-} from '@edura/db';
+  ilike, inArray, inconsistencies, lt, matters, sql, isNull } from '@edura/db';
 import { channel, publish } from '@edura/queue';
 import {
   AddChronologySourcesSchema, BulkChronologyFactsSchema, CHRONOLOGY_DRAFT_LABELS, CHRONOLOGY_INCONSISTENCY_STATUSES,
@@ -91,7 +90,7 @@ export class ChronologiesController {
     if (body.projectId) {
       await this.access.project(auth, body.projectId, 'view');
       const rows = await db.select({ id: files.id }).from(files)
-        .where(and(eq(files.projectId, body.projectId), eq(files.workspaceId, auth.workspace.id), eq(files.status, 'ready')));
+        .where(and(eq(files.projectId, body.projectId), eq(files.workspaceId, auth.workspace.id), eq(files.status, 'ready'), isNull(files.deletedAt)));
       rows.forEach((r) => ids.add(r.id));
     }
     if (!ids.size) return [];

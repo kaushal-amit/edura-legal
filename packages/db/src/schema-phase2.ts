@@ -226,6 +226,12 @@ export const playbookRules = pgTable('playbook_rules', {
   redFlags: jsonb('red_flags').$type<string[]>().notNull().default([]),
   guidance: text('guidance').notNull().default(''),
   severity: text('severity').$type<'low' | 'medium' | 'high'>().notNull().default('medium'),
+  // Phase 7 — D: richer rule structure. The legacy lists above stay the source of truth for the texts and their
+  // order; these add per-entry notes (merged by text, see ruleStructure() in @edura/shared playbook-p7).
+  fallbacks: jsonb('fallbacks').$type<{ position: string; note: string }[]>().notNull().default([]),
+  unacceptable: jsonb('unacceptable').$type<{ deviation: string; reason: string }[]>().notNull().default([]),
+  absenceAcceptable: boolean('absence_acceptable').notNull().default(false),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
 });
 
 export const contracts = pgTable('contracts', {

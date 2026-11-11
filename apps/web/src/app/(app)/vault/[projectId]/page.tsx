@@ -3,7 +3,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
+import { ChevronLeft, MoreHorizontal, Pencil, Settings2, Share2, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { GridSummaryDTO, ProjectDTO, SharePermission } from '@edura/shared';
 import { Badge, Button, Dialog, DialogContent, EmptyState, Input, Textarea } from '@/components/ui';
@@ -12,6 +13,7 @@ import { formatBytes } from '@/lib/utils';
 import { AskTab } from '@/components/vault/AskTab';
 import { FilesTab } from '@/components/vault/FilesTab';
 import { GridsTab } from '@/components/vault/GridsTab';
+import { ProjectControlsDialog } from '@/components/vault-p7/ProjectControlsDialog'; // Phase 7 — C
 import { ErrorNote, Field, Menu, MenuItem, MenuSeparator, Select, Skeleton, TabBar, errMsg } from '@/components/vault/shared';
 
 type Tab = 'files' | 'grids' | 'ask';
@@ -26,6 +28,8 @@ export default function ProjectPage() {
   const [tab, setTabState] = useState<Tab>(initial && TABS.includes(initial) ? initial : 'files');
   const [editOpen, setEditOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false); // Phase 7 — C
+  const tv = useTranslations('vaultP7');
 
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.get<ProjectDTO>('/projects/' + projectId) });
   const grids = useQuery({ queryKey: ['grids', projectId], queryFn: () => api.get<GridSummaryDTO[]>(`/projects/${projectId}/grids`) });
@@ -42,7 +46,7 @@ export default function ProjectPage() {
     mutationFn: () => api.del('/projects/' + projectId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['projects'] });
-      toast.success('Project deleted');
+      toast.success('Project moved to the recycle bin');
       router.push('/vault');
     },
     onError: (e) => toast.error(errMsg(e, 'Could not delete the project')),
@@ -85,11 +89,12 @@ export default function ProjectPage() {
               <Button variant="secondary" onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share</Button>
               <Menu trigger={<Button variant="ghost" size="icon" aria-label="Project actions"><MoreHorizontal className="h-4 w-4" /></Button>}>
                 <MenuItem icon={<Pencil />} onSelect={() => setEditOpen(true)}>Edit details</MenuItem>
+                <MenuItem icon={<Settings2 />} onSelect={() => setControlsOpen(true)}>{tv('controls.menu')}</MenuItem>
                 <MenuSeparator />
                 <MenuItem
                   icon={<Trash2 />}
                   danger
-                  onSelect={() => { if (p && window.confirm(`Delete "${p.name}" and all of its files and review grids? This cannot be undone.`)) remove.mutate(); }}
+                  onSelect={() => { if (p && window.confirm(tv('deleteProjectConfirm', { name: p.name, days: 30 }))) remove.mutate(); }}
                 >
                   Delete project
                 </MenuItem>
@@ -122,6 +127,7 @@ export default function ProjectPage() {
       </div>
 
       {p && <EditProjectDialog project={p} open={editOpen} onOpenChange={setEditOpen} />}
+      {p && canManage && <ProjectControlsDialog project={p} open={controlsOpen} onOpenChange={setControlsOpen} />}
       <ShareProjectDialog projectId={projectId} open={shareOpen} onOpenChange={setShareOpen} />
     </div>
   );

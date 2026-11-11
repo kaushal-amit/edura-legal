@@ -9,6 +9,9 @@ import type { KnowledgeSource } from './types.js';
 
 export type { KnowledgeSource, SourceResult, SearchOptions } from './types.js';
 export * from './courtlistener-client.js';
+export { searchWithFilters, filterQuery, filterResults, describeFilters } from './filters.js';
+export { edgarSearchUrl } from './edgar.js';
+export { courtListenerSearchUrl } from './courtlistener.js';
 export { edgar, eurlex, courtlistener, ecfr, ukLegislation, web };
 
 const REGISTRY: Record<KnowledgeSourceId, KnowledgeSource> = {

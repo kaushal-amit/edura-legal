@@ -1,0 +1,28 @@
+{
+  "name": "@edura/collab",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json && node --watch dist/main.js",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsc -p tsconfig.json && vitest run"
+  },
+  "dependencies": {
+    "@edura/db": "workspace:*",
+    "@edura/queue": "workspace:*",
+    "@hocuspocus/server": "^3.4.4",
+    "pino": "^9.14.0",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@hocuspocus/provider": "^3.4.4",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0",
+    "ws": "^8.22.2"
+  }
+}

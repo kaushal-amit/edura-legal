@@ -1,6 +1,5 @@
 import {
-  and, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, groupMembers, inArray, memberships, or, projects, shares,
-} from '@edura/db';
+  and, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, groupMembers, inArray, memberships, or, projects, shares, isNull } from '@edura/db';
 
 /**
  * The Vault projects a research run may still read when it executes (in the worker), possibly long after the
@@ -21,7 +20,7 @@ export async function researchReadableProjects(
   const admin = member.role === 'owner' || member.role === 'admin';
 
   const rows = await db.select({ id: projects.id, ownerId: projects.ownerId, kb: projects.isKnowledgeBase }).from(projects)
-    .where(and(eq(projects.workspaceId, workspaceId), inArray(projects.id, ids)));
+    .where(and(eq(projects.workspaceId, workspaceId), inArray(projects.id, ids), isNull(projects.deletedAt))); // Phase 7 — C
   const shared = new Set((await db.select({ id: shares.resourceId }).from(shares)
     .where(and(eq(shares.workspaceId, workspaceId), eq(shares.resourceType, 'project'), eq(shares.userId, userId), inArray(shares.resourceId, ids))))
     .map((r) => r.id));

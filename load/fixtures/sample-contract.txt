@@ -1,0 +1,19 @@
+MASTER SERVICES AGREEMENT (SAMPLE FOR LOAD TESTING)
+
+1. Term. This Agreement starts on 1 March 2026 and runs for twenty-four (24) months unless ended earlier under Section 9.
+
+2. Fees. Customer pays the Fees set out in Schedule A within thirty (30) days of invoice. Late amounts bear interest at 1% per month.
+
+3. Confidentiality. Each party keeps the other party's Confidential Information secret for five (5) years after termination.
+
+4. Limitation of liability. Neither party is liable for indirect or consequential loss. Aggregate liability is capped at the Fees paid in the twelve (12) months before the claim.
+
+5. Data protection. Supplier processes personal data only on documented instructions and keeps it in the European Economic Area.
+
+6. Governing law. This Agreement is governed by the laws of England and Wales.
+
+7. Notices. Notices are given in writing to the addresses in Schedule B.
+
+8. Assignment. Neither party may assign this Agreement without the other party's prior written consent.
+
+9. Termination. Either party may terminate on ninety (90) days' written notice, or immediately for material breach not cured within thirty (30) days.

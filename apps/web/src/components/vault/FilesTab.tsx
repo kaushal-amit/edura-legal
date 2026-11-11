@@ -1,10 +1,12 @@
 'use client';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
 import { useSearchParams } from 'next/navigation';
-import { ChevronRight, Download, Folder, Scale, FolderPlus, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
+import { ChevronRight, Copy, Download, Folder, FolderUp, Scale, FolderPlus, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
+import type { ProjectControlsDTO } from '@edura/shared';
 import { SUPPORTED_EXTENSIONS, type FileDTO, type FileStatus, type FolderDTO } from '@edura/shared';
 import { Button, Dialog, DialogContent, EmptyState, Input, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -24,9 +26,17 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   // `?file=<id>` (e.g. from /files/<id> links) opens that file's drawer.
   const urlParams = useSearchParams();
   const [openFile, setOpenFile] = useState<string | null>(() => urlParams.get('file'));
+  // Follow later changes too (e.g. a Ctrl+K search result for another file in the same project).
+  const fileParam = urlParams.get('file');
+  useEffect(() => { if (fileParam) setOpenFile(fileParam); }, [fileParam]);
   const [folderDialog, setFolderDialog] = useState(false);
   const [uploading, setUploading] = useState(0);
   const citeCheck = useStartCiteCheck();
+  // Phase 7 — C: folder upload (keeps the structure), duplicate, and per-project view-only restrictions.
+  const tv = useTranslations('vaultP7.files');
+  const folderInput = useRef<HTMLInputElement>(null);
+  const controls = useQuery({ queryKey: ['project-controls', projectId], queryFn: () => api.get<ProjectControlsDTO>(`/projects/${projectId}/controls`) });
+  const downloadBlocked = !canEdit && !!controls.data?.restrictViewers;
   const search = q.trim();
 
   const folders = useQuery({ queryKey: ['folders', projectId], queryFn: () => api.get<FolderDTO[]>(`/projects/${projectId}/folders`) });
@@ -90,12 +100,44 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   );
   const { getRootProps, getInputProps, isDragActive, open: openPicker } = useDropzone({ onDrop, noClick: true, noKeyboard: true, multiple: true, disabled: !canEdit });
 
+  const uploadTree = useCallback(async (list: FileList | null) => {
+    const all = Array.from(list ?? []);
+    if (!all.length) return;
+    setUploading((n) => n + all.length);
+    let made = 0; let sent = 0; let skipped = 0;
+    try {
+      for (let i = 0; i < all.length; i += 20) {
+        const batch = all.slice(i, i + 20);
+        const fd = new FormData();
+        batch.forEach((f) => { fd.append('files', f); fd.append('paths', (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name); });
+        if (folderId) fd.append('folderId', folderId);
+        const r = await fetch(`/api/projects/${projectId}/upload-tree`, { method: 'POST', credentials: 'include', body: fd });
+        const body = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(body?.message ?? 'Upload failed');
+        made += body.foldersCreated ?? 0; sent += body.files ?? 0; skipped += body.skipped?.length ?? 0;
+      }
+      toast.success(tv('folderUploaded', { files: sent, folders: made }) + (skipped ? ' ' + tv('folderSkipped', { count: skipped }) : ''));
+    } catch (e) {
+      toast.error(errMsg(e, 'Upload failed'));
+    } finally {
+      setUploading((n) => n - all.length);
+      qc.invalidateQueries({ queryKey: ['files', projectId] });
+      qc.invalidateQueries({ queryKey: ['folders', projectId] });
+      qc.invalidateQueries({ queryKey: ['project', projectId] });
+    }
+  }, [projectId, folderId, qc, tv]);
+  const duplicate = useMutation({
+    mutationFn: (id: string) => api.post<FileDTO>(`/files/${id}/duplicate`, {}),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['files', projectId] }); qc.invalidateQueries({ queryKey: ['project', projectId] }); toast.success(tv('duplicated')); },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/files/${id}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['files', projectId] });
       qc.invalidateQueries({ queryKey: ['project', projectId] });
-      toast.success('File deleted');
+      toast.success('File moved to the recycle bin');
     },
     onError: (e) => toast.error(errMsg(e, 'Could not delete the file')),
   });
@@ -149,6 +191,13 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
         {canEdit && (
           <>
             <Button variant="secondary" onClick={() => setFolderDialog(true)}><FolderPlus className="h-4 w-4" />New folder</Button>
+            <input
+              ref={folderInput} type="file" hidden multiple aria-label={tv('uploadFolder')}
+              // @ts-expect-error non-standard attribute: pick a whole folder
+              webkitdirectory="" directory=""
+              onChange={(e) => { void uploadTree(e.target.files); e.target.value = ''; }}
+            />
+            <Button variant="secondary" onClick={() => folderInput.current?.click()}><FolderUp className="h-4 w-4" />{tv('uploadFolder')}</Button>
             <Button onClick={openPicker}><UploadCloud className="h-4 w-4" />Upload</Button>
           </>
         )}
@@ -227,14 +276,15 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
                         </button>
                       }
                     >
-                      <MenuItem icon={<Download />} onSelect={() => window.open(api.url(`/files/${f.id}/content`), '_blank')}>Download</MenuItem>
+                      {!downloadBlocked && <MenuItem icon={<Download />} onSelect={() => window.open(api.url(`/files/${f.id}/content`), '_blank')}>Download</MenuItem>}
+                      {canEdit && <MenuItem icon={<Copy />} onSelect={() => duplicate.mutate(f.id)}>{tv('duplicate')}</MenuItem>}
                       {f.status === 'ready' && <MenuItem icon={<Scale />} onSelect={() => citeCheck.start({ sourceKind: 'file', sourceId: f.id })}>Cite check</MenuItem>}
                       {canEdit && (
                         <MenuItem
                           icon={<Trash2 />}
                           danger
                           onSelect={() => {
-                            if (window.confirm(`Delete "${f.name}"? This cannot be undone.`)) remove.mutate(f.id);
+                            if (window.confirm(`Move "${f.name}" to the recycle bin?`)) remove.mutate(f.id);
                           }}
                         >
                           Delete

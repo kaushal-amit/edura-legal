@@ -121,6 +121,17 @@ describe.skipIf(!ok)('SAML SSO e2e', () => {
     expect(yes.body.ssoUrl).toBe(sp.loginUrl);
     const no = await request(http).post('/api/auth/sso/discover').send({ email: `x@${OTHER_DOMAIN}` });
     expect(no.body).toEqual({ ssoUrl: null });
+    expect(yes.body.loginMessage).toBeNull();
+  });
+
+  it('discover carries the workspace sign-in message (Phase 7), only for the domain that owns it', async () => {
+    await db.getDb().insert(db.workspaceExperience).values({ workspaceId, loginMessage: 'Use your firm account.', displayName: 'Acme Legal' })
+      .onConflictDoUpdate({ target: db.workspaceExperience.workspaceId, set: { loginMessage: 'Use your firm account.', displayName: 'Acme Legal' } });
+    const yes = await request(http).post('/api/auth/sso/discover').send({ email: `someone@${DOMAIN}` });
+    expect(yes.body).toMatchObject({ ssoUrl: sp.loginUrl, loginMessage: 'Use your firm account.', workspaceName: 'Acme Legal' });
+    const no = await request(http).post('/api/auth/sso/discover').send({ email: `x@${OTHER_DOMAIN}` });
+    expect(no.body).toEqual({ ssoUrl: null });
+    await db.getDb().delete(db.workspaceExperience).where(db.eq(db.workspaceExperience.workspaceId, workspaceId));
   });
 
   it('SP-initiated login: AuthnRequest → signed response with InResponseTo → session cookie (JIT user)', async () => {

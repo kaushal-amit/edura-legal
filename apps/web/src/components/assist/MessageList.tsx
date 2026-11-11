@@ -8,6 +8,8 @@ import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import type { LiveTurn } from '@/lib/thread-stream';
 import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from '@/components/ui';
+import { ExportMenuItems } from '@/components/files-p7/ExportMenu';
+import { MessageMemory } from '@/components/files-p7/MessageMemory';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { Markdown } from './Markdown';
 import { WorkSteps } from './WorkSteps';
@@ -52,7 +54,7 @@ export function MessageList({ threadId, messages, live, activeDraftId, canSave, 
   const shown = live ? messages.slice(0, live.baseCount) : messages;
   return (
     <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6 px-4 py-6 sm:px-6">
-      {shown.map((m) =>
+      {shown.map((m, i) =>
         m.role === 'user' ? (
           <UserMessage key={m.id} content={m.content} context={m.context} canSave={canSave} />
         ) : (
@@ -61,6 +63,7 @@ export function MessageList({ threadId, messages, live, activeDraftId, canSave, 
             threadId={threadId}
             message={m}
             draftActive={activeDraftId === m.id}
+            latest={!live && i === shown.length - 1}
             onCite={onCite}
             onShowSources={onShowSources}
             onOpenDraft={onOpenDraft}
@@ -106,8 +109,8 @@ const UserMessage = memo(function UserMessage({ content, context, canSave }: { c
   );
 });
 
-const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, draftActive, onCite, onShowSources, onOpenDraft }: {
-  threadId: string; message: MessageDTO; draftActive: boolean;
+const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, draftActive, latest = false, onCite, onShowSources, onOpenDraft }: {
+  threadId: string; message: MessageDTO; draftActive: boolean; latest?: boolean;
   onCite(c: Citation, all: Citation[]): void; onShowSources(all: Citation[]): void; onOpenDraft(id: string): void;
 }) {
   const cite = useCallback((c: Citation) => onCite(c, m.citations), [onCite, m.citations]);
@@ -134,6 +137,10 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
           <MenuContent className="w-60">
             <MenuItem asChild><a href={exportHref(true)} download>Word (.docx) with citations</a></MenuItem>
             <MenuItem asChild><a href={exportHref(false)} download>Word (.docx) without citations</a></MenuItem>
+            <ExportMenuItems
+              source={{ kind: 'message', threadId, messageId: m.id, part: 'answer' }}
+              draftSource={m.draft ? { kind: 'message', threadId, messageId: m.id, part: 'draft' } : undefined}
+            />
           </MenuContent>
         </Menu>
         {m.citations.length > 0 && (
@@ -143,6 +150,7 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
         )}
         {m.model && <span className="ml-auto text-[11px] text-fg-subtle">{m.model}</span>}
       </div>
+      <MessageMemory threadId={threadId} messageId={m.id} analyze={latest} />
     </article>
   );
 });

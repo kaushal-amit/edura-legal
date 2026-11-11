@@ -4,13 +4,17 @@
  */
 import type { Citation } from './citations.js';
 import type {
-  AgentRunStatus, AuditAction, CellStatus, FileStatus, GridColumnType, KnowledgeSourceId, ModelTier,
+  AgentRunStatus, AuditAction, CellStatus, FileStatus, GridColumnType, KnowledgeSourceId, Locale, ModelTier,
   OutputKind, SharePermission, Verdict, WorkspaceRole,
 } from './enums.js';
 import type { QueryContext, WorkflowDefinition, WorkspaceSettings } from './api.js';
 import type { PlanStep } from './stream.js';
 
-export interface UserDTO { id: string; email: string; name: string }
+export interface UserDTO {
+  id: string; email: string; name: string;
+  /** Phase 6: the user's own UI and answer language; null = the workspace default. */
+  locale?: Locale | null;
+}
 export interface MeDTO {
   user: UserDTO;
   workspace: { id: string; name: string; region: string };

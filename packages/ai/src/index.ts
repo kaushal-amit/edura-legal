@@ -51,3 +51,16 @@ export * from './modules/graph.js';
 export * from './modules/evals.js';
 export * from './modules/live-sync.js';
 export * from './modules/security.js';
+export * from './modules/documents.js';
+// Phase 7 — G1 feature controls
+export { featureEnabled, featureFlagsFor, invalidateFeatureCache } from './features.js';
+// Phase 7 — F (file outputs, Outlook agents, memory)
+export * from './files-p7.js';
+export * from './memory-p7.js';
+export * from './outlook-p7.js';
+// Phase 7 — A (Assist upgrades)
+export * from './modules/assist-p7.js';
+// Phase 7 — D (playbook review upgrades)
+export * from './modules/playbook-p7.js';
+// Review grid — Phase 7 — B
+export * from './grid-p7.js';

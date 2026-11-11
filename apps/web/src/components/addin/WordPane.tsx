@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Check, CheckCheck, ExternalLink, FileUp, MessageSquarePlus, MessagesSquare, PenLine, RotateCcw, Scale, Search, Send, Sparkles, X,
+  Bot, Check, CheckCheck, Columns3, ExternalLink, FileUp, MessageSquarePlus, MessagesSquare, PenLine, RotateCcw, Scale, Search, Send, Sparkles, X,
 } from 'lucide-react';
 import type {
   AddinSuggestionDTO, AddinSuggestionsDTO, AddinPlaybookReviewDTO, Citation, ContractDetailDTO, ContractFindingDTO, ContractFindingLabel,
@@ -16,6 +16,9 @@ import { Markdown } from '@/components/assist/Markdown';
 import { addinApi, addinErrorMessage, addinStream } from './api';
 import { openInBrowser } from './office';
 import { DiffPreview, Notice, PaneShell, SectionTitle, useAddinProjects } from './ui';
+// Phase 7 — D7: alternative wordings side by side, and custom agents over the document.
+import { AlternativesTab } from './AlternativesTab';
+import { WordAgentsTab } from './WordAgentsTab';
 import {
   applyWordEdit, readWordText, selectQuoteInWord, wordCapabilities, wordDocumentFile, wordDocumentKey, wordFileName, type ApplyEditResult,
 } from './word-host';
@@ -549,15 +552,19 @@ export function WordPane() {
   return (
     <PaneShell title="for Word">
       <Tabs defaultValue="edit" className="flex flex-col">
-        <TabsList className="sticky top-0 z-10 gap-4 bg-bg px-3 pt-1">
+        <TabsList className="sticky top-0 z-10 gap-3 overflow-x-auto bg-bg px-3 pt-1">
           <TabsTrigger value="ask"><MessagesSquare className="h-3.5 w-3.5" />Ask</TabsTrigger>
           <TabsTrigger value="edit"><Sparkles className="h-3.5 w-3.5" />Edit</TabsTrigger>
+          <TabsTrigger value="options"><Columns3 className="h-3.5 w-3.5" />Options</TabsTrigger>
           <TabsTrigger value="review"><Scale className="h-3.5 w-3.5" />Review</TabsTrigger>
+          <TabsTrigger value="agents"><Bot className="h-3.5 w-3.5" />Agents</TabsTrigger>
           <TabsTrigger value="save"><FileUp className="h-3.5 w-3.5" />Save</TabsTrigger>
         </TabsList>
         <TabsContent value="ask" forceMount className="data-[state=inactive]:hidden"><AskTab /></TabsContent>
         <TabsContent value="edit" forceMount className="data-[state=inactive]:hidden"><EditTab /></TabsContent>
+        <TabsContent value="options" forceMount className="data-[state=inactive]:hidden"><AlternativesTab /></TabsContent>
         <TabsContent value="review" forceMount className="data-[state=inactive]:hidden"><ReviewTab /></TabsContent>
+        <TabsContent value="agents" forceMount className="data-[state=inactive]:hidden"><WordAgentsTab /></TabsContent>
         <TabsContent value="save" forceMount className="data-[state=inactive]:hidden"><SaveTab /></TabsContent>
       </Tabs>
     </PaneShell>

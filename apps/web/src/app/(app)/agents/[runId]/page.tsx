@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ExportMenu } from '@/components/files-p7/ExportMenu';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -167,6 +168,7 @@ export default function AgentRunPage() {
                 <Button variant="secondary" size="sm"><Download className="h-3.5 w-3.5" />Export .docx</Button>
               </a>
             )}
+            {run?.output && <ExportMenu source={{ kind: 'agent_run', runId }} />}
           </div>
         </header>
 

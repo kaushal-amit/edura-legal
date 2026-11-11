@@ -8,6 +8,8 @@ import { Button, Dialog, DialogContent } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errMsg } from '@/components/vault/shared';
 import { COLUMN_TYPE_LABELS, ColumnFields, cleanColumn, emptyColumn, isColumnValid } from './ColumnEditor';
+import { ColumnContextFields, type ColumnContextValue } from '@/components/grid-p7/ColumnContext';
+import { useGridOverlay } from '@/components/grid-p7/overlay';
 
 /** Add a column (with AI suggestions) or edit an existing one. Both return the refreshed grid. */
 export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
@@ -16,12 +18,35 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
   const editing = !!column;
   const [value, setValue] = useState<GridColumnInput>(emptyColumn());
   const [suggestions, setSuggestions] = useState<GridColumnInput[]>([]);
+  // Phase 7 — B: conditional-column dependencies and reference file.
+  const p7 = useGridOverlay(grid.id);
+  const initialContext = (): ColumnContextValue => {
+    const c = column ? p7.overlay?.columns.find((x) => x.columnId === column.id) : undefined;
+    return { dependsOn: c?.dependsOn ?? [], referenceFileId: c?.referenceFileId ?? column?.referenceFileId ?? null };
+  };
+  const [context, setContext] = useState<ColumnContextValue>(initialContext);
 
   useEffect(() => {
     if (!open) return;
     setValue(column ? { title: column.title, prompt: column.prompt, type: column.type, options: column.options ?? undefined } : emptyColumn());
     setSuggestions([]);
+    setContext(initialContext());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, column]);
+
+  /** Saves the context through the column config endpoint when it differs from what is stored. */
+  const saveContext = async (g: GridDetailDTO, colId: string | undefined, rerun: boolean) => {
+    if (!colId) return;
+    const before = column ? initialContext() : { dependsOn: [], referenceFileId: null };
+    const same = before.referenceFileId === context.referenceFileId
+      && before.dependsOn.length === context.dependsOn.length && before.dependsOn.every((d) => context.dependsOn.includes(d));
+    if (same) return;
+    try {
+      p7.set(await api.patch(`/grids/${g.id}/columns/${colId}/config`, { dependsOn: context.dependsOn, referenceFileId: context.referenceFileId, rerun }));
+    } catch (e) {
+      toast.error(errMsg(e, 'Could not save the column context'));
+    }
+  };
 
   const save = useMutation({
     mutationFn: (c: GridColumnInput) =>
@@ -47,7 +72,15 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
     onError: (e) => toast.error(errMsg(e, 'Could not suggest columns')),
   });
 
-  const submit = () => save.mutate(value, { onSuccess: (g) => { onSaved(g); onOpenChange(false); } });
+  const submit = () => save.mutate(value, {
+    onSuccess: async (g) => {
+      const colId = column?.id ?? [...g.columns].sort((a, b) => b.ordinal - a.ordinal)[0]?.id;
+      const reran = !column || value.prompt !== column.prompt || value.type !== column.type;
+      await saveContext(g, colId, !reran || !column);
+      onSaved(g);
+      onOpenChange(false);
+    },
+  });
   const addSuggestion = (s: GridColumnInput) =>
     save.mutate(s, {
       onSuccess: (g) => {
@@ -66,6 +99,9 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
       >
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (isColumnValid(value)) submit(); }}>
           <ColumnFields value={value} onChange={setValue} autoFocus />
+          {value.type !== 'manual' && (
+            <ColumnContextFields projectId={grid.projectId} columns={grid.columns} selfId={column?.id ?? null} value={context} onChange={setContext} />
+          )}
 
           {!editing && (
             <div className="rounded-[var(--radius)] border border-border bg-surface-2 p-3">

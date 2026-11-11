@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Archive, ChevronLeft, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
+import { Archive, ChevronLeft, LayoutTemplate, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { SpaceDetailDTO } from '@edura/shared';
 import {
   Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
@@ -15,17 +16,20 @@ import { errorMessage, useMe } from '@/lib/hooks';
 import { useSpace, useSpaceAction } from '@/components/spaces/api';
 import { ShareResourceDialog } from '@/components/spaces/ShareResourceDialog';
 import { ActivityTab, MembersTab, ResourcesTab } from '@/components/spaces/SpaceTabs';
+import { PlaceholdersCard, SaveTemplateDialog, SpaceAccessTab } from '@/components/spaces/SpaceP7'; // Phase 7 — G5-G7
 
 export default function SpacePage() {
   const { spaceId } = useParams<{ spaceId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
   const me = useMe();
+  const tr = useTranslations('adminP7');
   const space = useSpace(spaceId);
   const [tab, setTab] = useState('resources');
   const [shareOpen, setShareOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const s = space.data;
   const guest = me.data?.role === 'guest' || s?.myRole === 'guest';
   const canShare = !!s && !guest && me.data?.role !== 'viewer' && (!!s.myRole || s.canManage) && s.status === 'active';
@@ -82,6 +86,7 @@ export default function SpacePage() {
                   </MenuTrigger>
                   <MenuContent align="end">
                     <MenuItem onSelect={() => setEditOpen(true)}><Pencil className="h-3.5 w-3.5 text-fg-subtle" />Edit details</MenuItem>
+                    <MenuItem onSelect={() => setTemplateOpen(true)}><LayoutTemplate className="h-3.5 w-3.5 text-fg-subtle" />{tr('templates.saveAs')}</MenuItem>
                     <MenuItem onSelect={() => archive.mutate(s.status === 'active' ? 'archived' : 'active')}>
                       <Archive className="h-3.5 w-3.5 text-fg-subtle" />{s.status === 'active' ? 'Archive (withdraws access)' : 'Reactivate'}
                     </MenuItem>
@@ -102,6 +107,7 @@ export default function SpacePage() {
             <TabsTrigger value="resources">Resources{s && s.pendingCount > 0 && <Badge tone="caution">{s.pendingCount}</Badge>}</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="activity">Activity</TabsTrigger>
+            {s?.canManage && <TabsTrigger value="access">{tr('access.tab')}</TabsTrigger>}
           </TabsList>
         </div>
       </div>
@@ -110,13 +116,18 @@ export default function SpacePage() {
           <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
         ) : (
           <>
-            <TabsContent value="resources"><ResourcesTab space={s} onShare={canShare ? () => setShareOpen(true) : undefined} /></TabsContent>
+            <TabsContent value="resources">
+              {!guest && <PlaceholdersCard spaceId={s.id} onShare={canShare ? () => setShareOpen(true) : undefined} />}
+              <ResourcesTab space={s} onShare={canShare ? () => setShareOpen(true) : undefined} />
+            </TabsContent>
             <TabsContent value="members"><MembersTab space={s} meId={me.data?.user.id ?? ''} /></TabsContent>
             <TabsContent value="activity"><ActivityTab spaceId={s.id} /></TabsContent>
+            {s.canManage && <TabsContent value="access"><SpaceAccessTab space={s} /></TabsContent>}
           </>
         )}
       </div>
       {s && <ShareResourceDialog space={s} open={shareOpen} onOpenChange={setShareOpen} />}
+      {s && templateOpen && <SaveTemplateDialog space={s} onClose={() => setTemplateOpen(false)} />}
       {s && editOpen && <EditSpaceDialog space={s} onClose={() => setEditOpen(false)} />}
       {s && (
         <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>

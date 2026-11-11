@@ -22,6 +22,16 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Phase 7: the workspace's sign-in message, looked up once the email is entered (SSO domains only).
+  const [brand, setBrand] = useState<{ message: string; name: string | null; email: string } | null>(null);
+  async function lookUpMessage() {
+    const value = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) || brand?.email === value) return;
+    try {
+      const r = await api.post<SsoDiscoverDTO>('/auth/sso/discover', { email: value });
+      setBrand(r.loginMessage ? { message: r.loginMessage, name: r.workspaceName ?? null, email: value } : null);
+    } catch { setBrand(null); }
+  }
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   async function submit(e: React.FormEvent) {
@@ -74,11 +84,17 @@ export default function LoginPage() {
 
   const emailField = (
     <Field label="Work email" htmlFor="email">
-      <Input id="email" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
+      <Input id="email" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} onBlur={() => void lookUpMessage()} />
     </Field>
   );
   const alerts = (
     <>
+      {brand && brand.email === email.trim() && (
+        <div role="note" className="rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-fg">
+          {brand.name && <p className="mb-0.5 font-medium">{brand.name}</p>}
+          <p className="whitespace-pre-line">{brand.message}</p>
+        </div>
+      )}
       {notice && <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-[13px] text-fg">{notice}</p>}
       {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">{error}</p>}
     </>

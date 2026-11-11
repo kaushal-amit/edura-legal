@@ -3,8 +3,9 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { FolderClosed, Plus, Search } from 'lucide-react';
+import { FolderClosed, Plus, Search, Trash2 } from 'lucide-react';
 import type { ProjectDTO } from '@edura/shared';
+import { useTranslations } from 'next-intl';
 import { Badge, Button, Card, EmptyState, Input, PageHeader } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
@@ -12,6 +13,7 @@ import { CreateProjectDialog } from '@/components/vault/CreateProjectDialog';
 import { ErrorNote, Skeleton, timeAgo } from '@/components/vault/shared';
 
 export default function VaultPage() {
+  const tr = useTranslations();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -26,15 +28,20 @@ export default function VaultPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Vault"
-        subtitle="Secure projects for your matter documents. Upload, search, and review at scale."
-        actions={<Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New project</Button>}
+        title={tr('vault.title')}
+        subtitle={tr('vault.subtitle')}
+        actions={(
+          <div className="flex items-center gap-2">
+            <Link href="/vault/recycle"><Button variant="ghost"><Trash2 className="h-4 w-4" />{tr('vaultP7.recycleBin')}</Button></Link>
+            <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('vault.newProject')}</Button>
+          </div>
+        )}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {(projects.data?.length ?? 0) > 0 && (
           <div className="relative mb-5 max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search projects" className="pl-8" aria-label="Search projects" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('vault.searchProjects')} className="pl-8" aria-label={tr('vault.searchProjects')} />
           </div>
         )}
 
@@ -47,9 +54,9 @@ export default function VaultPage() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<FolderClosed className="h-8 w-8" />}
-            title={q ? 'No projects match' : 'No projects yet'}
-            description={q ? 'Try a different search.' : 'Create a project to upload documents, ask questions across them and build review grids.'}
-            action={!q && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New project</Button>}
+            title={q ? tr('vault.noMatches') : tr('vault.noProjects')}
+            description={q ? tr('vault.noMatchesDescription') : tr('vault.noProjectsDescription')}
+            action={!q && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('vault.newProject')}</Button>}
           />
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
@@ -63,6 +70,7 @@ export default function VaultPage() {
 }
 
 function ProjectCard({ p }: { p: ProjectDTO }) {
+  const tr = useTranslations();
   const processing = p.fileCount - p.readyCount;
   const pct = p.fileCount ? Math.round((p.readyCount / p.fileCount) * 100) : 0;
   return (
@@ -73,7 +81,7 @@ function ProjectCard({ p }: { p: ProjectDTO }) {
             <FolderClosed className="h-4 w-4" />
           </div>
           <div className="flex gap-1.5">
-            {p.isKnowledgeBase && <Badge tone="accent">Knowledge base</Badge>}
+            {p.isKnowledgeBase && <Badge tone="accent">{tr('vault.knowledgeBase')}</Badge>}
             {p.permission !== 'owner' && p.permission !== 'admin' && <Badge>Shared · {p.permission}</Badge>}
           </div>
         </div>

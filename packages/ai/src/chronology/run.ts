@@ -8,7 +8,7 @@ import {
   getDb, inArray, inconsistencies, sql,
 } from '@edura/db';
 import { getFileText } from '@edura/retrieval';
-import { redisConnection, tryLock } from '@edura/queue';
+import { emitDomainEvent, redisConnection, tryLock } from '@edura/queue';
 import type {
   ChronologyDatePrecision, ChronologyDraftKind, ChronologyEntityKind, ChronologyStatusValue, ChronologyStreamEvent, Citation,
 } from '@edura/shared';
@@ -470,6 +470,11 @@ async function analyze(chronologyId: string, signal: AbortSignal | undefined, em
   await setChronologyStatus(chronologyId, extracting.length ? 'extracting' : 'ready', {
     emit, meta: { lastAnalyzedAt: new Date().toISOString() }, error: chron.error,
   });
+  if (!extracting.length) {
+    await emitDomainEvent(chron.workspaceId, 'chronology.ready', { type: 'chronology', id: chronologyId }, {
+      name: chron.name, entities: createdEntities, issues: createdIssues, inconsistencies: createdInc,
+    });
+  }
   await emit?.({ type: 'chronology.analysis', chronologyId, entities: createdEntities, issues: createdIssues, inconsistencies: createdInc });
   return { skipped: false, entities: createdEntities, issues: createdIssues, inconsistencies: createdInc, linked };
 }

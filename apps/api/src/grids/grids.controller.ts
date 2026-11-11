@@ -3,12 +3,9 @@ import {
   Req, Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import Papa from 'papaparse';
-import * as XLSX from 'xlsx';
 import { z } from 'zod';
 import {
-  and, asc, desc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, shares, sql, workflows,
-} from '@edura/db';
+  and, asc, desc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, shares, sql, workflows, isNull } from '@edura/db';
 import { channel, enqueueGrid } from '@edura/queue';
 import {
   AddColumnSchema, CreateGridSchema, EditCellSchema, GridAskSchema, GridColumnInputSchema, ProposeColumnsSchema,
@@ -22,6 +19,8 @@ import { contentDisposition, iso, slugify, toCellDTO, toColumnDTO, toWorkflowDTO
 import { SseService } from '../common/sse.service.js';
 import { Auth, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
+import { exportTable, loadExportData, renderExport } from './grid-export.js'; // Phase 7 — B
+import { assertCellWritable, cellNotProtected, groupedFileIds } from './grid-guards.js'; // Phase 7 — B
 
 const UpdateColumnSchema = GridColumnInputSchema.partial();
 const RunGridSchema = z.object({ cellIds: z.array(z.string().uuid()).max(10_000).optional() });
@@ -55,11 +54,11 @@ export class GridsController {
       db.select().from(gridColumns).where(eq(gridColumns.gridId, grid.id)).orderBy(asc(gridColumns.ordinal)),
       db.select({ id: gridRows.id, ordinal: gridRows.ordinal, fileId: gridRows.fileId, fileName: files.name })
         .from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId))
-        .where(eq(gridRows.gridId, grid.id)).orderBy(asc(gridRows.ordinal)),
+        .where(and(eq(gridRows.gridId, grid.id), isNull(files.deletedAt))) /* Phase 7 — C */.orderBy(asc(gridRows.ordinal)),
       db.select().from(gridCells).where(eq(gridCells.gridId, grid.id)),
-      db.select({ id: files.id }).from(files).where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'))),
+      db.select({ id: files.id }).from(files).where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt))),
     ]);
-    const inGrid = new Set(rows.map((r) => r.fileId));
+    const inGrid = new Set([...rows.map((r) => r.fileId), ...(await groupedFileIds(grid.id))]); // Phase 7 — B: grouped files
     return {
       id: grid.id, projectId: grid.projectId, name: grid.name,
       rowCount: rows.length, columnCount: columns.length, updatedAt: iso(grid.updatedAt),
@@ -120,7 +119,7 @@ export class GridsController {
     const unique = [...new Set(fileIds)];
     if (unique.length === 0) return unique;
     const found = await getDb().select({ id: files.id }).from(files)
-      .where(and(eq(files.projectId, projectId), inArray(files.id, unique)));
+      .where(and(eq(files.projectId, projectId), inArray(files.id, unique), isNull(files.deletedAt)));
     if (found.length !== unique.length) throw new BadRequestException('Some files do not belong to this project');
     return unique;
   }
@@ -135,7 +134,7 @@ export class GridsController {
       fileIds = await this.assertProjectFiles(body.projectId, body.fileIds);
     } else {
       const ready = await db.select({ id: files.id }).from(files)
-        .where(and(eq(files.projectId, body.projectId), eq(files.status, 'ready')))
+        .where(and(eq(files.projectId, body.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
         .orderBy(asc(files.name), asc(files.createdAt));
       fileIds = ready.map((f) => f.id);
     }
@@ -233,7 +232,7 @@ export class GridsController {
     if (rerun) {
       const reset = await db.update(gridCells)
         .set({ status: 'pending', value: null, rationale: null, verdict: null, citations: [], error: null, editedBy: null, updatedAt: new Date() })
-        .where(and(eq(gridCells.gridId, id), eq(gridCells.columnId, colId)))
+        .where(and(eq(gridCells.gridId, id), eq(gridCells.columnId, colId), cellNotProtected())) // Phase 7 — B: keep verified / locked
         .returning({ id: gridCells.id });
       cellIds = reset.map((c) => c.id);
       await this.enqueue(id, cellIds);
@@ -266,13 +265,13 @@ export class GridsController {
     const reset = { status: 'pending' as const, error: null, updatedAt: new Date() };
     if (body.cellIds && body.cellIds.length > 0) {
       const rows = await db.update(gridCells).set(reset)
-        .where(and(eq(gridCells.gridId, id), inArray(gridCells.id, body.cellIds)))
+        .where(and(eq(gridCells.gridId, id), inArray(gridCells.id, body.cellIds), cellNotProtected())) // Phase 7 — B
         .returning({ id: gridCells.id });
-      if (rows.length === 0) throw new NotFoundException('No matching cells in this grid');
+      if (rows.length === 0) throw new NotFoundException('No matching cells in this grid (verified and locked cells are kept)');
       await this.enqueue(id, rows.map((r) => r.id));
       await this.audit.log(auth, 'grid.run', { type: 'grid', id }, { cells: rows.length });
     } else {
-      await db.update(gridCells).set(reset).where(and(eq(gridCells.gridId, id), eq(gridCells.status, 'error')));
+      await db.update(gridCells).set(reset).where(and(eq(gridCells.gridId, id), eq(gridCells.status, 'error'), cellNotProtected()));
       await this.enqueue(id);
       await this.audit.log(auth, 'grid.run', { type: 'grid', id }, { cells: 'pending' });
     }
@@ -291,6 +290,7 @@ export class GridsController {
   ): Promise<GridCellDTO> {
     await this.access.grid(auth, id, 'edit');
     const before = await this.cell(id, cellId);
+    await assertCellWritable(cellId, 'edit'); // Phase 7 — B: locked cells cannot be edited; an edit clears the verify mark
     const [cell] = await getDb().update(gridCells)
       .set({ value: body.value, status: 'edited', error: null, editedBy: auth.user.id, updatedAt: new Date() })
       .where(eq(gridCells.id, cellId)).returning();
@@ -304,6 +304,7 @@ export class GridsController {
   async rerunCell(@Auth() auth: AuthContext, @Param('id') id: string, @Param('cellId') cellId: string): Promise<void> {
     await this.access.grid(auth, id, 'edit');
     await this.cell(id, cellId);
+    await assertCellWritable(cellId, 'rerun'); // Phase 7 — B
     await getDb().update(gridCells)
       .set({ status: 'pending', error: null, editedBy: null, updatedAt: new Date() })
       .where(eq(gridCells.id, cellId));
@@ -319,9 +320,9 @@ export class GridsController {
     const db = getDb();
     const cellIds = await db.transaction(async (tx) => {
       const existing = await tx.select({ fileId: gridRows.fileId, ordinal: gridRows.ordinal }).from(gridRows).where(eq(gridRows.gridId, id));
-      const have = new Set(existing.map((r) => r.fileId));
+      const have = new Set([...existing.map((r) => r.fileId), ...(await groupedFileIds(id))]); // Phase 7 — B: grouped files
       const ready = await tx.select({ id: files.id }).from(files)
-        .where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready')))
+        .where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
         .orderBy(asc(files.createdAt));
       const missing = ready.filter((f) => !have.has(f.id));
       if (missing.length === 0) return [];
@@ -363,6 +364,7 @@ export class GridsController {
   @Get('grids/:id/export')
   async export(
     @Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response, @Query('format') format?: string,
+    @Query('snippets') snippets?: string,
   ): Promise<void> {
     const { grid } = await this.access.grid(auth, id, 'view');
     const fmt = (format ?? 'csv').toLowerCase();
@@ -370,31 +372,18 @@ export class GridsController {
     if (auth.role === 'viewer' && auth.workspace.settings?.blockDownloadsForViewers) {
       throw new ForbiddenException('Downloads are disabled for viewers in this workspace');
     }
-    const d = await this.detail(grid);
-    const byKey = new Map(d.cells.map((c) => [`${c.rowId}:${c.columnId}`, c]));
-    const table: string[][] = [
-      ['Document', ...d.columns.map((c) => c.title)],
-      ...d.rows.map((r) => [spreadsheetSafe(r.fileName), ...d.columns.map((c) => spreadsheetSafe(byKey.get(`${r.id}:${c.id}`)?.value ?? ''))]),
-    ];
-    await this.audit.log(auth, 'grid.export', { type: 'grid', id }, { format: fmt, rows: d.rows.length, columns: d.columns.length });
+    // Phase 7 — B: optional source-snippet columns and grouped file names (grid-export.ts).
+    const withSnippets = snippets === '1' || snippets === 'true';
+    const d = await loadExportData(grid.id);
+    const table = exportTable(d, { snippets: withSnippets, groupNames: d.groupNames });
+    await this.audit.log(auth, 'grid.export', { type: 'grid', id }, { format: fmt, rows: d.rows.length, columns: d.columns.length, snippets: withSnippets });
 
     const base = slugify(grid.name, 'grid');
-    if (fmt === 'csv') {
-      const csv = '﻿' + Papa.unparse(table);
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', contentDisposition(`${base}.csv`));
-      res.end(csv);
-      return;
-    }
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet(table);
-    ws['!cols'] = table[0]!.map((_, i) => ({ wch: i === 0 ? 40 : 30 }));
-    XLSX.utils.book_append_sheet(wb, ws, 'Review');
-    const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
-    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', contentDisposition(`${base}.xlsx`));
-    res.setHeader('Content-Length', String(buffer.length));
-    res.end(buffer);
+    const out = renderExport(table, fmt);
+    res.setHeader('Content-Type', out.contentType);
+    res.setHeader('Content-Disposition', contentDisposition(`${base}.${fmt}`));
+    res.setHeader('Content-Length', String(out.buffer.length));
+    res.end(out.buffer);
   }
 
   /** Saves this grid's columns as a reusable single-step workflow. */
@@ -436,10 +425,4 @@ async function insertCells(tx: Tx, gridId: string, rowIds: string[], columnIds: 
     ids.push(...inserted.map((c) => c.id));
   }
   return ids;
-}
-
-/** Neutralises spreadsheet formula injection in exported, model- or user-authored cell text. */
-function spreadsheetSafe(value: string): string {
-  if (/^[+-]?[\d.,\s%$€£]+$/.test(value)) return value; // a plain (possibly negative) number
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }

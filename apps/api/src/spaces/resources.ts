@@ -1,4 +1,4 @@
-import { and, contracts, eq, getDb, grids, inArray, matters, projects, spaces, threads } from '@edura/db';
+import { and, contracts, eq, getDb, grids, inArray, matters, projects, spaces, threads, isNull } from '@edura/db';
 import type { WallResourceType } from '@edura/shared';
 
 /** Minimal view of a screenable / shareable resource. */
@@ -19,7 +19,7 @@ export async function loadResources(
     switch (type) {
       case 'project': {
         const rows = await db.select({ id: projects.id, title: projects.name, ownerId: projects.ownerId }).from(projects)
-          .where(and(eq(projects.workspaceId, workspaceId), inArray(projects.id, ids)));
+          .where(and(eq(projects.workspaceId, workspaceId), inArray(projects.id, ids), isNull(projects.deletedAt))); // Phase 7 — C
         rows.forEach((r) => put({ type, ...r, projectId: r.id }));
         break;
       }

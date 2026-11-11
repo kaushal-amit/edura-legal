@@ -41,6 +41,14 @@ import { EvalsModule } from './evals/evals.module.js';
 import { TeamsModule } from './teams/teams.module.js';
 import { MailModule } from './mail/mail.module.js';
 import { SecurityModule } from './security/security.module.js';
+import { ObservabilityHealthModule } from './health/observability-health.module.js';
+import { PublicApiModule } from './public-api/public-api.module.js';
+import { DocumentsModule } from './documents/documents.module.js';
+import { AdminP7Module } from './admin-p7/admin-p7.module.js';
+import { VaultP7Module } from './vault-p7/vault-p7.module.js';
+import { FilesP7Module } from './files-p7/files-p7.module.js';
+import { GridsP7Module } from './grids/grids-p7.module.js';
+import { AssistP7Module } from './assist-p7/assist-p7.module.js';
 
 @Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
@@ -76,7 +84,8 @@ export class HealthModule {}
     SpacesModule, GroupsModule, MattersModule, NotificationsModule, ContractsModule, WatchModule, InsightsModule, ConnectorsModule, SchedulesModule, SsoModule, ScimModule,
     ChronologiesModule, IntakeModule, AddinModule, ScansModule,
     ResearchModule, CitatorModule, AgentBuilderModule, ChannelsModule, DmsModule, SlackModule,
-    GraphModule, EvalsModule, TeamsModule, MailModule, SecurityModule,
+    GraphModule, EvalsModule, TeamsModule, MailModule, SecurityModule, ObservabilityHealthModule, PublicApiModule,
+    DocumentsModule, AdminP7Module, VaultP7Module, FilesP7Module, GridsP7Module, AssistP7Module,
   ],
 })
 export class AppModule {}

@@ -15,7 +15,7 @@ import {
 import { clientIp, Public } from '../common/types.js';
 import {
   READ_LIMIT_PER_MINUTE, REPLY_LIMIT_PER_HOUR, SUBMIT_LIMIT_PER_HOUR, adminUserId, answersFor, assertUploadsAllowed,
-  auditAnonymous, findEnabledPortal, insertRequest, newStatusToken, notifyUsers, parseJsonField, parseOrThrow, postMessage,
+  auditAnonymous, findEnabledPortal, announceNewRequest, insertRequest, newStatusToken, notifyUsers, parseJsonField, parseOrThrow, postMessage,
   publicRequestDTO, publicTypes, publishIntake, queueIntake, rateLimit, requestByToken, saveIntakeFiles, sha256, CLOSED_STATUSES,
 } from './intake.service.js';
 
@@ -102,7 +102,7 @@ export class IntakePublicController {
       logger.warn(`triage could not be queued for ${row.reference}; the team can re-run it`);
     }
     await auditAnonymous(portal.workspaceId, 'intake.submit', row.id, { reference: row.reference, channel: 'portal', typeId: type.id, files: files.length });
-    await publishIntake(portal.workspaceId, row.id, 'new');
+    await announceNewRequest(row);
     return { reference: row.reference, statusToken: token };
   }
 

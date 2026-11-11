@@ -1,4 +1,4 @@
-import {
+import { BadGatewayException, HttpException,
   BadRequestException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query,
 } from '@nestjs/common';
 import type { z } from 'zod';
@@ -187,7 +187,11 @@ export class MattersController {
         workflowNames: [...new Set(wfs.map((w) => w.name))],
       });
     } catch (err) {
-      throw new BadRequestException((err as Error).message || 'Could not draft a plan');
+      // Policy and usage-limit refusals keep their own status (422 / 429); a failed model call is an upstream
+      // problem (502), not a bad request.
+      const status = (err as { status?: unknown }).status;
+      if (typeof status === 'number' && status >= 400 && status < 500) throw new HttpException((err as Error).message, status);
+      throw new BadGatewayException('Could not draft a plan right now. Please try again.');
     }
   }
 

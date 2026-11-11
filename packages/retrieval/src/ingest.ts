@@ -1,7 +1,8 @@
 import type { FileStatus } from '@edura/shared';
+import { detectLanguage, ftsConfigFor } from '@edura/shared';
 import { chunks, eq, fileTexts, files, getDb, sql } from '@edura/db';
 import { chunkText } from './chunk.js';
-import { embedTexts, embeddingBackend } from './embed.js';
+import { activeEmbeddingTarget, embedWith } from './embed.js';
 import { readFileContent } from './files.js';
 import { joinPages, parseDocument } from './parse.js';
 
@@ -14,6 +15,9 @@ const EMBED_GROUP = 256;
  * parse → file_texts → chunk → embed → chunks(+tsv). Status: uploaded→parsing→embedding→ready|failed.
  * Idempotent: re-ingest replaces the file's text and chunks atomically. Rethrows on failure
  * (after setting status 'failed' + error).
+ *
+ * Phase 6: each chunk records its detected language (chunks.language), the full-text config used for its
+ * `tsv` (english | german | french | spanish | simple), and the embedding model that made its vector.
  */
 export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => void): Promise<void> {
   const db = getDb();
@@ -43,18 +47,20 @@ export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => v
     const drafts = chunkText(parsed.text, parsed.pages);
     await setStatus('embedding');
 
+    // One model for the whole file, so every chunk of a file is comparable.
+    const target = activeEmbeddingTarget();
+    const section = (d: (typeof drafts)[number]) => (d.section ? `${d.section}\n` : '');
     const vectors: number[][] = [];
     for (let i = 0; i < drafts.length; i += EMBED_GROUP) {
       const group = drafts.slice(i, i + EMBED_GROUP);
-      const section = (d: (typeof drafts)[number]) => (d.section ? `${d.section}\n` : '');
-      vectors.push(...(await embedTexts(group.map((d) => `${file.name}\n${section(d)}${d.text}`), 'document')));
+      vectors.push(...(await embedWith(target, group.map((d) => `${file.name}\n${section(d)}${d.text}`), 'document')));
     }
 
     const pageCount = parsed.pages.length || null;
     const metadata = {
       ...(file.metadata ?? {}),
       ...Object.fromEntries(Object.entries(parsed.metadata).filter(([, v]) => v !== undefined)),
-      embeddingModel: embeddingBackend(),
+      embeddingModel: target.model,
       chunkCount: drafts.length,
     };
 
@@ -63,20 +69,25 @@ export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => v
         .onConflictDoUpdate({ target: fileTexts.fileId, set: { text: parsed.text, pages: parsed.pages } });
       await tx.delete(chunks).where(eq(chunks.fileId, fileId));
       for (let i = 0; i < drafts.length; i += INSERT_BATCH) {
-        const rows = drafts.slice(i, i + INSERT_BATCH).map((d, j) => ({
-          fileId,
-          workspaceId: file.workspaceId,
-          projectId: file.projectId,
-          ordinal: d.ordinal,
-          text: d.text,
-          section: d.section,
-          page: d.page,
-          charStart: d.charStart,
-          charEnd: d.charEnd,
-          tokenCount: d.tokenCount,
-          embedding: vectors[i + j],
-          tsv: sql`to_tsvector('english', ${(d.section ? d.section + '\n' : '') + d.text})`,
-        }));
+        const rows = drafts.slice(i, i + INSERT_BATCH).map((d, j) => {
+          const language = detectLanguage(d.text);
+          return {
+            fileId,
+            workspaceId: file.workspaceId,
+            projectId: file.projectId,
+            ordinal: d.ordinal,
+            text: d.text,
+            section: d.section,
+            page: d.page,
+            charStart: d.charStart,
+            charEnd: d.charEnd,
+            tokenCount: d.tokenCount,
+            embedding: vectors[i + j],
+            embeddingModel: target.model,
+            language,
+            tsv: ftsVector(language, (d.section ? d.section + '\n' : '') + d.text),
+          };
+        });
         await tx.insert(chunks).values(rows as any);
       }
       await tx.update(files).set({ pageCount, metadata, updatedAt: new Date() }).where(eq(files.id, fileId));
@@ -88,4 +99,9 @@ export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => v
     await setStatus('failed', { error: msg.slice(0, 2000) }).catch(() => undefined);
     throw e;
   }
+}
+
+/** tsvector for a chunk, built with the full-text config of its language (see ftsConfigFor). */
+export function ftsVector(language: string | null, text: string) {
+  return sql`to_tsvector(${ftsConfigFor(language)}::regconfig, ${text})`;
 }

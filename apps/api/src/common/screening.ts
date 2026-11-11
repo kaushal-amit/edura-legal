@@ -1,15 +1,15 @@
 import {
-  and, chronologies, contracts, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, grids, groupMembers,
+  and, chronologies, contracts, documents, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, grids, groupMembers,
   inArray, or, spaceMembers, spaceResources, spaces,
 } from '@edura/db';
-import type { SharePermission } from '@edura/shared';
+import { capByOrgLevel, orgLevelFromMetadata, type SharePermission } from '@edura/shared';
 import type { AuthContext } from './types.js';
 
 /**
  * Phase 2 — owned by the Spaces agent. AccessService calls these for EVERY resource check
  * (threads, projects, files via project, grids, workflows, matters, contracts, spaces).
  */
-export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request';
+export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document';
 
 // ───────────────────────── Ethical walls ─────────────────────────
 
@@ -101,6 +101,13 @@ export async function wallBlocks(auth: AuthContext, type: ScreenedType, resource
     if (!c) return false;
     return (!!c.projectId && entry.keys.has(`project:${c.projectId}`)) || (!!c.matterId && entry.keys.has(`matter:${c.matterId}`));
   }
+  // Phase 6: a collaborative document is screened when its Vault project or matter is.
+  if (type === 'document' && (entry.types.has('project') || entry.types.has('matter'))) {
+    const [d] = await db.select({ projectId: documents.projectId, matterId: documents.matterId })
+      .from(documents).where(eq(documents.id, resourceId)).limit(1);
+    if (!d) return false;
+    return (!!d.projectId && entry.keys.has(`project:${d.projectId}`)) || (!!d.matterId && entry.keys.has(`matter:${d.matterId}`));
+  }
   return false;
 }
 
@@ -123,7 +130,7 @@ export async function wallScreenedIds(auth: AuthContext, type: ScreenedType): Pr
  */
 export async function spacePermission(auth: AuthContext, type: ScreenedType, resourceId: string): Promise<SharePermission | null> {
   const db = getDb();
-  if (type === 'workflow' || type === 'intake_request' || type === 'chronology') return null; // not shared through spaces
+  if (type === 'workflow' || type === 'intake_request' || type === 'chronology' || type === 'document') return null; // not shared through spaces
   if (type === 'space') {
     const [m] = await db.select({ role: spaceMembers.role }).from(spaceMembers)
       .innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
@@ -134,7 +141,7 @@ export async function spacePermission(auth: AuthContext, type: ScreenedType, res
     if (!m) return null;
     return m.role === 'host' ? 'edit' : 'view';
   }
-  const rows = await db.select({ permission: spaceResources.permission }).from(spaceResources)
+  const rows = await db.select({ permission: spaceResources.permission, role: spaceMembers.role, spaceMeta: spaces.metadata }).from(spaceResources)
     .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
     .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaceResources.spaceId), eq(spaceMembers.userId, auth.user.id)))
     .where(and(
@@ -146,12 +153,14 @@ export async function spacePermission(auth: AuthContext, type: ScreenedType, res
     ))
     .limit(10);
   if (rows.length === 0) return null;
-  return rows.some((r) => r.permission === 'edit') ? 'edit' : 'view';
+  // Phase 7 — G7: a guest's permission is capped by the access level set for their organisation (email domain).
+  const effective = rows.map((r) => (r.role === 'guest' ? capByOrgLevel(type, r.permission, orgLevelFromMetadata(r.spaceMeta, auth.user.email)) : r.permission));
+  return effective.some((p) => p === 'edit') ? 'edit' : 'view';
 }
 
 /** Ids of resources of a type the caller reaches through approved space shares (for list endpoints). */
-export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'workflow' | 'intake_request' | 'chronology'>): Promise<Map<string, SharePermission>> {
-  const rows = await getDb().select({ id: spaceResources.resourceId, permission: spaceResources.permission }).from(spaceResources)
+export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'workflow' | 'intake_request' | 'chronology' | 'document'>): Promise<Map<string, SharePermission>> {
+  const rows = await getDb().select({ id: spaceResources.resourceId, permission: spaceResources.permission, role: spaceMembers.role, spaceMeta: spaces.metadata }).from(spaceResources)
     .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
     .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaceResources.spaceId), eq(spaceMembers.userId, auth.user.id)))
     .where(and(
@@ -161,6 +170,9 @@ export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedT
       eq(spaceResources.status, 'approved'),
     ));
   const out = new Map<string, SharePermission>();
-  for (const r of rows) if (out.get(r.id) !== 'edit') out.set(r.id, r.permission);
+  for (const r of rows) {
+    const permission = r.role === 'guest' ? capByOrgLevel(type, r.permission, orgLevelFromMetadata(r.spaceMeta, auth.user.email)) : r.permission; // Phase 7 — G7
+    if (out.get(r.id) !== 'edit') out.set(r.id, permission);
+  }
   return out;
 }

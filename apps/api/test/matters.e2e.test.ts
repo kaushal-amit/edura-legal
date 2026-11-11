@@ -8,6 +8,9 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+// The deterministic mock model, like every other API suite (real Claude is covered by scripts/e2e-*.mjs).
+process.env.ANTHROPIC_API_KEY = '';
+
 const require = createRequire(import.meta.url);
 const db = require('@edura/db') as typeof import('@edura/db');
 db.loadEnv();
@@ -137,7 +140,7 @@ describe.skipIf(!hasDb)('Matters e2e', () => {
     expect((await owner.get('/api/matters?status=closed')).body).toHaveLength(0);
   });
 
-  it('creates blank and plan-based matters; drafts a plan with AI (mock or real Claude)', async () => {
+  it('creates blank and plan-based matters; drafts a plan with AI (mock model)', async () => {
     const blank = await owner.post('/api/matters').send({ name: 'Blank matter' });
     expect(blank.status).toBe(201);
     expect(blank.body.phases).toHaveLength(1);
@@ -150,7 +153,7 @@ describe.skipIf(!hasDb)('Matters e2e', () => {
     expect(fromPlan.body.tasks.length).toBe(draft.body.phases.reduce((n: number, p: { tasks: unknown[] }) => n + p.tasks.length, 0));
     await owner.delete('/api/matters/' + blank.body.id).expect(204);
     await owner.delete('/api/matters/' + fromPlan.body.id).expect(204);
-  }, 180_000); // real Claude (deep tier) when ANTHROPIC_API_KEY is set
+  }, 60_000);
 
   it('hides matters from members without access; viewers cannot write', async () => {
     expect((await outsider.get('/api/matters')).body.map((m: { id: string }) => m.id)).not.toContain(matterId);

@@ -1,4 +1,4 @@
-import type { KnowledgeSourceId } from '@edura/shared';
+import type { KnowledgeSourceId, SourceFilterValues } from '@edura/shared';
 
 export interface SourceResult {
   title: string;
@@ -11,6 +11,8 @@ export interface SourceResult {
 
 export interface SearchOptions {
   limit?: number;
+  /** Phase 7: saved source filter (court, date range, form types, domains). Use `searchWithFilters` to apply it. */
+  filters?: SourceFilterValues;
 }
 
 export interface KnowledgeSource {

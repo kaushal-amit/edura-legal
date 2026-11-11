@@ -129,6 +129,17 @@ describe.skipIf(!hasDb)('API e2e', () => {
       expect(res.status).toBe(200);
       expect(res.body.user.email).toBe(email('owner'));
       expect(res.body.role).toBe('owner');
+      expect(res.body.user.locale).toBeNull();
+      expect(res.body.settings.defaultLocale).toBe('en');
+    });
+
+    it('saves the user\'s own language (Phase 6) and rejects unknown ones', async () => {
+      expect((await ownerAgent.patch('/api/auth/me/locale').send({ locale: 'de' })).status).toBe(204);
+      expect((await ownerAgent.get('/api/auth/me')).body.user.locale).toBe('de');
+      expect((await ownerAgent.patch('/api/auth/me/locale').send({ locale: 'xx' })).status).toBe(400);
+      expect((await ownerAgent.patch('/api/auth/me/locale').send({ locale: null })).status).toBe(204);
+      expect((await ownerAgent.get('/api/auth/me')).body.user.locale).toBeNull();
+      expect((await request(http).patch('/api/auth/me/locale').send({ locale: 'fr' })).status).toBe(401);
     });
 
     it('refuses a duplicate signup (case-insensitive email)', async () => {

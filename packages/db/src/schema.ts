@@ -26,6 +26,8 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash'),
   /** false => deactivated (SCIM / admin); sessions are refused. */
   active: boolean('active').notNull().default(true),
+  /** Phase 6: UI and answer language (en | de | fr | es); null = the workspace default. */
+  locale: text('locale'),
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('users_email_uq').on(sql`lower(${t.email})`)]);
 
@@ -80,6 +82,9 @@ export const projects = pgTable('projects', {
   description: text('description').notNull().default(''),
   /** Knowledge-base projects can be used as a firm source by everyone in the workspace. */
   isKnowledgeBase: boolean('is_knowledge_base').notNull().default(false),
+  // Phase 7 — C: recycle bin (soft delete). Null = live.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  deletedBy: uuid('deleted_by'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index('projects_ws_idx').on(t.workspaceId)]);
@@ -114,6 +119,9 @@ export const files = pgTable('files', {
   summary: text('summary'),
   docType: text('doc_type'),
   metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  // Phase 7 — C: recycle bin (soft delete). Null = live. A deleted project's files carry the project's timestamp.
+  deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  deletedBy: uuid('deleted_by'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [index('files_project_idx').on(t.projectId), index('files_ws_idx').on(t.workspaceId)]);
@@ -133,6 +141,10 @@ export const chunks = pgTable('chunks', {
   tokenCount: integer('token_count').notNull(),
   embedding: vector('embedding', { dimensions: EMBEDDING_DIMS }),
   tsv: tsvector('tsv'),
+  /** Phase 6: detected language (ISO 639-1), null when unknown. */
+  language: text('language'),
+  /** Phase 6: the embedding model that produced `embedding`; search only compares vectors of one model. */
+  embeddingModel: text('embedding_model'),
 }, (t) => [
   index('chunks_file_idx').on(t.fileId),
   index('chunks_project_idx').on(t.projectId),
@@ -309,7 +321,7 @@ export const memories = pgTable('memories', {
 export const shares = pgTable('shares', {
   id: id(),
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request'>().notNull(),
+  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document'>().notNull(),
   resourceId: uuid('resource_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   permission: text('permission').$type<SharePermission>().notNull(),

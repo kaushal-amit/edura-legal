@@ -1,3 +1,4 @@
+import { extractDocxAnnotated, sheetToCellMarkdown } from './parse-office.js';
 import type { ParsedDocument, ParsedPage } from './types.js';
 
 /** Normalizes newlines / NULs without changing the meaning of offsets computed afterwards. */
@@ -62,6 +63,15 @@ async function parsePdf(buf: Buffer): Promise<ParsedDocument> {
 }
 
 async function parseDocx(buf: Buffer): Promise<ParsedDocument> {
+  // Phase 7 F3: tracked changes and comments are kept as annotated text ([+ins+] [-del-] [Comment (Author): ...]).
+  try {
+    const annotated = await extractDocxAnnotated(buf);
+    if (annotated) {
+      return single(annotated.text, {
+        annotated: true, trackedChanges: { insertions: annotated.insertions, deletions: annotated.deletions }, commentCount: annotated.comments,
+      });
+    }
+  } catch { /* fall back to the plain extraction */ }
   const mammoth = await import('mammoth');
   const fn = (mammoth as any).extractRawText ?? (mammoth as any).default?.extractRawText;
   const res = await fn({ buffer: buf });
@@ -147,16 +157,22 @@ async function parseSheet(buf: Buffer, ext: string): Promise<ParsedDocument> {
   const utils = (XLSX as any).utils ?? (XLSX as any).default?.utils;
   const wb = ext === 'csv'
     ? read(decodeUtf8(buf).replace(/^﻿/, ''), { type: 'string', raw: true })
-    : read(buf, { type: 'buffer', cellDates: true });
+    : read(buf, { type: 'buffer', cellDates: true, cellFormula: true });
   const parts: string[] = [];
   const sheetNames: string[] = wb.SheetNames;
+  let formulaCount = 0;
   for (const name of sheetNames) {
-    const rows: unknown[][] = utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
-    const md = rowsToMarkdown(rows);
-    if (!md) continue;
-    parts.push(ext === 'csv' ? md : `## Sheet: ${name}\n\n${md}`);
+    if (ext === 'csv') {
+      const md = rowsToMarkdown(utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' }));
+      if (md) parts.push(md);
+      continue;
+    }
+    // Phase 7 F2: rows and formulas carry Sheet!Cell addresses so citations can point to a cell.
+    const { md, formulas } = sheetToCellMarkdown(utils, wb.Sheets[name], name);
+    formulaCount += formulas;
+    if (md.includes('|')) parts.push(`## Sheet: ${name}\n\n${md}`);
   }
-  return single(parts.join('\n\n'), { sheets: sheetNames });
+  return single(parts.join('\n\n'), ext === 'csv' ? { sheets: sheetNames } : { sheets: sheetNames, cellRefs: true, formulaCount });
 }
 
 async function parseEml(buf: Buffer): Promise<ParsedDocument> {

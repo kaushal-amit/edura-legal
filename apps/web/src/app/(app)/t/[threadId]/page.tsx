@@ -13,15 +13,22 @@ import { sendThreadMessage, stopThreadMessage, useThreadStreams } from '@/lib/th
 import { cn } from '@/lib/utils';
 import { Badge, Button, EmptyState, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Skeleton, Tooltip } from '@/components/ui';
 import { PromptBox } from '@/components/assist/PromptBox';
+import { ClientMatterGate } from '@/components/vault-p7/ClientMatterPicker';
 import { LIVE_DRAFT_ID, MessageList } from '@/components/assist/MessageList';
 import { ShareDialog } from '@/components/assist/ShareDialog';
 import { SourcePanel } from '@/components/doc-viewer/SourcePanel';
 import { DraftEditor } from '@/components/doc-viewer/DraftEditor';
 import { DeleteThreadDialog, RenameThreadDialog } from '@/components/shell/Sidebar';
+// Phase 7 — A9: named drafts beside the thread.
+import { DraftsPanel } from '@/components/assist-p7/DraftsPanel';
+import { useAssistFeature } from '@/lib/assist-p7';
+import { useTranslations } from 'next-intl';
+import { NotebookPen } from 'lucide-react';
 
 type Panel =
   | { type: 'source'; citation: Citation | null; citations: Citation[] }
   | { type: 'draft'; id: string }
+  | { type: 'drafts' }
   | null;
 
 export default function ThreadPage() {
@@ -37,6 +44,8 @@ function ThreadView({ threadId }: { threadId: string }) {
   const router = useRouter();
   const qc = useQueryClient();
   const me = useMe();
+  const tr = useTranslations();
+  const draftsOn = useAssistFeature('drafts');
   const search = useSearchParams();
   const thread = useQuery<ThreadDetailDTO, ApiError>({
     queryKey: ['thread', threadId],
@@ -160,7 +169,7 @@ function ThreadView({ threadId }: { threadId: string }) {
     const m = messages.find((x) => x.id === panel.id);
     return m && m.draft !== null ? { messageId: m.id, title: m.draftTitle ?? 'Draft', markdown: m.draft, streaming: false } : null;
   })();
-  const panelOpen = panel?.type === 'source' || Boolean(draftPanel);
+  const panelOpen = panel?.type === 'source' || panel?.type === 'drafts' || Boolean(draftPanel);
 
   return (
     <div className="flex h-full min-h-0">
@@ -170,6 +179,13 @@ function ThreadView({ threadId }: { threadId: string }) {
           {!isOwner && <Badge tone="neutral" className="shrink-0"><Eye className="h-3 w-3" /> {t.permission === 'view' ? 'View only' : 'Shared with you'}</Badge>}
           {isOwner && t.shared && <Badge tone="accent" className="hidden shrink-0 sm:inline-flex">Shared</Badge>}
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {draftsOn && (
+              <Tooltip content={tr('assistP7.drafts.title')}>
+                <Button variant="ghost" size="sm" onClick={() => setPanel((p) => (p?.type === 'drafts' ? null : { type: 'drafts' }))} aria-pressed={panel?.type === 'drafts'}>
+                  <NotebookPen className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{tr('assistP7.drafts.title')}</span>
+                </Button>
+              </Tooltip>
+            )}
             {allCitations.length > 0 && (
               <Tooltip content="All sources used in this thread">
                 <Button variant="ghost" size="sm" onClick={() => onShowSources(allCitations)}>
@@ -241,6 +257,7 @@ function ThreadView({ threadId }: { threadId: string }) {
           <div className="mx-auto w-full max-w-[780px]">
             {canWrite ? (
               <>
+                <ClientMatterGate threadId={threadId} />
                 <PromptBox
                   compact
                   threadId={threadId}
@@ -270,6 +287,8 @@ function ThreadView({ threadId }: { threadId: string }) {
         )}>
           {draftPanel ? (
             <DraftEditor threadId={threadId} {...draftPanel} onClose={() => setPanel(null)} />
+          ) : panel?.type === 'drafts' ? (
+            <DraftsPanel threadId={threadId} messages={messages} canWrite={canWrite} onClose={() => setPanel(null)} />
           ) : panel?.type === 'source' ? (
             <SourcePanel citation={panel.citation} citations={panel.citations} onClose={() => setPanel(null)} />
           ) : null}

@@ -44,6 +44,13 @@ export const GUEST_ALLOW_LIST: Array<[Set<string>, RegExp]> = [
   rule(READ, `/chronologies(/${S}(/.*)?)?`),
   // Phase 5: public-law precedent flags (the route only returns public data).
   rule(['POST'], '/graph/flags'),
+  // Phase 7: workspace experience every member sees (feature flags, branding, notice).
+  rule(READ, '/features'), rule(READ, '/branding(/logo)?'), rule(READ, '/notice'), rule(['POST'], '/notice/dismiss'),
+  // Phase 6: collaborative documents shared with the guest (DocumentsService checks each document's permission).
+  rule(READ, `/documents(/${S}(/(content|comments|snapshots(/${S})?|export))?)?`),
+  rule(['POST'], `/documents/${S}/(ticket|comments|ai|snapshots|draft)`),
+  rule(['POST'], `/documents/${S}/snapshots/${S}/restore`),
+  rule(['PATCH', 'DELETE'], `/documents/${S}/comments/${S}`),
   rule(READ, '/my-tasks'),
   rule(['GET', 'PATCH'], `/tasks/${S}`),
   // Obligations register (the controller filters to contracts the guest can reach).

@@ -17,7 +17,7 @@ import { Auth, clientIp, Public, Roles, type AuthContext } from '../common/types
 import { ZBody } from '../common/zod.pipe.js';
 import { apiPublicBase, auditSystem, authContextFor } from '../channels/channels.service.js';
 import {
-  CLOSED_STATUSES, insertRequest, notifyUsers, postMessage, publishIntake, queueIntake, rateLimit,
+  CLOSED_STATUSES, announceNewRequest, insertRequest, notifyUsers, postMessage, publishIntake, queueIntake, rateLimit,
 } from '../intake/intake.service.js';
 
 const logger = new Logger('Slack');
@@ -210,7 +210,7 @@ export class SlackController {
       });
       try { await queueIntake(row.id, 'triage'); } catch { logger.warn(`triage could not be queued for ${row.reference}`); }
       await auditSystem(inst.workspaceId, 'intake.submit', { type: 'intake_request', id: row.id }, { reference: row.reference, channel: 'slack' });
-      await publishIntake(inst.workspaceId, row.id, 'new');
+      await announceNewRequest(row);
       await redisConnection().set(slackRequestKey(inst.teamId, ev.channel, ev.threadTs), row.id, 'EX', THREAD_TTL_SECONDS);
       return { ...base, kind: 'request_ack', requestId: row.id, reference: row.reference, slackUser: ev.user };
     }

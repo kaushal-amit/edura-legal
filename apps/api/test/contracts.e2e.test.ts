@@ -177,8 +177,10 @@ describe.skipIf(!ok)('Contracts e2e', () => {
   describe('contracts', () => {
     it('intake: upload detects title, counterparty, type and suggests the MSA playbook', async () => {
       const res = await owner.post('/api/contracts').attach('files', Buffer.from(V1), 'northwind-msa.txt');
-      expect(res.status).toBe(201);
-      expect(res.body).toMatchObject({
+      // This step has failed intermittently in full runs without reproducing; keep the response in the message.
+      const seen = `${res.status} ${JSON.stringify(res.body).slice(0, 800)}`;
+      expect(res.status, seen).toBe(201);
+      expect(res.body, seen).toMatchObject({
         title: 'MASTER SUBSCRIPTION AGREEMENT', contractType: 'MSA', status: 'intake', playbookId: msaPlaybookId,
         versionNumber: 1, permission: 'owner', findings: [],
       });

@@ -11,6 +11,7 @@ import { useMe } from '@/lib/hooks';
 import { Card, Skeleton } from '@/components/ui';
 import { PromptBox } from '@/components/assist/PromptBox';
 import { GuestRedirect } from '@/components/spaces/GuestRedirect';
+import { AssistQuickLinks } from '@/components/assist-p7/AssistQuickLinks';
 
 const STARTERS = [
   { label: 'Summarise a contract', prompt: 'Summarise the key commercial terms, termination rights and liability caps in the attached agreement. Cite the clause for each point.' },
@@ -88,6 +89,7 @@ export default function AssistHome() {
                 </button>
               ))}
             </div>
+            <AssistQuickLinks />
           </>
         )}
       </div>

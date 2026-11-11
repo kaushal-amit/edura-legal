@@ -126,6 +126,8 @@ export const WorkspaceSettingsSchema = z.object({
   blockDownloadsForViewers: z.boolean(),
   ipAllowlist: z.array(z.string()).default([]),
   memoryEnabled: z.boolean(),
+  /** Phase 6: default UI and answer language for members without their own choice. */
+  defaultLocale: z.enum(['en', 'de', 'fr', 'es']).default('en'),
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
@@ -136,4 +138,5 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   blockDownloadsForViewers: false,
   ipAllowlist: [],
   memoryEnabled: true,
+  defaultLocale: 'en',
 };

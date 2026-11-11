@@ -313,13 +313,14 @@ describe('redline inside the original docx', () => {
       + '\nData protection. The Supplier processes personal data only on documented instructions.';
     expect(view(doc, 'accept')).toBe(expected);
 
-    // mammoth (what ingestion uses) still reads the result; it shows insertions and drops deletions.
+    // Ingestion reads the result with its tracked changes visible (Phase 7): insertions as [+...+], deletions as [-...-],
+    // so Assist can tell what was proposed rather than silently accepting it.
     const retrieval = await import('@edura/retrieval').catch(() => null);
     if (retrieval) {
-      const mammoth = await retrieval.parseDocument(out.buffer, 'docx');
-      expect(mammoth.text).toContain('the laws of the State of New York');
-      expect(mammoth.text).toContain('Notice must be given in writing.');
-      expect(mammoth.text).not.toContain('the laws of England');
+      const parsed = await retrieval.parseDocument(out.buffer, 'docx');
+      expect(parsed.text).toContain('[+the laws of the State of New York+]');
+      expect(parsed.text).toContain('[-the laws of England-]');
+      expect(parsed.text).toContain('[+Notice must be given+] in writing.');
     }
   });
 

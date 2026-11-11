@@ -3,7 +3,9 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpenCheck, ChevronLeft, Plus, Sparkles, Wand2 } from 'lucide-react';
+import { BookOpenCheck, ChevronLeft, MessagesSquare, Plus, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { useFeature } from '@/lib/features';
 import { toast } from 'sonner';
 import type { PlaybookDTO, PlaybookDetailDTO, PlaybookTemplateDTO } from '@edura/shared';
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, Skeleton } from '@/components/ui';
@@ -19,6 +21,9 @@ export default function PlaybooksPage() {
   const list = useQuery({ queryKey: ['playbooks'], queryFn: () => api.get<PlaybookDTO[]>('/playbooks') });
   const templates = useQuery({ queryKey: ['playbook-templates'], queryFn: () => api.get<PlaybookTemplateDTO[]>('/playbooks/templates'), enabled: canCreate });
   const [genOpen, setGenOpen] = useState(false);
+  const tp = useTranslations('playbookP7');
+  const builderOn = useFeature('playbook_builder');
+  const isAdmin = me.data?.role === 'owner' || me.data?.role === 'admin';
 
   const create = useMutation({
     mutationFn: () => api.post<PlaybookDetailDTO>('/playbooks', { name: 'Untitled playbook', rules: [] }),
@@ -42,6 +47,8 @@ export default function PlaybooksPage() {
         subtitle="Your negotiation positions, rule by rule. Contracts are reviewed against them."
         actions={canCreate ? (
           <>
+            {isAdmin && <Link href="/contracts/playbooks/admin"><Button variant="ghost"><ShieldCheck className="h-4 w-4" />{tp('admin.link')}</Button></Link>}
+            {builderOn && <Link href="/contracts/playbooks/builder"><Button variant="secondary"><MessagesSquare className="h-4 w-4" />{tp('builder.link')}</Button></Link>}
             <Button variant="secondary" onClick={() => setGenOpen(true)}><Wand2 className="h-4 w-4" />Generate from contract</Button>
             <Button onClick={() => create.mutate()} loading={create.isPending}><Plus className="h-4 w-4" />New playbook</Button>
           </>

@@ -1,0 +1,67 @@
+# syntax=docker/dockerfile:1.7
+#
+# One multi-stage Dockerfile for the Node services: api, worker and collab. Each image is built from the pruned
+# workspace (turbo prune), so it contains only the packages that service needs.
+#
+#   docker build -f deploy/docker/Dockerfile.node -t edura-api:local . \
+#     --build-arg APP=@edura/api --build-arg APP_DIR=apps/api \
+#     --build-arg PRELOAD=apps/api/dist/instrumentation.js \
+#     --build-arg HEALTH_URL=http://127.0.0.1:4000/api/health/live
+#
+# Worker:  APP=@edura/worker  APP_DIR=apps/worker  PRELOAD=apps/worker/dist/instrumentation.js  HEALTH_URL=http://127.0.0.1:9464/live
+# Collab:  APP=@edura/collab  APP_DIR=apps/collab  PRELOAD=""                                   HEALTH_URL=http://127.0.0.1:4100/health
+#
+# The container runs `node --import $PRELOAD $APP_DIR/dist/main.js` (the --import is skipped when PRELOAD is empty).
+# Migrations are not run here: the Helm chart and docker-compose run `node packages/db/dist/migrate.js` from this image.
+
+ARG NODE_IMAGE=node:24-slim
+ARG TURBO_VERSION=2.11.10
+
+FROM ${NODE_IMAGE} AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true TURBO_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false
+RUN corepack enable && corepack prepare pnpm@11.0.8 --activate
+WORKDIR /repo
+
+# 1. Prune: out/json holds the package manifests and the pruned lockfile, out/full holds the sources.
+FROM base AS prune
+ARG APP
+ARG TURBO_VERSION
+COPY . .
+RUN pnpm dlx turbo@${TURBO_VERSION} prune ${APP} --docker
+
+# 2. Build: install everything from the pruned lockfile, then build the service and the packages it depends on.
+FROM base AS build
+ARG APP
+COPY --from=prune /repo/out/json/ ./
+RUN pnpm install --frozen-lockfile
+COPY --from=prune /repo/out/full/ ./
+RUN pnpm exec turbo run build --filter=${APP}
+# Collect the compiled output of every pruned workspace package (and the migration SQL) into /artifact.
+RUN mkdir -p /artifact \
+ && for d in apps/* packages/*; do \
+      if [ -d "$d/dist" ]; then mkdir -p "/artifact/$d" && cp -r "$d/dist" "/artifact/$d/"; fi; \
+    done \
+ && mkdir -p /artifact/packages/db && cp -r packages/db/drizzle /artifact/packages/db/
+
+# 3. Production dependencies only, from the same pruned lockfile.
+FROM base AS deps
+COPY --from=prune /repo/out/json/ ./
+RUN pnpm install --frozen-lockfile --prod
+
+# 4. Runtime: workspace manifests and production node_modules, then the built output.
+FROM ${NODE_IMAGE} AS runtime
+ARG APP_DIR
+ARG PRELOAD=""
+ARG HEALTH_URL=""
+ENV NODE_ENV=production \
+    TZ=UTC \
+    APP_DIR=${APP_DIR} \
+    PRELOAD=${PRELOAD} \
+    HEALTH_URL=${HEALTH_URL}
+WORKDIR /app
+COPY --from=deps --chown=node:node /repo/ ./
+COPY --from=build --chown=node:node /artifact/ ./
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "if(!process.env.HEALTH_URL){process.exit(0)}fetch(process.env.HEALTH_URL).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+CMD ["sh", "-c", "exec node ${PRELOAD:+--import ./$PRELOAD} ./$APP_DIR/dist/main.js"]

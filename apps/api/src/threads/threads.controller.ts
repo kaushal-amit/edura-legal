@@ -1,5 +1,5 @@
 import {
-  Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res,
+  BadRequestException, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res,
   UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -8,9 +8,10 @@ import {
   and, asc, count, desc, eq, files, getDb, ilike, inArray, messages, or, shares, threads,
 } from '@edura/db';
 import {
-  CreateThreadSchema, SendMessageSchema, ShareSchema,
-  type FileDTO, type SendMessageInput, type StreamEvent, type ThreadDetailDTO, type ThreadSummaryDTO,
+  CreateThreadSchema, SendMessageP7Schema, ShareSchema,
+  type FileDTO, type SendMessageP7Input, type StreamEvent, type ThreadDetailDTO, type ThreadSummaryDTO,
 } from '@edura/shared';
+import { assertClientMatterGate } from '../vault-p7/gate.js';
 import { AccessService, assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
 import { ai, retrieval } from '../common/lazy.js';
@@ -141,11 +142,16 @@ export class ThreadsController {
   @Post(':id/messages')
   async send(
     @Auth() auth: AuthContext, @Param('id') id: string,
-    @ZBody(SendMessageSchema) input: SendMessageInput,
+    @ZBody(SendMessageP7Schema) input: SendMessageP7Input,
     @Req() req: Request, @Res() res: Response,
   ): Promise<void> {
     const { thread } = await this.access.thread(auth, id, 'edit');
+    await assertClientMatterGate(auth, id); // Phase 7: client-matter number / client AI policy, before the first query
     await this.access.assertContext(auth, input.context);
+    // Phase 7 (A6): web search can be switched off by the workspace's feature controls.
+    if (input.context.sources.includes('web') && !(await ai().isAssistFeatureOn('web_search', auth.workspace.id, auth.user.id))) {
+      throw new BadRequestException('Web search is not enabled for your workspace');
+    }
     const db = getDb();
     const [prior] = await db.select({ n: count() }).from(messages).where(eq(messages.threadId, id));
     const isFirstTurn = (prior?.n ?? 0) === 0;
@@ -157,6 +163,8 @@ export class ThreadsController {
     await this.audit.log(auth, 'thread.message', { type: 'thread', id }, {
       messageId: userMessage!.id, mode: input.mode, modelTier: input.modelTier ?? null,
       sources: input.context.sources, projectIds: input.context.projectIds, fileCount: input.context.fileIds.length,
+      // Phase 7: Assist options (writing style, chosen model, saved filters, help mode).
+      ...(input.assist ? { assist: input.assist } : {}),
     });
 
     const stream = this.sse.open(req, res);

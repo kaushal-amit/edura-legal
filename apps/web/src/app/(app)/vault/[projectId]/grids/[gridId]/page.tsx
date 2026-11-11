@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Download, MessagesSquare, Plus, RefreshCw, RotateCw, Table2, Workflow } from 'lucide-react';
+import { ChevronLeft, Download, MessagesSquare, Plus, RefreshCw, RotateCw, ScrollText, Sparkles, Star, Table2, Workflow } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { Citation, GridCellDTO, GridColumnDTO, GridDetailDTO, ProjectDTO } from '@edura/shared';
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
@@ -16,8 +17,17 @@ import { PublishWorkflowDialog } from '@/components/grid/PublishWorkflowDialog';
 import { ReviewGrid } from '@/components/grid/ReviewGrid';
 import { GridShimmerStyle, cellKey } from '@/components/grid/cells';
 import { FileDrawer } from '@/components/vault/FileDrawer';
-import { Menu, MenuItem, Skeleton, errMsg } from '@/components/vault/shared';
+import { Skeleton, errMsg } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
+import { useMe } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+// Phase 7 — B
+import { BulkBar, RowFilterBar } from '@/components/grid-p7/BulkBar';
+import { ExportMenu } from '@/components/files-p7/ExportMenu';
+import { ExportDialog, ExportReadyBanner, GroupFilesDialog, InstructionsDialog } from '@/components/grid-p7/GridDialogs';
+import { TableActionsPanel } from '@/components/grid-p7/TableActionsPanel';
+import { EMPTY_FILTER, useGridOverlay, type RowFilter } from '@/components/grid-p7/overlay';
+import type { GridRowDTO } from '@edura/shared';
 
 type CellEvent = { rowId: string; columnId: string } & Partial<Pick<GridCellDTO, 'status' | 'value' | 'verdict' | 'citations'>>;
 
@@ -34,7 +44,21 @@ export default function GridPage() {
   });
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.get<ProjectDTO>('/projects/' + projectId) });
   const grid = gridQ.data;
-  const canEdit = !!project.data && project.data.permission !== 'view';
+  // Phase 7 — B: overlay (marks, rows, settings), multi-select, filters, panels.
+  const t = useTranslations('gridP7');
+  const router = useRouter();
+  const search = useSearchParams();
+  const me = useMe();
+  const p7 = useGridOverlay(gridId);
+  const overlay = p7.overlay;
+  const canEdit = overlay ? overlay.permission !== 'view' : !!project.data && project.data.permission !== 'view';
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [filter, setFilter] = useState<RowFilter>(() => ({ ...EMPTY_FILTER, assignee: search.get('assignee') === 'me' ? 'me' : '' }));
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [groupRow, setGroupRow] = useState<GridRowDTO | null>(null);
+  const exportId = search.get('export');
 
   const [selectedCellId, setSelectedCellId] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
@@ -117,6 +141,58 @@ export default function GridPage() {
     return { total: cells.length, done, active, failed };
   }, [grid?.cells]);
   const selectedCell = useMemo(() => grid?.cells.find((c) => c.id === selectedCellId) ?? null, [grid?.cells, selectedCellId]);
+
+  /** Rows matching the reviewer / flag / verification / star filters (null = no filter). */
+  const visibleRowIds = useMemo(() => {
+    if (!grid || !(filter.assignee || filter.flag || filter.verified || filter.starred)) return null;
+    const meId = me.data?.user.id;
+    const ids = new Set<string>();
+    for (const r of grid.rows) {
+      const meta = p7.rows.get(r.id);
+      const assignee = meta?.assigneeId ?? null;
+      if (filter.assignee === 'me' && assignee !== meId) continue;
+      if (filter.assignee === 'none' && assignee) continue;
+      if (filter.assignee && filter.assignee !== 'me' && filter.assignee !== 'none' && assignee !== filter.assignee) continue;
+      if (filter.starred && !meta?.starred) continue;
+      const rowCells = grid.cells.filter((c) => c.rowId === r.id);
+      if (filter.flag && !rowCells.some((c) => p7.marks.get(c.id)?.flag === filter.flag)) continue;
+      if (filter.verified) {
+        const all = rowCells.length > 0 && rowCells.every((c) => p7.marks.get(c.id)?.verified);
+        if ((filter.verified === 'verified') !== all) continue;
+      }
+      ids.add(r.id);
+    }
+    return ids;
+  }, [grid, filter, p7.rows, p7.marks, me.data?.user.id]);
+
+  /** Ctrl / Cmd / Shift-click toggles a cell in the multi-selection. */
+  const onCellSelect = useCallback((cell: GridCellDTO, e: React.MouseEvent) => {
+    if (!canEdit) return false;
+    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      setSelectedIds((s) => { const n = new Set(s); if (n.has(cell.id)) n.delete(cell.id); else n.add(cell.id); return n; });
+      return true;
+    }
+    if (selectedIds.size) setSelectedIds(new Set());
+    return false;
+  }, [canEdit, selectedIds.size]);
+
+  const toggleRowStar = useCallback(async (row: GridRowDTO) => {
+    try {
+      p7.set(await api.post(`/grids/${gridId}/rows/update`, { rowIds: [row.id], starred: !p7.rows.get(row.id)?.starred }));
+    } catch (e) { toast.error(errMsg(e, t('rows.failed'))); }
+  }, [gridId, p7, t]);
+  const toggleGridStar = useMutation({
+    mutationFn: () => (overlay?.starred ? api.del(`/grids/${gridId}/star`) : api.put<void>(`/grids/${gridId}/star`, {})),
+    onSuccess: () => p7.refresh(),
+  });
+  const assignSelectedRows = useCallback(async (assigneeId: string | null) => {
+    const rowIds = [...new Set(grid?.cells.filter((c) => selectedIds.has(c.id)).map((c) => c.rowId) ?? [])];
+    if (!rowIds.length) return;
+    try {
+      p7.set(await api.post(`/grids/${gridId}/rows/update`, { rowIds, assigneeId }));
+      toast.success(t('rows.assigned', { n: rowIds.length }));
+    } catch (e) { toast.error(errMsg(e, t('rows.failed'))); }
+  }, [grid?.cells, selectedIds, gridId, p7, t]);
 
   // ── Mutations ──
   const sync = useMutation({
@@ -202,21 +278,61 @@ export default function GridPage() {
                 {grid.newFileCount > 0 && <span className="rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-accent-fg">{grid.newFileCount}</span>}
               </Button>
             )}
-            <Menu trigger={<Button variant="secondary" size="sm"><Download className="h-3.5 w-3.5" />Export</Button>}>
-              <MenuItem onSelect={() => { window.location.href = api.url(`/grids/${gridId}/export?format=csv`); }}>CSV (.csv)</MenuItem>
-              <MenuItem onSelect={() => { window.location.href = api.url(`/grids/${gridId}/export?format=xlsx`); }}>Excel (.xlsx)</MenuItem>
-            </Menu>
+            <Button variant="ghost" size="sm" onClick={() => toggleGridStar.mutate()} aria-pressed={!!overlay?.starred} aria-label={overlay?.starred ? t('home.unstar') : t('home.star')}>
+              <Star className={cn('h-3.5 w-3.5', overlay?.starred && 'fill-current text-amber-500')} />
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setInstructionsOpen(true)} title={overlay?.instructions || undefined}>
+              <ScrollText className="h-3.5 w-3.5" />{t('instructions.button')}{overlay?.instructions ? ' •' : ''}
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => setExportOpen(true)}><Download className="h-3.5 w-3.5" />Export</Button>
+            <ExportMenu source={{ kind: 'grid', gridId }} projectId={projectId} />
+            {canEdit && overlay?.features.table_actions && (
+              <Button variant={actionsOpen ? 'primary' : 'outline'} size="sm" aria-pressed={actionsOpen}
+                onClick={() => { setActionsOpen((o) => !o); setAskOpen(false); setSelectedCellId(null); }}>
+                <Sparkles className="h-3.5 w-3.5" />{t('actions.button')}
+              </Button>
+            )}
             {canEdit && (
               <Button variant="secondary" size="sm" onClick={() => setPublishOpen(true)} disabled={!grid.columns.length}>
                 <Workflow className="h-3.5 w-3.5" />Publish as workflow
               </Button>
             )}
-            <Button variant={askOpen ? 'primary' : 'outline'} size="sm" onClick={() => { setAskOpen((o) => !o); setSelectedCellId(null); }} aria-pressed={askOpen}>
+            <Button variant={askOpen ? 'primary' : 'outline'} size="sm" onClick={() => { setAskOpen((o) => !o); setActionsOpen(false); setSelectedCellId(null); }} aria-pressed={askOpen}>
               <MessagesSquare className="h-3.5 w-3.5" />Ask the grid
             </Button>
           </div>
         )}
       </header>
+
+      {grid && grid.rows.length > 0 && (
+        <RowFilterBar value={filter} onChange={setFilter} members={overlay?.members ?? []} meId={me.data?.user.id}
+          shown={visibleRowIds ? visibleRowIds.size : grid.rows.length} total={grid.rows.length} />
+      )}
+      {exportId && <ExportReadyBanner gridId={gridId} exportId={exportId} onDismiss={() => router.replace(`/vault/${projectId}/grids/${gridId}`)} />}
+      {selectedIds.size > 0 && (
+        <div className="flex flex-col">
+          <BulkBar
+            gridId={gridId}
+            cellIds={[...selectedIds]}
+            onClear={() => setSelectedIds(new Set())}
+            onDone={(r, action) => {
+              if (action === 'rerun') qc.invalidateQueries({ queryKey: key });
+              else p7.patchMarks(r.marks);
+            }}
+          />
+          {(overlay?.members.length ?? 0) > 0 && (
+            <div className="mx-6 -mt-1 mb-2 flex items-center gap-2 text-xs text-fg-muted">
+              {t('rows.assignSelected')}
+              <select className="h-7 rounded border border-border bg-surface px-1" defaultValue="" aria-label={t('rows.assignSelected')}
+                onChange={(e) => { const v = e.target.value; if (v) void assignSelectedRows(v === 'none' ? null : v); e.target.value = ''; }}>
+                <option value="">…</option>
+                <option value="none">{t('filters.unassigned')}</option>
+                {overlay!.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Body */}
       <div className="flex min-h-0 flex-1">
@@ -246,7 +362,15 @@ export default function GridPage() {
             cellMap={cellMap}
             selectedCellId={selectedCellId}
             canEdit={canEdit}
-            onCellClick={(c) => { setSelectedCellId(c.id); setAskOpen(false); }}
+            onCellClick={(c) => { setSelectedCellId(c.id); setAskOpen(false); setActionsOpen(false); }}
+            marks={p7.marks}
+            rowMeta={p7.rows}
+            members={overlay?.members}
+            selectedIds={selectedIds}
+            visibleRowIds={visibleRowIds}
+            onCellSelect={onCellSelect}
+            onToggleStar={canEdit ? toggleRowStar : undefined}
+            onGroupRow={setGroupRow}
             onOpenFile={setOpenFile}
             onAddColumn={() => setColumnDialog({ open: true, column: null })}
             onEditColumn={(column) => setColumnDialog({ open: true, column })}
@@ -255,7 +379,7 @@ export default function GridPage() {
           />
         )}
 
-        {grid && selectedCell && !askOpen && (
+        {grid && selectedCell && !askOpen && !actionsOpen && (
           <CellPanel
             gridId={gridId}
             cell={selectedCell}
@@ -265,7 +389,13 @@ export default function GridPage() {
             onClose={() => setSelectedCellId(null)}
             onCite={(citation, all) => setCite({ citation, all })}
             onCellChange={patchCell}
+            mark={p7.marks.get(selectedCell.id)}
+            onMark={(m) => p7.patchMarks([m])}
           />
+        )}
+        {grid && actionsOpen && (
+          <TableActionsPanel gridId={gridId} onClose={() => setActionsOpen(false)}
+            onApplied={() => { qc.invalidateQueries({ queryKey: key }); p7.refresh(); }} />
         )}
         {grid && askOpen && <AskGridPanel gridId={gridId} onClose={() => setAskOpen(false)} onCite={(citation, all) => setCite({ citation, all })} />}
       </div>
@@ -280,6 +410,11 @@ export default function GridPage() {
             onSaved={setGrid}
           />
           <PublishWorkflowDialog grid={grid} open={publishOpen} onOpenChange={setPublishOpen} />
+          <InstructionsDialog gridId={gridId} initial={overlay?.instructions ?? ''} canEdit={canEdit} open={instructionsOpen}
+            onOpenChange={setInstructionsOpen} onSaved={(instructions) => { if (overlay) p7.set({ ...overlay, instructions }); }} />
+          <ExportDialog grid={grid} cellLimit={overlay?.exportSyncCellLimit ?? 5000} open={exportOpen} onOpenChange={setExportOpen} />
+          <GroupFilesDialog grid={grid} row={groupRow} overlay={overlay} open={!!groupRow} onOpenChange={(o) => { if (!o) setGroupRow(null); }}
+            onSaved={(o) => { p7.set(o); qc.invalidateQueries({ queryKey: key }); }} />
         </>
       )}
       <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />

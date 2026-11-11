@@ -5,14 +5,25 @@ import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, ChevronLeft, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { PLAYBOOK_SEVERITIES, type PlaybookDetailDTO, type PlaybookRuleInput, type PlaybookSeverity } from '@edura/shared';
+import { useTranslations } from 'next-intl';
+import {
+  PLAYBOOK_SEVERITIES,
+  type PlaybookDetailDTO, type PlaybookDetailP7DTO, type PlaybookRuleP7Input, type PlaybookSeverity, type RuleFallback, type RuleSourceCitation,
+  type RuleUnacceptable,
+} from '@edura/shared';
 import { Badge, Button, Card, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
+import { useMe } from '@/lib/hooks';
 import { errText, SeverityTag } from '@/components/contracts/shared';
 import { RecommendationsPanel } from '@/components/contracts/RecommendationsPanel';
+// Phase 7 — D2/D6: structured rule ladders and playbook roles.
+import { AbsenceSwitch, FallbackList, SourceQuotes, UnacceptableList } from '@/components/contracts/p7/RuleLadderEditor';
+import { MembersPanel } from '@/components/contracts/p7/MembersPanel';
 
-type RuleDraft = { key: string; id?: string; title: string; standardPosition: string; fallbacks: string; redFlags: string; guidance: string; severity: PlaybookSeverity };
-const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
+type RuleDraft = {
+  key: string; id?: string; title: string; standardPosition: string; fallbacks: RuleFallback[]; unacceptable: RuleUnacceptable[];
+  guidance: string; severity: PlaybookSeverity; absenceAcceptable: boolean; sources: RuleSourceCitation[];
+};
 let seq = 0;
 const newKey = () => `r${++seq}`;
 
@@ -20,8 +31,10 @@ export default function PlaybookEditorPage() {
   const { playbookId } = useParams<{ playbookId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
-  const key = ['playbook', playbookId] as const;
-  const q = useQuery({ queryKey: key, queryFn: () => api.get<PlaybookDetailDTO>(`/playbooks/${playbookId}`) });
+  const key = ['playbook', playbookId, 'p7'] as const;
+  const q = useQuery({ queryKey: key, queryFn: () => api.get<PlaybookDetailP7DTO>(`/playbooks/${playbookId}/p7`) });
+  const tp = useTranslations('playbookP7');
+  const me = useMe();
   const p = q.data;
   const canEdit = !!p?.canEdit;
 
@@ -34,8 +47,8 @@ export default function PlaybookEditorPage() {
     if (!p) return;
     setMeta({ name: p.name, description: p.description, contractType: p.contractType, partySide: p.partySide, published: p.published });
     setRules(p.rules.map((r) => ({
-      key: newKey(), id: r.id, title: r.title, standardPosition: r.standardPosition, fallbacks: r.fallbackPositions.join('\n'),
-      redFlags: r.redFlags.join('\n'), guidance: r.guidance, severity: r.severity,
+      key: newKey(), id: r.id, title: r.title, standardPosition: r.standardPosition, fallbacks: r.fallbacks,
+      unacceptable: r.unacceptable, guidance: r.guidance, severity: r.severity, absenceAcceptable: r.absenceAcceptable, sources: r.sources,
     })));
     setDirty(false);
   }, [p]);
@@ -43,15 +56,20 @@ export default function PlaybookEditorPage() {
   const save = useMutation({
     mutationFn: async () => {
       await api.patch<PlaybookDetailDTO>(`/playbooks/${playbookId}`, meta);
-      const body: { rules: PlaybookRuleInput[] } = {
+      const body: { rules: PlaybookRuleP7Input[] } = {
         rules: rules.map((r) => ({
           ...(r.id ? { id: r.id } : {}), title: r.title.trim(), standardPosition: r.standardPosition.trim(),
-          fallbackPositions: lines(r.fallbacks), redFlags: lines(r.redFlags), guidance: r.guidance, severity: r.severity,
+          fallbacks: r.fallbacks.map((f) => ({ position: f.position.trim(), note: f.note.trim() })).filter((f) => f.position),
+          unacceptable: r.unacceptable.map((u) => ({ deviation: u.deviation.trim(), reason: u.reason.trim() })).filter((u) => u.deviation),
+          guidance: r.guidance, severity: r.severity, absenceAcceptable: r.absenceAcceptable, sources: r.sources,
         })),
       };
-      return api.put<PlaybookDetailDTO>(`/playbooks/${playbookId}/rules`, body);
+      return api.put<PlaybookDetailP7DTO>(`/playbooks/${playbookId}/p7/rules`, body);
     },
-    onSuccess: (d) => { qc.setQueryData(key, d); void qc.invalidateQueries({ queryKey: ['playbooks'] }); toast.success('Playbook saved'); },
+    onSuccess: (d) => {
+      qc.setQueryData(key, d); void qc.invalidateQueries({ queryKey: ['playbooks'] });
+      toast.success('Playbook saved');
+    },
     onError: (e) => toast.error(errText(e, 'Could not save the playbook')),
   });
   const remove = useMutation({
@@ -103,13 +121,15 @@ export default function PlaybookEditorPage() {
 
           {p && <RecommendationsPanel playbookId={playbookId} canEdit={canEdit} dirty={dirty} />}
 
+          {p && <MembersPanel playbookId={playbookId} meId={me.data?.user.id} canManage={p.myRole === 'owner' || p.myRole === 'admin'} />}
+
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="font-display text-lg">Rules <span className="text-sm text-fg-muted">({rules.length})</span></h2>
               {canEdit && (
                 <Button variant="secondary" size="sm" onClick={() => {
                   const k = newKey();
-                  setRules((rs) => [...rs, { key: k, title: '', standardPosition: '', fallbacks: '', redFlags: '', guidance: '', severity: 'medium' }]);
+                  setRules((rs) => [...rs, { key: k, title: '', standardPosition: '', fallbacks: [], unacceptable: [], guidance: '', severity: 'medium', absenceAcceptable: false, sources: [] }]);
                   setOpen(k); setDirty(true);
                 }}><Plus className="h-3.5 w-3.5" />Add rule</Button>
               )}
@@ -126,6 +146,7 @@ export default function PlaybookEditorPage() {
                         <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => setOpen(expanded ? null : r.key)} aria-expanded={expanded}>
                           {r.title || <span className="text-fg-subtle">Untitled rule</span>}
                         </button>
+                        {r.absenceAcceptable && <Badge>{tp('rules.optional')}</Badge>}
                         <SeverityTag severity={r.severity} />
                         {canEdit && (
                           <>
@@ -145,9 +166,11 @@ export default function PlaybookEditorPage() {
                             </Select>
                           </Field>
                           <Field label="Standard position" htmlFor={`sp-${r.key}`} className="md:col-span-2"><Textarea id={`sp-${r.key}`} disabled={!canEdit} value={r.standardPosition} onChange={(e) => update(r.key, { standardPosition: e.target.value })} /></Field>
-                          <Field label="Fallback positions" hint="One per line, most preferred first." htmlFor={`f-${r.key}`}><Textarea id={`f-${r.key}`} disabled={!canEdit} value={r.fallbacks} onChange={(e) => update(r.key, { fallbacks: e.target.value })} /></Field>
-                          <Field label="Red flags" hint="One per line: drafting we must reject." htmlFor={`rf-${r.key}`}><Textarea id={`rf-${r.key}`} disabled={!canEdit} value={r.redFlags} onChange={(e) => update(r.key, { redFlags: e.target.value })} /></Field>
+                          <div className="md:col-span-2"><FallbackList idPrefix={r.key} value={r.fallbacks} disabled={!canEdit} onChange={(v) => update(r.key, { fallbacks: v })} /></div>
+                          <div className="md:col-span-2"><UnacceptableList value={r.unacceptable} disabled={!canEdit} onChange={(v) => update(r.key, { unacceptable: v })} /></div>
+                          <div className="md:col-span-2"><AbsenceSwitch value={r.absenceAcceptable} disabled={!canEdit} onChange={(v) => update(r.key, { absenceAcceptable: v })} /></div>
                           <Field label="Guidance" htmlFor={`g-${r.key}`} className="md:col-span-2"><Textarea id={`g-${r.key}`} disabled={!canEdit} value={r.guidance} onChange={(e) => update(r.key, { guidance: e.target.value })} className="min-h-16" /></Field>
+                          <div className="md:col-span-2"><SourceQuotes sources={r.sources} /></div>
                         </div>
                       )}
                     </Card>

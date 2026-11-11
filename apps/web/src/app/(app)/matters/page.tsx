@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, Briefcase, FolderClosed, Plus, Search } from 'lucide-react';
 import type { MatterStatus, MatterSummaryDTO } from '@edura/shared';
+import { useTranslations } from 'next-intl';
 import { Badge, Button, Card, EmptyState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
@@ -16,6 +17,7 @@ import { NewMatterDialog } from '@/components/matters/NewMatterDialog';
 type Tab = 'matters' | 'tasks';
 
 export default function MattersPage() {
+  const tr = useTranslations();
   const router = useRouter();
   const params = useSearchParams();
   const me = useMe();
@@ -45,9 +47,9 @@ export default function MattersPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Matters"
-        subtitle="Run legal work as phases and tasks, shared between lawyers, clients and agents."
-        actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New matter</Button> : undefined}
+        title={tr('matters.title')}
+        subtitle={tr('matters.subtitle')}
+        actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('matters.newMatter')}</Button> : undefined}
       />
       <TabBar tabs={[{ id: 'matters', label: 'Matters' }, { id: 'tasks', label: 'My tasks' }]} value={tab} onChange={setTab} />
       <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
@@ -56,16 +58,16 @@ export default function MattersPage() {
             <div className="mb-5 flex flex-wrap items-center gap-2">
               <div className="relative w-full max-w-xs">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search matters" className="pl-8" aria-label="Search matters" />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('matters.searchMatters')} className="pl-8" aria-label={tr('matters.searchMatters')} />
               </div>
-              <Select value={status} onChange={(e) => setStatus(e.target.value as MatterStatus | '')} aria-label="Status" className="w-36">
-                <option value="open">Open</option>
-                <option value="on_hold">On hold</option>
-                <option value="closed">Closed</option>
-                <option value="">All statuses</option>
+              <Select value={status} onChange={(e) => setStatus(e.target.value as MatterStatus | '')} aria-label={tr('matters.status')} className="w-36">
+                <option value="open">{tr('matters.open')}</option>
+                <option value="on_hold">{tr('matters.onHold')}</option>
+                <option value="closed">{tr('matters.closed')}</option>
+                <option value="">{tr('matters.allStatuses')}</option>
               </Select>
-              <Select value={client} onChange={(e) => setClient(e.target.value)} aria-label="Client" className="w-48">
-                <option value="">All clients</option>
+              <Select value={client} onChange={(e) => setClient(e.target.value)} aria-label={tr('matters.client')} className="w-48">
+                <option value="">{tr('matters.allClients')}</option>
                 {clients.map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
             </div>
@@ -78,11 +80,11 @@ export default function MattersPage() {
             ) : filtered.length === 0 ? (
               <EmptyState
                 icon={<Briefcase className="h-8 w-8" />}
-                title={(matters.data?.length ?? 0) > 0 ? 'No matters match' : status === 'open' ? 'No open matters' : 'No matters'}
-                description={(matters.data?.length ?? 0) > 0 ? 'Try a different search or filter.' : canCreate
-                  ? 'Create a matter from a template such as M&A due diligence, or describe it and let AI draft the plan.'
-                  : 'Matters shared with you will appear here.'}
-                action={canCreate && !(matters.data?.length) ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New matter</Button> : undefined}
+                title={(matters.data?.length ?? 0) > 0 ? tr('matters.noMatches') : status === 'open' ? tr('matters.noOpen') : tr('matters.none')}
+                description={(matters.data?.length ?? 0) > 0 ? tr('matters.tryDifferent') : canCreate
+                  ? tr('matters.createHint')
+                  : tr('matters.sharedHint')}
+                action={canCreate && !(matters.data?.length) ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('matters.newMatter')}</Button> : undefined}
               />
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">

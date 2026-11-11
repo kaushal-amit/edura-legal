@@ -6,7 +6,7 @@ import {
   and, auditEvents, eq, files, getDb, inArray, intakeMessages, intakePortals, intakeRequests, intakeRequestTypes, intakeRules,
   memberships, notify, playbooks, sql, users, workflows, workspaces, type NotificationRow,
 } from '@edura/db';
-import { channel, enqueueIngest, enqueueIntake, publish, redisConnection } from '@edura/queue';
+import { channel, emitDomainEvent, enqueueIngest, enqueueIntake, publish, redisConnection } from '@edura/queue';
 import {
   SUPPORTED_EXTENSIONS, INTAKE_PUBLIC_MAX_FILE_BYTES,
   type IntakeAttachmentDTO, type IntakeChannelName, type IntakeFieldDTO, type IntakeMessageDTO, type IntakePortalDTO,
@@ -463,6 +463,13 @@ export async function notifyUsers(a: { workspaceId: string; userIds: Array<strin
 }
 
 /** Live update for the queue and detail pages. Never throws. */
+/** A new request is in (attachments saved): live queue update plus the `intake.request_created` domain event. */
+export async function announceNewRequest(row: RequestRow): Promise<void> {
+  await publishIntake(row.workspaceId, row.id, 'new');
+  await emitDomainEvent(row.workspaceId, 'intake.request_created', { type: 'intake_request', id: row.id }, {
+    reference: row.reference, title: row.title, channel: row.channel, typeId: row.typeId,
+  });
+}
 export async function publishIntake(workspaceId: string, requestId: string, status: IntakeRequestStatus): Promise<void> {
   try {
     await publish(channel.intake(workspaceId), { type: 'intake.request', requestId, status });

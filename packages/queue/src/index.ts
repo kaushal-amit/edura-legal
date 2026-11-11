@@ -1,12 +1,13 @@
 import { Queue, type JobsOptions } from 'bullmq';
 import IORedis, { type Redis } from 'ioredis';
 import type { StreamEvent } from '@edura/shared';
-import { loadEnv } from '@edura/db';
+import { domainEvents, getDb, loadEnv } from '@edura/db';
 
 /** Queue names and job payloads (worker = consumer, api = producer). */
 export const QUEUES = { ingest: 'ingest', grid: 'grid', agent: 'agent', contract: 'contract', watch: 'watch', chronology: 'chronology', intake: 'intake',
   research: 'research', citecheck: 'citecheck', precedent: 'precedent', dms: 'dms', channels: 'channels',
   graph: 'graph', eval: 'eval', siem: 'siem', mail: 'mail',
+  webhooks: 'webhooks', reembed: 'reembed',
 } as const;
 export interface IngestJob { fileId: string }
 /** Run the given cells (or all pending cells of the grid when cellIds is omitted). */
@@ -38,6 +39,13 @@ export interface EvalJob { action: 'run' | 'batch_poll'; runId: string }
 export interface SiemJob { destinationId: string }
 /** Phase 5 — Mailboxes: `sync` a mailbox's recent threads; `file` a thread into a matter or project. */
 export interface MailJob { action: 'sync' | 'file'; connectionId: string; filingId?: string }
+/**
+ * Phase 6 — Webhooks: `fanout` creates one delivery per matching endpoint for a domain event; `deliver` sends one
+ * delivery (retries are scheduled by the handler with nextAttemptAt, not by BullMQ attempts).
+ */
+export interface WebhooksJob { action: 'fanout' | 'deliver'; eventId?: string; deliveryId?: string }
+/** Phase 6 — Multilingual: re-embed one file's chunks, or every file of a workspace, with `model`. */
+export interface ReembedJob { action: 'file' | 'workspace'; workspaceId: string; fileId?: string; model: string }
 
 let conn: Redis | null = null;
 function redisUrl(): string {
@@ -91,6 +99,30 @@ export const enqueueGraph = (job: GraphJob) => q(QUEUES.graph).add(job.action, j
 export const enqueueEval = (job: EvalJob) => q(QUEUES.eval).add(job.action, job, { ...defaults, attempts: 1 });
 export const enqueueSiem = (job: SiemJob) => q(QUEUES.siem).add('ship', job, defaults);
 export const enqueueMail = (job: MailJob) => q(QUEUES.mail).add(job.action, job, defaults);
+export const enqueueWebhooks = (job: WebhooksJob, opts: { delayMs?: number } = {}) =>
+  q(QUEUES.webhooks).add(job.action, job, { ...defaults, attempts: 1, ...(opts.delayMs ? { delay: opts.delayMs } : {}) });
+export const enqueueReembed = (job: ReembedJob) => q(QUEUES.reembed).add(job.action, job, { ...defaults, attempts: 2 });
+
+/**
+ * Phase 6 — records a domain event (what webhooks and `/api/v1/events` expose) and queues its webhook fan-out.
+ * Best effort: it never throws, so a failure here can never break the feature that emitted it. Call it after the
+ * state change is persisted. `data` must be a small public summary (ids, status, titles) — never document text.
+ */
+export async function emitDomainEvent(
+  workspaceId: string, type: string, resource: { type: string; id: string }, data: Record<string, unknown> = {},
+): Promise<string | null> {
+  try {
+    const [row] = await getDb().insert(domainEvents)
+      .values({ workspaceId, type, resourceType: resource.type, resourceId: resource.id, data })
+      .returning({ id: domainEvents.id });
+    if (!row) return null;
+    await enqueueWebhooks({ action: 'fanout', eventId: row.id });
+    return row.id;
+  } catch (err) {
+    console.warn(`[events] ${type} not recorded:`, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 
 /** Pub/sub channels for live progress. */
 export const channel = {

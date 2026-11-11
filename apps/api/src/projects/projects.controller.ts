@@ -5,8 +5,7 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  and, asc, desc, eq, files, folders, getDb, grids, ilike, inArray, isNull, or, projects, shares, sql,
-} from '@edura/db';
+  and, asc, desc, eq, files, folders, getDb, grids, ilike, inArray, isNull, or, projects, shares, sql } from '@edura/db';
 import { channel } from '@edura/queue';
 import {
   CreateFolderSchema, CreateProjectSchema, ShareSchema,
@@ -49,7 +48,7 @@ export class ProjectsController {
       fileCount: sql<number>`count(*)::int`,
       readyCount: sql<number>`(count(*) filter (where ${files.status} = 'ready'))::int`,
       sizeBytes: sql<number>`coalesce(sum(${files.sizeBytes}), 0)::float8`,
-    }).from(files).where(inArray(files.projectId, projectIds)).groupBy(files.projectId);
+    }).from(files).where(and(inArray(files.projectId, projectIds), isNull(files.deletedAt))).groupBy(files.projectId); // Phase 7 — C: recycle bin
     for (const r of rows) {
       if (r.projectId) out.set(r.projectId, { fileCount: r.fileCount, readyCount: r.readyCount, sizeBytes: Number(r.sizeBytes) });
     }
@@ -86,7 +85,7 @@ export class ProjectsController {
       viaSpace.size ? inArray(projects.id, [...viaSpace.keys()]) : undefined,
     );
     const rows = (await db.select().from(projects)
-      .where(and(eq(projects.workspaceId, auth.workspace.id), visible))
+      .where(and(eq(projects.workspaceId, auth.workspace.id), isNull(projects.deletedAt), visible)) // Phase 7 — C: recycle bin
       .orderBy(desc(projects.updatedAt))).filter((p) => !walled.has(p.id));
     const stats = await this.stats(rows.map((r) => r.id));
     return rows.map((p) => {
@@ -131,19 +130,16 @@ export class ProjectsController {
   @HttpCode(204)
   async remove(@Auth() auth: AuthContext, @Param('id') id: string): Promise<void> {
     const { project } = await this.access.project(auth, id, 'owner');
+    // Phase 7 — C: soft delete into the recycle bin. The project's files carry the same timestamp so that a restore
+    // brings back exactly those, and every read path hides them meanwhile. The sweep purges after the recycle period.
     const db = getDb();
-    // Remove encrypted originals from storage before the rows cascade away.
-    const rows = await db.select({ id: files.id }).from(files).where(eq(files.projectId, id));
-    for (const f of rows) {
-      await retrieval().deleteFile(f.id).catch((err: Error) => this.logger.warn(`delete file ${f.id}: ${err.message}`));
-    }
-    const gridRows = await db.select({ id: grids.id }).from(grids).where(eq(grids.projectId, id));
-    if (gridRows.length) {
-      await db.delete(shares).where(and(eq(shares.resourceType, 'grid'), inArray(shares.resourceId, gridRows.map((g) => g.id))));
-    }
-    await db.delete(shares).where(and(eq(shares.resourceType, 'project'), eq(shares.resourceId, id)));
-    await db.delete(projects).where(eq(projects.id, id));
-    await this.audit.log(auth, 'project.delete', { type: 'project', id }, { name: project.name, fileCount: rows.length });
+    const at = new Date();
+    const moved = await db.transaction(async (tx) => {
+      await tx.update(projects).set({ deletedAt: at, deletedBy: auth.user.id }).where(eq(projects.id, id));
+      return tx.update(files).set({ deletedAt: at, deletedBy: auth.user.id })
+        .where(and(eq(files.projectId, id), isNull(files.deletedAt))).returning({ id: files.id });
+    });
+    await this.audit.log(auth, 'project.delete', { type: 'project', id }, { name: project.name, fileCount: moved.length, recycled: true });
   }
 
   @Get(':id/folders')
@@ -188,6 +184,7 @@ export class ProjectsController {
     const rows = await getDb().select().from(files)
       .where(and(
         eq(files.projectId, id),
+        isNull(files.deletedAt), // Phase 7 — C: recycle bin
         folderFilter,
         term ? ilike(files.name, `%${term.replace(/[\\%_]/g, '\\$&')}%`) : undefined,
       ))

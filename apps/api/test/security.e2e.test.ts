@@ -174,6 +174,18 @@ describe.skipIf(!ok)('Security e2e', () => {
       expect(res.body.message).not.toContain('123-45-6789');
       const ok2 = await owner.post('/api/assist/improve').send({ content: 'Draft a polite letter' });
       expect(ok2.status).toBe(200);
+
+      // In Assist the refusal arrives on the stream, and the blocked prompt is kept in the thread only redacted.
+      const thread = await owner.post('/api/threads').send({ title: 'DLP block' });
+      expect(thread.status).toBe(201);
+      const sent = await owner.post(`/api/threads/${thread.body.id}/messages`).send({ content: 'Please file SSN 123-45-6789 today', mode: 'answer' });
+      expect(sent.text).toMatch(/"type":"error","message":"Blocked by your workspace's data-loss policy/);
+      const detail = await owner.get(`/api/threads/${thread.body.id}`);
+      const [userMsg, reply] = detail.body.messages as { role: string; content: string }[];
+      expect(userMsg).toMatchObject({ role: 'user' });
+      expect(userMsg!.content).not.toContain('123-45-6789');
+      expect(userMsg!.content).toContain('[SSN_1]');
+      expect(reply!.content).toMatch(/data-loss policy/);
       expect((await owner.put('/api/security/dlp').send({ mode: 'off', detectors: [] })).status).toBe(200);
     });
   });
@@ -392,14 +404,21 @@ describe.skipIf(!ok)('Security e2e', () => {
     it('ships in order with a cursor, then nothing twice (worker handler)', async () => {
       await new Promise((r) => setTimeout(r, 3500)); // let recent audit rows settle past the shipping window
       const worker = await import('../../worker/src/handlers/siem');
+      // A dev worker running against the same database also ships due destinations once a minute, so some events
+      // may already have arrived before this call. Check what the receiver got in total, whoever sent it: real audit
+      // events (not the synthetic test events) arrive in order, starting with the two oldest, and none twice.
+      const auditIds = new Set((await db.getDb().select({ id: db.auditEvents.id }).from(db.auditEvents)
+        .where(db.eq(db.auditEvents.workspaceId, workspaceId))).map((r) => r.id));
       for (const k of ['webhook', 'datadog', 'sentinel'] as const) {
         const before = siem.received[k].length;
         const r = await worker.shipDestination(ids[k]!);
         expect(r).toMatchObject({ ok: true });
-        const got = siem.received[k].slice(before);
-        const actions = got.map((e) => (e.action ?? e.Action) as string);
+        expect(r!.shipped).toBe(siem.received[k].length - before);
+        const real = siem.received[k].filter((e) => auditIds.has((e.id ?? e.EventId) as string));
+        const actions = real.map((e) => (e.action ?? e.Action) as string);
         expect(actions.slice(0, 2)).toEqual(['project.share', 'addin.pair']);
-        expect(r!.shipped).toBe(got.length);
+        const seen = real.map((e) => (e.id ?? e.EventId) as string);
+        expect(new Set(seen).size).toBe(seen.length);
         const again = await worker.shipDestination(ids[k]!);
         expect(again).toMatchObject({ ok: true, shipped: 0 });
       }

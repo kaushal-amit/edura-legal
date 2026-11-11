@@ -1,0 +1,83 @@
+'use client';
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Check, EyeOff, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
+import { formatChronologyDate, type ChronologyFactDTO, type ChronologyInconsistencyDTO, type Citation } from '@edura/shared';
+import { Badge, Button, Card, EmptyState, Select } from '@/components/ui';
+import { api } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import { errText, FactStatusBadge, INCONSISTENCY_META, stripMock } from './shared';
+
+export function InconsistenciesTab({ chronologyId, items, facts, canEdit, onOpenFact, onCite }: {
+  chronologyId: string; items: ChronologyInconsistencyDTO[]; facts: ChronologyFactDTO[]; canEdit: boolean;
+  onOpenFact(id: string): void; onCite(c: Citation, all: Citation[]): void;
+}) {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState<'open' | 'resolved' | 'dismissed' | ''>('open');
+  const byId = new Map(facts.map((f) => [f.id, f]));
+  const update = useMutation({
+    mutationFn: (a: { id: string; status: 'open' | 'resolved' | 'dismissed' }) => api.patch<ChronologyInconsistencyDTO>(`/chronologies/${chronologyId}/inconsistencies/${a.id}`, { status: a.status }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['chronology-inconsistencies', chronologyId] }); void qc.invalidateQueries({ queryKey: ['chronology', chronologyId] }); },
+    onError: (e) => toast.error(errText(e, 'Could not update')),
+  });
+  const shown = items.filter((i) => !status || i.status === status);
+  return (
+    <div className="px-4 py-5 sm:px-6 lg:px-8">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 w-40">
+          <option value="open">Open</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option><option value="">All</option>
+        </Select>
+        <span className="text-xs text-fg-muted">{shown.length} shown · {items.filter((i) => i.status === 'open').length} open</span>
+      </div>
+      {!shown.length ? (
+        <EmptyState icon={<AlertTriangle className="h-8 w-8" />} title={status === 'open' ? 'No open inconsistencies' : 'Nothing here'} description="Conflicting accounts, date mismatches, gaps and new facts that challenge accepted ones are flagged when the chronology is analysed." />
+      ) : (
+        <ul className="space-y-4">
+          {shown.map((inc) => {
+            const meta = INCONSISTENCY_META[inc.kind];
+            const linked = inc.factIds.map((id) => byId.get(id)).filter((f): f is ChronologyFactDTO => !!f);
+            return (
+              <li key={inc.id}>
+                <Card className={cn('p-4', inc.status !== 'open' && 'opacity-75')}>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <Badge tone={meta.tone}>{meta.label}</Badge>
+                    {inc.origin === 'rule' && <Badge>Rule-based</Badge>}
+                    {inc.status !== 'open' && <Badge tone="positive">{inc.status === 'resolved' ? 'Resolved' : 'Dismissed'}</Badge>}
+                    {canEdit && (
+                      <div className="ml-auto flex gap-1">
+                        {inc.status === 'open' ? <>
+                          <Button size="sm" variant="secondary" onClick={() => update.mutate({ id: inc.id, status: 'resolved' })}><Check className="h-3.5 w-3.5" />Resolve</Button>
+                          <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: inc.id, status: 'dismissed' })}><EyeOff className="h-3.5 w-3.5" />Dismiss</Button>
+                        </> : <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: inc.id, status: 'open' })}><RotateCcw className="h-3.5 w-3.5" />Reopen</Button>}
+                      </div>
+                    )}
+                  </div>
+                  <p className="mb-3 text-sm leading-relaxed">{stripMock(inc.explanation).text}</p>
+                  <div className={cn('grid gap-3', linked.length > 1 && 'md:grid-cols-2')}>
+                    {linked.map((f) => (
+                      <div key={f.id} className="rounded-[var(--radius)] border border-border bg-surface-2 p-3">
+                        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-fg-muted">
+                          <span className="font-medium tabular-nums text-fg">{formatChronologyDate(f.dateIso, f.datePrecision)}</span>
+                          <FactStatusBadge value={f.status} />
+                        </div>
+                        <button type="button" onClick={() => onOpenFact(f.id)} className="text-left text-sm leading-snug hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">{stripMock(f.description).text}</button>
+                        {f.citations[0] && (
+                          <button type="button" onClick={() => onCite(f.citations[0]!, f.citations)} className="mt-2 block w-full rounded border-l-2 border-accent pl-2 text-left text-xs italic text-fg-muted hover:text-fg">
+                            “{f.citations[0].quote.slice(0, 280)}{f.citations[0].quote.length > 280 ? '…' : ''}”
+                            <span className="mt-0.5 block not-italic text-fg-subtle">{f.sourceFileName}</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {!linked.length && <p className="text-xs text-fg-muted">The facts behind this inconsistency were deleted.</p>}
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

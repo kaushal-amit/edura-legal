@@ -1,0 +1,229 @@
+import {
+  BadGatewayException, BadRequestException, Body, Controller, HttpCode, HttpException, Logger, Post, UploadedFiles, UseInterceptors,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { asc, eq, getDb, playbookRules, type files } from '@edura/db';
+import { enqueueIngest } from '@edura/queue';
+import {
+  ADDIN_MAX_ATTACHMENT_BYTES, ADDIN_MAX_ATTACHMENTS, ADDIN_MAX_TEXT_CHARS, AddinDraftReplySchema, AddinEmailSchema,
+  AddinPlaybookReviewSchema, AddinSaveEmailSchema, AddinSuggestionsSchema, AddinSummarizeSchema,
+  type AddinDraftReplyDTO, type AddinEmailInput, type AddinEmailSummaryDTO, type AddinPlaybookReviewDTO, type AddinSaveEmailDTO,
+  type AddinSuggestionsDTO, type FileDTO,
+} from '@edura/shared';
+import { AccessService } from '../common/access.service.js';
+import { AuditService } from '../common/audit.service.js';
+import { ai, retrieval } from '../common/lazy.js';
+import { toFileDTO } from '../common/mappers.js';
+import { AllowViewer, Auth, type AuthContext } from '../common/types.js';
+import { UploadFiles, uploadName } from '../common/uploads.js';
+import { ZBody } from '../common/zod.pipe.js';
+import { ContractsService } from '../contracts/contracts.service.js';
+import { buildAddinEml, emlFileName } from './eml.js';
+
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+/** Multipart text fields arrive as strings; treat '', 'null' and 'undefined' as absent. */
+function field(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const t = v.trim();
+  return t && t !== 'null' && t !== 'undefined' ? t : undefined;
+}
+
+function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
+  const r = schema.safeParse(value ?? {});
+  if (!r.success) {
+    throw new BadRequestException(r.error.issues.map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ') || 'Validation failed');
+  }
+  return r.data;
+}
+
+/** A buffer posing as a multer upload, for the JSON (base64) forms of the endpoints. */
+function asUpload(name: string, mimetype: string, buffer: Buffer): Express.Multer.File {
+  return { originalname: Buffer.from(name, 'utf8').toString('latin1'), mimetype, buffer, size: buffer.length } as Express.Multer.File;
+}
+
+function decodeBase64(b64: string, what: string): Buffer {
+  const clean = b64.replace(/^data:[^,]*,/, '').replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(clean)) throw new BadRequestException(`${what} is not valid base64`);
+  return Buffer.from(clean, 'base64');
+}
+
+/**
+ * Word and Outlook add-in endpoints. The task panes call these with `Authorization: Bearer <token>`
+ * from the pairing flow (see auth/addin-auth.controller.ts); cookies work too. Guests are refused by
+ * the GuestGuard (no /addin route is on their allow-list).
+ */
+@Controller('addin')
+export class AddinController {
+  private readonly logger = new Logger('Addin');
+
+  constructor(
+    private readonly access: AccessService,
+    private readonly audit: AuditService,
+    private readonly contractsSvc: ContractsService,
+  ) {}
+
+  private ctx(auth: AuthContext) {
+    return { workspaceId: auth.workspace.id, userId: auth.user.id, allowedModelTiers: auth.workspace.settings?.allowedModelTiers };
+  }
+
+  private modelFailure(e: unknown, what: string): never {
+    if (e instanceof HttpException) throw e;
+    this.logger.error(`${what} failed: ${(e as Error).stack ?? e}`);
+    throw new BadGatewayException(`The assistant could not ${what}. Please try again.`);
+  }
+
+  // ───────────────────────── Word ─────────────────────────
+
+  /** Edit suggestions for the document or the selection. Read-only (nothing is stored), so viewers may use it. */
+  @AllowViewer()
+  @Post('word/suggestions')
+  @HttpCode(200)
+  async suggestions(@Auth() auth: AuthContext, @ZBody(AddinSuggestionsSchema) body: z.infer<typeof AddinSuggestionsSchema>): Promise<AddinSuggestionsDTO> {
+    let playbook: { name: string; rules: { title: string; standardPosition: string; fallbackPositions: string[]; redFlags: string[]; guidance: string }[] } | null = null;
+    if (body.playbookId) {
+      const p = await this.contractsSvc.playbook(auth, body.playbookId, 'view');
+      const rules = await getDb().select().from(playbookRules).where(eq(playbookRules.playbookId, p.id)).orderBy(asc(playbookRules.ordinal));
+      playbook = {
+        name: p.name,
+        rules: rules.map((r) => ({
+          title: r.title, standardPosition: r.standardPosition, fallbackPositions: r.fallbackPositions ?? [], redFlags: r.redFlags ?? [], guidance: r.guidance,
+        })),
+      };
+    }
+    try {
+      return await ai().suggestAddinEdits({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook });
+    } catch (e) {
+      this.modelFailure(e, 'suggest edits');
+    }
+  }
+
+  /**
+   * Review the open document against a playbook: stores the file, creates a contract (version 1) and
+   * starts the Contracts review, exactly as POST /api/contracts with autoReview does. The pane then polls
+   * GET /api/contracts/:id. multipart: `files` (the .docx) + `playbookId` (+ `projectId`); or JSON
+   * `{fileName, docxBase64 | text, playbookId, projectId?}`.
+   */
+  @Post('word/playbook-review')
+  @UseInterceptors(UploadFiles())
+  async playbookReview(
+    @Auth() auth: AuthContext,
+    @UploadedFiles() uploaded: Express.Multer.File[] | undefined,
+    @Body() raw: Record<string, unknown>,
+  ): Promise<AddinPlaybookReviewDTO> {
+    let upload: Express.Multer.File;
+    let playbookId: string | undefined;
+    let projectId: string | null = null;
+    if (uploaded?.length) {
+      if (uploaded.length > 1) throw new BadRequestException('Send one document');
+      upload = uploaded[0]!;
+      playbookId = field(raw.playbookId);
+      projectId = field(raw.projectId) ?? null;
+      if (!playbookId) throw new BadRequestException('Choose a playbook');
+      parse(z.string().uuid(), playbookId);
+    } else {
+      const body = parse(AddinPlaybookReviewSchema, raw);
+      playbookId = body.playbookId;
+      projectId = body.projectId ?? null;
+      const name = body.fileName.replace(/[\\/]/g, ' ').trim();
+      upload = body.docxBase64
+        ? asUpload(/\.docx$/i.test(name) ? name : `${name.replace(/\.[a-z0-9]{1,5}$/i, '')}.docx`, DOCX_MIME, decodeBase64(body.docxBase64, 'docxBase64'))
+        : asUpload(`${name.replace(/\.[a-z0-9]{1,5}$/i, '')}.txt`, 'text/plain', Buffer.from(body.text!, 'utf8'));
+    }
+    // Same path as POST /contracts: project access, storage, detection, contract + version 1, audit, review.
+    const created = await this.contractsSvc.createFromUpload(auth, upload, {
+      playbookId, projectId: projectId ? parse(z.string().uuid(), projectId) : null,
+      autoReview: true, source: 'word-addin', versionNote: 'Sent from the Word add-in',
+    });
+    return { contractId: created.contractId, fileId: created.fileId };
+  }
+
+  // ───────────────────────── Outlook ─────────────────────────
+
+  @AllowViewer()
+  @Post('outlook/summarize')
+  @HttpCode(200)
+  async summarize(@Auth() auth: AuthContext, @ZBody(AddinSummarizeSchema) body: z.infer<typeof AddinSummarizeSchema>): Promise<AddinEmailSummaryDTO> {
+    try {
+      return await ai().summarizeAddinEmail({ ...this.ctx(auth), email: body.email });
+    } catch (e) {
+      this.modelFailure(e, 'summarise this email');
+    }
+  }
+
+  /** A reply draft grounded in Vault projects the caller can read. Nothing is stored or sent. */
+  @AllowViewer()
+  @Post('outlook/draft-reply')
+  @HttpCode(200)
+  async draftReply(@Auth() auth: AuthContext, @ZBody(AddinDraftReplySchema) body: z.infer<typeof AddinDraftReplySchema>): Promise<AddinDraftReplyDTO> {
+    const projectIds = [...new Set(body.projectIds)];
+    for (const id of projectIds) await this.access.project(auth, id, 'view');
+    try {
+      return await ai().draftAddinReply({ ...this.ctx(auth), email: body.email, instruction: body.instruction ?? null, projectIds });
+    } catch (e) {
+      this.modelFailure(e, 'draft a reply');
+    }
+  }
+
+  /**
+   * Save the email (as .eml) and its attachments to a Vault project and ingest them.
+   * multipart: `projectId`, `email` (JSON), attachments in `files`; or JSON `{projectId, email, attachments}`.
+   */
+  @Post('outlook/save')
+  @UseInterceptors(UploadFiles())
+  async saveEmail(
+    @Auth() auth: AuthContext,
+    @UploadedFiles() uploaded: Express.Multer.File[] | undefined,
+    @Body() raw: Record<string, unknown>,
+  ): Promise<AddinSaveEmailDTO> {
+    let projectId: string;
+    let email: AddinEmailInput;
+    let attachments: Express.Multer.File[];
+    if (typeof raw.email === 'string') {
+      projectId = parse(z.string().uuid(), field(raw.projectId));
+      let json: unknown;
+      try { json = JSON.parse(raw.email); } catch { throw new BadRequestException('email: must be JSON'); }
+      email = parse(AddinEmailSchema, json);
+      attachments = uploaded ?? [];
+    } else {
+      const body = parse(AddinSaveEmailSchema, raw);
+      projectId = body.projectId;
+      email = body.email;
+      attachments = body.attachments.map((a) => asUpload(a.name, 'application/octet-stream', decodeBase64(a.contentBase64, a.name)));
+    }
+    if (attachments.length > ADDIN_MAX_ATTACHMENTS) throw new BadRequestException(`Save at most ${ADDIN_MAX_ATTACHMENTS} attachments at once`);
+    if (email.body.length > ADDIN_MAX_TEXT_CHARS) throw new BadRequestException('The email is too long');
+    await this.access.project(auth, projectId, 'edit');
+
+    const saved: FileDTO[] = [];
+    const skipped: AddinSaveEmailDTO['skipped'] = [];
+    const store = async (name: string, mimeType: string, buffer: Buffer, kind: 'email' | 'attachment'): Promise<void> => {
+      let row: typeof files.$inferSelect;
+      try {
+        row = await retrieval().saveUpload({ workspaceId: auth.workspace.id, userId: auth.user.id, projectId, name, mimeType, buffer });
+      } catch (e) {
+        const err = e as Error & { statusCode?: number };
+        if (err.name === 'UploadValidationError' || err.statusCode === 400) {
+          if (kind === 'email') throw new BadRequestException(err.message);
+          skipped.push({ name, reason: err.message });
+          return;
+        }
+        throw e;
+      }
+      await enqueueIngest({ fileId: row.id }).catch((e: Error) => this.logger.error(`enqueue ingest ${row.id}: ${e.message}`));
+      await this.audit.log(auth, 'file.upload', { type: 'file', id: row.id }, { name: row.name, sizeBytes: row.sizeBytes, projectId, source: 'outlook-addin', kind });
+      saved.push(toFileDTO(row));
+    };
+
+    await store(emlFileName(email.subject), 'message/rfc822', buildAddinEml(email), 'email');
+    for (const a of attachments) {
+      const name = uploadName(a);
+      if (a.buffer.length > ADDIN_MAX_ATTACHMENT_BYTES) {
+        skipped.push({ name, reason: `Larger than ${Math.round(ADDIN_MAX_ATTACHMENT_BYTES / 1048576)} MB` });
+        continue;
+      }
+      await store(name, a.mimetype || 'application/octet-stream', a.buffer, 'attachment');
+    }
+    return { files: saved, skipped };
+  }
+}

@@ -1,0 +1,92 @@
+'use client';
+import { useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+  Bot, BookMarked, Briefcase, CalendarRange, FileSignature, FolderLock, Handshake, Inbox, LineChart, MessagesSquare,
+  MoreHorizontal, Radar, ScanLine, Settings, Workflow, type LucideIcon,
+} from 'lucide-react';
+import { useMe } from '@/lib/hooks';
+import { cn } from '@/lib/utils';
+import { Dialog, DialogContent } from '@/components/ui';
+import { isMobileNavActive, mobileNav, type MobileNavItem } from './mobile-nav';
+
+const ICONS: Record<MobileNavItem['key'], LucideIcon> = {
+  assist: MessagesSquare, vault: FolderLock, matters: Briefcase, scan: ScanLine, spaces: Handshake,
+  workflows: Workflow, agents: Bot, library: BookMarked, contracts: FileSignature, chronologies: CalendarRange,
+  intake: Inbox, watch: Radar, insights: LineChart, settings: Settings,
+};
+
+/** Bottom tab bar for phones (below 768px). Each tab is at least 56px tall. "More" opens the rest of the navigation. */
+export function MobileTabBar() {
+  const me = useMe();
+  const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
+  if (!me.data) return null;
+  const { tabs, more } = mobileNav(me.data.role);
+
+  const tabClass = (active: boolean) => cn(
+    'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium transition-colors',
+    active ? 'text-accent' : 'text-fg-muted hover:text-fg',
+  );
+
+  return (
+    <>
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-surface/85 md:hidden">
+        <ul className="flex items-stretch px-1">
+          {tabs.map((item) => {
+            const Icon = ICONS[item.key];
+            const active = isMobileNavActive(item, pathname);
+            return (
+              <li key={item.key} className="flex min-w-0 flex-1">
+                <Link href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <span className="max-w-full truncate">{item.label}</span>
+                </Link>
+              </li>
+            );
+          })}
+          <li className="flex min-w-0 flex-1">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              onClick={() => setMoreOpen(true)}
+              className={tabClass(more.some((m) => isMobileNavActive(m, pathname)))}
+            >
+              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+              <span>More</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent title="More" className="w-[min(420px,calc(100vw-32px))]">
+          <ul className="flex flex-col gap-0.5">
+            {more.map((item) => {
+              const Icon = ICONS[item.key];
+              const active = isMobileNavActive(item, pathname);
+              return (
+                <li key={item.key}>
+                  <Link
+                    href={item.href}
+                    onClick={() => setMoreOpen(false)}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium',
+                      active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {item.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

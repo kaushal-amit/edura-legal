@@ -1,0 +1,701 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
+import type {
+  IntakeConditionDTO, IntakeFieldDTO, IntakeFieldType, IntakePortalDTO, IntakePriorityLevel,
+  IntakeRouteKind, IntakeRuleDTO, IntakeTypeDTO, PlaybookDTO, WorkflowDTO,
+} from '@edura/shared';
+import {
+  Badge, Button, Card, Checkbox, Dialog, DialogContent, Field, Input, Label, Select, Skeleton, Switch, Textarea,
+} from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { PRIORITY_LABEL, ROUTE_LABEL, conditionFieldLabel } from '@/components/intake/format';
+import { useIntakeMembers, useIntakePortal, useIntakeRules, useIntakeTypes } from '@/components/intake/hooks';
+
+
+const FIELD_TYPES: Array<{ value: IntakeFieldType; label: string }> = [
+  { value: 'text', label: 'Short text' },
+  { value: 'textarea', label: 'Long text' },
+  { value: 'select', label: 'Choice' },
+  { value: 'date', label: 'Date' },
+  { value: 'number', label: 'Number' },
+  { value: 'checkbox', label: 'Yes / no' },
+  { value: 'file', label: 'File upload' },
+];
+
+const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong');
+
+export function IntakeSettingsSection() {
+  return (
+    <div className="space-y-6">
+      <PortalCard />
+      <TypesCard />
+      <RulesCard />
+    </div>
+  );
+}
+
+// ───────────── portal ─────────────
+
+function PortalCard() {
+  const qc = useQueryClient();
+  const portal = useIntakePortal();
+  const [form, setForm] = useState<{ enabled: boolean; slug: string; title: string; intro: string; domains: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (portal.data && !form) setForm(toForm(portal.data));
+  }, [portal.data, form]);
+
+  const save = async () => {
+    if (!form) return;
+    setBusy(true);
+    try {
+      const saved = await api.put<IntakePortalDTO>('/intake/portal', {
+        enabled: form.enabled,
+        slug: form.slug.trim(),
+        title: form.title.trim(),
+        intro: form.intro.trim(),
+        allowedDomains: form.domains.split(/[\s,]+/).map((d) => d.trim().toLowerCase()).filter(Boolean),
+      });
+      setForm(toForm(saved));
+      await qc.invalidateQueries({ queryKey: ['intake', 'portal'] });
+      toast.success('Portal saved');
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const link = form ? `${typeof window === 'undefined' ? '' : window.location.origin}/portal/${form.slug.trim()}` : '';
+
+  return (
+    <Card className="p-5">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h3 className="font-display text-lg">Public request portal</h3>
+        {form && <Badge tone={form.enabled ? 'positive' : 'neutral'}>{form.enabled ? 'On' : 'Off'}</Badge>}
+      </div>
+      <p className="mb-4 text-sm text-fg-muted">Lets people without a seat send a request to Legal and follow it by a private link. No email is sent; the link is the only way back.</p>
+      {!form ? <Skeleton className="h-40 w-full" /> : (
+        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <div className="flex items-center justify-between gap-3 sm:col-span-2">
+            <Label htmlFor="portal-enabled" className="text-sm text-fg">Accept requests through the portal</Label>
+            <Switch id="portal-enabled" checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
+          </div>
+          <Field label="Link name" htmlFor="portal-slug" hint="Letters, numbers and single hyphens.">
+            <Input id="portal-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} maxLength={60} />
+          </Field>
+          <Field label="Public link" htmlFor="portal-link">
+            <div className="flex gap-2">
+              <Input id="portal-link" readOnly value={link} className="font-mono text-xs" />
+              <Button type="button" variant="secondary" aria-label="Copy the public link" onClick={() => {
+                void navigator.clipboard?.writeText(link).then(() => toast.success('Link copied'), () => toast.error('Could not copy the link'));
+              }}>
+                <Copy className="h-4 w-4" aria-hidden />
+              </Button>
+            </div>
+          </Field>
+          <Field label="Title" htmlFor="portal-title">
+            <Input id="portal-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} />
+          </Field>
+          <Field label="Allowed email domains" htmlFor="portal-domains" hint="Leave empty to accept any address. One domain per line or comma-separated.">
+            <Textarea id="portal-domains" rows={2} value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} placeholder="client.example.com" />
+          </Field>
+          <Field label="Introduction" htmlFor="portal-intro" className="sm:col-span-2">
+            <Textarea id="portal-intro" rows={2} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} maxLength={1000} />
+          </Field>
+          <div className="sm:col-span-2 flex justify-end">
+            <Button type="submit" loading={busy}>Save portal</Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
+function toForm(p: IntakePortalDTO) {
+  return { enabled: p.enabled, slug: p.slug, title: p.title, intro: p.intro, domains: p.allowedDomains.join('\n') };
+}
+
+// ───────────── request types ─────────────
+
+interface TypeForm {
+  name: string;
+  description: string;
+  public: boolean;
+  active: boolean;
+  slaHours: string;
+  sortOrder: string;
+  routeKind: IntakeRouteKind;
+  workflowId: string;
+  playbookId: string;
+  autoRun: boolean;
+  defaultAssigneeId: string;
+  defaultReviewerId: string;
+  fields: FieldDraft[];
+}
+
+interface FieldDraft {
+  key: string;
+  label: string;
+  type: IntakeFieldType;
+  required: boolean;
+  options: string;
+  help: string;
+}
+
+function blankType(): TypeForm {
+  return {
+    name: '', description: '', public: true, active: true, slaHours: '', sortOrder: '0',
+    routeKind: 'lawyer', workflowId: '', playbookId: '', autoRun: false, defaultAssigneeId: '', defaultReviewerId: '',
+    fields: [],
+  };
+}
+
+function typeToForm(t: IntakeTypeDTO): TypeForm {
+  return {
+    name: t.name, description: t.description, public: t.public, active: t.active,
+    slaHours: t.slaHours ? String(t.slaHours) : '', sortOrder: String(t.sortOrder),
+    routeKind: t.route.kind, workflowId: t.route.workflowId ?? '', playbookId: t.route.playbookId ?? '', autoRun: t.route.autoRun,
+    defaultAssigneeId: t.defaultAssigneeId ?? '', defaultReviewerId: t.defaultReviewerId ?? '',
+    fields: t.fields.map((f) => ({ key: f.key, label: f.label, type: f.type, required: f.required, options: (f.options ?? []).join('\n'), help: f.help ?? '' })),
+  };
+}
+
+/** A stable key from a label, unique among the other fields. Existing keys never change. */
+function keyFor(label: string, taken: Set<string>): string {
+  let base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36) || 'field';
+  if (!/^[a-z]/.test(base)) base = `f_${base}`;
+  let key = base;
+  for (let i = 2; taken.has(key); i++) key = `${base}_${i}`.slice(0, 40);
+  return key;
+}
+
+function TypesCard() {
+  const qc = useQueryClient();
+  const types = useIntakeTypes();
+  const [editing, setEditing] = useState<IntakeTypeDTO | 'new' | null>(null);
+
+  const remove = async (t: IntakeTypeDTO) => {
+    if (!window.confirm(`Delete the "${t.name}" type? Its requests stay, without a type.`)) return;
+    try {
+      await api.del(`/intake/types/${t.id}`);
+      toast.success('Type deleted');
+      await qc.invalidateQueries({ queryKey: ['intake'] });
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  };
+
+  return (
+    <Card className="p-5">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h3 className="font-display text-lg">Request types</h3>
+        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />New type</Button>
+      </div>
+      <p className="mb-4 text-sm text-fg-muted">What people can ask for, the details each needs, and where the request goes once triaged.</p>
+      {types.isLoading ? <Skeleton className="h-32 w-full" /> : (
+        <ul className="divide-y divide-border">
+          {(types.data ?? []).map((t) => (
+            <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{t.name}</span>
+                  {!t.active && <Badge>Inactive</Badge>}
+                  {!t.public && <Badge>Internal only</Badge>}
+                </div>
+                <div className="text-xs text-fg-muted">
+                  {ROUTE_LABEL[t.route.kind]}{t.slaHours ? ` · ${t.slaHours}h target` : ''} · {t.fields.length} {t.fields.length === 1 ? 'field' : 'fields'} · {t.openCount} open
+                </div>
+              </div>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="secondary" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</Button>
+                <Button size="sm" variant="ghost" onClick={() => void remove(t)} aria-label={`Delete ${t.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <TypeDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          type={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </Card>
+  );
+}
+
+function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const members = useIntakeMembers();
+  const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
+  const playbooks = useQuery({ queryKey: ['playbooks'], queryFn: () => api.get<PlaybookDTO[]>('/playbooks') });
+  const [form, setForm] = useState<TypeForm>(() => (type ? typeToForm(type) : blankType()));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const setField = (i: number, patch: Partial<FieldDraft>) => setForm((f) => ({ ...f, fields: f.fields.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const move = (i: number, d: -1 | 1) => setForm((f) => {
+    const next = [...f.fields];
+    const j = i + d;
+    if (j < 0 || j >= next.length) return f;
+    [next[i], next[j]] = [next[j]!, next[i]!];
+    return { ...f, fields: next };
+  });
+
+  const save = async () => {
+    setErr(null);
+    if (!form.name.trim()) { setErr('Give the type a name'); return; }
+    const taken = new Set<string>();
+    const fields: IntakeFieldDTO[] = form.fields.map((f) => {
+      const label = f.label.trim();
+      const key = f.key || keyFor(label, taken);
+      taken.add(key);
+      const base: IntakeFieldDTO = { key, label, type: f.type, required: f.required };
+      if (f.type === 'select') base.options = f.options.split('\n').map((o) => o.trim()).filter(Boolean);
+      if (f.help.trim()) base.help = f.help.trim();
+      return base;
+    });
+    if (fields.some((f) => !f.label)) { setErr('Every field needs a label'); return; }
+    const route = {
+      kind: form.routeKind,
+      ...(form.workflowId && form.routeKind === 'agent' ? { workflowId: form.workflowId } : {}),
+      ...(form.playbookId && form.routeKind === 'contract_review' ? { playbookId: form.playbookId } : {}),
+      autoRun: form.routeKind === 'agent' ? form.autoRun : false,
+    };
+    const body = {
+      name: form.name.trim(),
+      description: form.description.trim(),
+      public: form.public,
+      active: form.active,
+      slaHours: form.slaHours ? Number(form.slaHours) : null,
+      sortOrder: Number(form.sortOrder) || 0,
+      fields,
+      route,
+      defaultAssigneeId: form.defaultAssigneeId || null,
+      defaultReviewerId: form.defaultReviewerId || null,
+    };
+    setBusy(true);
+    try {
+      if (type) await api.patch(`/intake/types/${type.id}`, body);
+      else await api.post('/intake/types', body);
+      toast.success(type ? 'Type saved' : 'Type created');
+      await qc.invalidateQueries({ queryKey: ['intake'] });
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent title={type ? `Edit ${type.name}` : 'New request type'} description="Fields are what the requester answers. Anything required that is missing is asked for by triage." className="max-w-3xl">
+        <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Name" htmlFor="type-name">
+              <Input id="type-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
+            </Field>
+            <Field label="Sort order" htmlFor="type-sort" hint="Lower numbers appear first.">
+              <Input id="type-sort" type="number" min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
+            </Field>
+            <Field label="Description" htmlFor="type-desc" className="sm:col-span-2" hint="Shown to requesters on the portal.">
+              <Textarea id="type-desc" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            </Field>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="type-public" className="text-sm text-fg">Offer on the public portal</Label>
+              <Switch id="type-public" checked={form.public} onCheckedChange={(v) => setForm({ ...form, public: v })} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="type-active" className="text-sm text-fg">Active</Label>
+              <Switch id="type-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
+            </div>
+            <Field label="Target turnaround (hours)" htmlFor="type-sla" hint="Requests past it are escalated to urgent.">
+              <Input id="type-sla" type="number" min={1} value={form.slaHours} onChange={(e) => setForm({ ...form, slaHours: e.target.value })} />
+            </Field>
+          </div>
+
+          <fieldset className="space-y-3 rounded-lg border border-border p-4">
+            <legend className="px-1 text-sm font-medium">Where it goes once triaged</legend>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Route" htmlFor="type-route">
+                <Select id="type-route" value={form.routeKind} onChange={(e) => setForm({ ...form, routeKind: e.target.value as IntakeRouteKind })}>
+                  <option value="lawyer">{ROUTE_LABEL.lawyer} (assign and notify)</option>
+                  <option value="agent">{ROUTE_LABEL.agent} (approved workflow)</option>
+                  <option value="contract_review">{ROUTE_LABEL.contract_review} (attached contract)</option>
+                </Select>
+              </Field>
+              {form.routeKind === 'agent' && (
+                <Field label="Workflow" htmlFor="type-workflow">
+                  <Select id="type-workflow" value={form.workflowId} onChange={(e) => setForm({ ...form, workflowId: e.target.value })}>
+                    <option value="">Choose a workflow…</option>
+                    {(workflows.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                  </Select>
+                </Field>
+              )}
+              {form.routeKind === 'contract_review' && (
+                <Field label="Playbook" htmlFor="type-playbook" hint="Without one, the contract is stored and not reviewed automatically.">
+                  <Select id="type-playbook" value={form.playbookId} onChange={(e) => setForm({ ...form, playbookId: e.target.value })}>
+                    <option value="">No playbook</option>
+                    {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </Select>
+                </Field>
+              )}
+              {form.routeKind === 'agent' && (
+                <div className="flex items-center gap-2.5 self-end">
+                  <Checkbox id="type-autorun" checked={form.autoRun} onCheckedChange={(v) => setForm({ ...form, autoRun: v === true })} />
+                  <Label htmlFor="type-autorun" className="text-sm text-fg">Start the run without waiting for approval</Label>
+                </div>
+              )}
+              <Field label="Default owner" htmlFor="type-owner">
+                <Select id="type-owner" value={form.defaultAssigneeId} onChange={(e) => setForm({ ...form, defaultAssigneeId: e.target.value })}>
+                  <option value="">No default</option>
+                  {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Default reviewer" htmlFor="type-reviewer">
+                <Select id="type-reviewer" value={form.defaultReviewerId} onChange={(e) => setForm({ ...form, defaultReviewerId: e.target.value })}>
+                  <option value="">No default</option>
+                  {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </Select>
+              </Field>
+            </div>
+          </fieldset>
+
+          <fieldset className="space-y-3">
+            <div className="flex items-center justify-between">
+              <legend className="text-sm font-medium">Fields</legend>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setForm((f) => ({ ...f, fields: [...f.fields, { key: '', label: '', type: 'text', required: false, options: '', help: '' }] }))}>
+                <Plus className="h-3.5 w-3.5" aria-hidden />Add field
+              </Button>
+            </div>
+            {form.fields.length === 0 && <p className="text-sm text-fg-muted">No fields. Requesters will only give a title and details.</p>}
+            <ol className="space-y-3">
+              {form.fields.map((f, i) => (
+                <li key={i} className="rounded-lg border border-border p-3">
+                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
+                    <Field label={`Label ${i + 1}`} htmlFor={`field-label-${i}`}>
+                      <Input id={`field-label-${i}`} value={f.label} onChange={(e) => setField(i, { label: e.target.value })} maxLength={120} />
+                    </Field>
+                    <Field label="Type" htmlFor={`field-type-${i}`}>
+                      <Select id={`field-type-${i}`} value={f.type} onChange={(e) => setField(i, { type: e.target.value as IntakeFieldType })}>
+                        {FIELD_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </Select>
+                    </Field>
+                  </div>
+                  {f.type === 'select' && (
+                    <Field label="Options (one per line)" htmlFor={`field-opts-${i}`} className="mt-3">
+                      <Textarea id={`field-opts-${i}`} rows={3} value={f.options} onChange={(e) => setField(i, { options: e.target.value })} />
+                    </Field>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <label className="flex items-center gap-2 text-sm">
+                      <Checkbox checked={f.required} onCheckedChange={(v) => setField(i, { required: v === true })} aria-label={`${f.label || 'Field'} is required`} />
+                      Required
+                    </label>
+                    <div className="flex gap-1">
+                      <Button type="button" size="icon" variant="ghost" aria-label="Move field up" onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label="Move field down" onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label="Remove field" onClick={() => setForm((x) => ({ ...x, fields: x.fields.filter((_, j) => j !== i) }))}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </fieldset>
+
+          {err && <p role="alert" className="text-sm text-negative">{err}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="submit" loading={busy}>Save type</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ───────────── routing rules ─────────────
+
+interface ConditionForm { field: string; op: IntakeConditionDTO['op']; value: string }
+
+interface RuleForm {
+  name: string;
+  typeId: string;
+  priority: string;
+  active: boolean;
+  conditions: ConditionForm[];
+  assigneeId: string;
+  reviewerId: string;
+  setPriority: '' | IntakePriorityLevel;
+  routeKind: '' | IntakeRouteKind;
+  escalateTo: string[];
+}
+
+const OPS: Array<{ value: IntakeConditionDTO['op']; label: string }> = [
+  { value: 'equals', label: 'is' },
+  { value: 'not_equals', label: 'is not' },
+  { value: 'contains', label: 'contains' },
+  { value: 'in', label: 'is one of' },
+  { value: 'gt', label: 'is greater than' },
+  { value: 'lt', label: 'is less than' },
+];
+
+function ruleToForm(r: IntakeRuleDTO): RuleForm {
+  return {
+    name: r.name, typeId: r.typeId ?? '', priority: String(r.priority), active: r.active,
+    conditions: r.conditions.map((c) => ({ field: c.field, op: c.op, value: Array.isArray(c.value) ? c.value.join(', ') : String(c.value) })),
+    assigneeId: r.action.assigneeId ?? '', reviewerId: r.action.reviewerId ?? '', setPriority: r.action.priority ?? '',
+    routeKind: r.action.route?.kind ?? '', escalateTo: r.action.escalateTo,
+  };
+}
+
+function blankRule(): RuleForm {
+  return { name: '', typeId: '', priority: '100', active: true, conditions: [], assigneeId: '', reviewerId: '', setPriority: '', routeKind: '', escalateTo: [] };
+}
+
+function conditionValue(c: ConditionForm): string | number | boolean | string[] {
+  if (c.op === 'in') return c.value.split(',').map((s) => s.trim()).filter(Boolean);
+  if (c.op === 'gt' || c.op === 'lt') return Number(c.value);
+  return c.value.trim();
+}
+
+function ruleSummary(r: IntakeRuleDTO, names: Map<string, string>): string {
+  const when = r.conditions.length
+    ? r.conditions.map((c) => `${conditionFieldLabel(c.field)} ${OPS.find((o) => o.value === c.op)?.label ?? c.op} ${Array.isArray(c.value) ? c.value.join(', ') : String(c.value)}`).join(' and ')
+    : 'always';
+  const then: string[] = [];
+  if (r.action.assigneeId) then.push(`assign to ${names.get(r.action.assigneeId) ?? 'a team member'}`);
+  if (r.action.reviewerId) then.push(`review by ${names.get(r.action.reviewerId) ?? 'a team member'}`);
+  if (r.action.priority) then.push(`priority ${PRIORITY_LABEL[r.action.priority].toLowerCase()}`);
+  if (r.action.route) then.push(`route to ${ROUTE_LABEL[r.action.route.kind].toLowerCase()}`);
+  if (r.action.escalateTo.length) then.push('escalate');
+  return `${when} → ${then.join(', ') || 'no change'}`;
+}
+
+function RulesCard() {
+  const qc = useQueryClient();
+  const rules = useIntakeRules();
+  const types = useIntakeTypes();
+  const members = useIntakeMembers();
+  const [editing, setEditing] = useState<IntakeRuleDTO | 'new' | null>(null);
+  const names = new Map((members.data ?? []).map((m) => [m.id, m.name]));
+
+  const remove = async (r: IntakeRuleDTO) => {
+    if (!window.confirm(`Delete the rule "${r.name}"?`)) return;
+    try {
+      await api.del(`/intake/rules/${r.id}`);
+      toast.success('Rule deleted');
+      await qc.invalidateQueries({ queryKey: ['intake', 'rules'] });
+    } catch (e) {
+      toast.error(errText(e));
+    }
+  };
+
+  return (
+    <Card className="p-5">
+      <div className="mb-1 flex items-center justify-between gap-3">
+        <h3 className="font-display text-lg">Routing rules</h3>
+        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />New rule</Button>
+      </div>
+      <p className="mb-4 text-sm text-fg-muted">Checked in priority order (lowest number first). The first rule that matches decides the owner, priority and route. Type defaults apply when no rule matches.</p>
+      {rules.isLoading ? <Skeleton className="h-24 w-full" /> : !rules.data?.length ? (
+        <p className="text-sm text-fg-muted">No rules yet.</p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {rules.data.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{r.name}</span>
+                  <Badge>#{r.priority}</Badge>
+                  <Badge>{r.typeName ?? 'All types'}</Badge>
+                  {!r.active && <Badge>Off</Badge>}
+                </div>
+                <p className="mt-1 text-xs text-fg-muted">{ruleSummary(r, names)}</p>
+              </div>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="secondary" onClick={() => setEditing(r)} aria-label={`Edit rule ${r.name}`}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</Button>
+                <Button size="sm" variant="ghost" onClick={() => void remove(r)} aria-label={`Delete rule ${r.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {editing && (
+        <RuleDialog
+          key={editing === 'new' ? 'new' : editing.id}
+          rule={editing === 'new' ? null : editing}
+          types={types.data ?? []}
+          members={members.data ?? []}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </Card>
+  );
+}
+
+function RuleDialog({
+  rule, types, members, onClose,
+}: { rule: IntakeRuleDTO | null; types: IntakeTypeDTO[]; members: Array<{ id: string; name: string }>; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState<RuleForm>(() => (rule ? ruleToForm(rule) : blankRule()));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const fieldOptions = ['type', 'priority', 'title', 'requester.email', 'requester.domain'];
+  const typeFields = types.find((t) => t.id === form.typeId)?.fields ?? [];
+
+  const setCond = (i: number, patch: Partial<ConditionForm>) => setForm((f) => ({ ...f, conditions: f.conditions.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+
+  const save = async () => {
+    setErr(null);
+    if (!form.name.trim()) { setErr('Give the rule a name'); return; }
+    const priority = Number(form.priority);
+    if (!Number.isInteger(priority) || priority < 0) { setErr('Priority must be a whole number, lowest first'); return; }
+    const conditions = form.conditions.filter((c) => c.field.trim());
+    const body = {
+      name: form.name.trim(),
+      typeId: form.typeId || null,
+      priority,
+      active: form.active,
+      conditions: conditions.map((c) => ({ field: c.field.trim(), op: c.op, value: conditionValue(c) })),
+      action: {
+        assigneeId: form.assigneeId || null,
+        reviewerId: form.reviewerId || null,
+        ...(form.setPriority ? { priority: form.setPriority } : {}),
+        ...(form.routeKind ? { route: { kind: form.routeKind } } : {}),
+        escalateTo: form.escalateTo,
+      },
+    };
+    setBusy(true);
+    try {
+      if (rule) await api.patch(`/intake/rules/${rule.id}`, body);
+      else await api.post('/intake/rules', body);
+      toast.success(rule ? 'Rule saved' : 'Rule created');
+      await qc.invalidateQueries({ queryKey: ['intake', 'rules'] });
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
+      <DialogContent title={rule ? `Edit ${rule.name}` : 'New routing rule'} className="max-w-2xl">
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field label="Name" htmlFor="rule-name" className="sm:col-span-2">
+              <Input id="rule-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
+            </Field>
+            <Field label="Priority" htmlFor="rule-priority" hint="Lower runs first.">
+              <Input id="rule-priority" type="number" min={0} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />
+            </Field>
+            <Field label="Applies to" htmlFor="rule-type">
+              <Select id="rule-type" value={form.typeId} onChange={(e) => setForm({ ...form, typeId: e.target.value })}>
+                <option value="">All types</option>
+                {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Select>
+            </Field>
+            <div className="flex items-center justify-between gap-3 self-end">
+              <Label htmlFor="rule-active" className="text-sm text-fg">Active</Label>
+              <Switch id="rule-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
+            </div>
+          </div>
+
+          <fieldset className="space-y-3 rounded-lg border border-border p-4">
+            <legend className="px-1 text-sm font-medium">When all of these are true</legend>
+            {form.conditions.length === 0 && <p className="text-xs text-fg-muted">No conditions: the rule applies to every request it covers.</p>}
+            {form.conditions.map((c, i) => (
+              <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1.2fr)_150px_minmax(0,1fr)_auto]">
+                <Input
+                  aria-label={`Condition ${i + 1} field`}
+                  list={`rule-fields-${i}`}
+                  value={c.field}
+                  placeholder="requester.domain or answers.key"
+                  onChange={(e) => setCond(i, { field: e.target.value })}
+                />
+                <datalist id={`rule-fields-${i}`}>
+                  {[...fieldOptions, ...typeFields.map((f) => `answers.${f.key}`)].map((o) => <option key={o} value={o} />)}
+                </datalist>
+                <Select aria-label={`Condition ${i + 1} operator`} value={c.op} onChange={(e) => setCond(i, { op: e.target.value as IntakeConditionDTO['op'] })}>
+                  {OPS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </Select>
+                <Input
+                  aria-label={`Condition ${i + 1} value`}
+                  value={c.value}
+                  placeholder={c.op === 'in' ? 'Comma-separated' : 'Value'}
+                  onChange={(e) => setCond(i, { value: e.target.value })}
+                />
+                <Button type="button" size="icon" variant="ghost" aria-label={`Remove condition ${i + 1}`} onClick={() => setForm((f) => ({ ...f, conditions: f.conditions.filter((_, j) => j !== i) }))}>
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                </Button>
+              </div>
+            ))}
+            <Button type="button" size="sm" variant="secondary" onClick={() => setForm((f) => ({ ...f, conditions: [...f.conditions, { field: 'requester.domain', op: 'equals', value: '' }] }))}>
+              <Plus className="h-3.5 w-3.5" aria-hidden />Add condition
+            </Button>
+          </fieldset>
+
+          <fieldset className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-medium">Then</legend>
+            <Field label="Assign to" htmlFor="rule-assignee">
+              <Select id="rule-assignee" value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>
+                <option value="">Leave as is</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Reviewer" htmlFor="rule-reviewer">
+              <Select id="rule-reviewer" value={form.reviewerId} onChange={(e) => setForm({ ...form, reviewerId: e.target.value })}>
+                <option value="">Leave as is</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Set priority" htmlFor="rule-setpriority">
+              <Select id="rule-setpriority" value={form.setPriority} onChange={(e) => setForm({ ...form, setPriority: e.target.value as '' | IntakePriorityLevel })}>
+                <option value="">Leave as is</option>
+                {(Object.keys(PRIORITY_LABEL) as IntakePriorityLevel[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+              </Select>
+            </Field>
+            <Field label="Route to" htmlFor="rule-route" hint="Uses the type's workflow or playbook.">
+              <Select id="rule-route" value={form.routeKind} onChange={(e) => setForm({ ...form, routeKind: e.target.value as '' | IntakeRouteKind })}>
+                <option value="">Leave as is</option>
+                <option value="lawyer">{ROUTE_LABEL.lawyer}</option>
+                <option value="agent">{ROUTE_LABEL.agent}</option>
+                <option value="contract_review">{ROUTE_LABEL.contract_review}</option>
+              </Select>
+            </Field>
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-1.5 text-xs font-medium text-fg-muted">Also escalate to</legend>
+              <div className="flex flex-wrap gap-3">
+                {members.map((m) => (
+                  <label key={m.id} className="flex items-center gap-2 text-sm">
+                    <Checkbox
+                      checked={form.escalateTo.includes(m.id)}
+                      onCheckedChange={(v) => setForm((f) => ({ ...f, escalateTo: v === true ? [...f.escalateTo, m.id] : f.escalateTo.filter((x) => x !== m.id) }))}
+                    />
+                    {m.name}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </fieldset>
+
+          {err && <p role="alert" className="text-sm text-negative">{err}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="submit" loading={busy}>Save rule</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+

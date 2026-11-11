@@ -1,0 +1,1 @@
+CREATE INDEX "intake_requests_token_idx" ON "intake_requests" USING btree ("access_token_hash");

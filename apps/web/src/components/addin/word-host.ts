@@ -41,6 +41,15 @@ export function wordFileName(): string {
   return /\.docx?$/i.test(name) ? name.replace(/\.doc$/i, '.docx') : `${name}.docx`;
 }
 
+/**
+ * A per-document key for remembering the pane's thread or review: the document's full URL or path when Word
+ * gives one (two files called "MSA.docx" in different folders stay apart), else its name.
+ */
+export function wordDocumentKey(): string {
+  const url = (window.Office?.context?.document?.url ?? '').trim();
+  return url || wordFileName();
+}
+
 /** The open document as .docx bytes (getFileAsync, sliced). Null when the host cannot export it. */
 export async function readWordDocx(): Promise<Uint8Array | null> {
   const office = window.Office;

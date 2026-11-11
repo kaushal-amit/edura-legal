@@ -218,7 +218,11 @@ function ReplySection({ data }: { data: OutlookEmail }) {
           {draft.citations.length > 0 && (
             <div>
               <p className="mb-1 text-[11.5px] font-semibold text-fg-subtle">Sources (not included in the reply)</p>
-              <CitationList citations={active ? [active, ...draft.citations.filter((c) => c.index !== active.index)] : draft.citations} />
+              <CitationList
+                citations={active ? [active, ...draft.citations.filter((c) => c.index !== active.index)] : draft.citations}
+                onOpen={(c) => (c.target.kind === 'file' ? openInBrowser(`/files/${c.target.fileId}`) : window.open(c.target.url, '_blank', 'noopener'))}
+                openLabel="Open"
+              />
             </div>
           )}
         </div>

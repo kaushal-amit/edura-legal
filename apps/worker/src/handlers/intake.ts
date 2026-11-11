@@ -11,7 +11,7 @@ import { getFileText } from '@edura/retrieval';
 import {
   autoApproveScheduledRun, createContractFromFile, evaluateIntakeRules, intakeAnswerGaps, prepareContractReview, triageIntakeRequest, type IntakeRuleInput,
 } from '@edura/ai';
-import type { IntakeFieldDTO, IntakePriorityLevel, IntakeRouteDTO, IntakeTriageDTO } from '@edura/shared';
+import { intakeDeadline, type IntakeFieldDTO, type IntakePriorityLevel, type IntakeRouteDTO, type IntakeTriageDTO } from '@edura/shared';
 
 const log = pino({ name: 'edura-intake', level: globalThis.process.env.LOG_LEVEL ?? 'info' });
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -28,7 +28,6 @@ const DRAFT_MAX_CHARS = 20_000;
 const TICK_BATCH = 500;
 
 type RequestRow = typeof intakeRequests.$inferSelect;
-type TypeRow = typeof intakeRequestTypes.$inferSelect;
 type Meta = Record<string, unknown> & {
   route?: IntakeRouteDTO;
   escalateTo?: string[];
@@ -301,12 +300,8 @@ async function assignOnly(row: RequestRow): Promise<void> {
 
 // ───────────────────────── tick: SLA escalation and agent follow-up ─────────────────────────
 
-/** The deadline in effect: the explicit due date, else created plus the type's SLA. Pure. */
-export function intakeDeadline(row: { dueAt: Date | null; createdAt: Date }, slaHours: number | null | undefined): Date | null {
-  if (row.dueAt) return new Date(row.dueAt);
-  if (slaHours && slaHours > 0) return new Date(new Date(row.createdAt).getTime() + slaHours * 3_600_000);
-  return null;
-}
+/** The deadline in effect (shared with the API's request DTOs). */
+export { intakeDeadline };
 
 async function escalateOverdue(now: Date): Promise<void> {
   const db = getDb();

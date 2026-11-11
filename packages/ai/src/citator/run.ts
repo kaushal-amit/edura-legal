@@ -15,6 +15,7 @@ import { loadSettings } from '../context.js';
 import { isMockLLM } from '../llm/index.js';
 import { modelFor } from '../routing.js';
 import { checkCitations, type CachedTreatment, type CitatorClient, type TreatmentCache } from './check.js';
+import { queueGraphJob } from '../graph/enqueue.js';
 
 /** Cache over `case_treatments` (shared by all workspaces: it holds public case law only). */
 export function dbTreatmentCache(): TreatmentCache {
@@ -107,6 +108,8 @@ export async function runCiteCheck(checkId: string, opts: RunCiteCheckOptions = 
     metadata: sql`${citeChecks.metadata} || ${JSON.stringify({ tokenConfigured: out.tokenConfigured, notes: out.notes, citingCap: cap, chars: text.length })}::jsonb`,
   }).where(eq(citeChecks.id, checkId));
   await emit({ type: 'citecheck.status', checkId, status: 'done' });
+  // Phase 5 (knowledge graph): record the checked cases and their treatment edges (best effort, queued).
+  if (out.results.some((r) => r.resolution === 'resolved')) void queueGraphJob({ action: 'ingest', workspaceId: row.workspaceId, source: 'citecheck', sourceId: checkId });
   return { results: out.results, notes: out.notes };
 }
 

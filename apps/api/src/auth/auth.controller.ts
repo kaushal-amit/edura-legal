@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import {
-  and, asc, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaces,
+  and, asc, auditEvents, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaces,
 } from '@edura/db';
 import {
   DEFAULT_WORKSPACE_SETTINGS, LoginSchema, SignupSchema, SsoDiscoverSchema,
@@ -106,7 +106,17 @@ export class AuthController {
     const email = body.email.trim().toLowerCase();
     const [user] = await db.select().from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
     const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !user.passwordHash || !ok) throw new UnauthorizedException('Invalid email or password');
+    if (!user || !user.passwordHash || !ok) {
+      // Recorded for the security dashboard (failed sign-ins), in each workspace the account belongs to.
+      if (user) {
+        const ms = await db.select({ ws: memberships.workspaceId }).from(memberships).where(eq(memberships.userId, user.id));
+        await Promise.all(ms.map((m) => db.insert(auditEvents).values({
+          workspaceId: m.ws, userId: user.id, action: 'auth.login', resourceType: 'user', resourceId: user.id,
+          metadata: { outcome: 'failure', reason: 'invalid_password' }, ip: clientIp(req),
+        }).catch(() => undefined)));
+      }
+      throw new UnauthorizedException('Invalid email or password');
+    }
 
     // A pending invitation for this email is accepted on login; the session opens in that workspace.
     let workspaceId: string | null = null;

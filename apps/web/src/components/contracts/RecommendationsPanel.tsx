@@ -73,13 +73,18 @@ export function RecommendationsPanel({ playbookId, canEdit, dirty }: { playbookI
                 <p className="mt-0.5 text-[13px]">{r.proposal}</p>
               </div>
             </div>
-            {r.evidence.examples.length > 0 && (
-              <div className="mt-2 text-xs text-fg-muted">
-                Deals: {r.evidence.examples.map((e, i) => (
-                  <span key={e.contractId}>{i > 0 && ', '}<Link href={`/contracts/${e.contractId}`} className="text-accent hover:underline">{e.contractTitle}</Link></span>
-                ))}
-              </div>
-            )}
+            <div className="mt-2 text-xs text-fg-muted">
+              Based on {r.evidence.count} executed {r.evidence.count === 1 ? 'deal' : 'deals'} in the last 12 months
+              {r.evidence.examples.length > 0 && (
+                <>
+                  {': '}
+                  {r.evidence.examples.map((e, i) => (
+                    <span key={e.contractId}>{i > 0 && ', '}<Link href={`/contracts/${e.contractId}`} className="text-accent hover:underline">{e.contractTitle}</Link></span>
+                  ))}
+                  {r.evidence.count > r.evidence.examples.length && ` and ${r.evidence.count - r.evidence.examples.length} you cannot open`}
+                </>
+              )}
+            </div>
             {canEdit && r.canDecide && (
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button size="sm" disabled={dirty} loading={decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'accept'}

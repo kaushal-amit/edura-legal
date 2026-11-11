@@ -4,8 +4,8 @@ import {
   agentRuns, and, closeDb, eq, files, getDb, gridCells, inArray, loadEnv, lt, ne, threads, workspaces,
 } from '@edura/db';
 import {
-  QUEUES, channel, publish, redisConnection, tryLock, type AgentJob, type ChannelsJob, type ChronologyJob, type CiteCheckJob, type ContractJob, type DmsJob, type GridJob, type IntakeJob, type PrecedentJob,
-  type ResearchJob, type IngestJob, type WatchJob,
+  QUEUES, channel, publish, queuePrefix, redisConnection, tryLock, type AgentJob, type ChannelsJob, type ChronologyJob, type CiteCheckJob, type ContractJob, type DmsJob, type GridJob, type IntakeJob, type PrecedentJob,
+  type ResearchJob, type GraphJob, type EvalJob, type SiemJob, type MailJob, type IngestJob, type WatchJob,
 } from '@edura/queue';
 // Phase 2 handlers (one file per module, owned by that module's agent).
 import * as contractsHandler from './handlers/contracts.js';
@@ -19,12 +19,18 @@ import * as citecheckHandler from './handlers/citecheck.js';
 import * as precedentHandler from './handlers/precedent.js';
 import * as dmsHandler from './handlers/dms.js';
 import * as channelsHandler from './handlers/channels.js';
+import * as graphHandler from './handlers/graph.js';
+import * as evalHandler from './handlers/eval.js';
+import * as siemHandler from './handlers/siem.js';
+import * as mailHandler from './handlers/mail.js';
 import { sweepWorkspace } from './retention.js';
 import { deleteFile, ingestFile } from '@edura/retrieval';
-import { executeAgentRun, planAgentRun, runGridCell, summarizeFile } from '@edura/ai';
+import { executeAgentRun, planAgentRun, registerSecurityHooks, runGridCell, summarizeFile } from '@edura/ai';
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
 
 loadEnv();
+// Same security hooks as the API: customer-managed keys must resolve here too, or ingestion fails closed.
+registerSecurityHooks();
 
 const log = pino({
   name: 'edura-worker',
@@ -203,43 +209,56 @@ async function main(): Promise<void> {
   const connection = redisConnection();
   const workers = [
     attach(new Worker<IngestJob>(QUEUES.ingest, handleIngest, {
-      connection, concurrency: Number(process.env.INGEST_CONCURRENCY ?? 2),
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.INGEST_CONCURRENCY ?? 2),
     }), 'ingest'),
     attach(new Worker<GridJob>(QUEUES.grid, handleGrid, {
-      connection, concurrency: Number(process.env.GRID_JOB_CONCURRENCY ?? 2),
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.GRID_JOB_CONCURRENCY ?? 2),
     }), 'grid'),
     attach(new Worker<AgentJob>(QUEUES.agent, handleAgent, {
-      connection, concurrency: Number(process.env.AGENT_CONCURRENCY ?? 4),
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.AGENT_CONCURRENCY ?? 4),
       lockDuration: 5 * 60 * 1000,
     }), 'agent'),
     attach(new Worker<ContractJob>(QUEUES.contract, contractsHandler.process, {
-      connection, concurrency: Number(process.env.CONTRACT_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.CONTRACT_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
     }), 'contract'),
     attach(new Worker<WatchJob>(QUEUES.watch, watchHandler.process, {
-      connection, concurrency: Number(process.env.WATCH_JOB_CONCURRENCY ?? 2),
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.WATCH_JOB_CONCURRENCY ?? 2),
     }), 'watch'),
     attach(new Worker<ChronologyJob>(QUEUES.chronology, chronologyHandler.process, {
-      connection, concurrency: Number(process.env.CHRONOLOGY_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.CHRONOLOGY_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
     }), 'chronology'),
     attach(new Worker<IntakeJob>(QUEUES.intake, intakeHandler.process, {
-      connection, concurrency: Number(process.env.INTAKE_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.INTAKE_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
     }), 'intake'),
     // Phase 4
     attach(new Worker<ResearchJob>(QUEUES.research, researchHandler.process, {
-      connection, concurrency: Number(process.env.RESEARCH_JOB_CONCURRENCY ?? 2), lockDuration: 15 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.RESEARCH_JOB_CONCURRENCY ?? 2), lockDuration: 15 * 60 * 1000,
     }), 'research'),
     attach(new Worker<CiteCheckJob>(QUEUES.citecheck, citecheckHandler.process, {
-      connection, concurrency: Number(process.env.CITECHECK_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.CITECHECK_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
     }), 'citecheck'),
     attach(new Worker<PrecedentJob>(QUEUES.precedent, precedentHandler.process, {
-      connection, concurrency: Number(process.env.PRECEDENT_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.PRECEDENT_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
     }), 'precedent'),
     attach(new Worker<DmsJob>(QUEUES.dms, dmsHandler.process, {
-      connection, concurrency: Number(process.env.DMS_JOB_CONCURRENCY ?? 2), lockDuration: 15 * 60 * 1000,
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.DMS_JOB_CONCURRENCY ?? 2), lockDuration: 15 * 60 * 1000,
     }), 'dms'),
     attach(new Worker<ChannelsJob>(QUEUES.channels, channelsHandler.process, {
-      connection, concurrency: Number(process.env.CHANNELS_JOB_CONCURRENCY ?? 4),
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.CHANNELS_JOB_CONCURRENCY ?? 4),
     }), 'channels'),
+    // Phase 5
+    attach(new Worker<GraphJob>(QUEUES.graph, graphHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.GRAPH_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+    }), 'graph'),
+    attach(new Worker<EvalJob>(QUEUES.eval, evalHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.EVAL_JOB_CONCURRENCY ?? 1), lockDuration: 30 * 60 * 1000,
+    }), 'eval'),
+    attach(new Worker<SiemJob>(QUEUES.siem, siemHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.SIEM_JOB_CONCURRENCY ?? 2),
+    }), 'siem'),
+    attach(new Worker<MailJob>(QUEUES.mail, mailHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.MAIL_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+    }), 'mail'),
   ];
   log.info({ queues: Object.values(QUEUES) }, 'worker started');
 
@@ -252,6 +271,7 @@ async function main(): Promise<void> {
     contracts: contractsHandler, matters: mattersHandler, schedules: schedulesHandler, watch: watchHandler,
     chronology: chronologyHandler, intake: intakeHandler,
     research: researchHandler, citecheck: citecheckHandler, precedent: precedentHandler, dms: dmsHandler, channels: channelsHandler,
+    graph: graphHandler, eval: evalHandler, siem: siemHandler, mail: mailHandler,
   };
   const runTicks = async () => {
     for (const [name, mod] of Object.entries(tickers)) {

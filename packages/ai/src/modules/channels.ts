@@ -16,8 +16,8 @@ import { and, decryptBytes, encryptBytes, eq, getDb, outboundMessages, sql } fro
 import { enqueueChannels } from '@edura/queue';
 import { workspaceDataKey } from '@edura/retrieval';
 import {
-  CHANNEL_EMAIL_MAX_BODY_CHARS, MAX_FILE_BYTES,
-  type ChannelEmailTransportName, type Citation, type DmsFolderDTO, type DmsProviderName,
+  CHANNEL_EMAIL_MAX_BODY_CHARS, MAX_FILE_BYTES, SUPPORTED_EXTENSIONS,
+  type ChannelEmailTransportName, type Citation, type DmsFolderDTO, type DmsProviderName, type DmsSearchResultDTO,
 } from '@edura/shared';
 import { assertSafeConnectorUrl } from '../connectors/ssrf.js';
 
@@ -678,9 +678,10 @@ export interface DmsRemoteClient {
 export const DMS_MAX_FILES_PER_RUN = 2000;
 export const DMS_MAX_DEPTH = 8;
 
-type Fetcher = (url: string, init?: RequestInit & { raw?: boolean }) => Promise<Response>;
+export type DmsFetcher = (url: string, init?: RequestInit & { raw?: boolean }) => Promise<Response>;
 
-function authedFetcher(tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>): Fetcher {
+/** Bearer-authenticated fetch that refreshes once on a 401. Shared with live-sync.ts (agent L). */
+export function dmsAuthedFetcher(tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>): DmsFetcher {
   return async (url, init = {}) => {
     const { raw, ...rest } = init;
     const go = async (token: string) => fetch(url, {
@@ -694,7 +695,7 @@ function authedFetcher(tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>):
   };
 }
 
-async function jsonOrThrow<T>(res: Response, what: string): Promise<T> {
+export async function dmsJsonOrThrow<T>(res: Response, what: string): Promise<T> {
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new DmsProviderError(`${what} failed (${res.status})${text ? `: ${text.slice(0, 200)}` : ''}`, res.status);
@@ -702,7 +703,7 @@ async function jsonOrThrow<T>(res: Response, what: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function bufferCapped(res: Response, what: string): Promise<Buffer> {
+export async function dmsBufferCapped(res: Response, what: string): Promise<Buffer> {
   if (!res.ok) throw new DmsProviderError(`${what} failed (${res.status})`, res.status);
   const len = Number(res.headers.get('content-length') ?? 0);
   if (len > MAX_FILE_BYTES) throw new DmsProviderError(`${what}: the file is larger than the upload limit`, 413);
@@ -728,10 +729,10 @@ interface DriveFile { id: string; name: string; mimeType: string; parents?: stri
 export class GoogleDriveClient implements DmsRemoteClient {
   readonly provider = 'google_drive' as const;
   private readonly base: string;
-  private readonly f: Fetcher;
+  private readonly f: DmsFetcher;
   constructor(tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>, baseUrl?: string) {
     this.base = trimSlash(baseUrl ?? (env('GOOGLE_DRIVE_API_BASE') || 'https://www.googleapis.com'));
-    this.f = authedFetcher(tokens);
+    this.f = dmsAuthedFetcher(tokens);
   }
 
   private url(path: string, q: Record<string, string> = {}): string {
@@ -741,7 +742,7 @@ export class GoogleDriveClient implements DmsRemoteClient {
   }
 
   async account(): Promise<{ email: string }> {
-    const r = await jsonOrThrow<{ user?: { emailAddress?: string } }>(await this.f(this.url('/about', { fields: 'user(emailAddress,displayName)' })), 'Drive about');
+    const r = await dmsJsonOrThrow<{ user?: { emailAddress?: string } }>(await this.f(this.url('/about', { fields: 'user(emailAddress,displayName)' })), 'Drive about');
     return { email: (r.user?.emailAddress ?? '').toLowerCase() };
   }
 
@@ -755,7 +756,7 @@ export class GoogleDriveClient implements DmsRemoteClient {
         fields: `nextPageToken,files(${DRIVE_FILE_FIELDS})`, pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
       };
       if (pageToken) q.pageToken = pageToken;
-      const r = await jsonOrThrow<{ files?: DriveFile[]; nextPageToken?: string }>(await this.f(this.url('/files', q)), 'Drive files.list');
+      const r = await dmsJsonOrThrow<{ files?: DriveFile[]; nextPageToken?: string }>(await this.f(this.url('/files', q)), 'Drive files.list');
       out.push(...(r.files ?? []));
       pageToken = r.nextPageToken;
     } while (pageToken && out.length < DMS_MAX_FILES_PER_RUN * 2);
@@ -801,7 +802,7 @@ export class GoogleDriveClient implements DmsRemoteClient {
   async sync(folderId: string, cursor: string | null, known: Record<string, string>): Promise<DmsSyncPage> {
     if (!cursor) {
       // Take the start token first so nothing changed during the listing is missed.
-      const start = await jsonOrThrow<{ startPageToken: string }>(await this.f(this.url('/changes/startPageToken', { supportsAllDrives: 'true' })), 'Drive changes.getStartPageToken');
+      const start = await dmsJsonOrThrow<{ startPageToken: string }>(await this.f(this.url('/changes/startPageToken', { supportsAllDrives: 'true' })), 'Drive changes.getStartPageToken');
       const folders: Record<string, string> = {};
       const files = await this.tree(folderId, '', folders);
       return { full: true, files, removedIds: [], removedFolderPaths: [], cursor: start.startPageToken, folders };
@@ -820,7 +821,7 @@ export class GoogleDriveClient implements DmsRemoteClient {
         fields: `nextPageToken,newStartPageToken,changes(fileId,removed,file(${DRIVE_FILE_FIELDS}))`,
       }));
       if (res.status === 404 || res.status === 410) throw new DmsCursorExpiredError();
-      const r = await jsonOrThrow<{ changes?: Array<{ fileId: string; removed?: boolean; file?: DriveFile }>; nextPageToken?: string; newStartPageToken?: string }>(res, 'Drive changes.list');
+      const r = await dmsJsonOrThrow<{ changes?: Array<{ fileId: string; removed?: boolean; file?: DriveFile }>; nextPageToken?: string; newStartPageToken?: string }>(res, 'Drive changes.list');
       for (const c of r.changes ?? []) {
         const f = c.file;
         const isKnownFolder = folders[c.fileId] !== undefined && c.fileId !== folderId;
@@ -851,12 +852,69 @@ export class GoogleDriveClient implements DmsRemoteClient {
     return { full: false, files, removedIds, removedFolderPaths, cursor: next, folders };
   }
 
+  // ─── Phase 5 (agent L): live search, single-file lookup, changes.watch channels ───
+
+  /** Full-text search over the files the user can read (Drive `files.list` with `fullText contains`). */
+  async search(query: string, limit = 25): Promise<DmsSearchResultDTO[]> {
+    const q = query.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const r = await dmsJsonOrThrow<{ files?: DriveFile[] }>(await this.f(this.url('/files', {
+      q: `fullText contains '${q}' and trashed = false and mimeType != '${DRIVE_FOLDER}'`,
+      fields: `files(${DRIVE_FILE_FIELDS})`, pageSize: String(Math.min(50, Math.max(1, limit))),
+      supportsAllDrives: 'true', includeItemsFromAllDrives: 'true',
+    })), 'Drive files.list (search)');
+    return (r.files ?? []).slice(0, limit).map((f) => {
+      const remote = this.toRemote(f, '');
+      const size = f.size ? Number(f.size) : null;
+      const why = dmsImportBlocker(remote?.name ?? f.name, remote ? size : null, !!remote);
+      return {
+        id: f.id, name: remote?.name ?? f.name, mimeType: remote?.mimeType ?? f.mimeType, webUrl: f.webViewLink ?? null,
+        modifiedAt: f.modifiedTime ?? null, size, location: null, importable: !why, reason: why,
+      };
+    });
+  }
+
+  /** One file by id (null for folders and Google types that cannot be exported). */
+  async file(id: string): Promise<DmsRemoteFile | null> {
+    const res = await this.f(this.url(`/files/${encodeURIComponent(id)}`, { fields: DRIVE_FILE_FIELDS, supportsAllDrives: 'true' }));
+    if (res.status === 404) return null;
+    const f = await dmsJsonOrThrow<DriveFile>(res, 'Drive files.get');
+    if (f.trashed) return null;
+    return this.toRemote(f, '');
+  }
+
+  async startPageToken(): Promise<string> {
+    const r = await dmsJsonOrThrow<{ startPageToken: string }>(await this.f(this.url('/changes/startPageToken', { supportsAllDrives: 'true' })), 'Drive changes.getStartPageToken');
+    return r.startPageToken;
+  }
+
+  /** Opens a `changes.watch` web_hook channel (at most one week). */
+  async watchChanges(a: { channelId: string; address: string; token: string; expiresAt: Date; pageToken: string }): Promise<{ resourceId: string; expiresAt: Date }> {
+    const res = await this.f(this.url('/changes/watch', {
+      pageToken: a.pageToken, supportsAllDrives: 'true', includeItemsFromAllDrives: 'true', includeRemoved: 'true',
+    }), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.channelId, type: 'web_hook', address: a.address, token: a.token, expiration: String(a.expiresAt.getTime()) }),
+    });
+    const r = await dmsJsonOrThrow<{ id?: string; resourceId?: string; expiration?: string }>(res, 'Drive changes.watch');
+    if (!r.resourceId) throw new DmsProviderError('Drive changes.watch returned no resourceId', 502);
+    const exp = Number(r.expiration);
+    return { resourceId: r.resourceId, expiresAt: Number.isFinite(exp) && exp > 0 ? new Date(exp) : a.expiresAt };
+  }
+
+  /** Stops a channel (`channels.stop`). A channel that is already gone (404) counts as stopped. */
+  async stopChannel(channelId: string, resourceId: string): Promise<void> {
+    const res = await this.f(this.url('/channels/stop'), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: channelId, resourceId }),
+    });
+    if (!res.ok && res.status !== 404) throw new DmsProviderError(`Drive channels.stop failed (${res.status})`, res.status);
+  }
+
   async download(file: DmsRemoteFile): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
     const id = encodeURIComponent(file.id);
     const url = file.ref.exportMime
       ? this.url(`/files/${id}/export`, { mimeType: file.ref.exportMime })
       : this.url(`/files/${id}`, { alt: 'media', supportsAllDrives: 'true' });
-    const buffer = await bufferCapped(await this.f(url, { raw: true, headers: { Accept: '*/*' } }), file.ref.exportMime ? 'Drive files.export' : 'Drive download');
+    const buffer = await dmsBufferCapped(await this.f(url, { raw: true, headers: { Accept: '*/*' } }), file.ref.exportMime ? 'Drive files.export' : 'Drive download');
     return { name: file.name, mimeType: file.mimeType, buffer };
   }
 }
@@ -878,10 +936,10 @@ export function splitGraphFolderId(id: string): { driveId: string; itemId: strin
 export class GraphDriveClient implements DmsRemoteClient {
   readonly provider = 'sharepoint' as const;
   private readonly base: string;
-  private readonly f: Fetcher;
+  private readonly f: DmsFetcher;
   constructor(tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>, baseUrl?: string) {
     this.base = trimSlash(baseUrl ?? (env('MS_GRAPH_BASE') || 'https://graph.microsoft.com/v1.0'));
-    this.f = authedFetcher(tokens);
+    this.f = dmsAuthedFetcher(tokens);
   }
 
   /** Only follow links on the configured Graph host (nextLink / deltaLink come from the provider). */
@@ -893,7 +951,7 @@ export class GraphDriveClient implements DmsRemoteClient {
   }
 
   async account(): Promise<{ email: string }> {
-    const me = await jsonOrThrow<{ mail?: string | null; userPrincipalName?: string }>(await this.f(`${this.base}/me?$select=mail,userPrincipalName`), 'Graph /me');
+    const me = await dmsJsonOrThrow<{ mail?: string | null; userPrincipalName?: string }>(await this.f(`${this.base}/me?$select=mail,userPrincipalName`), 'Graph /me');
     return { email: (me.mail || me.userPrincipalName || '').toLowerCase() };
   }
 
@@ -902,7 +960,7 @@ export class GraphDriveClient implements DmsRemoteClient {
     let url: string | undefined = `${this.base}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}/children?$top=200&$select=id,name,folder,webUrl,parentReference`;
     let guard = 0;
     while (url && guard++ < 50) {
-      const r: { value?: GraphItem[]; '@odata.nextLink'?: string } = await jsonOrThrow(await this.f(url), 'Graph children');
+      const r: { value?: GraphItem[]; '@odata.nextLink'?: string } = await dmsJsonOrThrow(await this.f(url), 'Graph children');
       for (const it of r.value ?? []) if (it.folder) out.push({ id: `${driveId}|${it.id}`, name: it.name ?? it.id, path: joinPath(parentPath, it.name ?? it.id), webUrl: it.webUrl ?? null });
       url = r['@odata.nextLink'] ? this.follow(r['@odata.nextLink']) : undefined;
     }
@@ -951,7 +1009,7 @@ export class GraphDriveClient implements DmsRemoteClient {
     while (url && guard++ < 500) {
       const res = await this.f(url);
       if (res.status === 410) throw new DmsCursorExpiredError();
-      const r: { value?: GraphItem[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string } = await jsonOrThrow(res, 'Graph delta');
+      const r: { value?: GraphItem[]; '@odata.nextLink'?: string; '@odata.deltaLink'?: string } = await dmsJsonOrThrow(res, 'Graph delta');
       for (const it of r.value ?? []) {
         if (it.id === ref.itemId) continue;
         if (it.deleted) {
@@ -988,6 +1046,83 @@ export class GraphDriveClient implements DmsRemoteClient {
     return { full, files: [...files.values()], removedIds, removedFolderPaths, cursor: this.follow(deltaLink), folders };
   }
 
+  // ─── Phase 5 (agent L): live search, single-file lookup, change-notification subscriptions ───
+
+  /** Microsoft Search API over drive items the user can read (OneDrive and SharePoint). */
+  async search(query: string, limit = 25): Promise<DmsSearchResultDTO[]> {
+    const res = await this.f(`${this.base}/search/query`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requests: [{ entityTypes: ['driveItem'], query: { queryString: query }, from: 0, size: Math.min(50, Math.max(1, limit)) }] }),
+    });
+    type Hit = { hitId?: string; resource?: GraphItem & { lastModifiedDateTime?: string } };
+    const r = await dmsJsonOrThrow<{ value?: Array<{ hitsContainers?: Array<{ hits?: Hit[] }> }> }>(res, 'Graph search');
+    const hits = (r.value ?? []).flatMap((v) => v.hitsContainers ?? []).flatMap((c) => c.hits ?? []);
+    const out: DmsSearchResultDTO[] = [];
+    for (const h of hits) {
+      const it = h.resource;
+      const driveId = it?.parentReference?.driveId;
+      if (!it?.id || !driveId || it.folder) continue;
+      const name = it.name ?? it.id;
+      const why = dmsImportBlocker(name, it.size ?? null);
+      let location: string | null = null;
+      if (it.parentReference?.path) {
+        try { location = decodeURIComponent(it.parentReference.path.replace(/^\/drives\/[^/]+\/root:?/, '')) || '/'; } catch { location = null; }
+      }
+      out.push({
+        id: `${driveId}|${it.id}`, name, mimeType: it.file?.mimeType ?? 'application/octet-stream', webUrl: it.webUrl ?? null,
+        modifiedAt: it.lastModifiedDateTime ?? null, size: it.size ?? null, location, importable: !why, reason: why,
+      });
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /** One file by `<driveId>|<itemId>` (null for folders and deleted items). */
+  async file(ref: string): Promise<DmsRemoteFile | null> {
+    const r0 = splitGraphFolderId(ref);
+    if (!r0) return null;
+    const res = await this.f(`${this.base}/drives/${encodeURIComponent(r0.driveId)}/items/${encodeURIComponent(r0.itemId)}?$select=id,name,eTag,cTag,size,webUrl,file,folder,deleted,parentReference`);
+    if (res.status === 404) return null;
+    const it = await dmsJsonOrThrow<GraphItem>(res, 'Graph item');
+    if (!it.file || it.deleted) return null;
+    const name = it.name ?? it.id;
+    return {
+      id: it.id, name, path: `/${name}`, mimeType: it.file.mimeType ?? 'application/octet-stream', etag: it.cTag || it.eTag || '',
+      size: it.size ?? null, webUrl: it.webUrl ?? '', ref: { driveId: it.parentReference?.driveId ?? r0.driveId },
+    };
+  }
+
+  /** Creates a change-notification subscription. Graph validates `notificationUrl` before it answers. */
+  async subscribe(a: { resource: string; changeType: string; notificationUrl: string; lifecycleNotificationUrl: string; clientState: string; expiresAt: Date }): Promise<{ id: string; expiresAt: Date }> {
+    const res = await this.f(`${this.base}/subscriptions`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        changeType: a.changeType, notificationUrl: a.notificationUrl, lifecycleNotificationUrl: a.lifecycleNotificationUrl,
+        resource: a.resource, expirationDateTime: a.expiresAt.toISOString(), clientState: a.clientState,
+      }),
+    });
+    const r = await dmsJsonOrThrow<{ id?: string; expirationDateTime?: string }>(res, 'Graph create subscription');
+    if (!r.id) throw new DmsProviderError('Graph returned no subscription id', 502);
+    const exp = r.expirationDateTime ? new Date(r.expirationDateTime) : a.expiresAt;
+    return { id: r.id, expiresAt: Number.isNaN(exp.getTime()) ? a.expiresAt : exp };
+  }
+
+  /** Extends a subscription (PATCH expirationDateTime). Returns null when the subscription no longer exists. */
+  async renewSubscription(id: string, expiresAt: Date): Promise<{ expiresAt: Date } | null> {
+    const res = await this.f(`${this.base}/subscriptions/${encodeURIComponent(id)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expirationDateTime: expiresAt.toISOString() }),
+    });
+    if (res.status === 404) return null;
+    const r = await dmsJsonOrThrow<{ expirationDateTime?: string }>(res, 'Graph renew subscription');
+    const exp = r.expirationDateTime ? new Date(r.expirationDateTime) : expiresAt;
+    return { expiresAt: Number.isNaN(exp.getTime()) ? expiresAt : exp };
+  }
+
+  async deleteSubscription(id: string): Promise<void> {
+    const res = await this.f(`${this.base}/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) throw new DmsProviderError(`Graph delete subscription failed (${res.status})`, res.status);
+  }
+
   async download(file: DmsRemoteFile): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
     const driveId = file.ref.driveId ?? '';
     const res = await this.f(`${this.base}/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(file.id)}/content`, { raw: true, redirect: 'manual', headers: { Accept: '*/*' } });
@@ -1000,11 +1135,20 @@ export class GraphDriveClient implements DmsRemoteClient {
       const target = await assertSafeConnectorUrl(new URL(loc, this.base).toString());
       body = await fetch(target, { redirect: 'error', signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     }
-    return { name: file.name, mimeType: file.mimeType, buffer: await bufferCapped(body, 'Graph download') };
+    return { name: file.name, mimeType: file.mimeType, buffer: await dmsBufferCapped(body, 'Graph download') };
   }
 }
 
-export function dmsRemoteClient(provider: DmsProviderName, tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>): DmsRemoteClient {
+/** Why a remote file cannot be imported into Vault (unsupported type, too large), or null. */
+export function dmsImportBlocker(name: string, size: number | null, supported = true): string | null {
+  if (!supported) return 'This file type cannot be exported';
+  const ext = name.includes('.') ? name.split('.').pop()!.toLowerCase() : '';
+  if (!ext || !(SUPPORTED_EXTENSIONS as readonly string[]).includes(ext)) return `Unsupported file type${ext ? ` (.${ext})` : ''}`;
+  if (size != null && size > MAX_FILE_BYTES) return 'Larger than the upload limit';
+  return null;
+}
+
+export function dmsRemoteClient(provider: DmsProviderName, tokens: Pick<DmsTokenSource, 'accessToken' | 'refresh'>): GoogleDriveClient | GraphDriveClient {
   return provider === 'google_drive' ? new GoogleDriveClient(tokens) : new GraphDriveClient(tokens);
 }
 

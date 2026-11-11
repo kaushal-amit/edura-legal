@@ -3,7 +3,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import { agentRuns, agentSteps, and, asc, desc, eq, getDb, sql } from '@edura/db';
+import { agentRuns, agentSteps, and, asc, customAgents, desc, eq, getDb, sql } from '@edura/db';
 import { cancelKey, channel, enqueueAgent, publish, redisConnection } from '@edura/queue';
 import {
   AnswerQuestionSchema, ApprovePlanSchema, StartAgentSchema,
@@ -32,6 +32,10 @@ export class AgentsController {
     await this.access.assertContext(auth, body.context);
     if (body.threadId) await this.access.thread(auth, body.threadId, 'edit');
     if (body.workflowId) await this.access.workflow(auth, body.workflowId, 'view');
+    // "@handle …" runs that custom agent through the Agent Builder path, which filters the agent's knowledge
+    // to what this user may read (the filter lives in the API process, so the worker must not convert it).
+    const viaAgent = body.workflowId ? null : await this.startCustomAgent(auth, body);
+    if (viaAgent) return viaAgent;
     const [run] = await getDb().insert(agentRuns).values({
       workspaceId: auth.workspace.id, userId: auth.user.id, task: body.task, context: body.context,
       threadId: body.threadId ?? null, workflowId: body.workflowId ?? null, status: 'planning',
@@ -39,6 +43,25 @@ export class AgentsController {
     await enqueueAgent({ runId: run!.id, action: 'plan' });
     await this.audit.log(auth, 'agent.plan', { type: 'agent_run', id: run!.id }, { workflowId: body.workflowId ?? null, threadId: body.threadId ?? null });
     return { runId: run!.id };
+  }
+
+  private async startCustomAgent(auth: AuthContext, body: z.infer<typeof StartAgentSchema>): Promise<{ runId: string } | null> {
+    const m = /^@([a-z0-9][a-z0-9-]{1,39})(?![a-z0-9-])\s*/i.exec(body.task.trim());
+    if (!m) return null;
+    const [row] = await getDb().select().from(customAgents)
+      .where(and(eq(customAgents.workspaceId, auth.workspace.id), eq(customAgents.handle, m[1]!.toLowerCase()), eq(customAgents.archived, false)))
+      .limit(1);
+    if (!row || !ai().customAgentRoleMayRun(auth.role)) return null;
+    const access = await ai().customAgentAccessFor(row, auth.user.id, auth.role);
+    if (!access || !ai().customAgentLevelAtLeast(access.level, 'run')) return null; // unknown or not runnable: a normal agent run
+    const created = await ai().createCustomAgentRun({
+      workspaceId: auth.workspace.id, userId: auth.user.id, row, access, task: body.task.trim().slice(m[0].length),
+      inputs: {}, context: body.context, threadId: body.threadId ?? null, test: false,
+    });
+    await this.audit.log(auth, 'agent_builder.run', { type: 'custom_agent', id: row.id }, {
+      runId: created.runId, version: created.version, via: 'agents-tab', droppedKnowledge: created.droppedKnowledge,
+    });
+    return { runId: created.runId };
   }
 
   /** The caller's own runs, newest first. */
@@ -147,7 +170,7 @@ export class AgentsController {
     if (!run.output?.trim()) throw new ConflictException('This run has no output to export yet');
     const title = run.task.split('\n')[0]!.slice(0, 120) || 'Agent output';
     const buffer = await ai().markdownToDocx({
-      title, markdown: run.output, citations: run.outputCitations ?? [], includeCitations: true,
+      title, markdown: await ai().dlpFilterExport(auth.workspace.id, auth.user.id, run.output, 'agent'), citations: run.outputCitations ?? [], includeCitations: true,
     });
     await this.audit.log(auth, 'agent.complete', { type: 'agent_run', id }, { op: 'export' });
     res.setHeader('Content-Type', DOCX_MIME);

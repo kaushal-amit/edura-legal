@@ -24,7 +24,9 @@ export type TaskKind =
   // Phase 3
   | 'chronology' | 'intake' | 'addin' | 'scan'
   // Phase 4
-  | 'research' | 'citator' | 'agent_builder' | 'precedent' | 'channels';
+  | 'research' | 'citator' | 'agent_builder' | 'precedent' | 'channels'
+  // Phase 5
+  | 'graph' | 'eval' | 'eval_judge' | 'mail' | 'teams' | 'security';
 
 export interface ChatRequest {
   task: TaskKind;

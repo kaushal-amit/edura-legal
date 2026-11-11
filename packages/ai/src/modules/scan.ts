@@ -23,12 +23,14 @@ export function scanMockPageText(pageNumber: number, title: string): string {
   return `${MOCK_PREFIX}Scanned page ${pageNumber} of "${title.trim() || 'Scan'}".`;
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+/** Runs `run(signal)` with a deadline; on timeout the signal aborts, so the OCR worker is stopped too. */
+function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>, ms: number): Promise<T> {
+  const ac = new AbortController();
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('timed out')), ms);
+    timer = setTimeout(() => { ac.abort(); reject(new Error('timed out')); }, ms);
   });
-  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([run(ac.signal), timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -39,7 +41,7 @@ async function mockOcr(image: Buffer, mimeType: string): Promise<string | null> 
   if (process.env.SCAN_MOCK_OCR === '0') return null;
   try {
     const ext = mimeType === 'image/png' ? 'png' : 'jpg';
-    const parsed = await withTimeout(parseDocument(image, ext), MOCK_OCR_TIMEOUT_MS);
+    const parsed = await withTimeout((signal) => parseDocument(image, ext, { signal }), MOCK_OCR_TIMEOUT_MS);
     const text = parsed.text.trim();
     return text ? text.slice(0, MOCK_OCR_MAX_CHARS) : null;
   } catch {

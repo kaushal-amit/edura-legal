@@ -101,6 +101,9 @@ export function eurlexPassages(text: string, query: string, maxChars = 3500): st
   return chosen.sort((x, y) => x.i - y.i).map((x) => x.p).join('\n\n');
 }
 
+/** The same passage selection, for any source that fetches a full legal text (eCFR sections, …). */
+export const selectPassages = eurlexPassages;
+
 /** Plain text of an act from Cellar, cached (acts don't change; a small LRU keeps memory bounded). */
 const textCache = new Map<string, Promise<string | null>>();
 async function actText(celex: string): Promise<string | null> {

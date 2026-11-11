@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  BookMarked, Bot, Briefcase, CalendarRange, FileSignature, FolderLock, Handshake, Inbox, LineChart, ScanLine, Telescope, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+  BookMarked, Bot, Briefcase, CalendarRange, FileSignature, FolderLock, Handshake, Gauge, Inbox, LineChart, Network, ScanLine, Telescope, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
   Pencil, Settings, SquarePen, Sun, Trash2, Users, Workflow,
 } from 'lucide-react';
 import type { MeDTO, ThreadSummaryDTO } from '@edura/shared';
@@ -26,6 +26,7 @@ const NAV: NavItem[] = [
   { href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
   { href: '/library', label: 'Library', icon: BookMarked, match: (p: string) => p.startsWith('/library') },
   { href: '/research', label: 'Research', icon: Telescope, match: (p: string) => p.startsWith('/research') },
+  { href: '/graph', label: 'Graph', icon: Network, match: (p: string) => p.startsWith('/graph') },
   // Phase 2
   { href: '/matters', label: 'Matters', icon: Briefcase, match: (p: string) => p.startsWith('/matters'), guest: true },
   { href: '/contracts', label: 'Contracts', icon: FileSignature, match: (p: string) => p.startsWith('/contracts') },
@@ -35,6 +36,7 @@ const NAV: NavItem[] = [
   { href: '/spaces', label: 'Spaces', icon: Handshake, match: (p: string) => p.startsWith('/spaces'), guest: true },
   { href: '/watch', label: 'Watch', icon: Radar, match: (p: string) => p.startsWith('/watch') },
   { href: '/insights', label: 'Insights', icon: LineChart, match: (p: string) => p.startsWith('/insights'), admin: true },
+  { href: '/quality', label: 'Quality', icon: Gauge, match: (p: string) => p.startsWith('/quality'), admin: true },
 ];
 
 function initials(name: string): string {

@@ -4,6 +4,7 @@ import { DmsCard } from '@/components/integrations/DmsCard';
 import { EmailChannelCard } from '@/components/integrations/EmailChannelCard';
 import { OutboundLog } from '@/components/integrations/OutboundLog';
 import { SlackCard } from '@/components/integrations/SlackCard';
+import { TeamsCard } from '@/components/integrations/TeamsCard';
 import { SectionHeading } from './ProfileMemory';
 
 export function IntegrationsSection() {
@@ -16,6 +17,7 @@ export function IntegrationsSection() {
       <div className="flex flex-col gap-4">
         <EmailChannelCard />
         <SlackCard />
+        <TeamsCard />
         <DmsCard />
         <OutboundLog />
       </div>

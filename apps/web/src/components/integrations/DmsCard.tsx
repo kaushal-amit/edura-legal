@@ -1,5 +1,6 @@
 'use client';
 // Phase 4 — Integrations: DMS connections (Google Drive, SharePoint/OneDrive) and folder → Vault syncs. Owned by agent X.
+// Phase 5 (agent L): live-update status per sync (Drive channels / Graph subscriptions).
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,6 +13,7 @@ import {
 import { api } from '@/lib/api';
 import { errorMessage, useProjects } from '@/lib/hooks';
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Select, Skeleton, Spinner } from '@/components/ui';
+import { LiveSyncBadge, LiveSyncNote, useDmsLive } from './LiveSyncStatus';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'never');
 const SCHEDULES: Array<{ value: DmsSchedule; label: string }> = [
@@ -115,6 +117,7 @@ export function DmsCard() {
   });
   const [adding, setAdding] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['dms'] });
+  const live = useDmsLive();
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -210,6 +213,7 @@ export function DmsCard() {
           <h4 className="text-xs font-medium uppercase tracking-wide text-fg-muted">Folder syncs</h4>
           <Button size="sm" onClick={() => setAdding(true)} disabled={!connections.data?.some((c) => c.mine && c.status === 'active')}><FolderSync className="h-4 w-4" /> Add sync</Button>
         </div>
+        <LiveSyncNote live={live.data} />
         {syncs.isLoading && <Skeleton className="h-16 rounded-md" />}
         {syncs.data?.length === 0 && <EmptyState icon={<FolderSync className="h-7 w-7" />} title="No folder syncs" description="Pick a remote folder and the Vault project it should feed." />}
         <ul className="flex flex-col gap-2">
@@ -226,6 +230,7 @@ export function DmsCard() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge tone={statusTone(s.status)}>{s.status}</Badge>
+                  <LiveSyncBadge sync={s} live={live.data} />
                   {s.mine ? (
                     <Select aria-label="Schedule" value={s.schedule} onChange={(e) => setSchedule.mutate({ id: s.id, schedule: e.target.value as DmsSchedule })} className="h-7 w-auto text-xs">
                       {SCHEDULES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}

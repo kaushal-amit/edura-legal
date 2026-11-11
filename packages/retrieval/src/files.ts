@@ -3,16 +3,36 @@ import { decryptBytes, encryptBytes, eq, files, getDb, unwrapDataKey, workspaces
 import { MAX_FILE_BYTES, SUPPORTED_EXTENSIONS } from '@edura/shared';
 import { getStorage } from './storage.js';
 
-const dekCache = new Map<string, Buffer>();
+const dekCache = new Map<string, { key: Buffer; expires: number }>();
+
+/**
+ * Phase 5 (customer-managed keys): resolves a workspace's data key through an external key provider.
+ * Returns null to use the local master key (the default), or throws when the customer key is revoked or
+ * unreachable — files then stay unreadable; there is no silent fallback.
+ */
+export type DataKeyResolver = (workspaceId: string, wrappedFromColumn: Buffer) => Promise<Buffer | null>;
+let dataKeyResolver: DataKeyResolver | null = null;
+/** With an external resolver, unwrapped keys are cached briefly so revocation takes effect within minutes. */
+const RESOLVED_KEY_TTL_MS = 5 * 60 * 1000;
+
+export function setDataKeyResolver(r: DataKeyResolver | null): void {
+  dataKeyResolver = r;
+  dekCache.clear();
+}
+/** Forget cached data keys (after rotation or revocation). */
+export function invalidateWorkspaceDataKey(workspaceId?: string): void {
+  if (workspaceId) dekCache.delete(workspaceId); else dekCache.clear();
+}
 
 /** The workspace's unwrapped data key (cached in-process). */
 export async function workspaceDataKey(workspaceId: string): Promise<Buffer> {
   const hit = dekCache.get(workspaceId);
-  if (hit) return hit;
+  if (hit && hit.expires > Date.now()) return hit.key;
   const [ws] = await getDb().select({ k: workspaces.wrappedDataKey }).from(workspaces).where(eq(workspaces.id, workspaceId));
   if (!ws) throw new Error(`Workspace not found: ${workspaceId}`);
-  const key = unwrapDataKey(ws.k);
-  dekCache.set(workspaceId, key);
+  const resolved = dataKeyResolver ? await dataKeyResolver(workspaceId, ws.k) : null;
+  const key = resolved ?? unwrapDataKey(ws.k);
+  dekCache.set(workspaceId, { key, expires: resolved ? Date.now() + RESOLVED_KEY_TTL_MS : Number.POSITIVE_INFINITY });
   return key;
 }
 

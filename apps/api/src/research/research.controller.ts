@@ -52,12 +52,17 @@ export class ResearchController {
   }
 
   @Get('config')
-  config(@Auth() auth: AuthContext): ResearchConfigDTO {
+  async config(@Auth() auth: AuthContext): Promise<ResearchConfigDTO> {
     const enabled = normalizeSettings(auth.workspace.settings).enabledSources;
     const list = sources().listSources();
+    // Reachability is cached for 10 minutes in the sources package, so this only waits on the first call.
+    const health = await Promise.all(list.map((s) => sources().sourceHealth(s.id)));
     return {
       courtListenerConfigured: sources().getSource('courtlistener').configured(),
-      sources: list.map((s) => ({ id: s.id, name: s.name, jurisdiction: s.jurisdiction, enabled: enabled.includes(s.id), configured: s.configured() })),
+      sources: list.map((s, i) => ({
+        id: s.id, name: s.name, jurisdiction: s.jurisdiction, enabled: enabled.includes(s.id), configured: s.configured(),
+        reachable: health[i]!.ok, issue: health[i]!.message,
+      })),
       defaultBudget: RESEARCH_DEFAULT_BUDGET,
       maxBudget: RESEARCH_MAX_BUDGET,
     };
@@ -166,7 +171,7 @@ export class ResearchController {
     if (auth.role === 'viewer' && auth.workspace.settings?.blockDownloadsForViewers) throw new ForbiddenException('Downloads are disabled for viewers in this workspace');
     if (run.status !== 'done' || !run.report) throw new ConflictException('The report is not ready yet');
     const title = metaOf(run).title || run.question.slice(0, 80);
-    const buf = await ai().markdownToDocx({ title, markdown: run.report, citations: run.citations ?? [], includeCitations: true });
+    const buf = await ai().markdownToDocx({ title, markdown: await ai().dlpFilterExport(auth.workspace.id, auth.user.id, run.report, 'research'), citations: run.citations ?? [], includeCitations: true });
     await this.audit.log(auth, 'research.export', RES(id), { format: 'docx' });
     res.setHeader('Content-Type', DOCX_MIME);
     res.setHeader('Content-Disposition', contentDisposition(`${slugify(title, 'research')}.docx`));

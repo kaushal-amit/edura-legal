@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  ArrowUp, AtSign, BookMarked, Bot, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, Globe, Paperclip, Search,
+  ArrowUp, AtSign, BookMarked, Bot, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, FolderSearch, Globe, Paperclip, Search,
   Mic, Sparkles, Square, WandSparkles, X,
 } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import { EMPTY_CONTEXT, MODE_LABELS, TIER_LABELS, usePromptDraft } from '@/lib/a
 import { errorMessage, useMe, useProjects, useSources } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { useDictation } from '@/components/pwa/useDictation';
+import { DmsSearchSource } from '@/components/integrations/DmsSearchSource';
 import { useAgents } from '@/components/agent-builder/hooks';
 import {
   Checkbox, Input, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger, Popover, PopoverContent,
@@ -247,6 +248,19 @@ export function PromptBox({
                 <span className="hidden @[34rem]:inline">Attach</span>
               </button>
             </Tooltip>
+            <DmsSearchSource
+              threadId={threadId}
+              ensureThread={ensureThread}
+              onImported={(files) => {
+                setFileNames((m) => ({ ...m, ...Object.fromEntries(files.map((f) => [f.id, f.name])) }));
+                setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...files.map((f) => f.id)])) }));
+              }}
+            >
+              <button type="button" className={tool} aria-label="Search DMS">
+                <FolderSearch className="h-3.5 w-3.5" />
+                <span className="hidden @[40rem]:inline">DMS</span>
+              </button>
+            </DmsSearchSource>
           </>
         )}
 

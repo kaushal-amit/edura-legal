@@ -169,7 +169,7 @@ for (const id of executed) await owner.post(`/contracts/${id}/executed`, {}, { r
 log(`executed deals: ${executed.length} reviewed and marked executed (liability cap: 6 months of fees)`);
 const recs = await poll(() => owner.get(`/playbook-recommendations?playbookId=${saas.id}`), (r) => items(r).length > 0, 'playbook recommendation', 300_000);
 const recList = items(recs);
-log(`playbook recommendations: ${recList.map((r) => `[${r.kind}] ${r.title} (${(r.evidence ?? r.deals ?? []).length || r.evidenceCount || '?'} deals)`).join('; ')}`);
+log(`playbook recommendations: ${recList.map((r) => `[${r.kind}] ${r.title} (${r.evidence?.count ?? "?"} deals)`).join('; ')}`);
 const live = await contractFrom('MSA-Juniper', msa('Juniper Media LLC', 'the fees paid by Customer in the three (3) months preceding the claim'));
 await poll(() => owner.get(`/contracts/${live}`), (c) => ['reviewed', 'negotiating', 'failed'].includes((c.contract ?? c).status), 'live review');
 const bm = await owner.get(`/contracts/${live}/benchmarks`);

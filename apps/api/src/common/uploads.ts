@@ -4,7 +4,7 @@ import { memoryStorage } from 'multer';
 import { enqueueIngest } from '@edura/queue';
 import { MAX_FILE_BYTES } from '@edura/shared';
 import type { files } from '@edura/db';
-import { retrieval } from './lazy.js';
+import { ai, retrieval } from './lazy.js';
 import type { AuthContext } from './types.js';
 
 const logger = new Logger('Uploads');
@@ -36,6 +36,8 @@ export async function storeUploads(
   const saved: Array<typeof files.$inferSelect> = [];
   for (const f of uploaded) {
     let row: typeof files.$inferSelect;
+    // Workspace DLP policy (scope "uploads"): block mode refuses the file with 422; other modes only audit.
+    await ai().dlpCheckUpload(auth.workspace.id, auth.user.id, uploadName(f), f.buffer);
     try {
       row = await retrieval().saveUpload({
         workspaceId: auth.workspace.id,

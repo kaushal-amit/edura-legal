@@ -6,6 +6,7 @@ import { loadEnv } from '@edura/db';
 /** Queue names and job payloads (worker = consumer, api = producer). */
 export const QUEUES = { ingest: 'ingest', grid: 'grid', agent: 'agent', contract: 'contract', watch: 'watch', chronology: 'chronology', intake: 'intake',
   research: 'research', citecheck: 'citecheck', precedent: 'precedent', dms: 'dms', channels: 'channels',
+  graph: 'graph', eval: 'eval', siem: 'siem', mail: 'mail',
 } as const;
 export interface IngestJob { fileId: string }
 /** Run the given cells (or all pending cells of the grid when cellIds is omitted). */
@@ -29,6 +30,14 @@ export interface PrecedentJob { action: 'extract' | 'recommend'; contractId?: st
 export interface DmsJob { syncId: string }
 /** Phase 4 — Channels: `deliver` an outbound message; `inbound` processes a stored inbound event. */
 export interface ChannelsJob { action: 'deliver' | 'inbound'; messageId?: string; eventId?: string }
+/** Phase 5 — Knowledge graph: `ingest` one source object into the graph; `refresh` a public node (e.g. EU act relations). */
+export interface GraphJob { action: 'ingest' | 'refresh'; workspaceId?: string; source?: string; sourceId?: string; nodeId?: string }
+/** Phase 5 — Evals: `run` executes an eval run; `batch_poll` checks a Message Batches job. */
+export interface EvalJob { action: 'run' | 'batch_poll'; runId: string }
+/** Phase 5 — SIEM: ship new audit events to one destination. */
+export interface SiemJob { destinationId: string }
+/** Phase 5 — Mailboxes: `sync` a mailbox's recent threads; `file` a thread into a matter or project. */
+export interface MailJob { action: 'sync' | 'file'; connectionId: string; filingId?: string }
 
 let conn: Redis | null = null;
 function redisUrl(): string {
@@ -44,11 +53,20 @@ export function newRedis(): Redis {
   return new IORedis(redisUrl(), { maxRetriesPerRequest: null });
 }
 
+/**
+ * BullMQ key prefix (default 'bull'). Tests set EDURA_QUEUE_PREFIX (see each package's vitest config) so the jobs
+ * they enqueue are never picked up by a dev worker running against the same Redis.
+ */
+export function queuePrefix(): string {
+  loadEnv();
+  return process.env.EDURA_QUEUE_PREFIX?.trim() || 'bull';
+}
+
 const queues = new Map<string, Queue>();
 function q(name: string): Queue {
   let qu = queues.get(name);
   if (!qu) {
-    qu = new Queue(name, { connection: redisConnection() });
+    qu = new Queue(name, { connection: redisConnection(), prefix: queuePrefix() });
     queues.set(name, qu);
   }
   return qu;
@@ -69,6 +87,10 @@ export const enqueueCiteCheck = (job: CiteCheckJob) => q(QUEUES.citecheck).add('
 export const enqueuePrecedent = (job: PrecedentJob) => q(QUEUES.precedent).add(job.action, job, { ...defaults, attempts: 1 });
 export const enqueueDms = (job: DmsJob) => q(QUEUES.dms).add('sync', job, { ...defaults, attempts: 2 });
 export const enqueueChannels = (job: ChannelsJob) => q(QUEUES.channels).add(job.action, job, defaults);
+export const enqueueGraph = (job: GraphJob) => q(QUEUES.graph).add(job.action, job, defaults);
+export const enqueueEval = (job: EvalJob) => q(QUEUES.eval).add(job.action, job, { ...defaults, attempts: 1 });
+export const enqueueSiem = (job: SiemJob) => q(QUEUES.siem).add('ship', job, defaults);
+export const enqueueMail = (job: MailJob) => q(QUEUES.mail).add(job.action, job, defaults);
 
 /** Pub/sub channels for live progress. */
 export const channel = {
@@ -88,6 +110,8 @@ export const channel = {
   research: (runId: string) => 'edura:events:research:' + runId,
   /** Phase 4: cite check progress, payload { type: 'citecheck.progress' | 'citecheck.result' | 'citecheck.status', ... } */
   citecheck: (checkId: string) => 'edura:events:citecheck:' + checkId,
+  /** Phase 5: eval run progress, payload { type: 'eval.progress' | 'eval.result' | 'eval.status', ... } */
+  evalRun: (runId: string) => 'edura:events:eval:' + runId,
 };
 
 /** A Redis lock for periodic work across workers. Returns true if this caller got it. */

@@ -1,6 +1,8 @@
 // Phase 4 — DMS sync worker (agent X, docs/05-phase4-contracts.md).
 // process(): one-way sync of a remote folder (Google Drive changes / Graph delta) into its Vault project.
 // tick(): queues due hourly/daily syncs and releases runs stuck in 'syncing'.
+// Phase 5 (agent L): after each run the sync's push watch (Drive channel / Graph subscription) is created or renewed,
+// and the tick keeps every sync's watch alive (renewal before expiry, replacement after a lifecycle event).
 import type { Job } from 'bullmq';
 import pino from 'pino';
 import {
@@ -9,7 +11,8 @@ import {
 import { enqueueDms, enqueueIngest, type DmsJob } from '@edura/queue';
 import { deleteFile, saveUpload } from '@edura/retrieval';
 import {
-  DmsCursorExpiredError, DmsTokenSource, dmsRemoteClient, dmsSyncDue, type DmsRemoteClient, type DmsRemoteFile, type DmsSyncPage,
+  DmsCursorExpiredError, DmsTokenSource, dmsRemoteClient, dmsSyncDue, ensureDmsWatch, expireDmsWatches, livePushConfig,
+  type DmsRemoteClient, type DmsRemoteFile, type DmsSyncPage,
 } from '@edura/ai';
 import { MAX_FILE_BYTES, type DmsFileMetadata } from '@edura/shared';
 
@@ -184,6 +187,25 @@ export async function runDmsSync(syncId: string, opts: { client?: DmsRemoteClien
 
 export async function process(job: Job<DmsJob>): Promise<void> {
   await runDmsSync(job.data.syncId);
+  // Live updates: open / renew the push watch once the sync has a cursor (no-op when push is off or not yet due).
+  const w = await ensureDmsWatch(job.data.syncId);
+  if (w.outcome === 'error') log.warn({ syncId: job.data.syncId, err: w.error }, 'dms watch failed');
+}
+
+/** Keeps a push watch on every sync of an active connection (created, renewed before expiry, replaced). */
+export async function maintainDmsWatches(now: Date): Promise<number> {
+  if (!livePushConfig().enabled) return 0;
+  await expireDmsWatches(now);
+  const rows = await getDb().select({ id: dmsSyncs.id }).from(dmsSyncs)
+    .innerJoin(dmsConnections, eq(dmsConnections.id, dmsSyncs.connectionId))
+    .where(and(eq(dmsConnections.status, 'active'), ne(dmsSyncs.status, 'syncing'))).limit(500);
+  let changed = 0;
+  for (const r of rows) {
+    const w = await ensureDmsWatch(r.id, { now });
+    if (w.outcome === 'created' || w.outcome === 'renewed') changed++;
+    if (w.outcome === 'error') log.warn({ syncId: r.id, err: w.error }, 'dms watch failed');
+  }
+  return changed;
 }
 
 /** Queues hourly / daily syncs that are due (active connections only). */
@@ -206,4 +228,5 @@ export async function tick(now: Date): Promise<void> {
     try { await enqueueDms({ syncId: sync.id }); } catch (e) { log.warn({ syncId: sync.id, err: errMsg(e) }, 'enqueue failed'); return; }
     await db.update(dmsSyncs).set({ metadata: sql`${dmsSyncs.metadata} || ${JSON.stringify({ queuedAt: now.toISOString() })}::jsonb` }).where(eq(dmsSyncs.id, sync.id));
   }
+  try { await maintainDmsWatches(now); } catch (e) { log.warn({ err: errMsg(e) }, 'dms watch maintenance failed'); }
 }

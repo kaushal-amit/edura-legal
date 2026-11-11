@@ -318,3 +318,10 @@ export interface PublicIntakeRequestDTO {
 
 /** Realtime event on channel.intake(workspaceId). */
 export interface IntakeRequestEvent { type: 'intake.request'; requestId: string; status: IntakeRequestStatus }
+
+/** The deadline in effect: the explicit due date, else created plus the type's SLA. Shared by the API (DTOs) and the worker (escalation). */
+export function intakeDeadline(row: { dueAt: Date | null; createdAt: Date }, slaHours: number | null | undefined): Date | null {
+  if (row.dueAt) return new Date(row.dueAt);
+  if (slaHours && slaHours > 0) return new Date(new Date(row.createdAt).getTime() + slaHours * 3_600_000);
+  return null;
+}

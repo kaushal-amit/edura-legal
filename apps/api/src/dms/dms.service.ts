@@ -2,7 +2,7 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { and, count, dmsConnections, dmsItems, dmsSyncs, eq, getDb, inArray, isNull, projects, users } from '@edura/db';
 import type { DmsConnectionDTO, DmsProviderName, DmsSyncDTO } from '@edura/shared';
-import type { DmsRemoteClient } from '@edura/ai';
+import type { GoogleDriveClient, GraphDriveClient } from '@edura/ai';
 import { assertUuid } from '../common/access.service.js';
 import { ai } from '../common/lazy.js';
 import { isAdminRole, type AuthContext } from '../common/types.js';
@@ -51,7 +51,7 @@ export async function requireSync(auth: AuthContext, id: string, mode: 'own' | '
 }
 
 /** Remote client for a connection; refreshed tokens are saved, and a dead refresh marks the connection expired. */
-export function clientFor(conn: ConnectionRow): DmsRemoteClient {
+export function clientFor(conn: ConnectionRow): GoogleDriveClient | GraphDriveClient {
   const tokens = new (ai().DmsTokenSource)({
     provider: conn.provider, workspaceId: conn.workspaceId, tokensEnc: conn.tokensEnc,
     save: async (enc) => { await getDb().update(dmsConnections).set({ tokensEnc: enc, status: 'active', error: null, updatedAt: new Date() }).where(eq(dmsConnections.id, conn.id)); },

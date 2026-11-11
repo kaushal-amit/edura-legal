@@ -12,6 +12,7 @@ import {
   type IntakeAttachmentDTO, type IntakeChannelName, type IntakeFieldDTO, type IntakeMessageDTO, type IntakePortalDTO,
   type IntakePriorityLevel, type IntakeRequestDetailDTO, type IntakeRequestStatus, type IntakeRequestSummaryDTO,
   type IntakeRouteDTO, type IntakeRuleDTO, type IntakeTriageDTO, type IntakeTypeDTO, type IntakeMemberDTO, type PublicIntakeRequestDTO,
+  intakeDeadline,
 } from '@edura/shared';
 import { assertUuid } from '../common/access.service.js';
 import { ai, retrieval } from '../common/lazy.js';
@@ -293,12 +294,8 @@ export function ruleDTO(r: RuleRow, typeName: string | null): IntakeRuleDTO {
 
 // ───────────── requests: DTOs ─────────────
 
-/** The deadline in effect: the explicit due date, else created plus the type's SLA. */
-export function slaDeadline(row: { dueAt: Date | null; createdAt: Date }, slaHours: number | null | undefined): Date | null {
-  if (row.dueAt) return new Date(row.dueAt);
-  if (slaHours && slaHours > 0) return new Date(new Date(row.createdAt).getTime() + slaHours * 3_600_000);
-  return null;
-}
+/** The deadline in effect (shared with the worker's escalation tick). */
+export const slaDeadline = intakeDeadline;
 
 export async function summaries(rows: RequestRow[]): Promise<IntakeRequestSummaryDTO[]> {
   if (!rows.length) return [];

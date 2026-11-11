@@ -659,7 +659,7 @@ export class ChronologiesController {
     const { chronology } = await this.svc.chronology(auth, id, 'view');
     this.assertDownloads(auth);
     const d = await this.draft(id, draftId, chronology);
-    const buf = await ai().markdownToDocx({ title: d.title, markdown: d.markdown, citations: d.citations ?? [], includeCitations: true });
+    const buf = await ai().markdownToDocx({ title: d.title, markdown: await ai().dlpFilterExport(auth.workspace.id, auth.user.id, d.markdown, 'chronology'), citations: d.citations ?? [], includeCitations: true });
     await this.audit.log(auth, 'chronology.export', { type: DOC_CONTEXT, id }, { format: 'docx', draftId });
     res.setHeader('Content-Type', DOCX_MIME);
     res.setHeader('Content-Disposition', contentDisposition(`${slugify(d.title, 'draft')}.docx`));

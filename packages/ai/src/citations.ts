@@ -209,16 +209,53 @@ export function overlap(claim: string, passage: string): number {
 /** Sentence spans of `text` as [start, end) offsets into the original string. */
 export function sentenceSpans(text: string): [number, number][] {
   const spans: [number, number][] = [];
-  const re = /[^.!?;\n]+(?:[.!?;]+|\n|$)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
-    if (m[0].length === 0) { re.lastIndex++; continue; }
-    let s = m.index; let e = m.index + m[0].length;
+  const push = (s: number, e: number) => {
     while (s < e && /\s/.test(text[s]!)) s++;
     while (e > s && /\s/.test(text[e - 1]!)) e--;
     if (e - s >= 3) spans.push([s, e]);
+  };
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === '\n') { push(start, i); start = i + 1; continue; }
+    if (ch === ';') { push(start, i + 1); start = i + 1; continue; }
+    if (ch !== '.' && ch !== '!' && ch !== '?') continue;
+    // Take a run of terminators and closing quotes/brackets: `."`, `?!`, `.)`.
+    let j = i + 1;
+    while (j < text.length && /[.!?"'”’)\]]/.test(text[j]!)) j++;
+    // A sentence ends only before whitespace or the end of the text: "4.1", "s.2" and "e.g.," never split.
+    if (j < text.length && !/\s/.test(text[j]!)) { i = j - 1; continue; }
+    // A full stop inside a closing quote or bracket (`no."`) always ends the sentence.
+    if (ch === '.' && !/["'”’)\]]/.test(text.slice(i + 1, j)) && !isSentenceEndingPeriod(text, start, i, j)) { i = j - 1; continue; }
+    push(start, j);
+    start = j;
+    i = j - 1;
   }
+  push(start, text.length);
   return spans;
+}
+
+/** Abbreviations that end in a full stop without ending a sentence (lower-cased, without the stop). */
+const ABBREVIATIONS = new Set(('mr mrs ms dr prof sr jr st inc ltd co corp llc llp plc bv gmbh ag sa nv pty v vs cf ibid id al etc ' +
+  'approx dept govt est fig op cit').split(' '));
+/** Abbreviations that only count as such before a number ("No. 45", "Art. 46", "para. 3", "Jan. 2024"). */
+const NUMBERED_ABBREVIATIONS = new Set(('no nos art arts para paras sec secs s ss cl cls ch chap reg regs dir vol p pp ' +
+  'jan feb mar apr jun jul aug sep sept oct nov dec').split(' '));
+
+/** Whether the full stop at `dot` ends a sentence (not an abbreviation, initial or clause number). */
+function isSentenceEndingPeriod(text: string, lineStart: number, dot: number, after: number): boolean {
+  let k = dot;
+  while (k > lineStart && /[\p{L}\p{N}.]/u.test(text[k - 1]!)) k--;
+  const word = text.slice(k, dot);
+  if (!word) return true;
+  // Clause numbering at the start of a line: "4." in "4. LIMITATION OF LIABILITY", "(a)." stays with its line.
+  if (/^\d+(?:\.\d+)*$/.test(word) && !text.slice(lineStart, k).trim()) return false;
+  // Initials and dotted abbreviations: "U.S.A", "N.Y", "e.g", "i.e", "J".
+  if (/^(?:\p{L}\.)*\p{L}$/u.test(word) && word.replace(/\./g, '').length <= 3 && (word.includes('.') || /^\p{Lu}$/u.test(word))) return false;
+  const lower = word.toLowerCase();
+  if (ABBREVIATIONS.has(lower)) return false;
+  if (NUMBERED_ABBREVIATIONS.has(lower) && /^\s*\d/.test(text.slice(after, after + 4))) return false;
+  return true;
 }
 
 /** Pick the passage of `source` (an exact substring) that best supports `claim`. */

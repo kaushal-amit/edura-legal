@@ -3,7 +3,7 @@ import { setLLMForTesting, setUsageSinkForTesting } from '../src/llm/index.js';
 import { MockProvider } from '../src/llm/mock.js';
 import {
   bestQuote, buildCitations, CitationRegistry, claimAround, formatCitable, lexicalVerdict, MarkerStreamFilter,
-  parseCitables, sanitizeMarkers, stripMarkers,
+  parseCitables, sanitizeMarkers, sentenceSpans, stripMarkers,
 } from '../src/citations.js';
 import { extractJson } from '../src/json.js';
 import { combineVerdicts, verifyCitations } from '../src/verify.js';
@@ -269,5 +269,29 @@ describe('context for terse claims and table rows', () => {
     const t = '| Rank | Agreement | Cap |\n|---|---|---|\n| 4= *(provisional)* | **MSA-1005**: Helix / Summit [[c:4]] | USD 1,000,000 [[c:3]] |';
     expect(claimAround(t, t.indexOf('[[c:4]]'))).toBe('Agreement: MSA-1005: Helix / Summit');
     expect(claimAround(t, t.indexOf('[[c:3]]'))).toBe('MSA-1005: Helix / Summit — Cap: USD 1,000,000');
+  });
+});
+
+describe('sentence splitting for quotes', () => {
+  const src = [
+    '4. LIMITATION OF LIABILITY',
+    "4.1 Provider's liability shall not exceed the fees paid in the one (1) month preceding the claim.",
+    '5.1 This Agreement is governed by the laws of the State of New York, U.S.A. and the courts of N.Y. have jurisdiction. See Smith v. Jones Inc. for more. It said "no." Then it ended!',
+  ].join('\n');
+  const parts = sentenceSpans(src).map(([s, e]) => src.slice(s, e));
+
+  it('keeps clause numbers, initials and abbreviations inside their sentence', () => {
+    expect(parts).toContain('4. LIMITATION OF LIABILITY');
+    expect(parts).toContain("4.1 Provider's liability shall not exceed the fees paid in the one (1) month preceding the claim.");
+    expect(parts).toContain('5.1 This Agreement is governed by the laws of the State of New York, U.S.A. and the courts of N.Y. have jurisdiction.');
+    expect(parts).toContain('See Smith v. Jones Inc. for more.');
+    expect(parts).toContain('It said "no."');
+    expect(parts).toContain('Then it ended!');
+  });
+
+  it('quotes a clause from its number, as an exact substring', () => {
+    const q = bestQuote('governed by the laws of New York', src);
+    expect(q.startsWith('5.1 This Agreement')).toBe(true);
+    expect(src.includes(q)).toBe(true);
   });
 });

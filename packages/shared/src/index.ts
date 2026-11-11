@@ -21,3 +21,10 @@ export * from './modules/agent-builder.js';
 export * from './modules/precedent.js';
 export * from './modules/channels.js';
 export * from './modules/dms.js';
+// Phase 5 modules
+export * from './modules/graph.js';
+export * from './modules/evals.js';
+export * from './modules/live-sync.js';
+export * from './modules/mail.js';
+export * from './modules/teams.js';
+export * from './modules/security.js';

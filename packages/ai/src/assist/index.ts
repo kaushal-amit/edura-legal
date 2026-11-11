@@ -4,7 +4,7 @@ import { createPlanRun, generatePlan } from '../agents/plan.js';
 import { startMentionedAgentRun } from '../agent-builder/assist.js';
 import { buildCitations, CitationRegistry, stripMarkers } from '../citations.js';
 import { loadSettings, memoryBlock } from '../context.js';
-import { callLLM } from '../llm/index.js';
+import { callLLM, PolicyBlockedError, UsageLimitError } from '../llm/index.js';
 import type { MessageParam } from '../llm/types.js';
 import { ASSIST_SYSTEM } from '../prompts.js';
 import { modelFor, resolveTier } from '../routing.js';
@@ -174,12 +174,16 @@ export async function runAssistTurn(args: {
     emit({ type: 'message.done', messageId, usage: result.usage });
   } catch (err) {
     const aborted = isAbort(err, signal);
-    const note = aborted ? '\n\n_(Response stopped.)_' : '\n\n_(An error occurred while generating this response.)_';
+    // Policy and limit refusals are expected outcomes: keep their plain-English reason on the saved reply.
+    const policy = err instanceof PolicyBlockedError || err instanceof UsageLimitError;
+    const note = aborted ? '\n\n_(Response stopped.)_'
+      : policy ? `\n\n_(${(err as Error).message})_`
+        : '\n\n_(An error occurred while generating this response.)_';
     await db.update(messages).set({
       content: stripMarkers(partial.content) + note, outputKind: 'answer', steps: partial.steps,
     }).where(eq(messages.id, messageId)).catch(() => undefined);
     if (!aborted) {
-      console.error('[ai] runAssistTurn failed:', err);
+      if (!policy) console.error('[ai] runAssistTurn failed:', err);
       emit({ type: 'error', message: err instanceof Error ? err.message : 'Assistant error' });
     }
     emit({ type: 'message.done', messageId });

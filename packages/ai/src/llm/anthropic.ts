@@ -9,8 +9,8 @@ export class AnthropicProvider implements LLMProvider {
   readonly name = 'anthropic' as const;
   private client: Anthropic;
 
-  constructor(apiKey?: string) {
-    this.client = new Anthropic({ apiKey: apiKey ?? process.env.ANTHROPIC_API_KEY, maxRetries: 3 });
+  constructor(apiKey?: string, baseURL?: string) {
+    this.client = new Anthropic({ apiKey: apiKey ?? process.env.ANTHROPIC_API_KEY, maxRetries: 3, ...(baseURL ? { baseURL } : {}) });
   }
 
   async chat(req: ChatRequest): Promise<ChatResponse> {

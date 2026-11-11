@@ -78,5 +78,11 @@ export const AUDIT_ACTIONS = [
   'precedent.extract', 'precedent.recommend', 'precedent.decide',
   'channel.configure', 'channel.inbound', 'channel.outbound',
   'dms.connect', 'dms.disconnect', 'dms.sync_create', 'dms.sync_update', 'dms.sync_delete', 'dms.sync_run',
+  // Phase 5
+  'graph.ingest', 'graph.edge_update',
+  'eval.set_create', 'eval.set_update', 'eval.run', 'eval.cancel',
+  'dms.watch', 'teams.configure', 'teams.message', 'mail.connect', 'mail.disconnect', 'mail.file',
+  'security.key_configure', 'security.key_rotate', 'security.key_revoke', 'security.region_update', 'security.dlp_update',
+  'security.dlp_hit', 'security.siem_configure', 'security.siem_test', 'security.limit_update', 'security.limit_hit',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

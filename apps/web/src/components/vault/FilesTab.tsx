@@ -2,6 +2,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
+import { useSearchParams } from 'next/navigation';
 import { ChevronRight, Download, Folder, Scale, FolderPlus, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { SUPPORTED_EXTENSIONS, type FileDTO, type FileStatus, type FolderDTO } from '@edura/shared';
@@ -20,7 +21,9 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   const qc = useQueryClient();
   const [folderId, setFolderId] = useState<string | null>(null);
   const [q, setQ] = useState('');
-  const [openFile, setOpenFile] = useState<string | null>(null);
+  // `?file=<id>` (e.g. from /files/<id> links) opens that file's drawer.
+  const urlParams = useSearchParams();
+  const [openFile, setOpenFile] = useState<string | null>(() => urlParams.get('file'));
   const [folderDialog, setFolderDialog] = useState(false);
   const [uploading, setUploading] = useState(0);
   const citeCheck = useStartCiteCheck();

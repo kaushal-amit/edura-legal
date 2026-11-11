@@ -27,7 +27,7 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects') });
 
   // Until the user changes it, the selection is every usable source except the open web.
-  const selected = picked ?? (config.data?.sources ?? []).filter((s) => s.enabled && s.configured && s.id !== 'web').map((s) => s.id);
+  const selected = picked ?? (config.data?.sources ?? []).filter((s) => s.enabled && s.configured && s.reachable !== false && s.id !== 'web').map((s) => s.id);
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const create = useMutation({
@@ -75,6 +75,9 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
                     <label htmlFor={id} className="min-w-0 text-sm">
                       <span className="font-medium">{s.name}</span> <span className="text-xs text-fg-subtle">{s.jurisdiction}</span>
                       {blocked && <span className="block text-xs text-fg-muted">{blocked}</span>}
+                      {!blocked && s.reachable === false && (
+                        <span className="block text-xs text-caution" role="note">Unavailable right now: {s.issue ?? 'the service did not answer.'}</span>
+                      )}
                     </label>
                   </li>
                 );

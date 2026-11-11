@@ -67,12 +67,54 @@ export function setUsageSinkForTesting(s: UsageSink | null): void {
  * Usage needs a workspace; calls without one (e.g. titles from the API before a workspace is known)
  * are not logged.
  */
+// ───────────────────────── Phase 5 policy hooks (implemented by the security module) ─────────────────────────
+
+/** A model call refused by workspace policy (e.g. DLP mode "block"). `status` maps to the HTTP response. */
+export class PolicyBlockedError extends Error {
+  readonly status = 422;
+  constructor(message: string, readonly details: Record<string, unknown> = {}) { super(message); this.name = 'PolicyBlockedError'; }
+}
+/** A model call refused because a usage limit is reached. `resetAt` is when the period ends. */
+export class UsageLimitError extends Error {
+  readonly status = 429;
+  constructor(message: string, readonly resetAt: string | null = null, readonly details: Record<string, unknown> = {}) { super(message); this.name = 'UsageLimitError'; }
+}
+/** Runs before every model call; may return a modified request (redaction) or throw PolicyBlockedError. */
+export type PromptFilter = (req: ChatRequest, ctx: UsageContext) => ChatRequest | Promise<ChatRequest>;
+/** Runs before every model call; may throw UsageLimitError. */
+export type UsageGuard = (ctx: UsageContext & { tier: ChatRequest['tier']; task: ChatRequest['task'] }) => void | Promise<void>;
+let promptFilter: PromptFilter | null = null;
+let usageGuard: UsageGuard | null = null;
+export function setPromptFilter(f: PromptFilter | null): void { promptFilter = f; }
+export function setUsageGuard(g: UsageGuard | null): void { usageGuard = g; }
+/** Told about every recorded model call, so in-process usage caches (the usage guard's) stay current. */
+export type UsageListener = (u: UsageRecord) => void;
+let usageListener: UsageListener | null = null;
+export function setUsageListener(l: UsageListener | null): void { usageListener = l; }
+
+/** Data residency: a workspace's region may route model calls to a regional endpoint (null = default). */
+type EndpointResolver = (workspaceId: string) => Promise<string | null>;
+let endpointResolver: EndpointResolver | null = null;
+const regional = new Map<string, LLMProvider>();
+export function setModelEndpointResolver(r: EndpointResolver | null): void { endpointResolver = r; regional.clear(); }
+async function providerFor(ctx: UsageContext): Promise<LLMProvider> {
+  const base = getLLM();
+  if (override || base.name !== 'anthropic' || !endpointResolver || !ctx.workspaceId) return base;
+  const url = await endpointResolver(ctx.workspaceId);
+  if (!url) return base;
+  let p = regional.get(url);
+  if (!p) { p = new AnthropicProvider(process.env.ANTHROPIC_API_KEY, url); regional.set(url, p); }
+  return p;
+}
+
 export async function callLLM(req: ChatRequest, ctx: UsageContext): Promise<ChatResponse> {
   const t0 = Date.now();
-  const res = await getLLM().chat(req);
+  if (usageGuard && ctx.workspaceId) await usageGuard({ ...ctx, tier: req.tier, task: req.task });
+  if (promptFilter && ctx.workspaceId) req = await promptFilter(req, ctx);
+  const res = await (await providerFor(ctx)).chat(req);
   if (ctx.workspaceId) {
     try {
-      await sink({
+      const record: UsageRecord = {
         workspaceId: ctx.workspaceId,
         userId: ctx.userId ?? null,
         feature: ctx.feature,
@@ -81,7 +123,9 @@ export async function callLLM(req: ChatRequest, ctx: UsageContext): Promise<Chat
         inputTokens: res.usage.inputTokens,
         outputTokens: res.usage.outputTokens,
         latencyMs: Date.now() - t0,
-      });
+      };
+      await sink(record);
+      usageListener?.(record);
     } catch (err) {
       console.warn('[ai] failed to record usage:', err instanceof Error ? err.message : err);
     }

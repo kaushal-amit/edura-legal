@@ -229,12 +229,17 @@ async function parsePptx(buf: Buffer): Promise<ParsedDocument> {
   return { ...joined, metadata: { slideCount: slideFiles.length } };
 }
 
-async function parseImage(buf: Buffer): Promise<ParsedDocument> {
+async function parseImage(buf: Buffer, signal?: AbortSignal): Promise<ParsedDocument> {
   let worker: any;
+  // Aborting (e.g. a caller's timeout) terminates the OCR worker instead of leaving it running.
+  const onAbort = () => { void worker?.terminate?.().catch?.(() => undefined); };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
+    if (signal?.aborted) throw new Error('aborted');
     const tess: any = await import('tesseract.js');
     const createWorker = tess.createWorker ?? tess.default?.createWorker;
     worker = await createWorker('eng');
+    if (signal?.aborted) throw new Error('aborted');
     const { data } = await worker.recognize(buf);
     const text: string = data?.text ?? '';
     if (!text.trim()) throw new Error('no text recognized');
@@ -242,12 +247,13 @@ async function parseImage(buf: Buffer): Promise<ParsedDocument> {
   } catch (e) {
     throw new Error(`OCR failed for image: ${(e as Error).message ?? e}`);
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     await worker?.terminate?.().catch?.(() => undefined);
   }
 }
 
 /** Parses a document buffer by file extension into plain text + page ranges. */
-export async function parseDocument(buffer: Buffer, ext: string): Promise<ParsedDocument> {
+export async function parseDocument(buffer: Buffer, ext: string, opts: { signal?: AbortSignal } = {}): Promise<ParsedDocument> {
   const e = ext.toLowerCase().replace(/^\./, '');
   switch (e) {
     case 'pdf': return parsePdf(buffer);
@@ -269,7 +275,7 @@ export async function parseDocument(buffer: Buffer, ext: string): Promise<Parsed
     case 'jpg':
     case 'jpeg':
     case 'tif':
-    case 'tiff': return parseImage(buffer);
+    case 'tiff': return parseImage(buffer, opts.signal);
     default: throw new Error(`Unsupported file type: .${e}`);
   }
 }

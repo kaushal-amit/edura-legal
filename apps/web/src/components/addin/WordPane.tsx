@@ -17,7 +17,7 @@ import { addinApi, addinErrorMessage, addinStream } from './api';
 import { openInBrowser } from './office';
 import { DiffPreview, Notice, PaneShell, SectionTitle, useAddinProjects } from './ui';
 import {
-  applyWordEdit, readWordText, selectQuoteInWord, wordCapabilities, wordDocumentFile, wordFileName, type ApplyEditResult,
+  applyWordEdit, readWordText, selectQuoteInWord, wordCapabilities, wordDocumentFile, wordDocumentKey, wordFileName, type ApplyEditResult,
 } from './word-host';
 
 const store = {
@@ -55,7 +55,7 @@ interface ThreadRef { threadId: string; fileId: string; fileName: string }
 
 function AskTab() {
   const docName = useMemo(() => wordFileName(), []);
-  const key = `edura-addin-thread:${docName}`;
+  const key = `edura-addin-thread:${wordDocumentKey()}`;
   const [ref, setRef] = useState<ThreadRef | null>(() => store.get<ThreadRef>(key));
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [prompt, setPrompt] = useState('');
@@ -344,7 +344,7 @@ const LABEL: Record<ContractFindingLabel, { text: string; tone: 'negative' | 'ca
 
 function ReviewTab() {
   const docName = useMemo(() => wordFileName(), []);
-  const key = `edura-addin-contract:${docName}`;
+  const key = `edura-addin-contract:${wordDocumentKey()}`;
   const playbooks = usePlaybooks();
   const [playbookId, setPlaybookId] = useState('');
   const [contractId, setContractId] = useState<string | null>(() => store.get<string>(key));

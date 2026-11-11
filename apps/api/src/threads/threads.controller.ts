@@ -220,7 +220,7 @@ export class ThreadsController {
     const includeCitations = citations === '1' || citations === 'true';
     const title = message.draftTitle?.trim() || thread.title;
     const buffer = await ai().markdownToDocx({
-      title, markdown: message.draft?.trim() ? message.draft : message.content,
+      title, markdown: await ai().dlpFilterExport(auth.workspace.id, auth.user.id, message.draft?.trim() ? message.draft : message.content, 'thread'),
       citations: message.citations ?? [], includeCitations,
     });
     await this.audit.log(auth, 'thread.export', { type: 'thread', id }, { messageId: message.id, includeCitations });

@@ -11,6 +11,7 @@ import {
 } from '@edura/shared';
 import { searchDocuments, searchKnowledgeSource } from '../assist/tools.js';
 import { buildCitations, CitationRegistry, formatCitable, overlap, sentenceSpans, type CitableItem } from '../citations.js';
+import { researchReadableProjects } from './access.js';
 import { loadSettings } from '../context.js';
 import { extractJson } from '../json.js';
 import { callLLM, type UsageContext } from '../llm/index.js';
@@ -18,6 +19,8 @@ import { MOCK_PREFIX } from '../llm/mock.js';
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
 import { availableResearchSources, generateResearchPlan, keyTerms, RESEARCH_SOURCE_NAMES } from './plan.js';
+import { expandAuthoritiesViaGraph } from '../graph/expand.js';
+import { queueGraphJob } from '../graph/enqueue.js';
 import { RESEARCH_FOLLOWUP_SYSTEM, RESEARCH_REPORT_SYSTEM, researchFollowUpSchema } from './prompts.js';
 
 export type ResearchSearcher = (a: {
@@ -101,6 +104,8 @@ export interface ConductResearchInput {
   search?: ResearchSearcher;
   emit?: (e: ResearchStreamEvent) => void | Promise<void>;
   runId?: string;
+  /** Phase 5: expand the found cases and acts one hop through the knowledge graph (default true). */
+  graphExpand?: boolean;
   /** Polled between searches; true stops the run (report not written). */
   isCancelled?: () => Promise<boolean>;
   signal?: AbortSignal;
@@ -164,6 +169,35 @@ export async function conductResearch(a: ConductResearchInput): Promise<ConductR
       if (!(await runSearch(step, s))) return { cancelled: true, plan, report: '', citations: [], usage };
     }
     step.status = 'done';
+  }
+
+  // 1b. Phase 5: one hop through the knowledge graph from the cases and acts found so far (cited and citing
+  // authorities, amendments, repeals, interpretations). Counts as one search; a no-op when the graph has nothing.
+  if (a.graphExpand !== false && usage.searches < a.budget.maxSearches) {
+    if (await cancelled()) return { cancelled: true, plan, report: '', citations: [], usage };
+    const expanded = await expandAuthoritiesViaGraph({ workspaceId: a.workspaceId, registry }).catch((err) => {
+      console.warn('[ai] research graph expansion failed:', err instanceof Error ? err.message : err);
+      return [];
+    });
+    if (expanded.length) {
+      usage.searches++;
+      const byStep = new Map<string, typeof expanded>();
+      for (const x of expanded) {
+        const step = plan.find((s) => (itemsByStep.get(s.id) ?? []).includes(x.originIndex)) ?? plan[0];
+        if (step) byStep.set(step.id, [...(byStep.get(step.id) ?? []), x]);
+      }
+      for (const [stepId, list] of byStep) {
+        const step = plan.find((s) => s.id === stepId)!;
+        itemsByStep.set(stepId, [...new Set([...(itemsByStep.get(stepId) ?? []), ...list.map((x) => x.item.index)])]);
+        const s: ResearchSearch = {
+          id: `${step.id}g${step.searches.length + 1}`, source: list[0]!.sourceId, query: 'Knowledge graph: linked authorities (one hop)',
+          status: 'done', resultCount: list.length, followUp: true, note: 'Cited, citing, amending and interpreting authorities linked in the knowledge graph.',
+        };
+        step.searches.push(s);
+        await emit({ type: 'research.step', runId, stepId, search: s, usage });
+      }
+      await emit({ type: 'research.plan', runId, plan });
+    }
   }
 
   // 2. Follow-up rounds while the budget allows.
@@ -308,11 +342,14 @@ export async function executeResearchRun(runId: string, opts: ResearchJobOptions
   const settings = await loadSettings(row.workspaceId);
   const meta = researchMeta(row);
   const { available, notes } = availableResearchSources(row, settings);
+  // Access may have changed since the run was created: re-check the Vault projects now.
+  const vault = await researchReadableProjects(row.workspaceId, row.userId, row.projectIds);
+  if (vault.dropped.length) notes.push(`${vault.dropped.length} Vault ${vault.dropped.length === 1 ? 'project was' : 'projects were'} skipped because you no longer have access.`);
   let lastCheck = 0;
   let wasCancelled = false;
   const out = await conductResearch({
     runId, workspaceId: row.workspaceId, userId: row.userId, question: row.question, jurisdictions: row.jurisdictions,
-    title: meta.title || row.question.slice(0, 80), plan: row.plan as unknown as ResearchPlanStep[], available, projectIds: row.projectIds,
+    title: meta.title || row.question.slice(0, 80), plan: row.plan as unknown as ResearchPlanStep[], available, projectIds: vault.allowed,
     budget: meta.budget, usage: meta.usage, notes: [...new Set([...meta.notes, ...notes])], allowed: settings.allowedModelTiers,
     search: opts.search, emit: opts.emit, signal: opts.signal,
     isCancelled: async () => {
@@ -334,6 +371,8 @@ export async function executeResearchRun(runId: string, opts: ResearchJobOptions
     metadata: metaPatch({ usage: out.usage }),
   }).where(sql`${researchRuns.id} = ${runId} and ${researchRuns.status} = 'running'`).returning({ id: researchRuns.id });
   if (!saved) return { skipped: false, cancelled: true };
+  // Phase 5 (knowledge graph): record the authorities the report cites (best effort, queued).
+  if (out.citations.length) void queueGraphJob({ action: 'ingest', workspaceId: row.workspaceId, source: 'research', sourceId: runId });
   await opts.emit?.({ type: 'research.status', runId, status: 'done' });
   return { skipped: false };
 }

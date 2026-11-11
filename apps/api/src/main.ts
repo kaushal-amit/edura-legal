@@ -3,9 +3,12 @@ import { Logger } from '@nestjs/common';
 import { loadEnv } from '@edura/db';
 import { createApp, upsertSystemWorkflows } from './app.factory.js';
 import { usingMockLlm } from './common/mappers.js';
+import { registerSecurityHooks } from './security/hooks.js';
 
 async function bootstrap(): Promise<void> {
   loadEnv();
+  // DLP prompt filter, usage limits, customer-managed keys and region routing (Phase 5 security).
+  registerSecurityHooks();
   const logger = new Logger('Boot');
   const app = await createApp();
   try {

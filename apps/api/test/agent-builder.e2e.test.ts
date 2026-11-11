@@ -188,6 +188,21 @@ describe.skipIf(!ok)('Agent Builder e2e', () => {
     expect(mine.every((r: { task: string }) => r.task.length > 0)).toBe(true);
   });
 
+  it('runs an "@handle" task from the Agents tab through the Agent Builder (knowledge filtered for the runner)', async () => {
+    const res = await member.post('/api/agents/runs').send({ task: `@${handle} Review the Acme deal`, context: { sources: [], projectIds: [], fileIds: [] } });
+    expect(res.status).toBe(201);
+    const row = (await db.getDb().select().from(db.agentRuns).where(db.eq(db.agentRuns.id, res.body.runId)))[0]!;
+    // Created by the Agent Builder path (not a plain run the worker would convert): the agent's project is
+    // kept because the member can now read it, and the handle is stripped from the task.
+    expect(row.context).toMatchObject({ customAgentId: agentId, projectIds: [projectId] });
+    expect(row.task).toContain('Review the Acme deal');
+    expect(row.task).not.toContain('@');
+    // An unknown handle stays a normal agent run.
+    const plain = await member.post('/api/agents/runs').send({ task: '@no-such-agent-here do something', context: { sources: [], projectIds: [], fileIds: [] } });
+    const plainRow = (await db.getDb().select().from(db.agentRuns).where(db.eq(db.agentRuns.id, plain.body.runId)))[0]!;
+    expect((plainRow.context as Record<string, unknown>).customAgentId).toBeUndefined();
+  });
+
   it('publishing needs admin approval; publication-only runners get the approved version', async () => {
     const created = await member.post('/api/agent-builder/agents').send({
       name: `NDA review ${run}`, description: 'Reviews non-disclosure agreements for confidentiality term and carve-outs.',

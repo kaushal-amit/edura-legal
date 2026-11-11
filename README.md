@@ -22,8 +22,12 @@ An AI workspace for legal teams. Every answer cites the exact passage it relies 
 - **Agent Builder:** custom agents with instructions, inputs, knowledge, playbooks and an output template. Share them (run, view, edit, full) or publish them with admin approval, @-mention them in Assist, and run them over many documents in parallel.
 - **Precedent bank:** positions from executed deals benchmark live negotiations, recommend playbook changes for review, and feed a contract portfolio dashboard.
 - **Channels and DMS sync:** inbound email creates and updates Intake requests, a Slack bot answers in threads, and Google Drive / SharePoint folders sync into Vault.
+- **Legal knowledge graph:** EU acts, provisions, cases and your own contracts, matters and research linked in one graph. Cited authorities get precedent flags (in force, amended, repealed, overruled) wherever they appear.
+- **Quality and evals:** built-in golden sets for Assist, grids, contract review and chronologies, graded by a model judge against rubrics. Runs show the cost estimate first and need it confirmed; a dashboard tracks scores and regressions over time.
+- **Live sync, mailboxes and Teams:** DMS folders update on push notifications, Assist can search Drive or SharePoint live and import files, Gmail and Outlook mailboxes can be summarised and filed to Vault, and a Teams bot answers with citations.
+- **Enterprise hardening:** data-loss prevention on prompts, uploads and exports (warn, redact or block), customer-managed keys (AWS KMS, Vault Transit), data residency by region, SIEM export (webhook, Splunk, Datadog, Sentinel) and usage limits per workspace, user or feature.
 
-Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1), [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2), [`docs/04-phase3-contracts.md`](docs/04-phase3-contracts.md) (Phase 3) and [`docs/05-phase4-contracts.md`](docs/05-phase4-contracts.md) (Phase 4).
+Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1), [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2), [`docs/04-phase3-contracts.md`](docs/04-phase3-contracts.md) (Phase 3), [`docs/05-phase4-contracts.md`](docs/05-phase4-contracts.md) (Phase 4) and [`docs/06-phase5-contracts.md`](docs/06-phase5-contracts.md) (Phase 5). The Phase 6 design is in [`docs/07-phase6-contracts.md`](docs/07-phase6-contracts.md).
 
 ## Stack
 
@@ -75,7 +79,10 @@ node scripts/e2e-smoke.mjs       # full Phase 1 flow against a running stack
 node scripts/e2e-phase2.mjs      # Phase 2: contracts, matters, spaces + guest isolation, watch, insights, connectors, schedules, SCIM
 node scripts/e2e-phase3.mjs      # Phase 3: chronologies, intake portal, add-in pairing and edits, scanning
 node scripts/e2e-phase4.mjs      # Phase 4: research + cite check, custom agents, precedent bank, inbound email
+node scripts/e2e-phase5.mjs      # Phase 5: knowledge graph + flags, DLP and usage limits, live-sync status, one eval run
 ```
+
+`e2e-phase5.mjs` runs the smallest built-in eval set on the configured model (about $0.30 with a real key; pass `--skip-eval` to leave it out).
 
 To try connectors locally, start the test MCP server with `node apps/api/scripts/dev-mcp-server.mjs --port 8765 --token devtoken`. Then add it in Settings → Connectors with the URL `http://localhost:8765/mcp` and the authorization value `Bearer devtoken`.
 
@@ -107,3 +114,7 @@ These work against simulated services in the tests. To use them for real, regist
 - **Email:**
   - **Inbound:** point a Postmark inbound webhook at the URL shown once when you create an inbox in Settings → Integrations (public HTTPS).
   - **Outbound:** sending uses Postmark (`EMAIL_TRANSPORT=postmark`). Otherwise messages are only logged.
+- **Mailboxes (Gmail, Outlook):** the same Google and Entra apps, with redirect URIs `<OAUTH_REDIRECT_BASE>/api/mail/oauth/gmail/callback` and `.../outlook/callback`, and read-only mail scopes. Gmail push also needs `GMAIL_PUBSUB_TOPIC` and `GMAIL_PUSH_TOKEN`.
+- **Live DMS updates:** push notifications need the API on public HTTPS (`API_PUBLIC_URL` or `DMS_WEBHOOK_BASE`). Without it, scheduled syncs still run.
+- **Microsoft Teams:** an Azure Bot whose messaging endpoint is `<API_PUBLIC_URL>/api/teams/messages` (HTTPS). Enter its app id and tenant in Settings → Integrations, then download the Teams app package there.
+- **Customer-managed keys and SIEM:** AWS KMS or HashiCorp Vault Transit, and Splunk HEC, Datadog, Microsoft Sentinel or a signed webhook, all set in Settings → Security.

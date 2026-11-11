@@ -36,6 +36,11 @@ import { AgentBuilderModule } from './agent-builder/agent-builder.module.js';
 import { ChannelsModule } from './channels/channels.module.js';
 import { DmsModule } from './dms/dms.module.js';
 import { SlackModule } from './slack/slack.module.js';
+import { GraphModule } from './graph/graph.module.js';
+import { EvalsModule } from './evals/evals.module.js';
+import { TeamsModule } from './teams/teams.module.js';
+import { MailModule } from './mail/mail.module.js';
+import { SecurityModule } from './security/security.module.js';
 
 @Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
@@ -71,6 +76,7 @@ export class HealthModule {}
     SpacesModule, GroupsModule, MattersModule, NotificationsModule, ContractsModule, WatchModule, InsightsModule, ConnectorsModule, SchedulesModule, SsoModule, ScimModule,
     ChronologiesModule, IntakeModule, AddinModule, ScansModule,
     ResearchModule, CitatorModule, AgentBuilderModule, ChannelsModule, DmsModule, SlackModule,
+    GraphModule, EvalsModule, TeamsModule, MailModule, SecurityModule,
   ],
 })
 export class AppModule {}

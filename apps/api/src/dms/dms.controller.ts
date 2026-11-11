@@ -138,6 +138,10 @@ export class DmsController {
   @HttpCode(204)
   async disconnect(@Auth() auth: AuthContext, @Param('id') id: string): Promise<void> {
     const conn = await requireConnection(auth, id, 'manage');
+    // Phase 5: stop the push channels / subscriptions of its syncs first (best effort; they also expire on their own).
+    for (const s of await getDb().select({ id: dmsSyncs.id }).from(dmsSyncs).where(eq(dmsSyncs.connectionId, conn.id))) {
+      await ai().stopDmsWatches(s.id).catch(() => 0);
+    }
     await getDb().delete(dmsConnections).where(eq(dmsConnections.id, conn.id));
     await this.audit.log(auth, 'dms.disconnect', { type: 'dms_connection', id }, { provider: conn.provider, ownerId: conn.userId });
   }
@@ -202,6 +206,7 @@ export class DmsController {
       const items = await db.select({ fileId: dmsItems.fileId }).from(dmsItems).where(and(eq(dmsItems.syncId, sync.id), isNotNull(dmsItems.fileId)));
       for (const it of items) { await retrieval().deleteFile(it.fileId!); removed++; }
     }
+    await ai().stopDmsWatches(sync.id).catch(() => 0);
     await db.delete(dmsSyncs).where(eq(dmsSyncs.id, sync.id));
     await this.audit.log(auth, 'dms.sync_delete', { type: 'dms_sync', id }, { projectId: sync.projectId, removedFiles: removed });
   }

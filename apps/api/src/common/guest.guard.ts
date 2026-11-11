@@ -42,6 +42,8 @@ export const GUEST_ALLOW_LIST: Array<[Set<string>, RegExp]> = [
   rule(READ, `/contracts(/${S}(/.*)?)?`),
   // Phase 3: chronologies shared with the guest (the controller filters to shares; walls apply).
   rule(READ, `/chronologies(/${S}(/.*)?)?`),
+  // Phase 5: public-law precedent flags (the route only returns public data).
+  rule(['POST'], '/graph/flags'),
   rule(READ, '/my-tasks'),
   rule(['GET', 'PATCH'], `/tasks/${S}`),
   // Obligations register (the controller filters to contracts the guest can reach).

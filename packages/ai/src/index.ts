@@ -2,8 +2,10 @@
 export {
   getLLM, isMockLLM, callLLM, setLLMForTesting, setUsageSinkForTesting,
   AnthropicProvider, MockProvider, MOCK_PREFIX,
+  // Phase 5 policy hooks
+  setPromptFilter, setUsageGuard, PolicyBlockedError, UsageLimitError, setModelEndpointResolver,
 } from './llm/index.js';
-export type { LLMProvider, ChatRequest, ChatResponse, ToolDef, TaskKind, UsageContext } from './llm/index.js';
+export type { LLMProvider, ChatRequest, ChatResponse, ToolDef, TaskKind, UsageContext, PromptFilter, UsageGuard } from './llm/index.js';
 export { modelFor, resolveTier, allModels, DEFAULT_MODELS } from './routing.js';
 
 // Assist
@@ -44,3 +46,8 @@ export * from './modules/research.js';
 export * from './modules/agent-builder.js';
 export * from './modules/precedent.js';
 export * from './modules/channels.js';
+// Phase 5 modules
+export * from './modules/graph.js';
+export * from './modules/evals.js';
+export * from './modules/live-sync.js';
+export * from './modules/security.js';

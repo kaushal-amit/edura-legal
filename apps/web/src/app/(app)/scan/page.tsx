@@ -122,9 +122,14 @@ export default function ScanPage() {
       if (projectId) form.append('projectId', projectId);
       if (threadId) form.append('threadId', threadId);
       blobs.forEach((blob, i) => form.append('pages', blob, `page-${String(i + 1).padStart(2, '0')}.jpg`));
-      const res = await fetch(api.url('/scans'), { method: 'POST', credentials: 'include', body: form });
-      const body = await res.json().catch(() => null) as (FileDTO & { message?: never }) | { message?: string } | null;
-      if (!res.ok) throw new Error(body && 'message' in body && body.message ? body.message : 'The scan could not be saved.');
+      const res = await fetch(api.url('/scans'), { method: 'POST', credentials: 'include', body: form }).catch((e: unknown) => e as Error);
+      const body = res instanceof Response ? await res.json().catch(() => null) as (FileDTO & { message?: never }) | { message?: string } | null : null;
+      if (!(res instanceof Response) || !res.ok) {
+        // Don't leave an empty Assist thread behind when the scan did not save.
+        if (destination === NEW_THREAD && threadId) await api.del(`/threads/${threadId}`).catch(() => undefined);
+        if (!(res instanceof Response)) throw res;
+        throw new Error(body && 'message' in body && body.message ? body.message : 'The scan could not be saved.');
+      }
 
       pages.forEach((p) => URL.revokeObjectURL(p.preview));
       setPages([]);

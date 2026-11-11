@@ -117,6 +117,10 @@ export interface ResearchSourceStatusDTO {
   jurisdiction: string;
   enabled: boolean;
   configured: boolean;
+  /** Reachable from this deployment right now (checked at most every 10 minutes). */
+  reachable?: boolean;
+  /** Why it is not reachable, in plain English. */
+  issue?: string | null;
 }
 export interface ResearchConfigDTO {
   /** CourtListener token present: case-law search and citation resolution work. */

@@ -1,7 +1,7 @@
 'use client';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AppWindow, BadgeCheck, BarChart3, Cable, HardDrive, Brain, Inbox, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users } from 'lucide-react';
+import { AppWindow, BadgeCheck, BarChart3, Cable, HardDrive, Mail, ShieldCheck, Brain, Inbox, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users } from 'lucide-react';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { PageHeader, Skeleton } from '@/components/ui';
@@ -17,12 +17,15 @@ import { IntakeSettingsSection } from '@/components/settings/IntakeSettingsSecti
 import { IntegrationsSection } from '@/components/settings/IntegrationsSection';
 import { AgentApprovalsSection } from '@/components/settings/AgentApprovalsSection';
 import { DmsCard } from '@/components/integrations/DmsCard';
+import { SecuritySection } from '@/components/settings/SecuritySection';
+import { MailboxesSection } from '@/components/settings/MailboxesSection';
 
 const TABS = [
   { id: 'profile', label: 'Profile', icon: UserRound, admin: false },
   { id: 'memory', label: 'Memory', icon: Brain, admin: false },
   { id: 'addins', label: 'Office add-ins', icon: AppWindow, admin: false },
   { id: 'dms', label: 'Document sync', icon: HardDrive, admin: false },
+  { id: 'mailboxes', label: 'Mailboxes', icon: Mail, admin: false },
   { id: 'members', label: 'Members', icon: Users, admin: true },
   { id: 'workspace', label: 'Workspace', icon: SlidersHorizontal, admin: true },
   { id: 'audit', label: 'Audit log', icon: ScrollText, admin: true },
@@ -33,6 +36,7 @@ const TABS = [
   { id: 'intake', label: 'Intake', icon: Inbox, admin: true },
   { id: 'integrations', label: 'Integrations', icon: Cable, admin: true },
   { id: 'agent-approvals', label: 'Agent approvals', icon: BadgeCheck, admin: true },
+  { id: 'security', label: 'Security', icon: ShieldCheck, admin: true },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -87,7 +91,7 @@ function Settings() {
           {workspace.map(link)}
         </div>
         <div role="tabpanel" className="min-w-0 flex-1 px-4 py-6 sm:px-8">
-          <div className={cn('mx-auto w-full', tab === 'audit' || tab === 'usage' || tab === 'members' || tab === 'groups' || tab === 'connectors' || tab === 'intake' || tab === 'integrations' || tab === 'agent-approvals' ? 'max-w-[1040px]' : 'max-w-[820px]')}>
+          <div className={cn('mx-auto w-full', tab === 'audit' || tab === 'usage' || tab === 'members' || tab === 'groups' || tab === 'connectors' || tab === 'intake' || tab === 'integrations' || tab === 'agent-approvals' || tab === 'security' ? 'max-w-[1040px]' : 'max-w-[820px]')}>
             {tab === 'profile' && <ProfileSection me={me.data} />}
             {tab === 'memory' && <MemorySection me={me.data} />}
             {tab === 'members' && <MembersSection me={me.data} />}
@@ -99,6 +103,8 @@ function Settings() {
             {tab === 'identity' && <IdentitySection />}
             {tab === 'addins' && <AddinsSection />}
             {tab === 'dms' && <DmsCard />}
+            {tab === 'mailboxes' && <MailboxesSection />}
+            {tab === 'security' && <SecuritySection />}
             {tab === 'intake' && <IntakeSettingsSection />}
             {tab === 'integrations' && <IntegrationsSection />}
             {tab === 'agent-approvals' && <AgentApprovalsSection />}

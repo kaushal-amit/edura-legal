@@ -4,8 +4,12 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Citation, VerificationState } from '@edura/shared';
 import { cn } from '@/lib/utils';
+import { PrecedentFlagChip } from '@/components/graph/PrecedentFlagChip';
+import { usePrecedentFlags } from '@/components/graph/usePrecedentFlags';
 
 const CITE_HREF = '#cite-';
+/** First occurrence of each citation: also carries the authority's precedent flag (knowledge graph). */
+const CITE_FLAG_HREF = '#citef-';
 
 export const VERIFICATION_LABEL: Record<VerificationState, string> = {
   verified: 'Verified against the source',
@@ -48,8 +52,13 @@ export function CitationChip({ citation, onClick, className }: { citation: Citat
 
 /** Turn `[[c:n]]` markers into links the renderer swaps for chips. Partial trailing markers (mid-stream) are hidden. */
 function prepare(content: string): string {
+  const seen = new Set<string>();
   return content
-    .replace(/\[\[c:(\d+)\]\]/g, (_m, n: string) => `[${n}](${CITE_HREF}${n})`)
+    .replace(/\[\[c:(\d+)\]\]/g, (_m, n: string) => {
+      const first = !seen.has(n);
+      seen.add(n);
+      return `[${n}](${first ? CITE_FLAG_HREF : CITE_HREF}${n})`;
+    })
     .replace(/\[\[?(c(:\d*\]?)?)?$/, '');
 }
 
@@ -62,10 +71,17 @@ export interface MarkdownProps {
 
 function MarkdownImpl({ content, citations, onCite, className }: MarkdownProps) {
   const text = useMemo(() => prepare(content), [content]);
+  const flags = usePrecedentFlags(citations);
   const components = useMemo<Components>(() => {
     const byIndex = new Map(citations.map((c) => [c.index, c]));
     return {
       a({ href, children }) {
+        if (href?.startsWith(CITE_FLAG_HREF)) {
+          const c = byIndex.get(Number(href.slice(CITE_FLAG_HREF.length)));
+          if (!c) return null;
+          const flag = c.target.kind === 'source' ? flags[c.target.url] : undefined;
+          return <><CitationChip citation={c} onClick={() => onCite(c)} />{flag && <PrecedentFlagChip flag={flag} />}</>;
+        }
         if (href?.startsWith(CITE_HREF)) {
           const c = byIndex.get(Number(href.slice(CITE_HREF.length)));
           // A marker whose citation has not arrived (or was stripped) renders as nothing rather than a dead chip.
@@ -77,7 +93,7 @@ function MarkdownImpl({ content, citations, onCite, className }: MarkdownProps) 
         return <div className="overflow-x-auto"><table>{children}</table></div>;
       },
     };
-  }, [citations, onCite]);
+  }, [citations, onCite, flags]);
 
   return (
     <div className={cn('prose-edura break-words', className)}>

@@ -208,3 +208,26 @@ describe('portfolio', () => {
     expect(p.volume).toHaveLength(12);
   });
 });
+
+describe('more liability cap and notice wordings', () => {
+  const cap = (t: string) => normalizeTerm('liability_cap', t);
+  it('reads multiples, yearly wording, total fees and fixed amounts', () => {
+    expect(cap('shall not exceed two (2) times the fees paid in the twelve (12) months preceding the claim')).toMatchObject({ key: 'cap:24', fields: { capMonths: 24, multiple: 2 } });
+    expect(cap('limited to 1.5x the fees paid in the 12 months before the event')).toMatchObject({ key: 'cap:18' });
+    expect(cap('shall not exceed the annual fees payable under the order form')).toMatchObject({ key: 'cap:12', numeric: 12 });
+    expect(cap('the fees paid by Customer in the preceding contract year')).toMatchObject({ key: 'cap:12' });
+    expect(cap('shall not exceed the total fees paid under this Agreement')).toMatchObject({ key: 'cap:total-fees', numeric: null });
+    expect(cap('shall not exceed USD 1,000,000')).toMatchObject({ key: 'cap:amount:USD:1000000', label: 'USD 1,000,000' });
+    expect(cap('is limited to $2 million in aggregate')).toMatchObject({ key: 'cap:amount:USD:2000000' });
+    expect(cap('capped at £500,000 per claim')).toMatchObject({ key: 'cap:amount:GBP:500000' });
+    expect(cap('capped at EUR 2.5m')).toMatchObject({ key: 'cap:amount:EUR:2500000' });
+    expect(cap('Liability is unlimited for breach of confidentiality')).toMatchObject({ key: 'uncapped' });
+    expect(cap('Each party shall be liable for its own acts.')).toBeNull();
+  });
+
+  it('reads notice periods given in months as days', () => {
+    expect(normalizeTerm('notice_days', "either party may terminate on one (1) month's written notice")).toMatchObject({ key: 'notice:30', label: "1 month's notice" });
+    expect(normalizeTerm('notice_days', "on three months' prior notice")).toMatchObject({ key: 'notice:90', numeric: 90 });
+    expect(normalizeTerm('notice_days', 'upon thirty (30) days written notice')).toMatchObject({ key: 'notice:30' });
+  });
+});

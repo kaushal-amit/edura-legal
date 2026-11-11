@@ -34,7 +34,7 @@ export default function SpacesPage() {
           : 'Collaborate with clients and co-counsel. Every shared item needs approval from both sides.'}
         actions={canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New space</Button>}
       />
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {(spaces.data?.length ?? 0) > 3 && (
           <div className="relative mb-5 max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />

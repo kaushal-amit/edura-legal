@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  BookMarked, Bot, Briefcase, FileSignature, FolderLock, Handshake, LineChart, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
+  BookMarked, Bot, Briefcase, CalendarRange, FileSignature, FolderLock, Handshake, Inbox, LineChart, ScanLine, Telescope, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
   Pencil, Settings, SquarePen, Sun, Trash2, Users, Workflow,
 } from 'lucide-react';
 import type { MeDTO, ThreadSummaryDTO } from '@edura/shared';
@@ -18,16 +18,20 @@ import {
 } from '@/components/ui';
 import { NotificationsBell } from './NotificationsBell';
 
-type NavItem = { href: string; label: string; icon: typeof Bot; match: (p: string) => boolean; guest?: boolean; admin?: boolean };
+type NavItem = { href: string; label: string; icon: typeof Bot; match: (p: string) => boolean; guest?: boolean; admin?: boolean; editor?: boolean };
 const NAV: NavItem[] = [
   { href: '/', label: 'Assist', icon: MessagesSquare, match: (p: string) => p === '/' || p.startsWith('/t/') },
   { href: '/vault', label: 'Vault', icon: FolderLock, match: (p: string) => p.startsWith('/vault') },
   { href: '/workflows', label: 'Workflows', icon: Workflow, match: (p: string) => p.startsWith('/workflows') },
   { href: '/agents', label: 'Agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
   { href: '/library', label: 'Library', icon: BookMarked, match: (p: string) => p.startsWith('/library') },
+  { href: '/research', label: 'Research', icon: Telescope, match: (p: string) => p.startsWith('/research') },
   // Phase 2
   { href: '/matters', label: 'Matters', icon: Briefcase, match: (p: string) => p.startsWith('/matters'), guest: true },
   { href: '/contracts', label: 'Contracts', icon: FileSignature, match: (p: string) => p.startsWith('/contracts') },
+  { href: '/chronologies', label: 'Chronologies', icon: CalendarRange, match: (p: string) => p.startsWith('/chronologies') },
+  { href: '/intake', label: 'Intake', icon: Inbox, match: (p: string) => p.startsWith('/intake') },
+  { href: '/scan', label: 'Scan', icon: ScanLine, match: (p: string) => p.startsWith('/scan'), editor: true },
   { href: '/spaces', label: 'Spaces', icon: Handshake, match: (p: string) => p.startsWith('/spaces'), guest: true },
   { href: '/watch', label: 'Watch', icon: Radar, match: (p: string) => p.startsWith('/watch') },
   { href: '/insights', label: 'Insights', icon: LineChart, match: (p: string) => p.startsWith('/insights'), admin: true },
@@ -43,7 +47,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
   const canCreate = me.role !== 'viewer' && me.role !== 'guest';
   const isAdmin = me.role === 'owner' || me.role === 'admin';
   // Guests (external collaborators) only see the guest-enabled areas.
-  const nav = NAV.filter((n) => (me.role === 'guest' ? n.guest : true) && (!n.admin || isAdmin));
+  const nav = NAV.filter((n) => (me.role === 'guest' ? n.guest : true) && (!n.admin || isAdmin) && (!n.editor || canCreate));
 
   const item = (active: boolean) =>
     cn(
@@ -55,7 +59,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
   const wrap = (label: string, node: React.ReactElement) => (collapsed ? <Tooltip content={label} side="right">{node}</Tooltip> : node);
 
   return (
-    <nav aria-label="Primary" className={cn('flex h-full shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-150', collapsed ? 'w-14' : 'w-60')}>
+    <nav aria-label="Primary" className={cn('flex h-full shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-150 max-w-[85vw]', collapsed ? 'w-14' : 'w-60')}>
       <div className={cn('flex h-14 items-center', collapsed ? 'justify-center' : 'justify-between pl-4 pr-2')}>
         {!collapsed && (
           <Link href="/" onClick={onNavigate} className="rounded font-display text-[21px]">

@@ -40,6 +40,8 @@ export const GUEST_ALLOW_LIST: Array<[Set<string>, RegExp]> = [
   // Matters / contracts (list endpoints must filter to accessible rows) and tasks assigned to the guest.
   rule(READ, `/matters(/${S}(/.*)?)?`),
   rule(READ, `/contracts(/${S}(/.*)?)?`),
+  // Phase 3: chronologies shared with the guest (the controller filters to shares; walls apply).
+  rule(READ, `/chronologies(/${S}(/.*)?)?`),
   rule(READ, '/my-tasks'),
   rule(['GET', 'PATCH'], `/tasks/${S}`),
   // Obligations register (the controller filters to contracts the guest can reach).

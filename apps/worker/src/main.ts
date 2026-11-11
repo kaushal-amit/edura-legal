@@ -4,13 +4,21 @@ import {
   agentRuns, and, closeDb, eq, files, getDb, gridCells, inArray, loadEnv, lt, ne, threads, workspaces,
 } from '@edura/db';
 import {
-  QUEUES, channel, publish, redisConnection, tryLock, type AgentJob, type ContractJob, type GridJob, type IngestJob, type WatchJob,
+  QUEUES, channel, publish, redisConnection, tryLock, type AgentJob, type ChannelsJob, type ChronologyJob, type CiteCheckJob, type ContractJob, type DmsJob, type GridJob, type IntakeJob, type PrecedentJob,
+  type ResearchJob, type IngestJob, type WatchJob,
 } from '@edura/queue';
 // Phase 2 handlers (one file per module, owned by that module's agent).
 import * as contractsHandler from './handlers/contracts.js';
 import * as mattersHandler from './handlers/matters.js';
 import * as schedulesHandler from './handlers/schedules.js';
 import * as watchHandler from './handlers/watch.js';
+import * as chronologyHandler from './handlers/chronology.js';
+import * as intakeHandler from './handlers/intake.js';
+import * as researchHandler from './handlers/research.js';
+import * as citecheckHandler from './handlers/citecheck.js';
+import * as precedentHandler from './handlers/precedent.js';
+import * as dmsHandler from './handlers/dms.js';
+import * as channelsHandler from './handlers/channels.js';
 import { sweepWorkspace } from './retention.js';
 import { deleteFile, ingestFile } from '@edura/retrieval';
 import { executeAgentRun, planAgentRun, runGridCell, summarizeFile } from '@edura/ai';
@@ -210,6 +218,28 @@ async function main(): Promise<void> {
     attach(new Worker<WatchJob>(QUEUES.watch, watchHandler.process, {
       connection, concurrency: Number(process.env.WATCH_JOB_CONCURRENCY ?? 2),
     }), 'watch'),
+    attach(new Worker<ChronologyJob>(QUEUES.chronology, chronologyHandler.process, {
+      connection, concurrency: Number(process.env.CHRONOLOGY_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+    }), 'chronology'),
+    attach(new Worker<IntakeJob>(QUEUES.intake, intakeHandler.process, {
+      connection, concurrency: Number(process.env.INTAKE_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
+    }), 'intake'),
+    // Phase 4
+    attach(new Worker<ResearchJob>(QUEUES.research, researchHandler.process, {
+      connection, concurrency: Number(process.env.RESEARCH_JOB_CONCURRENCY ?? 2), lockDuration: 15 * 60 * 1000,
+    }), 'research'),
+    attach(new Worker<CiteCheckJob>(QUEUES.citecheck, citecheckHandler.process, {
+      connection, concurrency: Number(process.env.CITECHECK_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+    }), 'citecheck'),
+    attach(new Worker<PrecedentJob>(QUEUES.precedent, precedentHandler.process, {
+      connection, concurrency: Number(process.env.PRECEDENT_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+    }), 'precedent'),
+    attach(new Worker<DmsJob>(QUEUES.dms, dmsHandler.process, {
+      connection, concurrency: Number(process.env.DMS_JOB_CONCURRENCY ?? 2), lockDuration: 15 * 60 * 1000,
+    }), 'dms'),
+    attach(new Worker<ChannelsJob>(QUEUES.channels, channelsHandler.process, {
+      connection, concurrency: Number(process.env.CHANNELS_JOB_CONCURRENCY ?? 4),
+    }), 'channels'),
   ];
   log.info({ queues: Object.values(QUEUES) }, 'worker started');
 
@@ -220,6 +250,8 @@ async function main(): Promise<void> {
   // Phase 2 periodic work: each module's tick() about once a minute, one worker at a time.
   const tickers: Record<string, { tick(now: Date): Promise<void> }> = {
     contracts: contractsHandler, matters: mattersHandler, schedules: schedulesHandler, watch: watchHandler,
+    chronology: chronologyHandler, intake: intakeHandler,
+    research: researchHandler, citecheck: citecheckHandler, precedent: precedentHandler, dms: dmsHandler, channels: channelsHandler,
   };
   const runTicks = async () => {
     for (const [name, mod] of Object.entries(tickers)) {

@@ -1,15 +1,19 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, matters, playbookRules, playbooks, sql, users,
 } from '@edura/db';
+import { channel, enqueueContract, enqueuePrecedent, publish } from '@edura/queue';
 import {
   CONTRACT_FINDING_LABELS,
   type Citation, type ContractDetailDTO, type ContractFindingDTO, type ContractLabelCounts, type ContractRiskLevel,
   type ContractSummaryDTO, type ContractVersionDTO, type PlaybookDTO, type PlaybookDetailDTO, type PlaybookRuleDTO,
 } from '@edura/shared';
 import { AccessService, assertUuid, type Need, type Permission } from '../common/access.service.js';
+import { AuditService } from '../common/audit.service.js';
+import { ai, retrieval } from '../common/lazy.js';
 import { wallBlocks } from '../common/screening.js';
 import { isAdminRole, type AuthContext } from '../common/types.js';
+import { storeUploads } from '../common/uploads.js';
 
 export type ContractRow = typeof contracts.$inferSelect;
 export type PlaybookRow = typeof playbooks.$inferSelect;
@@ -21,6 +25,10 @@ const RANK: Record<Permission, number> = { view: 1, edit: 2, admin: 3, owner: 4 
 function satisfies(p: Permission, need: Need): boolean {
   if (p === 'owner' || p === 'admin') return true;
   return need === 'view' || (need === 'edit' && p === 'edit');
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 }
 
 export function toFindingDTO(f: FindingRow): ContractFindingDTO {
@@ -43,10 +51,28 @@ export function toRuleDTO(r: typeof playbookRules.$inferSelect): PlaybookRuleDTO
   };
 }
 
+/** Options for creating a contract from an upload (or an already stored file). */
+export interface CreateFromUploadOptions {
+  playbookId?: string | null;
+  projectId?: string | null;
+  matterId?: string | null;
+  /** Overrides the detected title. */
+  title?: string | null;
+  /** Start the playbook review right after creation (needs a playbook). */
+  autoReview?: boolean;
+  /** Recorded in contracts.metadata.source and the audit trail, e.g. "word-addin". */
+  source?: string;
+  versionNote?: string;
+}
+
+export interface CreatedFromUpload { contractId: string; fileId: string; pending: number }
+
 /** Access rules for contracts and playbooks (wraps the shared AccessService). */
 @Injectable()
 export class ContractsService {
-  constructor(private readonly access: AccessService) {}
+  private readonly logger = new Logger('Contracts');
+
+  constructor(private readonly access: AccessService, private readonly audit: AuditService) {}
 
   /**
    * Contract permission: an ethical wall blocks everything; otherwise the best of the contract's own
@@ -237,5 +263,107 @@ export class ContractsService {
   async allFindings(contractId: string): Promise<ContractFindingDTO[]> {
     const rows = await getDb().select().from(contractFindings).where(eq(contractFindings.contractId, contractId)).orderBy(desc(contractFindings.updatedAt));
     return rows.map(toFindingDTO);
+  }
+
+  // ── Creation from an upload (shared by POST /contracts, the Word add-in and any caller with a stored file) ──
+
+  /** Project and matter for a new contract (the matter's project is used when no project is given). */
+  async targets(auth: AuthContext, projectId?: string | null, matterId?: string | null): Promise<{ projectId: string | null; matterId: string | null }> {
+    let project = projectId ?? null;
+    if (project) await this.access.project(auth, project, 'edit');
+    let matter: string | null = null;
+    if (matterId) {
+      const m = await this.assertMatter(auth, matterId, 'edit');
+      matter = m.id;
+      if (!project && m.projectId) {
+        const ok = await this.access.project(auth, m.projectId, 'edit').then(() => true).catch(() => false);
+        if (ok) project = m.projectId;
+      }
+    }
+    return { projectId: project, matterId: matter };
+  }
+
+  /** Title, counterparty, type and playbook suggestion from the file bytes (fast tier). Never throws. */
+  async detect(auth: AuthContext, buffer: Buffer, fileName: string, ext: string) {
+    const fallback = {
+      title: fileName.replace(/\.[a-z0-9]+$/i, ''), counterparty: '', contractType: '', playbookId: null as string | null,
+      detectedBy: 'filename' as 'filename' | 'model' | 'mock',
+    };
+    try {
+      const parsed = await withTimeout(retrieval().parseDocument(buffer, ext), 20_000);
+      if (!parsed.text.trim()) return fallback;
+      const rows = await getDb().select().from(playbooks).where(eq(playbooks.workspaceId, auth.workspace.id));
+      const visible = rows.filter((p) => this.canSeePlaybook(auth, p));
+      return await withTimeout(ai().detectContractIntake({
+        workspaceId: auth.workspace.id, userId: auth.user.id, allowed: auth.workspace.settings?.allowedModelTiers,
+        fileName, text: parsed.text,
+        playbooks: visible.map((p) => ({ id: p.id, name: p.name, contractType: p.contractType, description: p.description })),
+      }), 30_000);
+    } catch (e) {
+      this.logger.warn(`intake detection failed: ${(e as Error).message}`);
+      return fallback;
+    }
+  }
+
+  /**
+   * Creates a contract and its version 1 from a multipart upload (`Express.Multer.File`) or from a stored file
+   * (`{fileId}`; the caller must be able to read it). Detects title, counterparty, type and playbook, audits
+   * `contract.create`, and starts the review when `autoReview` is set and a playbook is chosen.
+   */
+  async createFromUpload(auth: AuthContext, upload: Express.Multer.File | { fileId: string }, opts: CreateFromUploadOptions = {}): Promise<CreatedFromUpload> {
+    const t = await this.targets(auth, opts.projectId, opts.matterId);
+    const explicitPlaybook = await this.assertPlaybookUsable(auth, opts.playbookId);
+    let file: typeof files.$inferSelect;
+    let buffer: Buffer;
+    if ('fileId' in upload) {
+      const { file: stored } = await this.access.file(auth, upload.fileId, 'view');
+      file = stored;
+      buffer = (await retrieval().readFileContent(stored.id)).buffer;
+    } else {
+      [file] = await storeUploads(auth, [upload], { projectId: t.projectId });
+      buffer = upload.buffer;
+    }
+    const detected = await this.detect(auth, buffer, file!.name, file!.ext);
+    const playbookId = explicitPlaybook ?? detected.playbookId;
+    const c = await ai().createContractFromFile({
+      workspaceId: auth.workspace.id, ownerId: auth.user.id, fileId: file!.id, projectId: t.projectId, matterId: t.matterId,
+      playbookId, title: (opts.title ?? detected.title).slice(0, 300) || file!.name,
+      counterparty: detected.counterparty, contractType: detected.contractType,
+      metadata: { suggestedPlaybookId: detected.playbookId, detectedBy: detected.detectedBy, ...(opts.source ? { source: opts.source } : {}) },
+      versionNote: opts.versionNote ?? 'Initial upload', createdBy: auth.user.id,
+    });
+    await this.audit.log(auth, 'contract.create', { type: 'contract', id: c.id }, {
+      fileId: file!.id, name: file!.name, playbookId, projectId: t.projectId, matterId: t.matterId,
+      ...(opts.source ? { source: opts.source } : {}),
+    });
+    let pending = 0;
+    if (opts.autoReview && playbookId) pending = (await this.startReview(auth, c.id, {})).pending;
+    return { contractId: c.id, fileId: file!.id, pending };
+  }
+
+  /** Creates the pending findings, queues the review and tells the live stream. */
+  async startReview(auth: AuthContext, contractId: string, opts: { findingIds?: string[]; playbookId?: string }): Promise<{ pending: number }> {
+    let pending: number;
+    try {
+      pending = (await ai().prepareContractReview(contractId, opts)).pending;
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+    await enqueueContract({ contractId, action: 'review', ...(opts.findingIds?.length ? { findingIds: opts.findingIds } : {}) });
+    await publish(channel.contract(contractId), { type: 'contract.status', contractId, status: 'reviewing' }).catch(() => undefined);
+    await this.audit.log(auth, 'contract.review', { type: 'contract', id: contractId }, { findings: pending, partial: !!opts.findingIds?.length });
+    return { pending };
+  }
+
+  /**
+   * A contract is executed: records the execution date and queues the extraction of its positions into the
+   * precedent bank. The worker then refreshes the playbook recommendations for the workspace.
+   */
+  async recordExecution(auth: AuthContext, c: ContractRow, executedAt: Date): Promise<void> {
+    await getDb().update(contracts).set({
+      metadata: { ...(c.metadata ?? {}), executedAt: executedAt.toISOString() }, updatedAt: new Date(),
+    }).where(eq(contracts.id, c.id));
+    await enqueuePrecedent({ action: 'extract', contractId: c.id }).catch((e: Error) => this.logger.warn(`precedent extract not queued: ${e.message}`));
+    await this.audit.log(auth, 'precedent.extract', { type: 'contract', id: c.id }, { executedAt: executedAt.toISOString() });
   }
 }

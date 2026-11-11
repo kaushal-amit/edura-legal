@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const { ZodValidationPipe } = require('../dist/common/zod.pipe.js') as typeof import('../src/common/zod.pipe.js');
-const { ipMatches, IpAllowlistGuard, RolesGuard, SessionGuard, hashToken } =
+const { ipMatches, IpAllowlistGuard, RolesGuard, SessionGuard, hashToken, sessionTokenFrom } =
   require('../dist/common/guards.js') as typeof import('../src/common/guards.js');
 const { modelsFor, contentDisposition } = require('../dist/common/mappers.js') as typeof import('../src/common/mappers.js');
 const { Reflector } = require('@nestjs/core') as typeof import('@nestjs/core');
@@ -96,6 +96,14 @@ describe('SessionGuard', () => {
     await expect(guard.canActivate(ctx({ cookies: {} }, { 'edura:public': true }))).resolves.toBe(true);
     await expect(guard.canActivate(ctx({ cookies: {} }))).rejects.toThrow(/Not authenticated/);
     await expect(guard.canActivate(ctx({}))).rejects.toThrow(/Not authenticated/);
+  });
+  it('reads the session token from the cookie, or from a bearer header (add-ins)', () => {
+    const tok = 'a'.repeat(64);
+    expect(sessionTokenFrom({ cookies: { edura_session: 'cookie-token' }, headers: { authorization: `Bearer ${tok}` } })).toBe('cookie-token');
+    expect(sessionTokenFrom({ cookies: {}, headers: { authorization: `Bearer ${tok.toUpperCase()}` } })).toBe(tok);
+    expect(sessionTokenFrom({ headers: { authorization: 'Bearer short' } })).toBeNull();
+    expect(sessionTokenFrom({ headers: { authorization: `Basic ${tok}` } })).toBeNull();
+    expect(sessionTokenFrom({})).toBeNull();
   });
   it('hashes tokens with sha256', () => {
     expect(hashToken('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');

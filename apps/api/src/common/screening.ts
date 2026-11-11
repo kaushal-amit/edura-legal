@@ -1,5 +1,5 @@
 import {
-  and, contracts, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, grids, groupMembers,
+  and, chronologies, contracts, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, grids, groupMembers,
   inArray, or, spaceMembers, spaceResources, spaces,
 } from '@edura/db';
 import type { SharePermission } from '@edura/shared';
@@ -9,7 +9,7 @@ import type { AuthContext } from './types.js';
  * Phase 2 — owned by the Spaces agent. AccessService calls these for EVERY resource check
  * (threads, projects, files via project, grids, workflows, matters, contracts, spaces).
  */
-export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space';
+export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request';
 
 // ───────────────────────── Ethical walls ─────────────────────────
 
@@ -94,6 +94,13 @@ export async function wallBlocks(auth: AuthContext, type: ScreenedType, resource
     if (!c) return false;
     return (!!c.projectId && entry.keys.has(`project:${c.projectId}`)) || (!!c.matterId && entry.keys.has(`matter:${c.matterId}`));
   }
+  // Phase 3: a chronology is screened when its Vault project or matter is.
+  if (type === 'chronology' && (entry.types.has('project') || entry.types.has('matter'))) {
+    const [c] = await db.select({ projectId: chronologies.projectId, matterId: chronologies.matterId })
+      .from(chronologies).where(eq(chronologies.id, resourceId)).limit(1);
+    if (!c) return false;
+    return (!!c.projectId && entry.keys.has(`project:${c.projectId}`)) || (!!c.matterId && entry.keys.has(`matter:${c.matterId}`));
+  }
   return false;
 }
 
@@ -116,7 +123,7 @@ export async function wallScreenedIds(auth: AuthContext, type: ScreenedType): Pr
  */
 export async function spacePermission(auth: AuthContext, type: ScreenedType, resourceId: string): Promise<SharePermission | null> {
   const db = getDb();
-  if (type === 'workflow') return null;
+  if (type === 'workflow' || type === 'intake_request' || type === 'chronology') return null; // not shared through spaces
   if (type === 'space') {
     const [m] = await db.select({ role: spaceMembers.role }).from(spaceMembers)
       .innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
@@ -143,7 +150,7 @@ export async function spacePermission(auth: AuthContext, type: ScreenedType, res
 }
 
 /** Ids of resources of a type the caller reaches through approved space shares (for list endpoints). */
-export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'workflow'>): Promise<Map<string, SharePermission>> {
+export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'workflow' | 'intake_request' | 'chronology'>): Promise<Map<string, SharePermission>> {
   const rows = await getDb().select({ id: spaceResources.resourceId, permission: spaceResources.permission }).from(spaceResources)
     .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
     .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaceResources.spaceId), eq(spaceMembers.userId, auth.user.id)))

@@ -22,3 +22,6 @@ export {
   findExact as findContractText, mockIntake as mockContractIntake, detectContractType, detectParties as detectContractParties,
 } from '../contracts/heuristics.js';
 export type { ContractRuleLike } from '../contracts/heuristics.js';
+// Phase 4 — shared contract creation (API upload and intake worker).
+export { createContractFromFile } from '../contracts/create.js';
+export type { CreateContractFromFileInput, ContractRecord } from '../contracts/create.js';

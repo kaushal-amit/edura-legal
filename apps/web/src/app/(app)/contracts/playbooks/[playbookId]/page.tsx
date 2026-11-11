@@ -9,6 +9,7 @@ import { PLAYBOOK_SEVERITIES, type PlaybookDetailDTO, type PlaybookRuleInput, ty
 import { Badge, Button, Card, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errText, SeverityTag } from '@/components/contracts/shared';
+import { RecommendationsPanel } from '@/components/contracts/RecommendationsPanel';
 
 type RuleDraft = { key: string; id?: string; title: string; standardPosition: string; fallbacks: string; redFlags: string; guidance: string; severity: PlaybookSeverity };
 const lines = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
@@ -99,6 +100,8 @@ export default function PlaybookEditorPage() {
               Published (visible to everyone in the workspace)
             </label>
           </Card>
+
+          {p && <RecommendationsPanel playbookId={playbookId} canEdit={canEdit} dirty={dirty} />}
 
           <div>
             <div className="mb-2 flex items-center justify-between">

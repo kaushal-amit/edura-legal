@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CalendarClock, ChevronRight, Workflow } from 'lucide-react';
+import { Blocks, Bot, CalendarClock, ChevronRight, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AgentRunDTO, SendMessageInput } from '@edura/shared';
 import { PromptBox } from '@/components/assist/PromptBox';
@@ -42,7 +42,7 @@ export default function AgentsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader title="Agents" subtitle="Hand off multi-step work. The agent proposes a plan, you approve it, and it checks in when it needs you." actions={<Link href="/agents/schedules" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><CalendarClock className="h-4 w-4" />Schedules</Link>} />
+      <PageHeader title="Agents" subtitle="Hand off multi-step work. The agent proposes a plan, you approve it, and it checks in when it needs you." actions={<div className="flex items-center gap-2"><Link href="/agents/builder" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><Blocks className="h-4 w-4" />Builder</Link><Link href="/agents/schedules" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><CalendarClock className="h-4 w-4" />Schedules</Link></div>} />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-4xl px-8 py-6">
           {canStart && (

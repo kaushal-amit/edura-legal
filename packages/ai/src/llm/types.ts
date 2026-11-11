@@ -20,7 +20,11 @@ export type TaskKind =
   | 'workflow_draft' | 'title' | 'improve' | 'summary' | 'verify'
   | 'agent_analyze' | 'agent_draft' | 'agent_final'
   // Phase 2. The MockProvider answers these with `mock.reply` (see ChatRequest.mock).
-  | 'contract' | 'matter' | 'watch' | 'insights' | 'connector' | 'space';
+  | 'contract' | 'matter' | 'watch' | 'insights' | 'connector' | 'space'
+  // Phase 3
+  | 'chronology' | 'intake' | 'addin' | 'scan'
+  // Phase 4
+  | 'research' | 'citator' | 'agent_builder' | 'precedent' | 'channels';
 
 export interface ChatRequest {
   task: TaskKind;

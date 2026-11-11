@@ -12,7 +12,7 @@ import {
   type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
 } from '@edura/shared';
 import { AuditService } from '../common/audit.service.js';
-import { hashToken } from '../common/guards.js';
+import { hashToken, sessionTokenFrom } from '../common/guards.js';
 import { modelsFor, normalizeSettings, usingMockLlm } from '../common/mappers.js';
 import {
   AllowViewer, Auth, Public, SESSION_COOKIE, clientIp, type AuthContext,
@@ -24,7 +24,7 @@ import { cookieOptions, startSession } from './session.js';
 type UserRow = typeof users.$inferSelect;
 type WorkspaceRow = typeof workspaces.$inferSelect;
 
-function meDto(user: UserRow, workspace: WorkspaceRow, role: WorkspaceRole): MeDTO {
+export function meDto(user: UserRow, workspace: WorkspaceRow, role: WorkspaceRole): MeDTO {
   const settings = normalizeSettings(workspace.settings);
   return {
     user: { id: user.id, email: user.email, name: user.name },
@@ -186,8 +186,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const token: unknown = req.cookies?.[SESSION_COOKIE];
-    if (typeof token === 'string' && token) {
+    const token = sessionTokenFrom(req);
+    if (token) {
       const db = getDb();
       const id = hashToken(token);
       const [row] = await db.select({ session: sessions, user: users, workspace: workspaces }).from(sessions)

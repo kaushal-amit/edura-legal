@@ -4,7 +4,9 @@ import type { StreamEvent } from '@edura/shared';
 import { loadEnv } from '@edura/db';
 
 /** Queue names and job payloads (worker = consumer, api = producer). */
-export const QUEUES = { ingest: 'ingest', grid: 'grid', agent: 'agent', contract: 'contract', watch: 'watch' } as const;
+export const QUEUES = { ingest: 'ingest', grid: 'grid', agent: 'agent', contract: 'contract', watch: 'watch', chronology: 'chronology', intake: 'intake',
+  research: 'research', citecheck: 'citecheck', precedent: 'precedent', dms: 'dms', channels: 'channels',
+} as const;
 export interface IngestJob { fileId: string }
 /** Run the given cells (or all pending cells of the grid when cellIds is omitted). */
 export interface GridJob { gridId: string; cellIds?: string[] }
@@ -13,6 +15,20 @@ export interface AgentJob { runId: string; action: 'plan' | 'execute' | 'resume'
 export interface ContractJob { contractId: string; action: 'review' | 'obligations' | 'summary'; findingIds?: string[] }
 /** Phase 2 — Watch agent. */
 export interface WatchJob { action: 'fetch' | 'score' | 'digest'; feedId?: string; profileId?: string }
+/** Phase 3 — Facts & Chronologies. `extract` reads the given files (or all pending ones); `analyze` links entities and flags inconsistencies. */
+export interface ChronologyJob { chronologyId: string; action: 'extract' | 'analyze'; fileIds?: string[] }
+/** Phase 3 — Intake. `triage` classifies, routes and asks for missing details; `run` executes the routed agent. */
+export interface IntakeJob { requestId: string; action: 'triage' | 'run' }
+/** Phase 4 — Research: `plan` drafts the research plan; `run` executes an approved plan and writes the report. */
+export interface ResearchJob { runId: string; action: 'plan' | 'run' }
+/** Phase 4 — Citator: run a cite check. */
+export interface CiteCheckJob { checkId: string }
+/** Phase 4 — Precedent bank: `extract` positions from an executed contract; `recommend` playbook changes for a workspace. */
+export interface PrecedentJob { action: 'extract' | 'recommend'; contractId?: string; workspaceId?: string }
+/** Phase 4 — DMS: sync one folder into its Vault project. */
+export interface DmsJob { syncId: string }
+/** Phase 4 — Channels: `deliver` an outbound message; `inbound` processes a stored inbound event. */
+export interface ChannelsJob { action: 'deliver' | 'inbound'; messageId?: string; eventId?: string }
 
 let conn: Redis | null = null;
 function redisUrl(): string {
@@ -46,6 +62,13 @@ export const enqueueGrid = (job: GridJob) => q(QUEUES.grid).add('grid', job, { .
 export const enqueueAgent = (job: AgentJob) => q(QUEUES.agent).add(job.action, job, { ...defaults, attempts: 1 });
 export const enqueueContract = (job: ContractJob) => q(QUEUES.contract).add(job.action, job, { ...defaults, attempts: 1 });
 export const enqueueWatch = (job: WatchJob) => q(QUEUES.watch).add(job.action, job, defaults);
+export const enqueueChronology = (job: ChronologyJob) => q(QUEUES.chronology).add(job.action, job, { ...defaults, attempts: 1 });
+export const enqueueIntake = (job: IntakeJob) => q(QUEUES.intake).add(job.action, job, { ...defaults, attempts: 1 });
+export const enqueueResearch = (job: ResearchJob) => q(QUEUES.research).add(job.action, job, { ...defaults, attempts: 1 });
+export const enqueueCiteCheck = (job: CiteCheckJob) => q(QUEUES.citecheck).add('check', job, { ...defaults, attempts: 1 });
+export const enqueuePrecedent = (job: PrecedentJob) => q(QUEUES.precedent).add(job.action, job, { ...defaults, attempts: 1 });
+export const enqueueDms = (job: DmsJob) => q(QUEUES.dms).add('sync', job, { ...defaults, attempts: 2 });
+export const enqueueChannels = (job: ChannelsJob) => q(QUEUES.channels).add(job.action, job, defaults);
 
 /** Pub/sub channels for live progress. */
 export const channel = {
@@ -57,6 +80,14 @@ export const channel = {
   contract: (contractId: string) => 'edura:events:contract:' + contractId,
   /** Phase 2: per-user notifications, payload { type: 'notification', notification } */
   notifications: (userId: string) => 'edura:events:notifications:' + userId,
+  /** Phase 3: chronology extraction progress, payload { type: 'chronology.status' | 'chronology.fact' | 'chronology.progress', ... } */
+  chronology: (chronologyId: string) => 'edura:events:chronology:' + chronologyId,
+  /** Phase 3: intake queue changes for a workspace, payload { type: 'intake.request', requestId, status } */
+  intake: (workspaceId: string) => 'edura:events:intake:' + workspaceId,
+  /** Phase 4: research run progress, payload { type: 'research.status' | 'research.step' | 'research.delta', ... } */
+  research: (runId: string) => 'edura:events:research:' + runId,
+  /** Phase 4: cite check progress, payload { type: 'citecheck.progress' | 'citecheck.result' | 'citecheck.status', ... } */
+  citecheck: (checkId: string) => 'edura:events:citecheck:' + checkId,
 };
 
 /** A Redis lock for periodic work across workers. Returns true if this caller got it. */

@@ -40,7 +40,7 @@ export default function SpacePage() {
 
   if (space.isError) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 sm:px-8 py-10">
         <EmptyState title="Space unavailable" description={errorMessage(space.error)}
           action={<Link href="/spaces"><Button variant="secondary">Back to Spaces</Button></Link>} />
       </div>
@@ -49,7 +49,7 @@ export default function SpacePage() {
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="border-b border-border px-8 pb-0 pt-5">
+      <div className="border-b border-border px-4 sm:px-8 pb-0 pt-5">
         <Link href="/spaces" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-subtle hover:text-fg">
           <ChevronLeft className="h-3.5 w-3.5" />Spaces
         </Link>
@@ -105,7 +105,7 @@ export default function SpacePage() {
           </TabsList>
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {!s ? (
           <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
         ) : (

@@ -30,7 +30,7 @@ export default function VaultPage() {
         subtitle="Secure projects for your matter documents. Upload, search, and review at scale."
         actions={<Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New project</Button>}
       />
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {(projects.data?.length ?? 0) > 0 && (
           <div className="relative mb-5 max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />

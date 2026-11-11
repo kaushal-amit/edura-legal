@@ -3,7 +3,7 @@ import { chunks, eq, fileTexts, files, getDb, sql } from '@edura/db';
 import { chunkText } from './chunk.js';
 import { embedTexts, embeddingBackend } from './embed.js';
 import { readFileContent } from './files.js';
-import { parseDocument } from './parse.js';
+import { joinPages, parseDocument } from './parse.js';
 
 export class FileNotFoundError extends Error {}
 
@@ -28,7 +28,12 @@ export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => v
   try {
     await setStatus('parsing', { error: null });
     const { buffer } = await readFileContent(fileId);
-    const parsed = await parseDocument(buffer, file.ext);
+    // Phase 3 (scans): pages already transcribed at upload (file.metadata.ocrPages) are used as the
+    // text, so an image-only PDF built from phone photos is searchable without re-OCR here.
+    const ocrPages = (file.metadata as Record<string, unknown> | null)?.ocrPages;
+    const parsed = Array.isArray(ocrPages) && ocrPages.length > 0 && ocrPages.every((p) => typeof p === 'string')
+      ? { ...joinPages(ocrPages as string[]), metadata: { ocr: true, source: 'scan' } as Record<string, unknown> }
+      : await parseDocument(buffer, file.ext);
     if (!parsed.text.replace(/\s/g, '').length) {
       throw new Error(parsed.metadata.needsOcr
         ? 'No extractable text: this PDF appears to be scanned (image-only). OCR for PDFs is not supported yet.'

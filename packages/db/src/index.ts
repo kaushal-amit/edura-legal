@@ -1,5 +1,7 @@
 export * from './schema.js';
 export * from './schema-phase2.js';
+export * from './schema-phase3.js';
+export * from './schema-phase4.js';
 export * from './notify.js';
 export * from './client.js';
 export * from './crypto.js';

@@ -10,3 +10,14 @@ export * from './modules/watch.js';
 export * from './modules/insights.js';
 export * from './modules/connectors.js';
 export * from './modules/identity.js';
+// Phase 3 modules
+export * from './modules/chronology.js';
+export * from './modules/intake.js';
+export * from './modules/addin.js';
+export * from './modules/scan.js';
+// Phase 4 modules
+export * from './modules/research.js';
+export * from './modules/agent-builder.js';
+export * from './modules/precedent.js';
+export * from './modules/channels.js';
+export * from './modules/dms.js';

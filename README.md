@@ -14,8 +14,16 @@ An AI workspace for legal teams. Every answer cites the exact passage it relies 
 - **Insights:** adoption, usage, cost and ROI for admins, including questions in plain English.
 - **Connectors:** MCP servers with an admin tool allow-list and per-tool human confirmation. Scheduled agents run on a cron schedule.
 - **Identity:** SAML SSO with JIT provisioning and enforced SSO, and SCIM 2.0 provisioning.
+- **Facts & Chronologies:** extracts dated facts from a matter's documents (each quoting its source exactly), links people and issues, flags inconsistencies between accounts, and drafts chronology memos and witness outlines.
+- **Intake:** a front door for requests to Legal. A public portal for requesters without a seat, request types with required details, routing rules, AI triage that asks for missing details, a shared queue with SLAs, and hand-off to agents or contract review.
+- **Word and Outlook add-ins:** edit suggestions applied as tracked changes, playbook review and Q&A on the open document; email summaries, cited reply drafts and save to Vault. They sign in with a pairing code.
+- **Mobile:** an installable PWA with a phone layout, dictation in Assist, and document scanning (photos become a searchable PDF).
+- **Research and citator:** plan-first research reports across legal sources and Vault, with every claim cited; EU acts and judgments are quoted from their text. The cite check finds case citations and classifies how later cases treated them (AI-assessed, with the citing passage as evidence).
+- **Agent Builder:** custom agents with instructions, inputs, knowledge, playbooks and an output template. Share them (run, view, edit, full) or publish them with admin approval, @-mention them in Assist, and run them over many documents in parallel.
+- **Precedent bank:** positions from executed deals benchmark live negotiations, recommend playbook changes for review, and feed a contract portfolio dashboard.
+- **Channels and DMS sync:** inbound email creates and updates Intake requests, a Slack bot answers in threads, and Google Drive / SharePoint folders sync into Vault.
 
-Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1) and [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2).
+Research and design notes are in [`docs/`](docs/). The binding interfaces between packages are in [`docs/02-build-contracts.md`](docs/02-build-contracts.md) (Phase 1), [`docs/03-phase2-contracts.md`](docs/03-phase2-contracts.md) (Phase 2), [`docs/04-phase3-contracts.md`](docs/04-phase3-contracts.md) (Phase 3) and [`docs/05-phase4-contracts.md`](docs/05-phase4-contracts.md) (Phase 4).
 
 ## Stack
 
@@ -65,6 +73,8 @@ Open http://localhost:3000 and create a workspace.
 pnpm test                        # unit + API e2e (needs Docker for the DB-backed suites)
 node scripts/e2e-smoke.mjs       # full Phase 1 flow against a running stack
 node scripts/e2e-phase2.mjs      # Phase 2: contracts, matters, spaces + guest isolation, watch, insights, connectors, schedules, SCIM
+node scripts/e2e-phase3.mjs      # Phase 3: chronologies, intake portal, add-in pairing and edits, scanning
+node scripts/e2e-phase4.mjs      # Phase 4: research + cite check, custom agents, precedent bank, inbound email
 ```
 
 To try connectors locally, start the test MCP server with `node apps/api/scripts/dev-mcp-server.mjs --port 8765 --token devtoken`. Then add it in Settings → Connectors with the URL `http://localhost:8765/mcp` and the authorization value `Bearer devtoken`.
@@ -82,9 +92,18 @@ The smoke test checks one complete pass through Phase 1:
 
 The local database has a test account, created during development: `demo@edura.test` / `edura-demo-2026`. It is for local use only.
 
-## Not yet built (Phase 3)
+### Office add-ins
 
-- Word and Outlook add-ins
-- Facts and chronologies
-- Intake
-- Mobile / PWA
+The task panes are served by the web app at `/addin/word` and `/addin/outlook`. You can try them in an ordinary browser with `?harness=1`, which uses a built-in stand-in for Office. To sideload them in real Word or Outlook, see [`apps/web/src/app/addin/README.md`](apps/web/src/app/addin/README.md). The manifests are at `/addin/manifest/word.xml` and `/addin/manifest/outlook.xml`.
+
+### Integrations that need your own accounts
+
+These work against simulated services in the tests. To use them for real, register the apps and set the variables in `.env` (see `.env.example`):
+
+- **CourtListener** (`COURTLISTENER_TOKEN`, free): resolves US case citations for the citator and case-law search. Without it, citations are found but show a grey flag.
+- **Slack:** a Slack app with bot scopes `app_mentions:read` and `chat:write` (optionally `users:read` and `users:read.email`). Set the Event Subscriptions URL to `<API_PUBLIC_URL>/api/slack/events` with the `app_mention` event. Paste the bot token and signing secret in Settings → Integrations.
+- **Google Drive:** an OAuth web client with redirect URI `<OAUTH_REDIRECT_BASE>/api/dms/oauth/google_drive/callback` and the Drive API enabled. The `drive.readonly` scope needs Google's verification for production use.
+- **SharePoint / OneDrive:** an Entra app with redirect URI `<OAUTH_REDIRECT_BASE>/api/dms/oauth/sharepoint/callback`. It needs delegated `offline_access`, `User.Read`, `Files.Read.All` and `Sites.Read.All`.
+- **Email:**
+  - **Inbound:** point a Postmark inbound webhook at the URL shown once when you create an inbox in Settings → Integrations (public HTTPS).
+  - **Outbound:** sending uses Postmark (`EMAIL_TRANSPORT=postmark`). Otherwise messages are only logged.

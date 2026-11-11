@@ -65,5 +65,18 @@ export const AUDIT_ACTIONS = [
   'connector.create', 'connector.update', 'connector.delete', 'connector.tool_call',
   'schedule.create', 'schedule.update', 'schedule.delete', 'schedule.run',
   'sso.configure', 'sso.login', 'scim.token', 'scim.provision',
+  // Phase 3
+  'chronology.create', 'chronology.update', 'chronology.delete', 'chronology.extract', 'chronology.fact_update',
+  'chronology.export', 'chronology.draft',
+  'intake.type_create', 'intake.type_update', 'intake.type_delete', 'intake.rule_update', 'intake.portal_update',
+  'intake.submit', 'intake.assign', 'intake.status', 'intake.message', 'intake.route', 'intake.resolve',
+  'addin.pair', 'addin.revoke', 'scan.create',
+  // Phase 4
+  'research.create', 'research.approve', 'research.cancel', 'research.export', 'citecheck.run',
+  'agent_builder.create', 'agent_builder.update', 'agent_builder.delete', 'agent_builder.share', 'agent_builder.publish',
+  'agent_builder.approve', 'agent_builder.run',
+  'precedent.extract', 'precedent.recommend', 'precedent.decide',
+  'channel.configure', 'channel.inbound', 'channel.outbound',
+  'dms.connect', 'dms.disconnect', 'dms.sync_create', 'dms.sync_update', 'dms.sync_delete', 'dms.sync_run',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

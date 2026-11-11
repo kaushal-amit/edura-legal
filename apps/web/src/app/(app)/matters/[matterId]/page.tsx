@@ -103,7 +103,7 @@ export default function MatterPage() {
 
   if (matter.isError) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 sm:px-8 py-10">
         <EmptyState title="Matter unavailable" description={errMsg(matter.error, 'This matter could not be loaded.')}
           action={<Link href="/matters"><Button variant="secondary">Back to Matters</Button></Link>} />
       </div>
@@ -112,7 +112,7 @@ export default function MatterPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="border-b border-border px-8 pb-4 pt-5">
+      <div className="border-b border-border px-4 sm:px-8 pb-4 pt-5">
         <Link href="/matters" className="mb-2 inline-flex items-center gap-1 rounded text-[12px] text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Matters</Link>
         {!m ? (
           <div className="space-y-2"><Skeleton className="h-8 w-80" /><Skeleton className="h-4 w-60" /></div>
@@ -181,7 +181,7 @@ export default function MatterPage() {
 
       {tab === 'board' && (
         !m ? (
-          <div className="flex gap-3 px-8 pt-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 w-[280px] rounded-lg" />)}</div>
+          <div className="flex gap-3 px-4 sm:px-8 pt-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 w-[280px] rounded-lg" />)}</div>
         ) : m.tasks.length === 0 && !m.canEdit ? (
           <EmptyState title="No tasks yet" description="Tasks will appear here as the matter team plans the work." />
         ) : (
@@ -197,7 +197,7 @@ export default function MatterPage() {
       )}
       {tab === 'contracts' && <ContractsTab matterId={matterId} isGuest={isGuest} />}
       {tab === 'discussion' && (
-        <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+        <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
           <div className="max-w-2xl"><CommentThread resourceType="matter" resourceId={matterId} /></div>
         </div>
       )}
@@ -213,7 +213,7 @@ export default function MatterPage() {
 function ContractsTab({ matterId, isGuest }: { matterId: string; isGuest: boolean }) {
   const q = useQuery({ queryKey: ['matter-contracts', matterId], queryFn: () => api.get<MatterContractDTO[]>(`/matters/${matterId}/contracts`) });
   return (
-    <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+    <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
       {q.isLoading ? <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
         : q.isError ? <ErrorNote error={q.error} onRetry={() => q.refetch()} />
           : !q.data!.length ? (

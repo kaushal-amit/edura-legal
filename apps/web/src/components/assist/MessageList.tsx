@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import type { LiveTurn } from '@/lib/thread-stream';
 import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from '@/components/ui';
+import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { Markdown } from './Markdown';
 import { WorkSteps } from './WorkSteps';
 import { DraftCard, PlanCard } from './cards';
@@ -125,6 +126,7 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
       )}
       <div className="mt-1.5 flex flex-wrap items-center gap-0.5">
         <Tooltip content="Copy"><button type="button" className={actionCls} aria-label="Copy response" onClick={() => copyText(plain, 'Copied')}><Copy className="h-3.5 w-3.5" /></button></Tooltip>
+        <CiteCheckButton sourceKind="message" sourceId={m.id} variant="ghost" size="sm" title={m.draftTitle ?? undefined} />
         <Menu>
           <MenuTrigger asChild>
             <button type="button" className={actionCls} aria-label="Export to Word"><Download className="h-3.5 w-3.5" /></button>

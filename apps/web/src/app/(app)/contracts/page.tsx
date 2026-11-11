@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpenCheck, CalendarClock, FileSignature, Plus, Search } from 'lucide-react';
+import { BookOpenCheck, CalendarClock, FileSignature, LayoutDashboard, Plus, Search } from 'lucide-react';
 import { CONTRACT_STATUSES, type ContractStatus, type ContractSummaryDTO } from '@edura/shared';
 import { Button, EmptyState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -41,13 +41,14 @@ export default function ContractsPage() {
         subtitle="Review contracts against your playbooks, negotiate redlines and track obligations."
         actions={(
           <>
+            <Link href="/contracts/portfolio"><Button variant="secondary"><LayoutDashboard className="h-4 w-4" />Portfolio</Button></Link>
             <Link href="/contracts/obligations"><Button variant="secondary"><CalendarClock className="h-4 w-4" />Obligations</Button></Link>
             {me.data && me.data.role !== 'guest' && <Link href="/contracts/playbooks"><Button variant="secondary"><BookOpenCheck className="h-4 w-4" />Playbooks</Button></Link>}
             {canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Upload contract</Button>}
           </>
         )}
       />
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {(list.data?.length ?? 0) > 0 && (
           <div className="mb-4 flex flex-wrap items-center gap-2">
             <div className="relative w-72">

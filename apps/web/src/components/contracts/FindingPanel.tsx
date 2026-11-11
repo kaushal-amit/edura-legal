@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { AlertTriangle, Check, Pencil, RotateCcw, RotateCw, X } from 'lucide-react';
 import { toast } from 'sonner';
-import type { Citation, ContractFindingDTO } from '@edura/shared';
+import type { BenchmarkDTO, Citation, ContractFindingDTO } from '@edura/shared';
 import { Badge, Button, Spinner, Textarea } from '@/components/ui';
 import { Markdown } from '@/components/assist/Markdown';
 import { CitationList } from '@/components/grid/CellPanel';
 import { CommentThread } from '@/components/comments/CommentThread';
 import { api } from '@/lib/api';
+import { BenchmarkPanel } from './BenchmarkPanel';
 import { RedlineDiff } from './RedlineDiff';
 import { errText, LabelChip, SeverityTag } from './shared';
 
@@ -25,9 +26,11 @@ function Section({ title, children, aside }: { title: string; children: React.Re
 }
 
 /** The selected finding: clause, explanation with citations, redline diff, decisions and comments. */
-export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, onRerun }: {
+export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, onRerun, benchmark }: {
   contractId: string; finding: ContractFindingDTO; canEdit: boolean;
   onChange: (f: ContractFindingDTO) => void; onCite: (c: Citation, all: Citation[]) => void; onRerun: (id: string) => void;
+  /** Precedent for this finding (executed deals), when the contract has been reviewed. */
+  benchmark?: BenchmarkDTO | null;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(finding.suggestedRedline ?? '');
@@ -83,6 +86,12 @@ export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, o
           {finding.explanation && (
             <Section title="Assessment">
               <Markdown content={finding.explanation} citations={finding.citations} onCite={(c) => onCite(c, finding.citations)} className="text-[13px]" />
+            </Section>
+          )}
+
+          {benchmark && (
+            <Section title="Precedent in executed deals">
+              <BenchmarkPanel benchmark={benchmark} />
             </Section>
           )}
 

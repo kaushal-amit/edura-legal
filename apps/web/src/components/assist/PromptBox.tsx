@@ -3,17 +3,19 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  ArrowUp, BookMarked, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, Globe, Paperclip, Search,
-  Sparkles, Square, WandSparkles, X,
+  ArrowUp, AtSign, BookMarked, Bot, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, Globe, Paperclip, Search,
+  Mic, Sparkles, Square, WandSparkles, X,
 } from 'lucide-react';
 import {
-  MAX_KNOWLEDGE_SOURCES_PER_QUERY, MAX_PROJECTS_PER_QUERY, SUPPORTED_EXTENSIONS,
-  type FileDTO, type KnowledgeSourceId, type LibraryItemDTO, type ModelTier, type QueryContext, type SendMessageInput,
+  CUSTOM_AGENT_MENTION_RE, MAX_KNOWLEDGE_SOURCES_PER_QUERY, MAX_PROJECTS_PER_QUERY, SUPPORTED_EXTENSIONS,
+  type CustomAgentSuggestionDTO, type CustomAgentSummaryDTO, type FileDTO, type KnowledgeSourceId, type LibraryItemDTO, type ModelTier, type QueryContext, type SendMessageInput,
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { EMPTY_CONTEXT, MODE_LABELS, TIER_LABELS, usePromptDraft } from '@/lib/assist';
 import { errorMessage, useMe, useProjects, useSources } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { useDictation } from '@/components/pwa/useDictation';
+import { useAgents } from '@/components/agent-builder/hooks';
 import {
   Checkbox, Input, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger, Popover, PopoverContent,
   PopoverTrigger, Skeleton, Spinner, Tooltip,
@@ -55,6 +57,10 @@ export function PromptBox({
   const [dragOver, setDragOver] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Dictated phrases are appended to the draft; interim text is shown while the user speaks.
+  const dictation = useDictation((phrase) => setText((t) => (t.trim() ? t.replace(/\s+$/, '') + ' ' : '') + phrase));
+  // Phase 4: @-mention custom agents and the suggested-agent chip (members and admins only).
+  const mentions = useAgentMentions(text, setText, taRef, Boolean(me.data && ['owner', 'admin', 'member'].includes(me.data.role)), busy);
 
   // Adopt a new default context when the caller's scope changes (e.g. navigating between threads).
   const ctxKey = JSON.stringify(defaultContext ?? null);
@@ -103,6 +109,7 @@ export function PromptBox({
   const submit = useCallback(async () => {
     const content = text.trim();
     if (!content || busy || uploading > 0) return;
+    if (dictation.listening) dictation.stop();
     const input: SendMessageInput = {
       content,
       context,
@@ -181,8 +188,15 @@ export function PromptBox({
         autoFocus={autoFocus}
         aria-label="Message"
         placeholder={placeholder ?? 'Ask a question, request a draft, or describe a task…'}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { setText(e.target.value); mentions.onCaret(e.target); }}
+        onSelect={(e) => mentions.onCaret(e.currentTarget)}
+        onBlur={() => mentions.close()}
+        aria-autocomplete="list"
+        aria-expanded={mentions.open}
+        aria-controls={mentions.open ? mentions.listId : undefined}
+        aria-activedescendant={mentions.open && mentions.items[mentions.active] ? `${mentions.listId}-${mentions.active}` : undefined}
         onKeyDown={(e) => {
+          if (mentions.onKeyDown(e)) return;
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             void submit();
@@ -193,6 +207,20 @@ export function PromptBox({
           compact ? 'pb-1 pt-3' : 'pb-2 pt-4',
         )}
       />
+
+      {dictation.listening && (
+        <p role="status" aria-live="polite" className="flex min-w-0 items-center gap-2 px-4 pb-1 text-xs text-fg-muted">
+          <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-negative opacity-75" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-negative" />
+          </span>
+          <span className="shrink-0">Listening…</span>
+          {dictation.interim && <span className="min-w-0 truncate italic text-fg-subtle">{dictation.interim}</span>}
+        </p>
+      )}
+
+      <MentionMenu m={mentions} />
+      <SuggestedAgentChip m={mentions} />
 
       <ContextChips
         context={context}
@@ -220,6 +248,21 @@ export function PromptBox({
               </button>
             </Tooltip>
           </>
+        )}
+
+        {dictation.supported && (
+          <Tooltip content={dictation.listening ? 'Stop dictation' : 'Dictate with your microphone'}>
+            <button
+              type="button"
+              className={cn(tool, dictation.listening && 'text-negative')}
+              aria-pressed={dictation.listening}
+              aria-label={dictation.listening ? 'Stop dictation' : 'Start dictation'}
+              onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
+            >
+              <Mic className="h-3.5 w-3.5" />
+              <span className="hidden @[34rem]:inline">{dictation.listening ? 'Stop' : 'Dictate'}</span>
+            </button>
+          </Tooltip>
         )}
 
         <LibraryPopover onPick={insertFromLibrary}>
@@ -311,6 +354,128 @@ export function PromptBox({
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// ── @-mention of custom agents and the suggested-agent chip (Agent Builder) ──
+const MENTION_AT_CARET = /(?:^|\s)@([a-z0-9-]{0,40})$/;
+const SUGGEST_MIN_CHARS = 24;
+
+function useAgentMentions(
+  text: string, setText: (t: string) => void, taRef: React.RefObject<HTMLTextAreaElement | null>, enabled: boolean, busy?: boolean,
+) {
+  const agents = useAgents('runnable', false, enabled);
+  const [query, setQuery] = useState<{ q: string; start: number; end: number } | null>(null);
+  const [active, setActive] = useState(0);
+  const [suggestion, setSuggestion] = useState<CustomAgentSuggestionDTO['agent']>(null);
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set());
+  const asked = useRef('');
+  const listId = 'agent-mention-list';
+  const list = useMemo(() => agents.data ?? [], [agents.data]);
+
+  const items = useMemo(() => {
+    if (!query) return [] as CustomAgentSummaryDTO[];
+    const q = query.q.toLowerCase();
+    return list.filter((a) => !q || a.handle.includes(q) || a.name.toLowerCase().includes(q)).slice(0, 8);
+  }, [list, query]);
+  const open = !!query && items.length > 0;
+
+  const onCaret = useCallback((ta: HTMLTextAreaElement) => {
+    if (!enabled || !list.length) { setQuery(null); return; }
+    const caret = ta.selectionStart ?? ta.value.length;
+    if (caret !== (ta.selectionEnd ?? caret)) { setQuery(null); return; }
+    const m = ta.value.slice(0, caret).match(MENTION_AT_CARET);
+    if (!m) { setQuery(null); return; }
+    const q = m[1]!;
+    setQuery((prev) => (prev && prev.q === q && prev.end === caret ? prev : { q, start: caret - q.length - 1, end: caret }));
+    setActive(0);
+  }, [enabled, list.length]);
+
+  const pick = useCallback((a: Pick<CustomAgentSummaryDTO, 'handle'>) => {
+    const ta = taRef.current;
+    if (query) {
+      const next = `${text.slice(0, query.start)}@${a.handle} ${text.slice(query.end)}`;
+      setText(next);
+      const pos = query.start + a.handle.length + 2;
+      requestAnimationFrame(() => { ta?.focus(); ta?.setSelectionRange(pos, pos); });
+    } else {
+      setText(`@${a.handle} ${text.replace(/^\s+/, '')}`);
+      requestAnimationFrame(() => { ta?.focus(); const end = ta?.value.length ?? 0; ta?.setSelectionRange(end, end); });
+    }
+    setQuery(null);
+    setSuggestion(null);
+  }, [query, text, setText, taRef]);
+
+  const onKeyDown = useCallback((e: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (!open) return false;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((i) => (i + 1) % items.length); return true; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => (i - 1 + items.length) % items.length); return true; }
+    if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); pick(items[active] ?? items[0]!); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); setQuery(null); return true; }
+    return false;
+  }, [open, items, active, pick]);
+
+  // Suggested agent: after a pause in typing, ask the API (fast-tier match over the agents the user can run).
+  const hasMention = CUSTOM_AGENT_MENTION_RE.test(text);
+  useEffect(() => {
+    const prompt = text.trim();
+    if (!enabled || busy || !list.length || hasMention || prompt.length < SUGGEST_MIN_CHARS) { setSuggestion(null); return; }
+    if (asked.current === prompt) return;
+    const t = setTimeout(() => {
+      asked.current = prompt;
+      api.post<CustomAgentSuggestionDTO>('/agent-builder/suggest', { prompt: prompt.slice(0, 4000) })
+        .then((r) => setSuggestion(r.agent && !dismissed.has(r.agent.id) ? r.agent : null))
+        .catch(() => setSuggestion(null));
+    }, 900);
+    return () => clearTimeout(t);
+  }, [text, enabled, busy, list.length, hasMention, dismissed]);
+
+  return {
+    open, items, active, setActive, listId, pick, onCaret, onKeyDown,
+    close: () => { setTimeout(() => setQuery(null), 120); },
+    suggestion: hasMention ? null : suggestion,
+    dismiss: (id: string) => { setDismissed((s) => new Set(s).add(id)); setSuggestion(null); },
+  };
+}
+
+function MentionMenu({ m }: { m: ReturnType<typeof useAgentMentions> }) {
+  if (!m.open) return null;
+  return (
+    <div className="absolute bottom-full left-2 right-2 z-30 mb-2 max-w-sm rounded-lg border border-border bg-surface p-1 shadow-card">
+      <p className="flex items-center gap-1 px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle"><AtSign className="h-3 w-3" aria-hidden />Run a custom agent</p>
+      <ul id={m.listId} role="listbox" aria-label="Custom agents">
+        {m.items.map((a, i) => (
+          <li
+            key={a.id}
+            id={`${m.listId}-${i}`}
+            role="option"
+            aria-selected={i === m.active}
+            onMouseDown={(e) => { e.preventDefault(); m.pick(a); }}
+            onMouseEnter={() => m.setActive(i)}
+            className={cn('cursor-pointer rounded-md px-2 py-1.5', i === m.active ? 'bg-surface-2' : 'hover:bg-surface-2')}
+          >
+            <span className="flex items-baseline gap-2 text-[13px]"><span className="font-medium">{a.name}</span><span className="text-xs text-fg-subtle">@{a.handle}</span></span>
+            {a.description && <span className="line-clamp-1 text-xs text-fg-subtle">{a.description}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SuggestedAgentChip({ m }: { m: ReturnType<typeof useAgentMentions> }) {
+  const s = m.suggestion;
+  if (!s) return null;
+  return (
+    <div className="flex px-3 pb-1" aria-live="polite">
+      <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-accent/40 bg-accent-soft py-0.5 pl-2 pr-0.5 text-xs text-accent">
+        <Bot className="h-3 w-3 shrink-0" aria-hidden />
+        <button type="button" className="min-w-0 truncate font-medium hover:underline" onClick={() => m.pick(s)} title={s.description}>
+          Use the {s.name} agent (@{s.handle})
+        </button>
+        <button type="button" aria-label="Dismiss agent suggestion" onClick={() => m.dismiss(s.id)} className="rounded-full p-0.5 hover:bg-accent/10"><X className="h-3 w-3" /></button>
+      </span>
     </div>
   );
 }

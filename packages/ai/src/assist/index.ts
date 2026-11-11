@@ -1,6 +1,7 @@
 import { and, asc, eq, files, getDb, inArray, messages, or, threads } from '@edura/db';
 import type { Citation, QueryContext, SendMessageInput, StreamEvent } from '@edura/shared';
 import { createPlanRun, generatePlan } from '../agents/plan.js';
+import { startMentionedAgentRun } from '../agent-builder/assist.js';
 import { buildCitations, CitationRegistry, stripMarkers } from '../citations.js';
 import { loadSettings, memoryBlock } from '../context.js';
 import { callLLM } from '../llm/index.js';
@@ -115,7 +116,16 @@ export async function runAssistTurn(args: {
     const history = await loadHistory(threadId, messageId, args.userMessageId, input.content);
 
     let result: LoopResult;
-    if (mode === 'plan') {
+    // Phase 4: "@handle" of a custom agent the user can run starts that agent with this thread's context.
+    const mentioned = await startMentionedAgentRun({ workspaceId, userId, threadId, content: input.content, context })
+      .catch((err) => { console.warn('[ai] custom agent mention failed:', err instanceof Error ? err.message : err); return null; });
+    if (mentioned) {
+      emit({ type: 'status', label: `Starting @${mentioned.handle}` });
+      emit({ type: 'output.kind', kind: 'plan', title: mentioned.title });
+      emit({ type: 'plan.proposed', runId: mentioned.runId, steps: mentioned.steps });
+      emit({ type: 'text.delta', text: mentioned.markdown });
+      result = { kind: 'plan', content: mentioned.markdown, draft: null, draftTitle: null, steps: [{ tool: 'custom_agent', label: `Started custom agent @${mentioned.handle}` }], usage: { inputTokens: 0, outputTokens: 0 }, model: modelFor('deep', allowed), agentRunId: mentioned.runId, plan: mentioned.steps };
+    } else if (mode === 'plan') {
       emit({ type: 'status', label: 'Planning the task' });
       const plan = await generatePlan({ task: input.content, context, allowed, usage: { ...usageCtx, feature: 'agent' }, signal, memory });
       const created = await createPlanRun({ workspaceId, userId, threadId, task: input.content, context, steps: plan.steps });

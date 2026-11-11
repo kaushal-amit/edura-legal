@@ -9,7 +9,7 @@ import {
 } from '@edura/db';
 import { channel, enqueueContract, publish } from '@edura/queue';
 import {
-  computeContractHistory, OBLIGATION_STATUSES, RunContractReviewSchema, UpdateContractFindingSchema, UpdateContractSchema,
+  computeContractHistory, MarkExecutedSchema, OBLIGATION_STATUSES, RunContractReviewSchema, UpdateContractFindingSchema, UpdateContractSchema,
   UpdateObligationSchema,
   type ContractDetailDTO, type ContractHistoryDTO, type ContractSummaryDTO, type ObligationDTO,
 } from '@edura/shared';
@@ -37,10 +37,6 @@ function field(v: unknown): string | undefined {
   return t && t !== 'null' && t !== 'undefined' ? t : undefined;
 }
 
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return Promise.race([p, new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
-}
-
 @Controller()
 export class ContractsController {
   private readonly logger = new Logger('Contracts');
@@ -56,54 +52,6 @@ export class ContractsController {
     const [c] = await getDb().select().from(contracts).where(eq(contracts.id, id));
     if (!c) throw new NotFoundException('Contract not found');
     return this.svc.detail(c, permission);
-  }
-
-  /** Resolve project / matter targets for a new contract (matter's project is used when no project is given). */
-  private async targets(auth: AuthContext, projectId?: string, matterId?: string): Promise<{ projectId: string | null; matterId: string | null }> {
-    let project = projectId ?? null;
-    if (project) await this.access.project(auth, project, 'edit');
-    let matter: string | null = null;
-    if (matterId) {
-      const m = await this.svc.assertMatter(auth, matterId, 'edit');
-      matter = m.id;
-      if (!project && m.projectId) {
-        const ok = await this.access.project(auth, m.projectId, 'edit').then(() => true).catch(() => false);
-        if (ok) project = m.projectId;
-      }
-    }
-    return { projectId: project, matterId: matter };
-  }
-
-  /** Title, counterparty, type and playbook suggestion from the uploaded bytes (fast tier). Never throws. */
-  private async detect(auth: AuthContext, f: Express.Multer.File, fileName: string, ext: string) {
-    const fallback = { title: fileName.replace(/\.[a-z0-9]+$/i, ''), counterparty: '', contractType: '', playbookId: null as string | null, detectedBy: 'filename' as const };
-    try {
-      const parsed = await withTimeout(retrieval().parseDocument(f.buffer, ext), 20_000);
-      if (!parsed.text.trim()) return fallback;
-      const rows = await getDb().select().from(playbooks).where(eq(playbooks.workspaceId, auth.workspace.id));
-      const visible = rows.filter((p) => this.svc.canSeePlaybook(auth, p));
-      return await withTimeout(ai().detectContractIntake({
-        workspaceId: auth.workspace.id, userId: auth.user.id, allowed: auth.workspace.settings?.allowedModelTiers,
-        fileName, text: parsed.text,
-        playbooks: visible.map((p) => ({ id: p.id, name: p.name, contractType: p.contractType, description: p.description })),
-      }), 30_000);
-    } catch (e) {
-      this.logger.warn(`intake detection failed: ${(e as Error).message}`);
-      return fallback;
-    }
-  }
-
-  private async startReview(auth: AuthContext, contractId: string, opts: { findingIds?: string[]; playbookId?: string }): Promise<number> {
-    let pending: number;
-    try {
-      pending = (await ai().prepareContractReview(contractId, opts)).pending;
-    } catch (e) {
-      throw new BadRequestException((e as Error).message);
-    }
-    await enqueueContract({ contractId, action: 'review', ...(opts.findingIds?.length ? { findingIds: opts.findingIds } : {}) });
-    await publish(channel.contract(contractId), { type: 'contract.status', contractId, status: 'reviewing' }).catch(() => undefined);
-    await this.audit.log(auth, 'contract.review', { type: 'contract', id: contractId }, { findings: pending, partial: !!opts.findingIds?.length });
-    return pending;
   }
 
   // ───────────────────────── Contracts ─────────────────────────
@@ -137,24 +85,12 @@ export class ContractsController {
   ): Promise<ContractDetailDTO> {
     if (!uploaded?.length) throw new BadRequestException("Upload the contract file (multipart field 'files')");
     if (uploaded.length > 1) throw new BadRequestException('Upload one contract at a time');
-    const t = await this.targets(auth, field(body.projectId), field(body.matterId));
-    const explicitPlaybook = await this.svc.assertPlaybookUsable(auth, field(body.playbookId));
-    const [file] = await storeUploads(auth, uploaded, { projectId: t.projectId });
-    const detected = await this.detect(auth, uploaded[0]!, file!.name, file!.ext);
-    const playbookId = explicitPlaybook ?? detected.playbookId;
-    const db = getDb();
-    const [c] = await db.insert(contracts).values({
-      workspaceId: auth.workspace.id, ownerId: auth.user.id, fileId: file!.id, projectId: t.projectId, matterId: t.matterId,
-      playbookId, title: (field(body.title) ?? detected.title).slice(0, 300) || file!.name,
-      counterparty: detected.counterparty, contractType: detected.contractType, status: 'intake',
-      metadata: { suggestedPlaybookId: detected.playbookId, detectedBy: detected.detectedBy },
-    }).returning();
-    await db.insert(contractVersions).values({ contractId: c!.id, fileId: file!.id, versionNumber: 1, note: 'Initial upload', createdBy: auth.user.id });
-    await this.audit.log(auth, 'contract.create', { type: 'contract', id: c!.id }, {
-      fileId: file!.id, name: file!.name, playbookId, projectId: t.projectId, matterId: t.matterId,
+    
+    const created = await this.svc.createFromUpload(auth, uploaded[0]!, {
+      playbookId: field(body.playbookId), projectId: field(body.projectId), matterId: field(body.matterId),
+      title: field(body.title), autoReview: field(body.autoReview) === 'true',
     });
-    if (field(body.autoReview) === 'true' && playbookId) await this.startReview(auth, c!.id, {});
-    return this.reload(c!.id, 'owner');
+    return this.reload(created.contractId, 'owner');
   }
 
   @Get('contracts/:id')
@@ -179,6 +115,25 @@ export class ContractsController {
     if (body.matterId !== undefined) patch.matterId = body.matterId ? (await this.svc.assertMatter(auth, body.matterId, 'edit')).id : null;
     await getDb().update(contracts).set(patch).where(eq(contracts.id, contract.id));
     await this.audit.log(auth, 'contract.review', { type: 'contract', id }, { update: Object.keys(body) });
+    if (body.status === 'signed' && contract.status !== 'signed') {
+      await this.svc.recordExecution(auth, contract, new Date());
+    }
+    return this.reload(id, permission);
+  }
+
+  /** Marks the contract executed (signed): its positions join the precedent bank. Same effect as PATCH status=signed. */
+  @Post('contracts/:id/executed')
+  @HttpCode(202)
+  async markExecuted(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(MarkExecutedSchema) body: z.infer<typeof MarkExecutedSchema>): Promise<ContractDetailDTO> {
+    const { contract, permission } = await this.svc.contract(auth, id, 'edit');
+    let executedAt = new Date();
+    if (body.executedAt) {
+      const t = Date.parse(body.executedAt);
+      if (Number.isNaN(t)) throw new BadRequestException('executedAt must be an ISO date');
+      executedAt = new Date(t);
+    }
+    await getDb().update(contracts).set({ status: 'signed', updatedAt: new Date() }).where(eq(contracts.id, contract.id));
+    await this.svc.recordExecution(auth, { ...contract, status: 'signed' }, executedAt);
     return this.reload(id, permission);
   }
 
@@ -201,7 +156,7 @@ export class ContractsController {
   async review(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(RunContractReviewSchema) body: z.infer<typeof RunContractReviewSchema>): Promise<{ pending: number }> {
     await this.svc.contract(auth, id, 'edit');
     const playbookId = body.playbookId ? (await this.svc.assertPlaybookUsable(auth, body.playbookId))! : undefined;
-    return { pending: await this.startReview(auth, id, { findingIds: body.findingIds, playbookId }) };
+    return { pending: (await this.svc.startReview(auth, id, { findingIds: body.findingIds, playbookId })).pending };
   }
 
   @Get('contracts/:id/stream')
@@ -274,7 +229,7 @@ export class ContractsController {
     }
     await db.update(contracts).set({ fileId: file!.id, updatedAt: new Date() }).where(eq(contracts.id, id));
     await this.audit.log(auth, 'contract.version', { type: 'contract', id }, { versionNumber, fileId: file!.id, name: file!.name });
-    if (contract.playbookId && field(body.review) !== 'false') await this.startReview(auth, id, {});
+    if (contract.playbookId && field(body.review) !== 'false') await this.svc.startReview(auth, id, {});
     return this.reload(id, permission);
   }
 

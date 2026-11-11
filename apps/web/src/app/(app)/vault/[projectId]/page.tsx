@@ -50,7 +50,7 @@ export default function ProjectPage() {
 
   if (project.isError) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 sm:px-8 py-10">
         <EmptyState title="Project unavailable" description={errMsg(project.error, 'This project could not be loaded.')} action={<Link href="/vault"><Button variant="secondary">Back to Vault</Button></Link>} />
       </div>
     );
@@ -58,11 +58,11 @@ export default function ProjectPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="px-8 pb-4 pt-6">
+      <header className="px-4 pb-4 pt-6 sm:px-8">
         <Link href="/vault" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg">
           <ChevronLeft className="h-3.5 w-3.5" />Vault
         </Link>
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div className="min-w-0">
             {p ? (
               <>
@@ -111,7 +111,7 @@ export default function ProjectPage() {
 
       <div className="min-h-0 flex-1 overflow-auto">
         {project.isLoading || !p ? (
-          <div className="space-y-2 px-8 py-5">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          <div className="space-y-2 px-4 py-5 sm:px-8">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
         ) : tab === 'files' ? (
           <FilesTab projectId={projectId} canEdit={canEdit} />
         ) : tab === 'grids' ? (
@@ -174,7 +174,7 @@ function ShareProjectDialog({ projectId, open, onOpenChange }: { projectId: stri
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Share project" description="Give a workspace member access to this project's files and review grids.">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (email.trim()) share.mutate(); }}>
-          <div className="grid grid-cols-[1fr_140px] gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
             <Field label="Email"><Input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@firm.com" /></Field>
             <Field label="Access">
               <Select value={permission} onChange={(e) => setPermission(e.target.value as SharePermission)}>

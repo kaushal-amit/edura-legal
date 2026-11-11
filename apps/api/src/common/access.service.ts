@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  agentRuns, and, contracts, contractVersions, eq, files, getDb, grids, inArray, memberships, projects, shares, threads, users, workflows,
+  agentRuns, and, chronologies, chronologySources, contracts, contractVersions, eq, files, getDb, grids, inArray, intakeRequests,
+  memberships, projects, shares, threads, users, workflows,
 } from '@edura/db';
 import type { QueryContext, SharePermission } from '@edura/shared';
 import { spacePermission, wallBlocks, type ScreenedType } from './screening.js';
@@ -9,7 +10,7 @@ import { isAdminRole, type AuthContext } from './types.js';
 export type Need = 'view' | 'edit' | 'owner';
 export type Permission = 'owner' | 'admin' | SharePermission;
 /** Resource types that can carry `shares` rows (Phase 2 adds matter / contract / space). */
-export type ShareType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space';
+export type ShareType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -119,6 +120,26 @@ export class AccessService {
       if (c) {
         const cp = await this.resolve(auth, 'contract', c.id, c.ownerId);
         p = cp === 'owner' || cp === 'admin' ? 'edit' : cp;
+      }
+    }
+    if (!p) {
+      // Phase 3: a chronology's source files are readable (view only) by anyone who can see the chronology,
+      // so facts can be checked against their sources.
+      const rows = await getDb().select({ id: chronologies.id, ownerId: chronologies.ownerId }).from(chronologies)
+        .innerJoin(chronologySources, eq(chronologySources.chronologyId, chronologies.id))
+        .where(and(eq(chronologySources.fileId, id), eq(chronologies.workspaceId, auth.workspace.id)));
+      for (const ch of rows) {
+        if (await this.resolve(auth, 'chronology', ch.id, ch.ownerId)) { p = 'view'; break; }
+      }
+    }
+    if (!p) {
+      // Phase 3: intake attachments (file.metadata.intakeRequestId) are readable by the internal team
+      // (any member except guests) and by the member who submitted the request.
+      const requestId = (file.metadata as Record<string, unknown> | null)?.intakeRequestId;
+      if (typeof requestId === 'string' && UUID_RE.test(requestId)) {
+        const [r] = await getDb().select({ requesterUserId: intakeRequests.requesterUserId }).from(intakeRequests)
+          .where(and(eq(intakeRequests.id, requestId), eq(intakeRequests.workspaceId, auth.workspace.id))).limit(1);
+        if (r && (auth.role !== 'guest' || r.requesterUserId === auth.user.id)) p = 'view';
       }
     }
     const permission = this.check(p, need, 'File');

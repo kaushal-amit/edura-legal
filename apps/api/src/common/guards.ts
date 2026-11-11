@@ -15,7 +15,23 @@ function isPublic(reflector: Reflector, ctx: ExecutionContext): boolean {
   return reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]) === true;
 }
 
-/** Resolves the `edura_session` cookie to {user, workspace, role} and attaches it as `req.auth`. */
+/**
+ * The session token of a request: the `edura_session` cookie (web app), or an
+ * `Authorization: Bearer <token>` header (Word/Outlook add-ins, whose task panes run in Office's
+ * iframes where first-party cookies are not sent). Both resolve through the same sessions table.
+ */
+export function sessionTokenFrom(req: { cookies?: Record<string, unknown>; headers?: Record<string, unknown> }): string | null {
+  const cookie = req.cookies?.[SESSION_COOKIE];
+  if (typeof cookie === 'string' && cookie) return cookie;
+  const auth = req.headers?.authorization;
+  if (typeof auth === 'string') {
+    const m = /^Bearer\s+([0-9a-f]{64})$/i.exec(auth.trim());
+    if (m) return m[1]!.toLowerCase();
+  }
+  return null;
+}
+
+/** Resolves the `edura_session` cookie (or bearer token) to {user, workspace, role} and attaches it as `req.auth`. */
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
@@ -23,8 +39,8 @@ export class SessionGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (isPublic(this.reflector, ctx)) return true;
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
-    const token: unknown = req.cookies?.[SESSION_COOKIE];
-    if (typeof token !== 'string' || !token) throw new UnauthorizedException('Not authenticated');
+    const token = sessionTokenFrom(req);
+    if (!token) throw new UnauthorizedException('Not authenticated');
 
     const sessionId = hashToken(token);
     const db = getDb();

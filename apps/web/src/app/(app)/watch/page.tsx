@@ -34,7 +34,7 @@ function WatchView() {
 
   if (me.data?.role === 'guest') {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 sm:px-8 py-10">
         <EmptyState title="Watch is not available to guests" description="Ask a member of your firm if you need a regulatory update shared with you." />
       </div>
     );
@@ -57,8 +57,8 @@ function WatchView() {
         )}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[200px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_420px]">
-        <aside className="min-h-0 overflow-auto border-r border-border px-3 py-4">
+      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[200px_minmax(0,1fr)] md:grid-rows-none xl:grid-cols-[220px_minmax(0,1fr)_420px]">
+        <aside className="max-h-[32vh] min-h-0 overflow-auto border-b border-border px-3 py-4 md:max-h-none md:border-b-0 md:border-r">
           <ProfilesPane
             profiles={profiles.data}
             feeds={feeds.data ?? []}

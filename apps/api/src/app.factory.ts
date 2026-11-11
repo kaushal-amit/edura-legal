@@ -1,8 +1,10 @@
 import 'reflect-metadata';
-import { Logger } from '@nestjs/common';
+import type { IncomingMessage } from 'node:http';
+import { Logger, type RawBodyRequest } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
+import { json } from 'express';
 import helmet from 'helmet';
 import { and, eq, getDb, isNull, loadEnv, workflows } from '@edura/db';
 import { AppModule } from './app.module.js';
@@ -13,13 +15,19 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<NestEx
   loadEnv();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: opts.logger === false ? false : ['error', 'warn', 'log'],
+    // Phase 4: webhooks (Slack, inbound email) verify signatures over the exact bytes: req.rawBody.
+    rawBody: true,
   });
   app.setGlobalPrefix('api');
   if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : process.env.TRUST_PROXY);
   app.disable('x-powered-by');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cookieParser());
+  // Inbound email webhooks carry base64 attachments: a larger limit on that route only (parsed first, so
+  // the global 2 MB parser skips it). Raw bytes are kept for signature checks.
+  app.use('/api/channels/email', json({ limit: '40mb', verify: (req: RawBodyRequest<IncomingMessage>, _res: unknown, buf: Buffer) => { req.rawBody = buf; } }));
   app.useBodyParser('json', { limit: '2mb' });
+  app.useBodyParser('urlencoded', { extended: false, limit: '1mb' });
   const origins = (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(',').map((o) => o.trim()).filter(Boolean);
   app.enableCors({
     origin: origins,

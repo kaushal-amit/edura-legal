@@ -50,7 +50,7 @@ export default function MattersPage() {
         actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New matter</Button> : undefined}
       />
       <TabBar tabs={[{ id: 'matters', label: 'Matters' }, { id: 'tasks', label: 'My tasks' }]} value={tab} onChange={setTab} />
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {tab === 'tasks' ? <MyTasks /> : (
           <>
             <div className="mb-5 flex flex-wrap items-center gap-2">

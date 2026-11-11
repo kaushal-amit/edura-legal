@@ -78,16 +78,25 @@ export class CitationRegistry {
     return item;
   }
 
-  /** Register an existing citation (e.g. from a grid cell) as citable again. */
-  addTarget(target: CitationTarget, text: string): CitableItem {
-    const key = this.keyOf(target);
+  /**
+   * Register an existing citation (e.g. from a grid cell) as citable again. Items dedupe by chunk; pass
+   * `opts.key` to keep several passages of one chunk apart (e.g. one citable per chronology fact quote).
+   */
+  addTarget(target: CitationTarget, text: string, opts: { key?: string } = {}): CitableItem {
+    const key = opts.key ? `${this.keyOf(target)}#${opts.key}` : this.keyOf(target);
     const existing = this.keys.get(key);
     if (existing) return this.items.get(existing)!;
     const label = target.kind === 'file'
       ? [target.fileName, target.page ? `p. ${target.page}` : null].filter(Boolean).join(', ')
       : target.title;
     const item: CitableItem = { index: this.next++, target, text, label };
-    this.restore(item);
+    if (opts.key) {
+      // Only under its own key, so plain addTarget calls for the same chunk don't resolve to this passage.
+      this.items.set(item.index, item);
+      this.keys.set(key, item.index);
+    } else {
+      this.restore(item);
+    }
     return item;
   }
 

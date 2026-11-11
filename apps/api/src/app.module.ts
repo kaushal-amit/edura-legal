@@ -3,6 +3,7 @@ import { AdminController } from './admin/admin.controller.js';
 import { AgentsController } from './agents/agents.controller.js';
 import { AssistController } from './assist/assist.controller.js';
 import { AuthController } from './auth/auth.controller.js';
+import { AddinAuthController } from './auth/addin-auth.controller.js';
 import { CommonModule } from './common/common.module.js';
 import { FilesController } from './files/files.controller.js';
 import { GridsController } from './grids/grids.controller.js';
@@ -25,8 +26,18 @@ import { ConnectorsModule } from './connectors/connectors.module.js';
 import { SchedulesModule } from './schedules/schedules.module.js';
 import { SsoModule } from './sso/sso.module.js';
 import { ScimModule } from './scim/scim.module.js';
+import { ChronologiesModule } from './chronologies/chronologies.module.js';
+import { IntakeModule } from './intake/intake.module.js';
+import { AddinModule } from './addin/addin.module.js';
+import { ScansModule } from './scans/scans.module.js';
+import { ResearchModule } from './research/research.module.js';
+import { CitatorModule } from './citator/citator.module.js';
+import { AgentBuilderModule } from './agent-builder/agent-builder.module.js';
+import { ChannelsModule } from './channels/channels.module.js';
+import { DmsModule } from './dms/dms.module.js';
+import { SlackModule } from './slack/slack.module.js';
 
-@Module({ controllers: [AuthController] })
+@Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
 @Module({ controllers: [ThreadsController] })
 export class ThreadsModule {}
@@ -58,6 +69,8 @@ export class HealthModule {}
     CommonModule, AuthModule, ThreadsModule, AssistModule, ProjectsModule, FilesModule, GridsModule,
     WorkflowsModule, AgentsModule, SourcesModule, LibraryModule, MemoriesModule, AdminModule, HealthModule,
     SpacesModule, GroupsModule, MattersModule, NotificationsModule, ContractsModule, WatchModule, InsightsModule, ConnectorsModule, SchedulesModule, SsoModule, ScimModule,
+    ChronologiesModule, IntakeModule, AddinModule, ScansModule,
+    ResearchModule, CitatorModule, AgentBuilderModule, ChannelsModule, DmsModule, SlackModule,
   ],
 })
 export class AppModule {}

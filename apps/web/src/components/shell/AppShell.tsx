@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import { FlaskConical, Menu as MenuIcon, SquarePen } from 'lucide-react';
 import { useMe, useStoredFlag } from '@/lib/hooks';
 import { Button, Skeleton } from '@/components/ui';
+import { useFocusTrap } from '@/components/pwa/useFocusTrap';
+import { NotificationsBell } from './NotificationsBell';
 import { Sidebar } from './Sidebar';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -12,6 +14,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useStoredFlag('edura-rail-collapsed');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const drawerRef = useFocusTrap<HTMLDivElement>(mobileOpen);
 
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
@@ -35,28 +38,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex h-full">
-      <div className="hidden h-full lg:block">
+      <div className="hidden h-full md:block">
         <Sidebar me={me.data} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
       </div>
 
       {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+        <div className="fixed inset-0 z-40 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <div className="absolute inset-y-0 left-0 shadow-pop">
+          <div ref={drawerRef} className="absolute inset-y-0 left-0 shadow-pop">
             <Sidebar me={me.data} collapsed={false} onNavigate={() => setMobileOpen(false)} />
           </div>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-surface px-2 lg:hidden">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-surface px-2 md:hidden">
           <Button variant="ghost" size="icon" aria-label="Open navigation" onClick={() => setMobileOpen(true)}>
             <MenuIcon className="h-4 w-4" />
           </Button>
           <Link href="/" className="font-display text-lg">Edura</Link>
-          <Link href="/" aria-label="New thread" className="flex h-8 w-8 items-center justify-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg">
-            <SquarePen className="h-4 w-4" />
-          </Link>
+          <div className="flex items-center gap-1">
+            <NotificationsBell />
+            <Link href="/" aria-label="New thread" className="flex h-8 w-8 items-center justify-center rounded-md text-fg-muted hover:bg-surface-2 hover:text-fg">
+              <SquarePen className="h-4 w-4" />
+            </Link>
+          </div>
         </header>
         {me.data.mockLlm && (
           <div role="status" className="flex shrink-0 items-center justify-center gap-2 border-b border-border bg-caution-soft px-4 py-1.5 text-center text-xs text-caution">
@@ -73,7 +79,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function ShellSkeleton() {
   return (
     <div className="flex h-full" aria-busy="true" aria-label="Loading workspace">
-      <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border bg-surface p-4 lg:flex">
+      <div className="hidden w-60 shrink-0 flex-col gap-3 border-r border-border bg-surface p-4 md:flex">
         <Skeleton className="h-6 w-20" />
         <Skeleton className="mt-2 h-9 w-full" />
         {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-5 w-3/4" />)}

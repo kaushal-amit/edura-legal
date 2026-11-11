@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSource, listSources } from '../src/index.js';
 import { edgarDocUrl } from '../src/edgar.js';
-import { eurlexContainsExpr } from '../src/eurlex.js';
+import { eurlexContainsExpr, eurlexIdentifiers, eurlexPassages } from '../src/eurlex.js';
 import { ecfrUrl } from '../src/ecfr.js';
 import { parseUkAtom } from '../src/ukLegislation.js';
 import { bestPassage } from '../src/http.js';
@@ -66,6 +66,33 @@ describe('eurlex', () => {
     expect(res[0].title).toBe('Regulation (EU) 2016/679 — GDPR');
     expect(res[0].text).toContain('Regulation');
     expect(String(f.mock.calls[0][0])).toContain('publications.europa.eu/webapi/rdf/sparql');
+  });
+});
+
+describe('eurlex identifiers and passages', () => {
+  it('turns acts and cases named in a query into CELEX numbers', () => {
+    expect(eurlexIdentifiers('Regulation (EU) 2016/679 Chapter V transfers')).toEqual(['32016R0679']);
+    expect(eurlexIdentifiers('Implementing Decision (EU) 2021/914 standard contractual clauses')).toEqual(['32021D0914']);
+    expect(eurlexIdentifiers('Directive 95/46/EC and Regulation (EC) No 45/2001')).toEqual(['31995L0046', '32001R0045']);
+    expect(eurlexIdentifiers('Schrems II, C-311/18, and the GDPR')).toEqual(['32016R0679', '62018CJ0311']);
+    expect(eurlexIdentifiers('cross-border data transfers')).toEqual([]);
+  });
+
+  it('drops generic legal words so title searches can match', () => {
+    expect(eurlexContainsExpr('Regulation (EU) 2016/679 Chapter V transfers third countries Article 44', 3)).toBe("'transfers' AND 'third' AND 'countries'");
+  });
+
+  it('keeps the paragraphs that match the question, in document order', () => {
+    const text = [
+      'Whereas the protection of natural persons is a fundamental right.',
+      'Article 44 General principle for transfers. Any transfer of personal data to a third country shall take place only if the conditions are met.',
+      'Article 5 Principles relating to processing of personal data, lawfulness and fairness of processing.',
+      'Article 46 Transfers subject to appropriate safeguards. A controller may transfer personal data to a third country only if appropriate safeguards are provided.',
+    ].join('\n\n');
+    const out = eurlexPassages(text, 'appropriate safeguards for transfers to a third country', 400);
+    expect(out).toContain('Article 46');
+    expect(out.indexOf('Article 44')).toBeLessThan(out.indexOf('Article 46'));
+    expect(out).not.toContain('fundamental right');
   });
 });
 

@@ -10,7 +10,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       {children}
-      <Toaster position="bottom-right" richColors closeButton />
+      <Toaster position="bottom-right" richColors closeButton mobileOffset={{ bottom: 'calc(4rem + env(safe-area-inset-bottom))' }} />
     </QueryClientProvider>
   );
 }

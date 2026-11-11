@@ -45,4 +45,5 @@ export const PLAN_KINDS: { id: string; label: string }[] = [
   { id: 'draft', label: 'Draft' },
   { id: 'ask_user', label: 'Ask me' },
 ];
-export const planKindLabel = (kind: string) => PLAN_KINDS.find((k) => k.id === kind)?.label ?? kind.replace(/_/g, ' ');
+const EXTRA_KIND_LABELS: Record<string, string> = { map: 'Per-document review', checkpoint: 'Confirm' };
+export const planKindLabel = (kind: string) => PLAN_KINDS.find((k) => k.id === kind)?.label ?? EXTRA_KIND_LABELS[kind] ?? kind.replace(/_/g, ' ');

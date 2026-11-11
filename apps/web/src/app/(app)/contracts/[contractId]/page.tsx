@@ -3,10 +3,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Download, FilePlus2, ListChecks, MoreHorizontal, Play, Trash2 } from 'lucide-react';
+import { BadgeCheck, ChevronLeft, Download, FilePlus2, ListChecks, MoreHorizontal, Play, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
-  Citation, ContractDetailDTO, ContractFindingDTO, ContractStatus, ObligationDTO, PlaybookDTO,
+  Citation, ContractBenchmarksDTO, ContractDetailDTO, ContractFindingDTO, ContractStatus, ObligationDTO, PlaybookDTO,
 } from '@edura/shared';
 import {
   Button, Card, EmptyState, Menu, MenuContent, MenuItem, MenuTrigger, Select, Skeleton, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
@@ -48,6 +48,12 @@ export default function ContractPage() {
   const c = q.data;
   const canEdit = !!c && c.permission !== 'view';
   const playbooks = useQuery({ queryKey: ['playbooks'], queryFn: () => api.get<PlaybookDTO[]>('/playbooks'), enabled: canEdit });
+  const benchmarksKey = useMemo(() => ['contract-benchmarks', contractId] as const, [contractId]);
+  const benchmarks = useQuery({
+    queryKey: benchmarksKey,
+    queryFn: () => api.get<ContractBenchmarksDTO>(`/contracts/${contractId}/benchmarks`),
+    enabled: !!c && c.findings.some((f) => f.status !== 'pending' && f.status !== 'running'),
+  });
   const obligationsKey = useMemo(() => ['contract-obligations', contractId] as const, [contractId]);
   const obligations = useQuery({ queryKey: obligationsKey, queryFn: () => api.get<ObligationDTO[]>(`/contracts/${contractId}/obligations`), enabled: tab === 'obligations' });
   const [extracting, setExtracting] = useState(false);
@@ -65,6 +71,7 @@ export default function ContractPage() {
     else if (ev.type === 'contract.status' || ev.type === 'contract.summary') {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['contract-history', contractId] });
+      void qc.invalidateQueries({ queryKey: benchmarksKey });
       if (ev.type === 'contract.status' && (ev.status as ContractStatus) === 'failed') toast.error(String(ev.error ?? 'The review failed'));
     } else if (ev.type === 'contract.obligations') {
       setExtracting(false);
@@ -97,6 +104,14 @@ export default function ContractPage() {
     mutationFn: () => api.del(`/contracts/${contractId}`),
     onSuccess: () => { toast.success('Contract deleted'); void qc.invalidateQueries({ queryKey: ['contracts'] }); router.push('/contracts'); },
     onError: (e) => toast.error(errText(e, 'Could not delete the contract')),
+  });
+  const markExecuted = useMutation({
+    mutationFn: () => api.post<ContractDetailDTO>(`/contracts/${contractId}/executed`, {}),
+    onSuccess: (d) => {
+      qc.setQueryData(key, d);
+      toast.success('Marked as executed. Its positions join the precedent bank.');
+    },
+    onError: (e) => toast.error(errText(e, 'Could not mark the contract as executed')),
   });
   const extract = useMutation({
     mutationFn: () => api.post(`/contracts/${contractId}/obligations`),
@@ -174,6 +189,11 @@ export default function ContractPage() {
               </Button>
             )}
             {canEdit && <Button variant="secondary" onClick={() => setVersionOpen(true)}><FilePlus2 className="h-4 w-4" />New version</Button>}
+            {canEdit && c.status !== 'signed' && (
+              <Button variant="secondary" onClick={() => markExecuted.mutate()} loading={markExecuted.isPending} title="Record that this contract is signed; its positions join the precedent bank">
+                {!markExecuted.isPending && <BadgeCheck className="h-4 w-4" />}Mark executed
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => void exportRedline()} loading={exporting} title={acceptedCount ? `${acceptedCount} accepted redlines` : 'Accept redlines to include them as tracked changes'}>
               {!exporting && <Download className="h-4 w-4" />}Export redline
             </Button>
@@ -215,8 +235,8 @@ export default function ContractPage() {
               action={canEdit && c.playbookId ? <Button onClick={() => review.mutate({})} loading={review.isPending}><Play className="h-4 w-4" />Run review</Button> : undefined}
             />
           ) : (
-            <div className="flex h-full min-h-0">
-              <div className="w-[300px] shrink-0 border-r border-border xl:w-[340px]">
+            <div className="flex h-full min-h-0 flex-col md:flex-row">
+              <div className="max-h-[42vh] w-full shrink-0 overflow-y-auto border-b border-border md:max-h-none md:w-[300px] md:border-b-0 md:border-r xl:w-[340px]">
                 <FindingsList findings={c.findings} selectedId={selected} onSelect={setSelected} filter={filter} onFilter={setFilter} />
               </div>
               <div className="min-w-0 flex-1 overflow-auto px-6 py-5 lg:px-8">
@@ -232,6 +252,7 @@ export default function ContractPage() {
                 {finding
                   ? <FindingPanel
                       contractId={c.id} finding={finding} canEdit={canEdit} onChange={patchFinding}
+                      benchmark={benchmarks.data?.benchmarks.find((b) => b.findingId === finding.id) ?? null}
                       onCite={(x, all) => setCite({ citation: x, all })} onRerun={(id) => review.mutate({ findingIds: [id] })}
                     />
                   : <p className="text-sm text-fg-muted">Select a finding.</p>}

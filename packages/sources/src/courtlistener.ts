@@ -1,5 +1,8 @@
 import { clampLimit, getJson, stripTags, warn } from './http.js';
 import type { KnowledgeSource, SourceResult } from './types.js';
+import { CourtListenerClient, courtListenerBaseUrl, type CourtListenerClientOptions } from './courtlistener-client.js';
+
+export * from './courtlistener-client.js';
 
 const BASE = 'https://www.courtlistener.com';
 
@@ -23,18 +26,25 @@ function token(): string {
   return process.env.COURTLISTENER_TOKEN?.trim() ?? '';
 }
 
-export const courtlistener: KnowledgeSource = {
+/** The case-law source, plus a factory for the citator's REST client (citation lookup and the citing graph). */
+export interface CourtListenerSource extends KnowledgeSource {
+  /** A REST client on COURTLISTENER_BASE_URL (default www.courtlistener.com) with COURTLISTENER_TOKEN, unless overridden. */
+  client(opts?: CourtListenerClientOptions): CourtListenerClient;
+}
+
+export const courtlistener: CourtListenerSource = {
   id: 'courtlistener',
   name: 'CourtListener',
   description: 'US federal and state case law (opinions) from the Free Law Project.',
   jurisdiction: 'US',
   // The v4 search API rejects anonymous requests (verified Nov 2026), so a token is required.
   configured: () => token().length > 0,
+  client: (opts) => new CourtListenerClient(opts),
   async search(query, opts) {
     const limit = clampLimit(opts?.limit, 5, 20);
     if (!token()) return [];
     try {
-      const url = `${BASE}/api/rest/v4/search/?type=o&order_by=score%20desc&q=${encodeURIComponent(query)}`;
+      const url = `${courtListenerBaseUrl()}/api/rest/v4/search/?type=o&order_by=score%20desc&q=${encodeURIComponent(query)}`;
       const data = await getJson<ClResponse>(url, { headers: { Authorization: `Token ${token()}` } });
       return (data.results ?? []).slice(0, limit).map((r): SourceResult => {
         const name = r.caseName || r.caseNameFull || 'Unnamed case';

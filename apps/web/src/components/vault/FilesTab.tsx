@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
-import { ChevronRight, Download, Folder, FolderPlus, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
+import { ChevronRight, Download, Folder, Scale, FolderPlus, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { SUPPORTED_EXTENSIONS, type FileDTO, type FileStatus, type FolderDTO } from '@edura/shared';
 import { Button, Dialog, DialogContent, EmptyState, Input, Spinner } from '@/components/ui';
@@ -11,6 +11,7 @@ import { cn, formatBytes } from '@/lib/utils';
 import { FileDrawer } from './FileDrawer';
 import { ErrorNote, Field, FileIcon, FileStatusBadge, Menu, MenuItem, Skeleton, errMsg, timeAgo } from './shared';
 import { useEventStream } from './useEventStream';
+import { useStartCiteCheck } from '@/components/citator/CiteCheckButton';
 
 const EXT_SET = new Set<string>(SUPPORTED_EXTENSIONS);
 const extOf = (name: string) => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
@@ -22,6 +23,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [folderDialog, setFolderDialog] = useState(false);
   const [uploading, setUploading] = useState(0);
+  const citeCheck = useStartCiteCheck();
   const search = q.trim();
 
   const folders = useQuery({ queryKey: ['folders', projectId], queryFn: () => api.get<FolderDTO[]>(`/projects/${projectId}/folders`) });
@@ -223,6 +225,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
                       }
                     >
                       <MenuItem icon={<Download />} onSelect={() => window.open(api.url(`/files/${f.id}/content`), '_blank')}>Download</MenuItem>
+                      {f.status === 'ready' && <MenuItem icon={<Scale />} onSelect={() => citeCheck.start({ sourceKind: 'file', sourceId: f.id })}>Cite check</MenuItem>}
                       {canEdit && (
                         <MenuItem
                           icon={<Trash2 />}

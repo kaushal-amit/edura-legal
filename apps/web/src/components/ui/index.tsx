@@ -134,7 +134,7 @@ export function Tooltip({ content, children, side = 'top' }: { content: React.Re
 // ── Page header (serif title + optional actions) ────────
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: React.ReactNode }) {
   return (
-    <div className="flex items-end justify-between gap-4 border-b border-border px-8 pb-5 pt-7">
+    <div className="flex items-end justify-between gap-4 border-b border-border px-4 pb-5 pt-7 sm:px-8">
       <div>
         <h1 className="font-display text-[28px]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-fg-muted">{subtitle}</p>}

@@ -65,6 +65,8 @@ export const sessions = pgTable('sessions', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   ip: text('ip'),
   userAgent: text('user_agent'),
+  /** 'web' (cookie) or 'addin' (bearer token for the Word/Outlook add-ins). */
+  client: text('client').$type<'web' | 'addin'>().notNull().default('web'),
   createdAt: createdAt(),
 });
 
@@ -307,7 +309,7 @@ export const memories = pgTable('memories', {
 export const shares = pgTable('shares', {
   id: id(),
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space'>().notNull(),
+  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request'>().notNull(),
   resourceId: uuid('resource_id').notNull(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   permission: text('permission').$type<SharePermission>().notNull(),

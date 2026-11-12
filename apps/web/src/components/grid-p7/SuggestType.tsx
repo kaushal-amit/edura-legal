@@ -31,7 +31,7 @@ export function SuggestTypeButton({ value, onChange }: { value: GridColumnInput;
 export function ManualColumnHint() {
   const t = useTranslations('gridP7');
   return (
-    <p className="flex items-start gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2 text-xs text-fg-muted">
+    <p className="flex items-start gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-fg-muted">
       <Keyboard className="mt-0.5 h-3.5 w-3.5 shrink-0" />{t('manualHint')}
     </p>
   );

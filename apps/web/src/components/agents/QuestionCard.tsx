@@ -15,8 +15,8 @@ export function QuestionCard({ question, options, sending, onAnswer }: {
   const answer = text.trim() || choice || '';
 
   return (
-    <Card className="border-caution/50 p-4" role="group" aria-label={t('needsInput')}>
-      <div className="mb-1 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-caution">
+    <Card className="border-caution/50 bg-caution-soft/40 p-4" role="group" aria-label={t('needsInput')}>
+      <div className="eyebrow mb-1.5 flex items-center gap-2 text-caution">
         <MessageCircleQuestion className="h-4 w-4" />{t('inputNeeded')}
       </div>
       <p className="whitespace-pre-wrap text-sm text-fg">{question}</p>
@@ -31,8 +31,8 @@ export function QuestionCard({ question, options, sending, onAnswer }: {
               aria-checked={choice === o && !text.trim()}
               onClick={() => { setChoice(o); setText(''); }}
               className={cn(
-                'rounded-[var(--radius)] border px-3 py-1.5 text-left text-[13px] transition-colors',
-                choice === o && !text.trim() ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg hover:border-border-strong hover:bg-surface-2',
+                'rounded-md border px-3 py-1.5 text-left text-ui transition-colors',
+                choice === o && !text.trim() ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-fg hover:border-border-strong hover:bg-surface-2',
               )}
             >
               {o}

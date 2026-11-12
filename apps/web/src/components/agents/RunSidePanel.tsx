@@ -14,7 +14,7 @@ import { RunStatusBadge, StepStatusIcon } from './status';
 function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   return (
     <section className="border-b border-border px-4 py-4 last:border-0">
-      <h2 className="mb-2.5 flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">
+      <h2 className="eyebrow mb-2.5 flex items-center gap-2">
         {title}{count !== undefined && <span className="rounded-full bg-surface-2 px-1.5 text-fg-muted">{count}</span>}
       </h2>
       {children}
@@ -52,10 +52,10 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
   const noScope = !sources.length && !projectIds.length && !fileIds.length;
 
   return (
-    <aside className="w-[320px] shrink-0 overflow-auto border-l border-border bg-surface" aria-label={t('runDetails')}>
+    <aside className="w-full shrink-0 overflow-auto border-t border-border bg-surface-raised lg:w-[320px] lg:border-l lg:border-t-0" aria-label={t('runDetails')}>
       <Section title={t('progress')} count={run.plan.length ? undefined : 0}>
         {run.plan.length === 0 ? (
-          <p className="text-[13px] text-fg-subtle">{run.status === 'planning' ? t('planPreparing') : t('noPlan')}</p>
+          <p className="text-ui text-fg-subtle">{run.status === 'planning' ? t('planPreparing') : t('noPlan')}</p>
         ) : (
           <>
             <div className="mb-3 flex items-center gap-2">
@@ -66,7 +66,7 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
             </div>
             <ol className="space-y-2">
               {run.plan.map((s) => (
-                <li key={s.id} className="flex gap-2 text-[13px]">
+                <li key={s.id} className="flex gap-2 text-ui">
                   <StepStatusIcon status={s.status} className="mt-px" />
                   <span className={s.status === 'done' ? 'text-fg-muted' : s.status === 'skipped' ? 'text-fg-subtle line-through' : s.status === 'running' ? 'font-medium' : ''}>{s.title}</span>
                 </li>
@@ -77,7 +77,7 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
       </Section>
 
       <Section title={t('context')}>
-        <div className="space-y-3 text-[13px]">
+        <div className="space-y-3 text-ui">
           <div>
             <div className="mb-1 text-xs text-fg-subtle">{t('scope')}</div>
             {noScope ? (
@@ -112,7 +112,7 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
                     <button type="button" onClick={() => onCite(u.first, citations)} className="flex w-full items-center gap-2 rounded px-1 py-1 text-left hover:bg-surface-2">
                       {u.kind === 'file' ? <FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /> : <Globe className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
                       <span className="min-w-0 flex-1 truncate">{u.label}</span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-fg-subtle">{u.count}</span>
+                      <span className="shrink-0 text-2xs tabular-nums text-fg-subtle">{u.count}</span>
                     </button>
                   </li>
                 ))}
@@ -123,7 +123,7 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
       </Section>
 
       <Section title={t('properties')}>
-        <dl className="space-y-2 text-[13px]">
+        <dl className="space-y-2 text-ui">
           <Row label={t('status')}><RunStatusBadge status={run.status} /></Row>
           <Row label={t('model')}>
             {models.length

@@ -27,13 +27,13 @@ export function useGridOverlay(gridId: string) {
 export type MarkMap = Map<string, GridCellMarkDTO>;
 export type RowMetaMap = Map<string, GridRowMetaDTO>;
 
-/** Flag swatches (Tailwind palette; same in light and dark). */
+/** Flag swatches (design-system status tokens; purple is a blend of the info and negative tokens). */
 export const FLAG_STYLES: Record<GridCellFlag, { bar: string; dot: string }> = {
-  red: { bar: 'bg-red-500', dot: 'bg-red-500' },
-  amber: { bar: 'bg-amber-500', dot: 'bg-amber-500' },
-  green: { bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
-  blue: { bar: 'bg-sky-500', dot: 'bg-sky-500' },
-  purple: { bar: 'bg-violet-500', dot: 'bg-violet-500' },
+  red: { bar: 'bg-negative', dot: 'bg-negative' },
+  amber: { bar: 'bg-caution', dot: 'bg-caution' },
+  green: { bar: 'bg-positive', dot: 'bg-positive' },
+  blue: { bar: 'bg-info', dot: 'bg-info' },
+  purple: { bar: 'bg-[color-mix(in_oklab,var(--info),var(--negative))]', dot: 'bg-[color-mix(in_oklab,var(--info),var(--negative))]' },
 };
 
 /** Row filters (B8). */

@@ -11,10 +11,10 @@ import {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
+import { SettingsSection } from '@/components/ui';
 import {
   Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea,
 } from '@/components/ui';
-import { SectionHeading } from './ProfileMemory';
 
 const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: () => api.get<GroupDTO[]>('/groups') });
 const useWalls = () => useQuery({ queryKey: ['walls'], queryFn: () => api.get<WallDTO[]>('/walls') });
@@ -45,18 +45,16 @@ function GroupsPanel() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('groupsTitle')}
         description={t('groupsDescription')}
-        actions={<Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" />{t('newGroup')}</Button>}
-      />
+        actions={<Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" />{t('newGroup')}</Button>}>
       {groups.isLoading ? (
         <div className="space-y-2">{[1, 2].map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>
       ) : groups.isError ? (
         <p className="text-sm text-negative">{errorMessage(groups.error)}</p>
       ) : !groups.data?.length ? (
-        <Card><EmptyState icon={<Users className="h-7 w-7" />} title={t('noGroupsTitle')} description={t('noGroupsDescription')} /></Card>
+        <Card><EmptyState compact icon={<Users className="h-7 w-7" />} title={t('noGroupsTitle')} description={t('noGroupsDescription')} /></Card>
       ) : (
         <Card className="divide-y divide-border">
           {groups.data.map((g) => (
@@ -66,7 +64,7 @@ function GroupsPanel() {
                   {g.name}
                   {g.readOnly && <Badge><Lock className="h-3 w-3" />SCIM</Badge>}
                 </div>
-                <div className="truncate text-[12px] text-fg-muted">
+                <div className="truncate text-xs text-fg-muted">
                   {t('memberCount', { count: g.members.length })}
                   {g.members.length > 0 && ` · ${g.members.slice(0, 4).map((m) => m.name).join(', ')}${g.members.length > 4 ? '…' : ''}`}
                   {g.description && ` · ${g.description}`}
@@ -93,7 +91,7 @@ function GroupsPanel() {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -133,10 +131,10 @@ function GroupDialog({ group, onClose }: { group: GroupDTO | null; onClose: () =
                 <ul className="divide-y divide-border">
                   {list.map((m) => (
                     <li key={m.userId}>
-                      <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-[13px] hover:bg-surface-2">
+                      <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-ui hover:bg-surface-2">
                         <Checkbox checked={selected.has(m.userId)} onCheckedChange={() => toggle(m.userId)} aria-label={m.name} />
                         <span className="min-w-0 flex-1 truncate">{m.name} <span className="text-fg-subtle">{m.email}</span></span>
-                        <span className="text-[11px] capitalize text-fg-subtle">{m.role}</span>
+                        <span className="text-2xs capitalize text-fg-subtle">{m.role}</span>
                       </label>
                     </li>
                   ))}
@@ -175,18 +173,16 @@ function WallsPanel() {
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('wallsTitle')}
         description={t('wallsDescription')}
-        actions={<Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" />{t('newWall')}</Button>}
-      />
+        actions={<Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" />{t('newWall')}</Button>}>
       {walls.isLoading ? (
         <div className="space-y-2">{[1, 2].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
       ) : walls.isError ? (
         <p className="text-sm text-negative">{errorMessage(walls.error)}</p>
       ) : !walls.data?.length ? (
-        <Card><EmptyState icon={<ShieldAlert className="h-7 w-7" />} title={t('noWallsTitle')} description={t('noWallsDescription')} /></Card>
+        <Card><EmptyState compact icon={<ShieldAlert className="h-7 w-7" />} title={t('noWallsTitle')} description={t('noWallsDescription')} /></Card>
       ) : (
         <div className="flex flex-col gap-3">
           {walls.data.map((w) => (
@@ -195,11 +191,11 @@ function WallsPanel() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 text-[14px] font-medium">
                     {w.name}
-                    <Badge tone={w.active ? 'negative' : 'neutral'}>{w.active ? t('active') : t('inactive')}</Badge>
+                    <Badge variant="dot" tone={w.active ? 'negative' : 'neutral'}>{w.active ? t('active') : t('inactive')}</Badge>
                   </div>
-                  {w.reason && <p className="mt-0.5 text-[12px] text-fg-muted">{w.reason}</p>}
+                  {w.reason && <p className="mt-0.5 text-xs text-fg-muted">{w.reason}</p>}
                 </div>
-                <label className="flex items-center gap-2 text-[12px] text-fg-muted">
+                <label className="flex items-center gap-2 text-xs text-fg-muted">
                   <Switch checked={w.active} disabled={toggle.isPending} onCheckedChange={() => toggle.mutate(w)} aria-label={w.active ? t('deactivateName', { name: w.name }) : t('activateName', { name: w.name })} />
                   {t('active')}
                 </label>
@@ -208,17 +204,17 @@ function WallsPanel() {
               </div>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <div>
-                  <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('screenedResources')}</div>
+                  <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('screenedResources')}</div>
                   <div className="flex flex-wrap gap-1.5">
-                    {w.resources.length ? w.resources.map((r) => <Badge key={r.resourceType + r.resourceId}>{t(`types.${r.resourceType}`)}: {r.title}</Badge>) : <span className="text-[12px] text-fg-subtle">{t('none')}</span>}
+                    {w.resources.length ? w.resources.map((r) => <Badge key={r.resourceType + r.resourceId}>{t(`types.${r.resourceType}`)}: {r.title}</Badge>) : <span className="text-xs text-fg-subtle">{t('none')}</span>}
                   </div>
                 </div>
                 <div>
-                  <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('screenedOut')}</div>
+                  <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('screenedOut')}</div>
                   <div className="flex flex-wrap gap-1.5">
                     {w.principals.length ? w.principals.map((p) => (
-                      <Badge key={p.principalType + p.principalId} tone="caution">{p.principalType === 'group' ? <Users className="h-3 w-3" /> : null}{p.name}</Badge>
-                    )) : <span className="text-[12px] text-fg-subtle">{t('nobody')}</span>}
+                      <Badge variant="dot" key={p.principalType + p.principalId} tone="caution">{p.principalType === 'group' ? <Users className="h-3 w-3" /> : null}{p.name}</Badge>
+                    )) : <span className="text-xs text-fg-subtle">{t('nobody')}</span>}
                   </div>
                 </div>
               </div>
@@ -237,7 +233,7 @@ function WallsPanel() {
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -299,7 +295,7 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
           <div className="grid gap-4 md:grid-cols-[1fr_auto]">
             <Field label={t('name')} htmlFor="w-name"><Input id="w-name" autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('wallNamePlaceholder')} /></Field>
-            <label className="flex items-center gap-2 self-end pb-2 text-[13px]"><Switch checked={active} onCheckedChange={setActive} aria-label={t('active')} />{t('active')}</label>
+            <label className="flex items-center gap-2 self-end pb-2 text-ui"><Switch checked={active} onCheckedChange={setActive} aria-label={t('active')} />{t('active')}</label>
           </div>
           <Field label={t('reason')} htmlFor="w-reason"><Textarea id="w-reason" value={reason} maxLength={4000} onChange={(e) => setReason(e.target.value)} placeholder={t('reasonPlaceholder')} className="min-h-14" /></Field>
 
@@ -321,13 +317,13 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
               {(options.data ?? []).filter((o) => !resources.some((r) => r.resourceId === o.resourceId && r.resourceType === o.resourceType)).map((o) => (
                 <li key={o.resourceId}>
                   <button type="button" onClick={() => setResources((l) => [...l, { resourceType: o.resourceType, resourceId: o.resourceId, title: o.title }])}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ui hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
                     <Plus className="h-3.5 w-3.5 text-fg-subtle" /><span className="min-w-0 flex-1 truncate">{o.title || t('untitled')}</span>
-                    <span className="text-[11px] text-fg-subtle">{o.ownerName}</span>
+                    <span className="text-2xs text-fg-subtle">{o.ownerName}</span>
                   </button>
                 </li>
               ))}
-              {options.data?.length === 0 && <li className="px-3 py-2 text-[12px] text-fg-subtle">{t('noMatches')}</li>}
+              {options.data?.length === 0 && <li className="px-3 py-2 text-xs text-fg-subtle">{t('noMatches')}</li>}
             </ul>
           </div>
 
@@ -341,10 +337,10 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
               {principalOptions.map((p) => (
                 <li key={p.principalType + p.principalId}>
                   <button type="button" onClick={() => setPrincipals((l) => [...l, p])}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-ui hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
                     {p.principalType === 'group' ? <Users className="h-3.5 w-3.5 text-fg-subtle" /> : <Plus className="h-3.5 w-3.5 text-fg-subtle" />}
                     <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    <span className="text-[11px] text-fg-subtle">{p.principalType === 'group' ? t('group') : t('user')}</span>
+                    <span className="text-2xs text-fg-subtle">{p.principalType === 'group' ? t('group') : t('user')}</span>
                   </button>
                 </li>
               ))}

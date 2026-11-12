@@ -19,7 +19,7 @@ export function ConvertToWordDialog({ open, onOpenChange, format, busy, onConver
             <li>{t('originalNote')}</li>
           </ul>
         </div>
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
           <Button type="button" onClick={onConvert} loading={busy}>{!busy && <FileText className="h-4 w-4" />}{t('convert')}</Button>
         </div>

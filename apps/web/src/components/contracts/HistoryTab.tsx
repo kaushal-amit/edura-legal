@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ContractHistoryDTO } from '@edura/shared';
-import { EmptyState, Skeleton } from '@/components/ui';
+import { EmptyState, ErrorState, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { api } from '@/lib/api';
 import { LabelChip, TrendBadge } from './shared';
 
@@ -11,53 +11,53 @@ import { LabelChip, TrendBadge } from './shared';
 export function HistoryTab({ contractId, onOpenFinding }: { contractId: string; onOpenFinding: (findingId: string) => void }) {
   const t = useTranslations('contracts.history');
   const q = useQuery({ queryKey: ['contract-history', contractId], queryFn: () => api.get<ContractHistoryDTO>(`/contracts/${contractId}/history`) });
-  if (q.isLoading) return <div className="space-y-2 p-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>;
-  if (q.isError || !q.data) return <p role="alert" className="p-6 text-sm text-negative">{t('loadError')}</p>;
+  if (q.isLoading) return <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div>;
+  if (q.isError || !q.data) return <ErrorState description={t('loadError')} onRetry={() => void q.refetch()} />;
   const h = q.data;
   if (!h.rows.length) {
-    return <EmptyState icon={<History className="h-8 w-8" />} title={t('emptyTitle')} description={t('emptyDescription')} />;
+    return <EmptyState icon={<History />} title={t('emptyTitle')} description={t('emptyDescription')} />;
   }
   const latest = h.versions[h.versions.length - 1]?.versionNumber;
   const summary = { improved: 0, worsened: 0 } as Record<string, number>;
   for (const r of h.rows) summary[r.trend] = (summary[r.trend] ?? 0) + 1;
   return (
-    <div className="p-6">
+    <div className="px-4 py-6 sm:px-8">
       {h.versions.length > 1 && (
-        <p className="mb-3 text-sm text-fg-muted">
+        <p className="mb-4 text-ui text-fg-muted">
           {t.rich('summary', { latest: latest!, previous: latest! - 1, improved: summary.improved ?? 0, worsened: summary.worsened ?? 0,
             good: (chunks) => <span className="text-positive">{chunks}</span>, bad: (chunks) => <span className="text-negative">{chunks}</span> })}
         </p>
       )}
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-left text-[13px]">
-          <thead className="bg-surface-2 text-xs text-fg-muted">
-            <tr>
-              <th className="px-3 py-2 font-medium">{t('rule')}</th>
+      <TableContainer className="max-h-[70vh]">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('rule')}</TableHead>
               {h.versions.map((v) => (
-                <th key={v.id} className="px-3 py-2 font-medium" title={`${v.fileName}${v.note ? ` — ${v.note}` : ''}`}>
-                  v{v.versionNumber}<span className="ml-1 font-normal text-fg-subtle">{new Date(v.createdAt).toLocaleDateString()}</span>
-                </th>
+                <TableHead key={v.id} title={`${v.fileName}${v.note ? ` — ${v.note}` : ''}`}>
+                  v{v.versionNumber}<span className="ml-1.5 normal-case tracking-normal">{new Date(v.createdAt).toLocaleDateString()}</span>
+                </TableHead>
               ))}
-              <th className="px-3 py-2 font-medium">{t('trend')}</th>
-            </tr>
-          </thead>
-          <tbody>
+              <TableHead>{t('trend')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {h.rows.map((r) => (
-              <tr key={r.ruleKey} className="border-t border-border">
-                <td className="px-3 py-2 font-medium">{r.ruleTitle}</td>
+              <TableRow key={r.ruleKey}>
+                <TableCell truncate title={r.ruleTitle} className="font-medium">{r.ruleTitle}</TableCell>
                 {r.cells.map((c) => (
-                  <td key={c.versionNumber} className="px-3 py-2">
+                  <TableCell key={c.versionNumber}>
                     {c.findingId && c.versionNumber === latest
-                      ? <button type="button" className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => onOpenFinding(c.findingId!)}><LabelChip label={c.label} /></button>
+                      ? <button type="button" className="rounded hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => onOpenFinding(c.findingId!)}><LabelChip label={c.label} /></button>
                       : c.findingId ? <LabelChip label={c.label} /> : <span className="text-xs text-fg-subtle">—</span>}
-                  </td>
+                  </TableCell>
                 ))}
-                <td className="px-3 py-2"><TrendBadge trend={r.trend} /></td>
-              </tr>
+                <TableCell><TrendBadge trend={r.trend} /></TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </TableContainer>
     </div>
   );
 }

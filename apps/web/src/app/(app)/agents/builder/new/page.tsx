@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CustomAgentDTO } from '@edura/shared';
-import { PageHeader } from '@/components/ui';
+import { PageHeader, buttonVariants } from '@/components/ui';
 import { AgentEditor, type AgentSavePayload } from '@/components/agent-builder/AgentEditor';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
@@ -39,10 +39,10 @@ export default function NewAgentPage() {
       <PageHeader
         title={t('title')}
         subtitle={t('subtitle')}
-        actions={<Link href="/agents/builder" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><ArrowLeft className="h-4 w-4" aria-hidden />{t('allAgents')}</Link>}
+        actions={<Link href="/agents/builder" className={buttonVariants({ variant: 'secondary' })}><ArrowLeft className="h-4 w-4" aria-hidden />{t('allAgents')}</Link>}
       />
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
+        <div className="max-w-4xl px-4 py-6 sm:px-8">
           {canBuild
             ? <AgentEditor initial={null} isNew saving={saving} onSave={save} />
             : <p className="text-sm text-fg-muted">{t('readOnly')}</p>}

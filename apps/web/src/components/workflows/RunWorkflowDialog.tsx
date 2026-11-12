@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play } from 'lucide-react';
 import type { ProjectDTO, WorkflowDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { FilePicker } from '@/components/vault/FilePicker';
-import { ErrorNote, Field, Select } from '@/components/vault/shared';
+import { ErrorNote, Field } from '@/components/vault/shared';
 
 /** Collects the workflow's inputs, a project and files, then starts a run and opens it. */
 export function RunWorkflowDialog({ workflow, open, onOpenChange, defaultProjectId }: {
@@ -77,7 +77,7 @@ export function RunWorkflowDialog({ workflow, open, onOpenChange, defaultProject
               label={wantsFiles ? t('documents') : t('documentsOptional')}
               hint={fileInputs.map((s) => s.prompt || s.title).filter(Boolean).join(' · ') || t('chooseProjectHint')}
             >
-              <Select value={projectId} onChange={(e) => { setProjectId(e.target.value); setFileIds([]); }} disabled={projects.isLoading}>
+              <Select className="w-full" value={projectId} onChange={(e) => { setProjectId(e.target.value); setFileIds([]); }} disabled={projects.isLoading}>
                 <option value="">{projects.isLoading ? t('loadingProjects') : t('noProject')}</option>
                 {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{t('projectReady', { name: p.name, count: p.readyCount })}</option>)}
               </Select>

@@ -96,7 +96,7 @@ export function NeighbourhoodSvg({ node, groups }: { node: GraphNodeDTO; groups:
           </a>
         ))}
       </svg>
-      <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-fg-subtle">
+      <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-fg-subtle">
         <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-positive" />followed</span>
         <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-caution" />caution / amended</span>
         <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-negative" />overruled / repealed</span>

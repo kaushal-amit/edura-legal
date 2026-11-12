@@ -16,8 +16,8 @@ export function FallbackList({ value, onChange, disabled, idPrefix }: { value: R
   const t = useTranslations('playbookP7');
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-medium text-fg-muted">{t('rules.fallbacks')}</span>
+      <div className="mb-1.5 flex min-h-7 items-center justify-between">
+        <span className="text-xs font-medium text-fg">{t('rules.fallbacks')}</span>
         {!disabled && <Button type="button" size="sm" variant="ghost" onClick={() => onChange([...value, { position: '', note: '' }])}><Plus className="h-3.5 w-3.5" />{t('rules.addFallback')}</Button>}
       </div>
       {!value.length && <p className="text-xs text-fg-subtle">{t('rules.noFallbacks')}</p>}
@@ -33,9 +33,9 @@ export function FallbackList({ value, onChange, disabled, idPrefix }: { value: R
             </div>
             {!disabled && (
               <div className="flex">
-                <Button type="button" variant="ghost" size="icon" aria-label={t('rules.moveUp')} disabled={i === 0} onClick={() => onChange(move(value, i, -1))}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                <Button type="button" variant="ghost" size="icon" aria-label={t('rules.moveDown')} disabled={i === value.length - 1} onClick={() => onChange(move(value, i, 1))}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                <Button type="button" variant="ghost" size="icon" aria-label={t('rules.remove')} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={t('rules.moveUp')} disabled={i === 0} onClick={() => onChange(move(value, i, -1))}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={t('rules.moveDown')} disabled={i === value.length - 1} onClick={() => onChange(move(value, i, 1))}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={t('rules.remove')} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
               </div>
             )}
           </li>
@@ -49,8 +49,8 @@ export function UnacceptableList({ value, onChange, disabled }: { value: RuleUna
   const t = useTranslations('playbookP7');
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-medium text-fg-muted">{t('rules.unacceptable')}</span>
+      <div className="mb-1.5 flex min-h-7 items-center justify-between">
+        <span className="text-xs font-medium text-fg">{t('rules.unacceptable')}</span>
         {!disabled && <Button type="button" size="sm" variant="ghost" onClick={() => onChange([...value, { deviation: '', reason: '' }])}><Plus className="h-3.5 w-3.5" />{t('rules.addUnacceptable')}</Button>}
       </div>
       {!value.length && <p className="text-xs text-fg-subtle">{t('rules.noUnacceptable')}</p>}
@@ -63,7 +63,7 @@ export function UnacceptableList({ value, onChange, disabled }: { value: RuleUna
               <Input aria-label={t('rules.reason')} disabled={disabled} value={u.reason} placeholder={t('rules.reasonPlaceholder')}
                 onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, reason: e.target.value } : x)))} />
             </div>
-            {!disabled && <Button type="button" variant="ghost" size="icon" aria-label={t('rules.remove')} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>}
+            {!disabled && <Button type="button" variant="ghost" size="icon-sm" aria-label={t('rules.remove')} onClick={() => onChange(value.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>}
           </li>
         ))}
       </ul>
@@ -74,7 +74,7 @@ export function UnacceptableList({ value, onChange, disabled }: { value: RuleUna
 export function AbsenceSwitch({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const t = useTranslations('playbookP7');
   return (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="flex items-center gap-2.5 text-ui text-fg-muted">
       <Switch checked={value} disabled={disabled} onCheckedChange={onChange} aria-label={t('rules.absence')} />
       {t('rules.absence')}
     </label>
@@ -86,12 +86,12 @@ export function SourceQuotes({ sources }: { sources: RuleSourceCitation[] }) {
   if (!sources.length) return null;
   return (
     <div>
-      <div className="mb-1 text-xs font-medium text-fg-muted">{t('rules.sources')}</div>
+      <div className="mb-1 text-xs font-medium text-fg">{t('rules.sources')}</div>
       <ul className="space-y-1.5">
         {sources.map((s, i) => (
-          <li key={i} className="rounded-[var(--radius)] border-l-2 border-accent bg-surface-2 px-2.5 py-1.5 text-xs">
+          <li key={i} className="rounded-r-md border-l-2 border-accent/60 bg-surface py-2 pl-3 pr-3 text-xs">
             <div className="mb-0.5 flex items-center gap-1 font-medium text-fg-muted"><Quote className="h-3 w-3" />{s.fileName}</div>
-            <p className="line-clamp-4 whitespace-pre-wrap font-serif text-[12.5px]">{s.quote}</p>
+            <p className="line-clamp-4 whitespace-pre-wrap font-serif text-ui leading-relaxed text-fg">{s.quote}</p>
           </li>
         ))}
       </ul>

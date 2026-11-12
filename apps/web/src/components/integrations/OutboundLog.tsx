@@ -25,7 +25,7 @@ export function OutboundLog() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5">
         <div className="flex items-center gap-2">
           <ScrollText className="h-4 w-4 text-fg-muted" aria-hidden />
-          <h3 className="font-display text-lg leading-tight">{t('title')}</h3>
+          <h3 className="text-sm font-semibold">{t('title')}</h3>
         </div>
         <Select aria-label={t('channel')} value={channel} onChange={(e) => setChannel(e.target.value as ChannelName | '')} className="h-8 w-auto text-xs">
           <option value="">{t('allChannels')}</option>
@@ -35,7 +35,7 @@ export function OutboundLog() {
       </div>
       {q.isLoading && <div className="p-4"><Skeleton className="h-24 rounded-md" /></div>}
       {q.isError && <p className="p-4 text-sm text-negative">{errorMessage(q.error)}</p>}
-      {q.data?.length === 0 && <EmptyState icon={<ScrollText className="h-7 w-7" />} title={t('emptyTitle')} description={t('emptyDescription')} />}
+      {q.data?.length === 0 && <EmptyState compact icon={<ScrollText className="h-7 w-7" />} title={t('emptyTitle')} description={t('emptyDescription')} />}
       <ul className="divide-y divide-border">
         {q.data?.map((m) => (
           <li key={m.id}>
@@ -46,7 +46,7 @@ export function OutboundLog() {
                 <span className="block truncate text-xs text-fg-muted">{m.channel} · {t('toRecipient', { to: m.to })}{m.about ? ` · ${m.about}` : ''}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
-                <Badge tone={tone(m.status)}>{m.status}</Badge>
+                <Badge variant="dot" tone={tone(m.status)}>{m.status}</Badge>
                 <time className="text-xs text-fg-muted" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</time>
               </span>
             </button>
@@ -54,7 +54,7 @@ export function OutboundLog() {
               <div className="bg-surface-2 px-4 py-3">
                 {m.error && <p className="mb-2 text-xs text-negative">{m.error}</p>}
                 <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed">{m.body}</pre>
-                {m.threadKey && <p className="mt-2 font-mono text-[11px] text-fg-muted">{t('thread', { key: m.threadKey })}</p>}
+                {m.threadKey && <p className="mt-2 font-mono text-2xs text-fg-muted">{t('thread', { key: m.threadKey })}</p>}
               </div>
             )}
           </li>

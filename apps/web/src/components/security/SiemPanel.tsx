@@ -11,9 +11,9 @@ import {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, ErrorState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
 import { fmtDateTime, fmtNumber } from './shared';
+import { SettingsSection } from '@/components/ui';
 
 const WEBHOOK_PAYLOAD = '{events:[…]}';
 const WEBHOOK_SIGNATURE = 't=<unix>,v1=HMAC-SHA256(secret, "<t>.<body>")';
@@ -57,8 +57,8 @@ function NewDestination({ onDone }: { onDone: () => void }) {
 
 function statusBadge(d: SiemDestinationDTO, t: ReturnType<typeof useTranslations>) {
   if (!d.enabled) return <Badge>{t('paused')}</Badge>;
-  if (d.status === 'ok') return <Badge tone="positive">{t('shipping')}</Badge>;
-  if (d.status === 'error') return <Badge tone="negative">{t('failing')}</Badge>;
+  if (d.status === 'ok') return <Badge variant="dot" tone="positive">{t('shipping')}</Badge>;
+  if (d.status === 'error') return <Badge variant="dot" tone="negative">{t('failing')}</Badge>;
   return <Badge>{t('waiting')}</Badge>;
 }
 
@@ -78,14 +78,12 @@ export function SiemPanel() {
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/security/siem/${id}`), onSuccess: () => { refresh(); toast.success(t('removed')); }, onError: (e) => toast.error(errorMessage(e)) });
 
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('title')}
         description={t('description')}
-        actions={<Button size="sm" onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> {t('addDestination')}</Button>}
-      />
+        actions={<Button size="sm" onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> {t('addDestination')}</Button>}>
       {q.isLoading ? <Skeleton className="h-40 rounded-lg" /> : q.isError ? (
-        <EmptyState title={t('loadError')} description={errorMessage(q.error)} action={<Button variant="outline" onClick={() => q.refetch()}>{t('retry')}</Button>} />
+        <ErrorState title={t('loadError')} description={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : !q.data?.length ? (
         <EmptyState title={t('emptyTitle')} description={t('emptyDescription')} action={<Button onClick={() => setOpen(true)}>{t('addDestination')}</Button>} />
       ) : (
@@ -104,8 +102,8 @@ export function SiemPanel() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-2 text-xs text-fg-muted"><Switch checked={d.enabled} onCheckedChange={(v) => toggle.mutate({ id: d.id, enabled: v })} aria-label={t('enableName', { name: d.name })} /> {t('enabled')}</label>
-                  <Button variant="outline" size="sm" onClick={() => test.mutate(d.id)} loading={test.isPending && test.variables === d.id}><Send className="h-3.5 w-3.5" /> {t('sendTest')}</Button>
-                  <Button variant="outline" size="sm" onClick={() => ship.mutate(d.id)} disabled={!d.enabled}><UploadCloud className="h-3.5 w-3.5" /> {t('shipNow')}</Button>
+                  <Button variant="secondary" size="sm" onClick={() => test.mutate(d.id)} loading={test.isPending && test.variables === d.id}><Send className="h-3.5 w-3.5" /> {t('sendTest')}</Button>
+                  <Button variant="secondary" size="sm" onClick={() => ship.mutate(d.id)} disabled={!d.enabled}><UploadCloud className="h-3.5 w-3.5" /> {t('shipNow')}</Button>
                   <Button variant="ghost" size="icon" aria-label={t('removeName', { name: d.name })} onClick={() => { if (window.confirm(t('removeConfirm', { name: d.name }))) remove.mutate(d.id); }}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </div>
@@ -118,6 +116,6 @@ export function SiemPanel() {
           <NewDestination onDone={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
-    </section>
+    </SettingsSection>
   );
 }

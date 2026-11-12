@@ -6,11 +6,12 @@ import { Check, Download, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { CustomAgentOversightDTO } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Skeleton, Textarea } from '@/components/ui';
+import { Button, Card, Dialog, DialogContent, EmptyState, Field, SettingsSection, Skeleton, StatusDot, Textarea, buttonVariants } from '@/components/ui';
 import { ErrorNote, timeAgo } from '@/components/vault/shared';
 import { agentKeys, useApprovals } from '@/components/agent-builder/hooks';
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 
 /** Settings → Agent approvals: the publish queue and an oversight list of every custom agent (admins). */
 export function AgentApprovalsSection() {
@@ -26,14 +27,10 @@ export function AgentApprovalsSection() {
   const pending = (rows.data ?? []).filter((r) => r.publishStatus === 'pending');
 
   return (
-    <div className="space-y-6">
-      <section aria-labelledby="ab-queue" className="space-y-3">
-        <div>
-          <h2 id="ab-queue" className="font-display text-lg">{t('waitingTitle')}</h2>
-          <p className="text-sm text-fg-muted">{t('waitingDescription')}</p>
-        </div>
+    <div className="space-y-10">
+      <SettingsSection title={t('waitingTitle')} description={t('waitingDescription')}>
         {pending.length === 0 ? (
-          <Card><EmptyState title={t('nothingTitle')} description={t('nothingDescription')} /></Card>
+          <Card><EmptyState compact title={t('nothingTitle')} description={t('nothingDescription')} /></Card>
         ) : (
           <ul className="space-y-2">
             {pending.map((r) => (
@@ -52,57 +49,56 @@ export function AgentApprovalsSection() {
             ))}
           </ul>
         )}
-      </section>
+      </SettingsSection>
 
-      <section aria-labelledby="ab-oversight" className="space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h2 id="ab-oversight" className="font-display text-lg">{t('allTitle')}</h2>
-            <p className="text-sm text-fg-muted">{t('allDescription')}</p>
-          </div>
-          <a href="/api/agent-builder/approvals/export.csv" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+      <SettingsSection
+        title={t('allTitle')}
+        description={t('allDescription')}
+        actions={(
+          <a href="/api/agent-builder/approvals/export.csv" className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
             <Download className="h-4 w-4" aria-hidden />{t('exportCsv')}
           </a>
-        </div>
+        )}
+      >
         {!rows.data?.length ? (
-          <Card><EmptyState title={t('noAgentsTitle')} description={t('noAgentsDescription')} /></Card>
+          <Card><EmptyState compact title={t('noAgentsTitle')} description={t('noAgentsDescription')} /></Card>
         ) : (
-          <Card className="overflow-x-auto p-0">
-            <table className="w-full min-w-[720px] text-sm">
-              <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-fg-subtle">
-                <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">{t('colAgent')}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t('colOwner')}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t('colStatus')}</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">{t('colShares')}</th>
-                  <th scope="col" className="px-3 py-2 text-right font-medium">{t('colRuns')}</th>
-                  <th scope="col" className="px-3 py-2 font-medium">{t('colLastRun')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
+          <TableContainer>
+            <Table className="min-w-[720px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('colAgent')}</TableHead>
+                  <TableHead>{t('colOwner')}</TableHead>
+                  <TableHead>{t('colStatus')}</TableHead>
+                  <TableHead numeric>{t('colShares')}</TableHead>
+                  <TableHead numeric>{t('colRuns')}</TableHead>
+                  <TableHead>{t('colLastRun')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rows.data.map((r) => (
-                  <tr key={r.id}>
-                    <td className="px-3 py-2">
+                  <TableRow key={r.id}>
+                    <TableCell>
                       <Link href={`/agents/builder/${r.id}`} className="font-medium hover:underline">{r.name}</Link>
                       <span className="block text-xs text-fg-subtle">@{r.handle} · v{r.version}{r.archived ? ` · ${t('archived')}` : ''}</span>
-                    </td>
-                    <td className="px-3 py-2"><span className="block">{r.ownerName}</span><span className="block text-xs text-fg-subtle">{r.ownerEmail}</span></td>
-                    <td className="px-3 py-2">
-                      <span className="flex flex-wrap gap-1">
-                        <Badge tone={r.visibility === 'published' ? 'positive' : 'neutral'}>{t(`visibility.${r.visibility}`)}</Badge>
-                        {r.publishStatus !== 'draft' && <Badge tone={r.publishStatus === 'pending' ? 'caution' : r.publishStatus === 'rejected' ? 'negative' : 'positive'}>{t(`publish.${r.publishStatus}`)}</Badge>}
+                    </TableCell>
+                    <TableCell><span className="block">{r.ownerName}</span><span className="block text-xs text-fg-subtle">{r.ownerEmail}</span></TableCell>
+                    <TableCell>
+                      <span className="flex flex-wrap gap-x-3 gap-y-1">
+                        <StatusDot tone={r.visibility === 'published' ? 'positive' : 'neutral'} label={t(`visibility.${r.visibility}`)} />
+                        {r.publishStatus !== 'draft' && <StatusDot tone={r.publishStatus === 'pending' ? 'caution' : r.publishStatus === 'rejected' ? 'negative' : 'positive'} label={t(`publish.${r.publishStatus}`)} />}
                       </span>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.shares}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.runs}</td>
-                    <td className="px-3 py-2 text-fg-muted">{r.lastRunAt ? timeAgo(r.lastRunAt) : '—'}</td>
-                  </tr>
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{r.shares}</TableCell>
+                    <TableCell className="text-right tabular-nums">{r.runs}</TableCell>
+                    <TableCell className="text-fg-muted">{r.lastRunAt ? timeAgo(r.lastRunAt) : '—'}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </Card>
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
-      </section>
+      </SettingsSection>
 
       {reviewing && <ReviewDialog row={reviewing.row} decision={reviewing.decision} onClose={() => setReviewing(null)} />}
     </div>

@@ -4,7 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { EvalResultDTO, EvalRunDetailDTO } from '@edura/shared';
 import { evalMetricLabel } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Skeleton } from '@/components/ui';
+import {
+  Button, Card, Dialog, DialogContent, ErrorState, Skeleton, StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
+import { Badge } from '@/components/ui';
+import { MetricCard } from '@/components/insights/metrics';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { pct, usd } from './LineChart';
@@ -27,7 +31,7 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
   });
 
   if (run.isLoading) return <Skeleton className="h-72" />;
-  if (run.isError) return <EmptyState title={t('loadError')} description={errorMessage(run.error)} />;
+  if (run.isError) return <ErrorState title={t('loadError')} description={errorMessage(run.error)} onRetry={() => run.refetch()} />;
   const r = run.data!;
   const regressions = new Map((r.totals.regressions ?? []).map((x) => [x.metric, x]));
   const metricNames = Object.keys(r.totals.metrics ?? {}).sort((a, b) => (a === 'pass_rate' ? -1 : b === 'pass_rate' ? 1 : a.localeCompare(b)));
@@ -38,9 +42,9 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 id="run-detail-title" className="font-display text-xl">{r.setName}</h2>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-              <Badge tone={r.status === 'done' ? 'positive' : r.status === 'failed' ? 'negative' : 'accent'}>{r.status.replace('_', ' ')}</Badge>
+            <h2 id="run-detail-title" className="font-display text-xl leading-tight">{r.setName}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+              <StatusDot tone={r.status === 'done' ? 'positive' : r.status === 'failed' ? 'negative' : 'accent'} pulse={r.status === 'running'} label={r.status.replace('_', ' ')} className="text-xs capitalize" />
               <span className="capitalize">{t('modeLabel', { mode: r.mode })}</span>
               {r.mockMode && <span>· {t('mockModel')}</span>}
               <span>· {t('casesProgress', { done: r.progress.done, total: r.progress.total })}</span>
@@ -48,7 +52,7 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
               <span>· {t('cost', { value: usd(r.costUsd) })}</span>
               {r.totals.judgeCached !== undefined && <span>· {t('judgementsCached', { count: r.totals.judgeCached })}</span>}
             </div>
-            {r.error && <p role="alert" className="mt-2 text-sm text-negative">{r.error}</p>}
+            {r.error && <p role="alert" className="mt-2 text-ui text-negative">{r.error}</p>}
           </div>
           <Button size="sm" variant="ghost" onClick={onClose}>{t('close')}</Button>
         </div>
@@ -61,50 +65,50 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
               <Stat label={t('regressions')} value={String(r.totals.regressions?.length ?? 0)} tone={(r.totals.regressions?.length ?? 0) > 0 ? 'negative' : undefined} />
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[480px] text-sm">
-                <caption className="mb-2 text-left text-xs text-fg-muted">
+            <TableContainer>
+              <Table className="min-w-[480px]">
+                <caption className="border-b border-border bg-surface-raised px-4 py-2 text-left text-xs text-fg-muted">
                   {prevId ? t('metricsCompared') : t('metricsNoPrevious')}
                 </caption>
-                <thead className="text-left text-xs text-fg-muted">
-                  <tr>
-                    <th scope="col" className="py-1 pr-3 font-medium">{t('colMetric')}</th>
-                    <th scope="col" className="py-1 pr-3 text-right font-medium">{t('colThisRun')}</th>
-                    <th scope="col" className="py-1 pr-3 text-right font-medium">{t('colPrevious')}</th>
-                    <th scope="col" className="py-1 text-right font-medium">{t('colChange')}</th>
-                  </tr>
-                </thead>
-                <tbody>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">{t('colMetric')}</TableHead>
+                    <TableHead scope="col" numeric>{t('colThisRun')}</TableHead>
+                    <TableHead scope="col" numeric>{t('colPrevious')}</TableHead>
+                    <TableHead scope="col" numeric>{t('colChange')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {metricNames.map((m) => {
                     const cur = r.totals.metrics?.[m];
                     const before = prevMetrics[m];
                     const delta = typeof before === 'number' && typeof cur === 'number' ? cur - before : null;
                     const reg = regressions.get(m);
                     return (
-                      <tr key={m} className={`border-t border-border ${reg ? 'bg-negative-soft' : ''}`}>
-                        <th scope="row" className="py-1.5 pr-3 text-left font-normal">
+                      <TableRow key={m} className={reg ? 'bg-negative-soft hover:bg-negative-soft' : ''}>
+                        <TableCell>
                           {evalMetricLabel(m)}
-                          {reg && <Badge tone="negative" className="ml-2">{t('regression')}</Badge>}
-                        </th>
-                        <td className="py-1.5 pr-3 text-right tabular-nums">{pct(cur)}</td>
-                        <td className="py-1.5 pr-3 text-right tabular-nums text-fg-muted">{pct(before)}</td>
-                        <td className={`py-1.5 text-right tabular-nums ${reg ? 'text-negative' : delta && delta > 0 ? 'text-positive' : 'text-fg-muted'}`}>
+                          {reg && <Badge variant="dot" tone="negative" className="ml-2">{t('regression')}</Badge>}
+                        </TableCell>
+                        <TableCell numeric>{pct(cur)}</TableCell>
+                        <TableCell numeric className="text-fg-muted">{pct(before)}</TableCell>
+                        <TableCell numeric className={reg ? 'text-negative' : delta && delta > 0 ? 'text-positive' : 'text-fg-muted'}>
                           {delta === null ? '—' : `${delta > 0 ? '+' : ''}${t('pts', { count: Math.round(delta * 100) })}`}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
+            </TableContainer>
           </>
         )}
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="border-b border-border px-4 py-3 text-sm font-medium">{t('cases')}</div>
+        <div className="border-b border-border bg-surface-raised px-4 py-3 font-display text-base">{t('cases')}</div>
         {!r.results.length ? (
-          <div className="px-4 py-6 text-sm text-fg-muted">{t('noCases')}</div>
+          <div className="px-4 py-6 text-ui text-fg-muted">{t('noCases')}</div>
         ) : (
           <ul className="divide-y divide-border">
             {r.results.map((res) => (
@@ -116,10 +120,10 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block text-xs text-fg-subtle">{t('caseN', { n: res.ordinal + 1 })}</span>
-                    <span className="line-clamp-2 text-sm">{caseTitle(res.input, t)}</span>
+                    <span className="line-clamp-2 text-ui">{caseTitle(res.input, t)}</span>
                   </span>
-                  <span className="flex flex-wrap items-center gap-2 text-xs">
-                    {res.error ? <Badge tone="negative">{t('error')}</Badge> : res.passed ? <Badge tone="positive">{t('pass')}</Badge> : <Badge tone="caution">{t('needsWork')}</Badge>}
+                  <span className="flex flex-wrap items-center gap-3 text-xs">
+                    {res.error ? <Badge variant="dot" tone="negative">{t('error')}</Badge> : res.passed ? <Badge variant="dot" tone="positive">{t('pass')}</Badge> : <Badge variant="dot" tone="caution">{t('needsWork')}</Badge>}
                     <span className="tabular-nums text-fg-muted">{primaryText(res)}</span>
                     <span className="tabular-nums text-fg-subtle">{usd(res.costUsd)}</span>
                   </span>
@@ -136,12 +140,7 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'negative' }) {
-  return (
-    <div className="rounded-md border border-border bg-surface-2 p-3">
-      <div className="text-xs text-fg-muted">{label}</div>
-      <div className={`font-display text-2xl tabular-nums ${tone === 'negative' ? 'text-negative' : ''}`}>{value}</div>
-    </div>
-  );
+  return <MetricCard label={label} value={<span className={tone === 'negative' ? 'text-negative' : ''}>{value}</span>} className="bg-surface-raised" />;
 }
 
 function caseTitle(input: Record<string, unknown>, t: (key: string, values?: Record<string, string>) => string): string {
@@ -164,22 +163,22 @@ function CaseDialog({ result, onOpenChange }: { result: EvalResultDTO | null; on
     <Dialog open={!!result} onOpenChange={onOpenChange}>
       <DialogContent title={result ? t('caseN', { n: result.ordinal + 1 }) : t('case')} description={result ? caseTitle(result.input, t) : undefined} className="max-w-[720px]">
         {result && (
-          <div className="space-y-4 text-sm">
+          <div className="space-y-4 text-ui">
             {result.error && <p role="alert" className="text-negative">{result.error}</p>}
             <section aria-label={t('output')} className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-fg-subtle">{t('output')}</h3>
+              <h3 className="eyebrow">{t('output')}</h3>
               {typeof result.output.answer === 'string' ? (
-                <p className="whitespace-pre-wrap rounded-md bg-surface-2 p-3">{result.output.answer as string}</p>
+                <p className="whitespace-pre-wrap rounded-md bg-surface-sunken p-3">{result.output.answer as string}</p>
               ) : (
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-surface-2 p-3 text-xs">{JSON.stringify(result.output, null, 2)}</pre>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-surface-sunken p-3 text-xs">{JSON.stringify(result.output, null, 2)}</pre>
               )}
             </section>
             <section aria-label={t('expected')} className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-fg-subtle">{t('expected')}</h3>
-              <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-surface-2 p-3 text-xs">{JSON.stringify(result.expected, null, 2)}</pre>
+              <h3 className="eyebrow">{t('expected')}</h3>
+              <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-surface-sunken p-3 text-xs">{JSON.stringify(result.expected, null, 2)}</pre>
             </section>
             <section aria-label={t('scores')} className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-fg-subtle">{t('scores')}</h3>
+              <h3 className="eyebrow">{t('scores')}</h3>
               <ul className="grid gap-1 text-xs sm:grid-cols-2">
                 {Object.entries(result.scores).filter(([k, v]) => k !== 'rubric' && k !== 'hardFailures' && k !== 'primary' && typeof v === 'number').map(([k, v]) => (
                   <li key={k} className="flex justify-between gap-2"><span>{evalMetricLabel(k)}</span><span className="tabular-nums">{pct(v as number)}</span></li>
@@ -190,7 +189,7 @@ function CaseDialog({ result, onOpenChange }: { result: EvalResultDTO | null; on
               )}
             </section>
             <section aria-label={t('judge')} className="space-y-2">
-              <h3 className="text-xs font-medium uppercase tracking-wide text-fg-subtle">
+              <h3 className="eyebrow">
                 {t('judge')}{result.judge.cached ? ` ${t('cachedParen')}` : ''}{result.judge.pending ? ` ${t('waitingBatchParen')}` : ''}
               </h3>
               {rubric.length ? (

@@ -9,7 +9,7 @@ import { Copy, Download, Trash2, Users } from 'lucide-react';
 import type { MemberDTO, TeamsInstallationDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useProjects } from '@/lib/hooks';
-import { Badge, Button, Card, Checkbox, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Field, Input, Select, Skeleton, Switch, buttonVariants } from '@/components/ui';
 import { copyText } from './EmailChannelCard';
 
 export function TeamsCard() {
@@ -57,10 +57,10 @@ export function TeamsCard() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Users className="h-4 w-4 text-fg-muted" aria-hidden />
-            <h3 className="font-display text-lg leading-tight">Microsoft Teams</h3>
-            {d && <Badge tone={d.configured ? (d.enabled ? 'positive' : 'neutral') : 'neutral'}>{d.configured ? (d.enabled ? t('connected') : t('paused')) : t('notConnected')}</Badge>}
+            <h3 className="text-sm font-semibold">Microsoft Teams</h3>
+            {d && <Badge variant="dot" tone={d.configured ? (d.enabled ? 'positive' : 'neutral') : 'neutral'}>{d.configured ? (d.enabled ? t('connected') : t('paused')) : t('notConnected')}</Badge>}
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-fg-muted">
+          <p className="mt-1 max-w-2xl text-ui leading-relaxed text-fg-muted">
             {t('description')}
           </p>
         </div>
@@ -78,7 +78,7 @@ export function TeamsCard() {
           >
             <div className="flex gap-2">
               <Input id="teams-url" readOnly value={d.messagingEndpoint} className="font-mono text-xs" />
-              <Button type="button" variant="outline" aria-label={t('copyUrl')} onClick={() => copyText(d.messagingEndpoint, t('urlCopied'), t('copyFailed'))}><Copy className="h-4 w-4" /></Button>
+              <Button type="button" variant="secondary" aria-label={t('copyUrl')} onClick={() => copyText(d.messagingEndpoint, t('urlCopied'), t('copyFailed'))}><Copy className="h-4 w-4" /></Button>
             </div>
           </Field>
           <Field label={t('tenantId')} htmlFor="teams-tenant" hint={t('tenantIdHint')}>
@@ -123,7 +123,7 @@ export function TeamsCard() {
               </Field>
               <a
                 href={api.url(`/teams/manifest?name=${encodeURIComponent(appName.trim() || 'Edura Legal')}`)} download
-                className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-[var(--radius)] border border-border-strong px-3.5 text-sm font-medium text-fg hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                className={buttonVariants({ variant: 'secondary', className: 'whitespace-nowrap' })}
               >
                 <Download className="h-4 w-4" aria-hidden /> {t('downloadPackage')}
               </a>

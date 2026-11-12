@@ -1,21 +1,25 @@
 'use client';
 import { useState } from 'react';
-import { OrganiseVaultButton } from '@/components/vault-p8/OrganiseDialog';
+import { OrganiseDialog } from '@/components/vault-p8/OrganiseDialog';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, MoreHorizontal, Pencil, Settings2, Share2, Trash2 } from 'lucide-react';
+import { FolderClosed, Pencil, Settings2, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { GridSummaryDTO, ProjectDTO } from '@edura/shared';
-import { Badge, Button, Dialog, DialogContent, EmptyState, Input, Textarea } from '@/components/ui';
+import {
+  Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, Input, PageHeader, SkeletonRows, StatusDot, TableContainer, Textarea,
+  buttonVariants, type ActionItem,
+} from '@/components/ui';
+import { useFeature } from '@/lib/features';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import { AskTab } from '@/components/vault/AskTab';
 import { FilesTab } from '@/components/vault/FilesTab';
 import { GridsTab } from '@/components/vault/GridsTab';
 import { ProjectControlsDialog } from '@/components/vault-p7/ProjectControlsDialog'; // Phase 7 — C
-import { Field, Menu, MenuItem, MenuSeparator, Skeleton, TabBar, errMsg } from '@/components/vault/shared';
+import { Field, TabBar, errMsg } from '@/components/vault/shared';
 import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 type Tab = 'files' | 'grids' | 'ask';
@@ -32,6 +36,11 @@ export default function ProjectPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false); // Phase 7 — C
   const tv = useTranslations('vaultP7');
+  const tvo = useTranslations('vaultP8.organise');
+  const tp9 = useTranslations('vaultP9');
+  const tr = useTranslations();
+  const organiseOn = useFeature('vault_organise');
+  const [organiseOpen, setOrganiseOpen] = useState(false);
 
   const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.get<ProjectDTO>('/projects/' + projectId) });
   const grids = useQuery({ queryKey: ['grids', projectId], queryFn: () => api.get<GridSummaryDTO[]>(`/projects/${projectId}/grids`) });
@@ -56,56 +65,51 @@ export default function ProjectPage() {
 
   if (project.isError) {
     return (
-      <div className="px-4 sm:px-8 py-10">
-        <EmptyState title="Project unavailable" description={errMsg(project.error, 'This project could not be loaded.')} action={<Link href="/vault"><Button variant="secondary">Back to Vault</Button></Link>} />
+      <div className="px-4 py-10 sm:px-8">
+        <EmptyState
+          icon={<FolderClosed />}
+          title="Project unavailable"
+          description={errMsg(project.error, 'This project could not be loaded.')}
+          action={<Link href="/vault" className={buttonVariants({ variant: 'secondary' })}>Back to Vault</Link>}
+        />
       </div>
     );
   }
 
+  const overflow: ActionItem[] = [
+    { id: 'organise', label: tvo('button'), icon: <Sparkles />, onSelect: () => setOrganiseOpen(true), hidden: !organiseOn || !canEdit },
+    { id: 'edit', label: 'Edit details', icon: <Pencil />, onSelect: () => setEditOpen(true), separatorBefore: true },
+    { id: 'controls', label: tv('controls.menu'), icon: <Settings2 />, onSelect: () => setControlsOpen(true) },
+    {
+      id: 'delete', label: 'Delete project', icon: <Trash2 />, danger: true, separatorBefore: true,
+      onSelect: () => { if (p && window.confirm(tv('deleteProjectConfirm', { name: p.name, days: 30 }))) remove.mutate(); },
+    },
+  ];
+
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="px-4 pb-4 pt-6 sm:px-8">
-        <Link href="/vault" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg">
-          <ChevronLeft className="h-3.5 w-3.5" />Vault
-        </Link>
-        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-          <div className="min-w-0">
-            {p ? (
-              <>
-                <div className="flex items-center gap-2.5">
-                  <h1 className="truncate font-display text-[28px]">{p.name}</h1>
-                  {p.isKnowledgeBase && <Badge tone="accent">Knowledge base</Badge>}
-                  {!canManage && <Badge>Shared · {p.permission}</Badge>}
-                </div>
-                <p className="mt-1 line-clamp-2 max-w-3xl text-sm text-fg-muted">
-                  {p.description || 'No description'}
-                  <span className="text-fg-subtle"> · {p.fileCount} {p.fileCount === 1 ? 'file' : 'files'} · {formatBytes(p.sizeBytes)}</span>
-                </p>
-              </>
-            ) : (
-              <><Skeleton className="h-8 w-72" /><Skeleton className="mt-2 h-4 w-96" /></>
+    <div className="flex min-h-full flex-1 flex-col">
+      <PageHeader
+        bordered={false}
+        breadcrumb={[{ label: tr('vault.title'), href: '/vault' }, { label: p?.name ?? '…' }]}
+        title={p ? <span className="block truncate" title={p.name}>{p.name}</span> : <span aria-hidden className="skeleton-shimmer inline-block h-8 w-72 max-w-full rounded-md align-middle" />}
+        subtitle={p ? <span className="line-clamp-2">{p.description || 'No description'}</span> : undefined}
+        meta={p && (
+          <>
+            <span className="tabular-nums">{p.fileCount} {p.fileCount === 1 ? 'file' : 'files'}</span>
+            <span aria-hidden>·</span>
+            <span className="tabular-nums">{formatBytes(p.sizeBytes)}</span>
+            {p.fileCount - p.readyCount > 0 && (
+              <StatusDot tone="accent" pulse label={tp9('status.processing', { count: p.fileCount - p.readyCount })} className="text-xs" />
             )}
-          </div>
-          {canManage && (
-            <div className="flex shrink-0 items-center gap-2">
-              <OrganiseVaultButton projectId={projectId} canEdit={canEdit} />
-              <Button variant="secondary" onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share</Button>
-              <Menu trigger={<Button variant="ghost" size="icon" aria-label="Project actions"><MoreHorizontal className="h-4 w-4" /></Button>}>
-                <MenuItem icon={<Pencil />} onSelect={() => setEditOpen(true)}>Edit details</MenuItem>
-                <MenuItem icon={<Settings2 />} onSelect={() => setControlsOpen(true)}>{tv('controls.menu')}</MenuItem>
-                <MenuSeparator />
-                <MenuItem
-                  icon={<Trash2 />}
-                  danger
-                  onSelect={() => { if (p && window.confirm(tv('deleteProjectConfirm', { name: p.name, days: 30 }))) remove.mutate(); }}
-                >
-                  Delete project
-                </MenuItem>
-              </Menu>
-            </div>
-          )}
-        </div>
-      </header>
+            {p.isKnowledgeBase && <Badge tone="accent">{tr('vault.knowledgeBase')}</Badge>}
+            {!canManage && <Badge variant="outline">Shared · {p.permission}</Badge>}
+          </>
+        )}
+        actions={canManage && (
+          <Button variant="secondary" onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share</Button>
+        )}
+        overflow={canManage ? overflow : undefined}
+      />
 
       <TabBar<Tab>
         value={tab}
@@ -117,9 +121,9 @@ export default function ProjectPage() {
         ]}
       />
 
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="flex min-h-0 flex-1 flex-col">
         {project.isLoading || !p ? (
-          <div className="space-y-2 px-4 py-5 sm:px-8">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+          <div className="px-4 py-6 sm:px-8"><TableContainer><SkeletonRows rows={6} /></TableContainer></div>
         ) : tab === 'files' ? (
           <FilesTab projectId={projectId} canEdit={canEdit} />
         ) : tab === 'grids' ? (
@@ -131,6 +135,7 @@ export default function ProjectPage() {
 
       {p && <EditProjectDialog project={p} open={editOpen} onOpenChange={setEditOpen} />}
       {p && canManage && <ProjectControlsDialog project={p} open={controlsOpen} onOpenChange={setControlsOpen} />}
+      {organiseOn && canEdit && <OrganiseDialog projectId={projectId} open={organiseOpen} onOpenChange={setOrganiseOpen} />}
       <ShareProjectDialog projectId={projectId} open={shareOpen} onOpenChange={setShareOpen} />
     </div>
   );
@@ -155,10 +160,10 @@ function EditProjectDialog({ project, open, onOpenChange }: { project: ProjectDT
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
           <Field label="Name"><Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Description"><Textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></Field>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" loading={save.isPending} disabled={!name.trim()}>Save</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

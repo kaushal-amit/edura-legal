@@ -15,7 +15,7 @@ export function MatchedBadge({ matched }: { matched: MatchedPosition | null | un
   if (!matched) return null;
   const tone = matched.kind === 'standard' || matched.kind === 'absent_ok' ? 'positive'
     : matched.kind === 'fallback' ? 'caution' : matched.kind === 'missing' ? 'neutral' : 'negative';
-  return <Badge tone={tone}>{t(`matched.${matched.kind}`, { n: (matched.fallbackIndex ?? 0) + 1 })}</Badge>;
+  return <Badge variant="dot" tone={tone}>{t(`matched.${matched.kind}`, { n: (matched.fallbackIndex ?? 0) + 1 })}</Badge>;
 }
 
 export function FollowUpPanel({ contractId, finding, detail, rule, canEdit, onStarted }: {
@@ -49,21 +49,21 @@ export function FollowUpPanel({ contractId, finding, detail, rule, canEdit, onSt
 
   const busy = finding.status === 'pending' || finding.status === 'running';
   return (
-    <section className="rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
-          <span className="font-semibold uppercase tracking-wide text-fg-subtle">{t('followUp.position')}</span>
+    <section className="rounded-lg border border-border bg-surface-raised px-4 py-2.5">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
+          <span className="eyebrow">{t('followUp.position')}</span>
           <MatchedBadge matched={detail?.matched} />
           {detail?.target && detail.target.kind !== 'standard' && (
-            <Badge tone="accent">{detail.target.kind === 'fallback' ? t('followUp.againstFallback', { n: (detail.target.fallbackIndex ?? 0) + 1 }) : t('followUp.againstCustom')}</Badge>
+            <Badge variant="outline">{detail.target.kind === 'fallback' ? t('followUp.againstFallback', { n: (detail.target.fallbackIndex ?? 0) + 1 }) : t('followUp.againstCustom')}</Badge>
           )}
-          {!!detail?.agreedChanges && <Badge>{t('followUp.agreed', { n: detail.agreedChanges })}</Badge>}
-          {detail?.mode === 'redline_only' && <Badge>{t('review.modes.redline_only.title')}</Badge>}
+          {!!detail?.agreedChanges && <Badge variant="outline">{t('followUp.agreed', { n: detail.agreedChanges })}</Badge>}
+          {detail?.mode === 'redline_only' && <Badge variant="outline">{t('review.modes.redline_only.title')}</Badge>}
         </div>
         {canEdit && !busy && <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}>{open ? t('common.close') : t('followUp.open')}</Button>}
       </div>
       {open && rule && (
-        <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); rerun.mutate(); }}>
+        <form className="mt-2 space-y-3 border-t border-border pb-1.5 pt-3" onSubmit={(e) => { e.preventDefault(); rerun.mutate(); }}>
           <Field label={t('followUp.target')} htmlFor={`fu-t-${finding.id}`}>
             <Select id={`fu-t-${finding.id}`} value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="standard">{t('followUp.standard')}: {rule.standardPosition.slice(0, 90)}</option>
@@ -72,7 +72,7 @@ export function FollowUpPanel({ contractId, finding, detail, rule, canEdit, onSt
             </Select>
           </Field>
           {target.startsWith('fallback:') && rule.fallbacks[Number(target.split(':')[1])]?.note && (
-            <p className="text-xs text-caution">{t('followUp.when')}: {rule.fallbacks[Number(target.split(':')[1])]!.note}</p>
+            <p className="text-xs text-fg-muted"><span className="font-medium text-caution">{t('followUp.when')}</span>: {rule.fallbacks[Number(target.split(':')[1])]!.note}</p>
           )}
           {target === 'custom' && (
             <Textarea aria-label={t('followUp.custom')} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={t('followUp.customPlaceholder')} className="min-h-16" />

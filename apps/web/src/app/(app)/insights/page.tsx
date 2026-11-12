@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { InsightsGroupRowDTO, InsightsOverviewDTO, InsightsUserRowDTO, RoiSettings } from '@edura/shared';
-import { EmptyState, PageHeader, Select, Skeleton, Button } from '@/components/ui';
+import { ErrorState, EmptyState, PageHeader, Select, Skeleton } from '@/components/ui';
+import { SectionTitle } from '@/components/insights/metrics';
 import { FeatureBreakdown, UsageTrend } from '@/components/insights/InsightsCharts';
 import { MatterCostPanel, ProfileBreakdownPanel, RecommendationsPanel } from '@/components/insights/CostPanels'; // Phase 8 — M
 import { AskPanel, GroupsTable, KpiTiles, ModelTable, RoiCard, UsersTable } from '@/components/insights/InsightsPanels';
@@ -40,11 +41,11 @@ export default function InsightsPage() {
   });
 
   if (me.isLoading) {
-    return <div className="px-8 py-8"><Skeleton className="h-8 w-56" /></div>;
+    return <div className="px-4 py-8 sm:px-8"><Skeleton className="h-8 w-56" /></div>;
   }
   if (!admin) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={t('adminOnly')} description={t('adminOnlyDescription')} />
       </div>
     );
@@ -61,21 +62,17 @@ export default function InsightsPage() {
           </Select>
         }
       />
-      <div className="flex flex-col gap-4 overflow-auto px-8 py-6">
+      <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-8 px-4 py-6 sm:px-8">
         {overview.isError && (
-          <EmptyState
-            title={t('loadError')}
-            description={errorMessage(overview.error)}
-            action={<Button variant="outline" onClick={() => overview.refetch()}>{t('retry')}</Button>}
-          />
+          <ErrorState title={t('loadError')} description={errorMessage(overview.error)} onRetry={() => overview.refetch()} />
         )}
 
         {overview.isLoading && (
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[92px] rounded-lg" />)}</div>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[104px] rounded-lg" />)}</div>
         )}
         {overview.data && <KpiTiles overview={overview.data} />}
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <UsageTrend days={days} />
           {overview.data ? <FeatureBreakdown overview={overview.data} /> : <Skeleton className="h-64 rounded-lg" />}
         </div>
@@ -83,20 +80,20 @@ export default function InsightsPage() {
         {overview.data && <RoiCard settings={roi.data} overview={overview.data} />}
 
         {/* Phase 8 — M: cost attribution and recommendations */}
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="grid gap-6 xl:grid-cols-2">
           <MatterCostPanel days={days} />
           <ProfileBreakdownPanel days={days} />
         </div>
         <RecommendationsPanel />
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-          <div className="flex min-w-0 flex-col gap-4">
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+          <div className="flex min-w-0 flex-col gap-8">
             <section aria-labelledby="members-heading">
-              <h2 id="members-heading" className="mb-2 text-[13px] font-medium">{t('members')}</h2>
+              <SectionTitle id="members-heading">{t('members')}</SectionTitle>
               <UsersTable rows={users.data} loading={users.isLoading} />
             </section>
             <section aria-labelledby="groups-heading">
-              <h2 id="groups-heading" className="mb-2 text-[13px] font-medium">{t('groups')}</h2>
+              <SectionTitle id="groups-heading">{t('groups')}</SectionTitle>
               <GroupsTable rows={groups.data} loading={groups.isLoading} />
             </section>
             {overview.data && <ModelTable overview={overview.data} />}

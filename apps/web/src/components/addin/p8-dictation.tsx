@@ -56,7 +56,7 @@ export function DictationButton({ onText, className }: { onText(text: string): v
           {dictation.listening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
           {dictation.listening ? t('dictation.stop') : t('dictation.dictate')}
         </Button>
-        {dictation.interim && <span className="min-w-0 truncate text-[11.5px] italic text-fg-subtle">{dictation.interim}</span>}
+        {dictation.interim && <span className="min-w-0 truncate text-2xs italic text-fg-subtle">{dictation.interim}</span>}
       </div>
       {asking && (
         <Notice tone="warn">

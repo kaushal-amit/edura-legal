@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { FileDTO, FileTextDTO, ProjectControlsDTO, ProjectDTO } from '@edura/shared';
-import { Badge, Button } from '@/components/ui';
+import { Badge, Button, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn, formatBytes } from '@/lib/utils';
 import { Drawer, ErrorNote, FileStatusBadge, Skeleton, timeAgo } from './shared';
@@ -36,36 +36,38 @@ export function FileDrawer({ fileId, onClose }: { fileId: string | null; onClose
       title={f?.name ?? t('title')}
       subtitle={
         f && (
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <FileStatusBadge status={f.status} error={f.error} />
-            {f.docType && <Badge tone="accent">{f.docType}</Badge>}
-            <span>{formatBytes(f.sizeBytes)}</span>
-            {f.pageCount != null && <span>· {t('pages', { count: f.pageCount })}</span>}
+            {f.docType && <Badge variant="outline">{f.docType}</Badge>}
+            <span className="tabular-nums">{formatBytes(f.sizeBytes)}</span>
+            {f.pageCount != null && <span className="tabular-nums">· {t('pages', { count: f.pageCount })}</span>}
             <span>· {t('added', { time: timeAgo(f.createdAt) })}</span>
           </span>
         )
       }
       footer={
         f && !downloadBlocked && (
-          <a href={api.url(`/files/${f.id}/content`)} download={f.name}>
-            <Button variant="outline" size="sm"><Download className="h-3.5 w-3.5" />{t('downloadOriginal')}</Button>
+          <a href={api.url(`/files/${f.id}/content`)} download={f.name} className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+            <Download className="h-4 w-4" />{t('downloadOriginal')}
           </a>
         )
       }
     >
-      <div className="flex gap-1 border-b border-border px-5">
+      <div role="tablist" className="sticky top-0 z-10 flex gap-5 border-b border-border bg-surface px-5 pt-2">
         {(['summary', 'text', ...(f && canEditInPlace(f.ext) ? ['office' as const] : [])] as const).map((k) => (
           <button
             key={k}
             type="button"
+            role="tab"
+            aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={cn('-mb-px border-b-2 px-2.5 py-2 text-sm capitalize', tab === k ? 'border-accent font-medium text-fg' : 'border-transparent text-fg-muted hover:text-fg')}
+            className={cn('-mb-px whitespace-nowrap border-b-2 pb-2.5 pt-1 text-ui font-medium transition-colors duration-150', tab === k ? 'border-fg text-fg' : 'border-transparent text-fg-muted hover:text-fg')}
           >
             {k === 'text' ? t('documentText') : k === 'office' ? t('editVersions') : t('summary')}
           </button>
         ))}
       </div>
-      <div className="px-5 py-4">
+      <div className="px-5 py-5">
         {file.isLoading ? (
           <div className="space-y-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /></div>
         ) : file.isError ? (
@@ -89,12 +91,17 @@ function SummaryView({ f }: { f: FileDTO }) {
   }
   if (!f.summary) {
     return (
-      <p className="text-sm text-fg-muted">
+      <p className="text-ui text-fg-muted">
         {f.status === 'ready' ? t('noSummary') : t('summaryPending')}
       </p>
     );
   }
-  return <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg">{f.summary}</p>;
+  return (
+    <section>
+      <div className="eyebrow mb-2">{t('summary')}</div>
+      <p className="whitespace-pre-wrap text-sm leading-relaxed text-fg">{f.summary}</p>
+    </section>
+  );
 }
 
 function TextView({ f }: { f: FileDTO }) {
@@ -113,22 +120,22 @@ function TextView({ f }: { f: FileDTO }) {
       .map((p) => ({ page: p.page as number | null, body: visible.slice(p.charStart, Math.min(p.charEnd, shown)) }));
   }, [text.data, shown]);
 
-  if (!ready) return <p className="text-sm text-fg-muted">{t('textPending')}</p>;
+  if (!ready) return <p className="text-ui text-fg-muted">{t('textPending')}</p>;
   if (text.isLoading) return <div className="space-y-2">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-4 w-full" />)}</div>;
   if (text.isError) return <ErrorNote error={text.error} onRetry={() => text.refetch()} />;
   const total = text.data?.text.length ?? 0;
-  if (!total) return <p className="text-sm text-fg-muted">{t('noText')}</p>;
+  if (!total) return <p className="text-ui text-fg-muted">{t('noText')}</p>;
 
   return (
     <div>
       {segments.map((s, i) => (
         <section key={i} className="mb-4">
           {s.page != null && (
-            <div className="mb-1.5 flex items-center gap-2 text-[11px] uppercase tracking-wide text-fg-subtle">
+            <div className="eyebrow mb-2 flex items-center gap-2">
               <span>{t('page', { page: s.page })}</span><span className="h-px flex-1 bg-border" />
             </div>
           )}
-          <div className="whitespace-pre-wrap break-words font-serif text-[14px] leading-relaxed text-fg">{s.body}</div>
+          <div className="whitespace-pre-wrap break-words font-display text-sm leading-relaxed tracking-normal text-fg">{s.body}</div>
         </section>
       ))}
       {shown < total && (

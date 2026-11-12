@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import { ArrowUp, MessagesSquare, Square, X } from 'lucide-react';
 import type { Citation } from '@edura/shared';
 import { Markdown } from '@/components/assist/Markdown';
-import { Spinner } from '@/components/ui';
+import { Button, Notice, Spinner } from '@/components/ui';
 import { streamEvents } from '@/lib/api';
 import { errMsg, uid } from '@/components/vault/shared';
 
@@ -53,20 +53,20 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
   }
 
   return (
-    <aside className="flex w-[420px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label={tr('title')}>
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="flex items-center gap-2 font-display text-[17px]"><MessagesSquare className="h-4 w-4 text-accent" />{tr('title')}</h2>
-        <button type="button" onClick={onClose} aria-label={tr('close')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
+    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-0 md:w-[420px]" aria-label={tr('title')}>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <h2 className="flex items-center gap-2 font-display text-lg text-fg"><MessagesSquare className="h-4 w-4 text-fg-subtle" />{tr('title')}</h2>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={tr('close')} className="-mr-2"><X className="h-4 w-4" /></Button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-4">
+      <div className="min-h-0 flex-1 overflow-auto px-5 py-5">
         {turns.length === 0 ? (
           <div>
-            <p className="text-sm text-fg-muted">{tr('intro')}</p>
-            <ul className="mt-4 space-y-1.5">
+            <p className="text-ui leading-relaxed text-fg-muted">{tr('intro')}</p>
+            <ul className="mt-4 space-y-2">
               {STARTER_KEYS.map((k) => (
                 <li key={k}>
-                  <button type="button" onClick={() => ask(tr(`starters.${k}`))} className="w-full rounded-[var(--radius)] border border-border px-3 py-2 text-left text-[13px] text-fg-muted hover:border-border-strong hover:text-fg">
+                  <button type="button" onClick={() => ask(tr(`starters.${k}`))} className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-left text-ui text-fg-muted transition-colors duration-150 hover:border-border-strong hover:bg-surface-raised hover:text-fg">
                     {tr(`starters.${k}`)}
                   </button>
                 </li>
@@ -77,13 +77,13 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
           <div className="space-y-5">
             {turns.map((t) => (
               <div key={t.id}>
-                <div className="ml-auto w-fit max-w-[90%] rounded-lg bg-surface-2 px-3 py-2 text-sm">{t.question}</div>
+                <div className="ml-auto w-fit max-w-[90%] rounded-lg bg-surface-2 px-3 py-2 text-sm text-fg">{t.question}</div>
                 <div className="mt-2.5">
                   {t.answer && <Markdown content={t.answer} citations={t.citations} onCite={(c) => onCite(c, t.citations)} />}
                   {!t.done && (
                     <div className="mt-1 flex items-center gap-2 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" />{t.status ?? tr('writing')}</div>
                   )}
-                  {t.error && <div role="alert" className="mt-2 rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-xs text-negative">{t.error}</div>}
+                  {t.error && <Notice tone="critical" className="mt-2"><span className="text-fg">{t.error}</span></Notice>}
                   {t.done && !t.answer && !t.error && <p className="text-sm text-fg-subtle">{tr('noAnswer')}</p>}
                 </div>
               </div>
@@ -93,8 +93,8 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
         )}
       </div>
 
-      <form className="border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
-        <div className="flex items-end gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 focus-within:border-accent focus-within:ring-2 focus-within:ring-[var(--ring)]">
+      <form className="shrink-0 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+        <div className="flex items-end gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2 shadow-card transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-[var(--ring)]">
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -106,11 +106,11 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent text-sm placeholder:text-fg-subtle focus:outline-none"
           />
           {busy ? (
-            <button type="button" onClick={() => abort.current?.abort()} aria-label={tr('stop')} className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-3 text-fg hover:bg-border-strong">
+            <button type="button" onClick={() => abort.current?.abort()} aria-label={tr('stop')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-3 text-fg transition-colors hover:bg-border-strong">
               <Square className="h-3 w-3 fill-current" />
             </button>
           ) : (
-            <button type="submit" disabled={!text.trim()} aria-label={tr('send')} className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-40">
+            <button type="submit" disabled={!text.trim()} aria-label={tr('send')} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-fg transition-colors hover:bg-primary-hover disabled:bg-surface-3 disabled:text-fg-subtle">
               <ArrowUp className="h-4 w-4" />
             </button>
           )}

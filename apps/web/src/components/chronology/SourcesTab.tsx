@@ -5,7 +5,7 @@ import { FilePlus2, Play, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { ChronologyDetailDTO, ChronologySourceDTO, ProjectDTO } from '@edura/shared';
-import { Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Select, Skeleton } from '@/components/ui';
+import { Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Select, Skeleton, SkeletonRows } from '@/components/ui';
 import { FilePicker } from '@/components/vault/FilePicker';
 import { FileIcon } from '@/components/vault/shared';
 import { api } from '@/lib/api';
@@ -93,7 +93,7 @@ export function SourcesTab({ chronology, canEdit, onFilter }: { chronology: Chro
         {canEdit && pending > 0 && <Button variant="secondary" onClick={() => extract.mutate()} loading={extract.isPending} disabled={busy}><Play className="h-4 w-4" />{t('extractPending', { count: pending })}</Button>}
         {canEdit && <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" />{t('addSources')}</Button>}
       </div>
-      {sources.isLoading ? <Skeleton className="h-40 w-full" /> : !sources.data?.length ? (
+      {sources.isLoading ? <SkeletonRows rows={4} /> : !sources.data?.length ? (
         <EmptyState title={t('noSources')} description={t('noSourcesDescription')} action={canEdit ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" />{t('addSources')}</Button> : undefined} />
       ) : (
         <Card className="divide-y divide-border">

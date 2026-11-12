@@ -36,14 +36,14 @@ export function ApiReference() {
     <div className="flex flex-col gap-4">
       <Card className="p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[13px] font-medium">{t('quickStart')}</div>
-          <div className="flex gap-3 text-[12px]">
+          <div className="text-ui font-medium">{t('quickStart')}</div>
+          <div className="flex gap-3 text-xs">
             <a className="inline-flex items-center gap-1 text-accent hover:underline" href={api.url('/v1/docs')} target="_blank" rel="noreferrer">{t('fullReference')} <ExternalLink className="h-3 w-3" /></a>
             <a className="inline-flex items-center gap-1 text-accent hover:underline" href={api.url('/v1/openapi.json')} target="_blank" rel="noreferrer">openapi.json <ExternalLink className="h-3 w-3" /></a>
           </div>
         </div>
         <CodeBlock code={`curl ${origin}/api/v1/me \\\n  -H "Authorization: Bearer $EDURA_API_KEY"`} />
-        <p className="mt-2 text-[12px] text-fg-muted">
+        <p className="mt-2 text-xs text-fg-muted">
           {t.rich('sdkHint', { code: (c) => <code className="rounded bg-surface-2 px-1">{c}</code> })}
         </p>
       </Card>
@@ -54,16 +54,16 @@ export function ApiReference() {
       </div>
 
       {doc.isLoading && <div className="flex flex-col gap-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-9" />)}</div>}
-      {doc.isError && <p className="text-[13px] text-negative">{t('loadFailed')}</p>}
+      {doc.isError && <p className="text-ui text-negative">{t('loadFailed')}</p>}
       {tags.map((tag) => (
         <section key={tag}>
-          <h3 className="mb-1.5 font-display text-[15px]">{tag}</h3>
+          <h3 className="mb-1.5 text-sm font-semibold">{tag}</h3>
           <Card className="divide-y divide-border">
             {shown.filter((o) => o.tag === tag).map((o) => (
               <div key={o.operationId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                 <span className={cn('w-14 rounded px-1.5 py-0.5 text-center font-mono text-[10.5px] font-semibold uppercase', METHOD_TONE[o.method])}>{o.method}</span>
-                <code className="font-mono text-[12.5px]">{o.path}</code>
-                <span className="min-w-0 flex-1 text-[12.5px] text-fg-muted">{o.summary}</span>
+                <code className="font-mono text-xs">{o.path}</code>
+                <span className="min-w-0 flex-1 text-xs text-fg-muted">{o.summary}</span>
                 {o.sse && <Badge>SSE</Badge>}
                 {o.scope ? <Badge tone="accent">{o.scope}</Badge> : <Badge>{t('anyKey')}</Badge>}
               </div>
@@ -71,8 +71,8 @@ export function ApiReference() {
           </Card>
         </section>
       ))}
-      {!doc.isLoading && !shown.length && <p className="text-[13px] text-fg-muted">{t('noMatch')}</p>}
-      {doc.data && <p className="text-[11px] text-fg-subtle">{t('apiVersion', { version: doc.data.info.version })}</p>}
+      {!doc.isLoading && !shown.length && <p className="text-ui text-fg-muted">{t('noMatch')}</p>}
+      {doc.data && <p className="text-2xs text-fg-subtle">{t('apiVersion', { version: doc.data.info.version })}</p>}
     </div>
   );
 }

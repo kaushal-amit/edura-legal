@@ -66,7 +66,7 @@ export function EmailAgentsSection({ data }: { data: OutlookEmail }) {
           <option value="">{agents.isLoading ? t('context.loading') : t('agents.choose')}</option>
           {(agents.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name} (@{a.handle})</option>)}
         </Select>
-        {agent?.description && <p className="text-[12px] text-fg-muted">{agent.description}</p>}
+        {agent?.description && <p className="text-xs text-fg-muted">{agent.description}</p>}
         {agent?.inputs.map((f) => (
           <label key={f.key} className="flex flex-col gap-1 text-xs">
             <span className="font-medium text-fg-muted">{f.label}{f.required ? ' *' : ''}</span>
@@ -87,10 +87,10 @@ export function EmailAgentsSection({ data }: { data: OutlookEmail }) {
         ))}
         {agent && (
           <>
-            <Textarea value={task} onChange={(e) => setTask(e.target.value)} placeholder={t('agents.taskPlaceholder')} aria-label={t('agents.task')} className="min-h-14 text-[13px]" />
+            <Textarea value={task} onChange={(e) => setTask(e.target.value)} placeholder={t('agents.taskPlaceholder')} aria-label={t('agents.task')} className="min-h-14 text-ui" />
             <DictationButton onText={(p) => setTask((v) => appendPhrase(v, p))} />
             {files.length > 0 && (
-              <label className="flex items-center gap-2 text-[12px]">
+              <label className="flex items-center gap-2 text-xs">
                 <input type="checkbox" className="accent-[var(--accent)]" checked={withAttachments && data.canReadAttachments} disabled={!data.canReadAttachments} onChange={(e) => setWithAttachments(e.target.checked)} />
                 <Paperclip className="h-3.5 w-3.5 text-fg-subtle" aria-hidden />
                 {t('agents.withAttachments', { count: files.length })}
@@ -108,13 +108,13 @@ export function EmailAgentsSection({ data }: { data: OutlookEmail }) {
           <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(out.markdown.replace(/\s?\[\[p:\d+\]\]/g, '')).then(() => toast.success(t('agents.copied'))); }}><Copy className="h-3.5 w-3.5" />{t('agents.copy')}</Button>}>
             {out.agentName} · v{out.version}
           </SectionTitle>
-          <div className="rounded-lg border border-border bg-surface p-2.5"><Markdown content={shown} citations={NO_CITES} onCite={() => undefined} className="text-[13px]" /></div>
-          {out.attachmentsRead.length > 0 && <p className="text-[11.5px] text-fg-subtle">{t('agents.read', { names: out.attachmentsRead.join(', ') })}</p>}
-          {out.attachmentsSkipped.length > 0 && <p className="text-[11.5px] text-caution">{t('agents.skipped', { names: out.attachmentsSkipped.map((s) => `${s.name} (${s.reason})`).join('; ') })}</p>}
+          <div className="rounded-lg border border-border bg-surface p-2.5"><Markdown content={shown} citations={NO_CITES} onCite={() => undefined} className="text-ui" /></div>
+          {out.attachmentsRead.length > 0 && <p className="text-2xs text-fg-subtle">{t('agents.read', { names: out.attachmentsRead.join(', ') })}</p>}
+          {out.attachmentsSkipped.length > 0 && <p className="text-2xs text-caution">{t('agents.skipped', { names: out.attachmentsSkipped.map((s) => `${s.name} (${s.reason})`).join('; ') })}</p>}
           {out.passages.length > 0 && (
             <ol className="flex flex-col gap-1.5">
               {out.passages.map((p) => (
-                <li key={p.index} className="flex items-start gap-2 rounded border border-border bg-surface-2 px-2 py-1.5 text-[11.5px]">
+                <li key={p.index} className="flex items-start gap-2 rounded border border-border bg-surface-2 px-2 py-1.5 text-2xs">
                   <span className="font-semibold text-fg-subtle">[{p.index}]</span>
                   <span className="line-clamp-2 flex-1">{p.text}</span>
                   <Badge className="shrink-0">{p.source}</Badge>
@@ -172,12 +172,12 @@ export function ComposeReviewSection() {
   return (
     <section aria-label={t('review.title')}>
       <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => void reload()} aria-label={t('review.reload')}><RefreshCw className="h-3.5 w-3.5" /></Button>}>{t('review.title')}</SectionTitle>
-      <div className="rounded-lg border border-border bg-surface p-2.5 text-[12.5px]">
+      <div className="rounded-lg border border-border bg-surface p-2.5 text-xs">
         {draft
           ? <p className="truncate font-medium">{draft.email.subject || t('review.noSubject')}</p>
           : <p className="text-fg-muted">{t('review.noDraft')}</p>}
         {draft && (
-          <p className="mt-0.5 text-[11.5px] text-fg-muted">
+          <p className="mt-0.5 text-2xs text-fg-muted">
             {draft.email.to.length ? t('review.to', { to: draft.email.to.join(', ') }) : t('review.noRecipients')} · {t('review.attachments', { count: draft.attachmentNames.length })}
           </p>
         )}
@@ -190,7 +190,7 @@ export function ComposeReviewSection() {
       {error && <Notice tone="error" className="mt-2">{error}</Notice>}
       {review && (
         <div className="mt-2 flex flex-col gap-2">
-          <div className={cn('flex items-start gap-2 rounded-md px-2.5 py-2 text-[12.5px]', review.readyToSend ? 'bg-positive-soft text-positive' : 'bg-caution-soft text-caution')} role="status">
+          <div className={cn('flex items-start gap-2 rounded-md px-2.5 py-2 text-xs', review.readyToSend ? 'bg-positive-soft text-positive' : 'bg-caution-soft text-caution')} role="status">
             {review.readyToSend ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
             <div>
               <p className="font-semibold">{review.readyToSend ? t('review.ready') : t('review.notReady')}</p>
@@ -202,19 +202,19 @@ export function ComposeReviewSection() {
             {review.issues.map((i, n) => (
               <li key={n} className="rounded-lg border border-border bg-surface p-2.5">
                 <div className="mb-1 flex items-center gap-1.5">
-                  <Badge tone={SEVERITY[i.severity].tone}>{t(SEVERITY[i.severity].key)}</Badge>
+                  <Badge variant="dot" tone={SEVERITY[i.severity].tone}>{t(SEVERITY[i.severity].key)}</Badge>
                   <Badge>{t(`review.cat.${i.category}`)}</Badge>
                 </div>
-                <p className="text-[12.5px] leading-snug">{i.message}</p>
-                {i.quote && <blockquote className="mt-1 border-l-2 border-border pl-2 text-[12px] text-fg-muted">{i.quote}</blockquote>}
-                {i.suggestion && <p className="mt-1 text-[12px] text-fg-muted">{i.suggestion}</p>}
+                <p className="text-xs leading-snug">{i.message}</p>
+                {i.quote && <blockquote className="mt-1 border-l-2 border-border pl-2 text-xs text-fg-muted">{i.quote}</blockquote>}
+                {i.suggestion && <p className="mt-1 text-xs text-fg-muted">{i.suggestion}</p>}
               </li>
             ))}
           </ol>
           {review.revisedBody && (
             <div className="rounded-lg border border-border bg-surface p-2.5">
-              <p className="mb-1 text-[11.5px] font-semibold text-fg-subtle">{t('review.revised')}</p>
-              <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-[12.5px]">{review.revisedBody}</p>
+              <p className="mb-1 text-2xs font-semibold text-fg-subtle">{t('review.revised')}</p>
+              <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-xs">{review.revisedBody}</p>
               <Button size="sm" className="mt-2" onClick={() => void useRevised()} disabled={replaced}>{replaced ? t('review.replacedShort') : t('review.useRevised')}</Button>
             </div>
           )}

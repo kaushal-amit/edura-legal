@@ -3,12 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Download, MessagesSquare, Plus, RefreshCw, RotateCw, ScrollText, Sparkles, Star, Table2, Workflow } from 'lucide-react';
+import { Download, MessagesSquare, Plus, RefreshCw, RotateCw, ScrollText, Sparkles, Star, Table2, Users, Workflow } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { Citation, GridCellDTO, GridColumnDTO, GridDetailDTO, ProjectDTO } from '@edura/shared';
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
-import { Button, EmptyState, Spinner } from '@/components/ui';
+import { ActionBar, Badge, Breadcrumbs, Button, EmptyState, ErrorState, SkeletonRows, Spinner, StatusDot, buttonVariants, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { AskGridPanel } from '@/components/grid/AskGridPanel';
 import { CellPanel } from '@/components/grid/CellPanel';
@@ -17,13 +17,12 @@ import { PublishWorkflowDialog } from '@/components/grid/PublishWorkflowDialog';
 import { ReviewGrid } from '@/components/grid/ReviewGrid';
 import { GridShimmerStyle, cellKey } from '@/components/grid/cells';
 import { FileDrawer } from '@/components/vault/FileDrawer';
-import { Skeleton, errMsg } from '@/components/vault/shared';
+import { Select, Skeleton, errMsg } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 // Phase 7 — B
 import { BulkBar, RowFilterBar } from '@/components/grid-p7/BulkBar';
-import { ExportMenu } from '@/components/files-p7/ExportMenu';
 import { ExportDialog, ExportReadyBanner, GroupFilesDialog, InstructionsDialog } from '@/components/grid-p7/GridDialogs';
 import { TableActionsPanel } from '@/components/grid-p7/TableActionsPanel';
 import { EMPTY_FILTER, useGridOverlay, type RowFilter } from '@/components/grid-p7/overlay';
@@ -33,7 +32,7 @@ import { FolderTree } from 'lucide-react';
 import { ColumnLanguageDialog, GroupFolderDialog, useColumnLanguages } from '@/components/grid-p8/GridP8Dialogs';
 import { RowPreviewer } from '@/components/grid-p8/RowPreviewer';
 import { fetchGridDetail, useGridPaging } from '@/components/grid-p8/paging';
-import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 type CellEvent = { rowId: string; columnId: string } & Partial<Pick<GridCellDTO, 'status' | 'value' | 'verdict' | 'citations'>>;
 
@@ -66,6 +65,9 @@ export default function GridPage() {
   // Phase 7 — B: overlay (marks, rows, settings), multi-select, filters, panels.
   const t = useTranslations('gridP7');
   const tp8 = useTranslations('gridP8');
+  const tg = useTranslations('grid');
+  const tShare = useTranslations('sharingP8');
+  const [shareOpen, setShareOpen] = useState(false);
   const router = useRouter();
   const search = useSearchParams();
   const me = useMe();
@@ -244,95 +246,100 @@ export default function GridPage() {
 
   if (gridQ.isError) {
     return (
-      <div className="px-8 py-10">
-        <EmptyState
+      <div className="px-4 py-10 sm:px-8">
+        <ErrorState
           title="Review grid unavailable"
           description={errMsg(gridQ.error, 'This grid could not be loaded.')}
-          action={<Link href={backHref}><Button variant="secondary">{projectId ? 'Back to project' : 'All review tables'}</Button></Link>}
         />
+        <div className="flex justify-center">
+          <Link href={backHref} className={buttonVariants({ variant: 'secondary' })}>{projectId ? 'Back to project' : 'All review tables'}</Link>
+        </div>
       </div>
     );
   }
 
   const pct = stats.total ? Math.round(((stats.done + stats.failed) / stats.total) * 100) : 0;
+  const isManager = overlay?.permission === 'owner' || overlay?.permission === 'admin';
+  // One row of actions: the primary first, then the most used; the rest collapse into "More" as space runs out.
+  const actions: ActionItem[] = grid ? [
+    { id: 'add', label: tg('review.addColumn'), icon: <Plus className="h-4 w-4" />, variant: 'primary', hidden: !canEdit, onSelect: () => setColumnDialog({ open: true, column: null }) },
+    {
+      id: 'ask', label: 'Ask the grid', icon: <MessagesSquare className="h-4 w-4" />, priority: 3,
+      onSelect: () => { setAskOpen((o) => !o); setActionsOpen(false); setSelectedCellId(null); },
+    },
+    { id: 'export', label: 'Export', icon: <Download className="h-4 w-4" />, priority: 2, onSelect: () => setExportOpen(true) },
+    {
+      id: 'retry', label: 'Retry failed', icon: <RotateCw className="h-4 w-4" />, priority: 4, loading: run.isPending, hidden: !canEdit || stats.failed === 0,
+      onSelect: () => run.mutate(grid.cells.filter((c) => c.status === 'error').map((c) => c.id)),
+    },
+    {
+      id: 'sync', label: grid.newFileCount > 0 ? `Sync (${grid.newFileCount})` : 'Sync', icon: <RefreshCw className="h-4 w-4" />,
+      priority: grid.newFileCount > 0 ? 5 : 1, loading: sync.isPending, hidden: !canEdit || standalone, onSelect: () => sync.mutate(),
+    },
+    { id: 'share', label: tShare('share'), icon: <Users className="h-4 w-4" />, hidden: !isManager, onSelect: () => setShareOpen(true) },
+    {
+      id: 'tableActions', label: t('actions.button'), icon: <Sparkles className="h-4 w-4" />, overflow: true, separatorBefore: true,
+      hidden: !canEdit || !overlay?.features.table_actions,
+      onSelect: () => { setActionsOpen((o) => !o); setAskOpen(false); setSelectedCellId(null); },
+    },
+    {
+      id: 'instructions', label: t('instructions.button') + (overlay?.instructions ? ' •' : ''), icon: <ScrollText className="h-4 w-4" />, overflow: true,
+      onSelect: () => setInstructionsOpen(true),
+    },
+    { id: 'group', label: tp8('groupFolder.button'), icon: <FolderTree className="h-4 w-4" />, overflow: true, hidden: !canEdit || standalone, onSelect: () => setGroupFolderOpen(true) },
+    { id: 'publish', label: 'Publish as workflow', icon: <Workflow className="h-4 w-4" />, overflow: true, hidden: !canEdit, disabled: !grid.columns.length, onSelect: () => setPublishOpen(true) },
+  ] : [];
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex h-[calc(100dvh-var(--topbar-h))] min-h-0 flex-1 flex-col">
       <GridShimmerStyle />
-      {/* Toolbar */}
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3">
-        <div className="min-w-0 flex-1">
-          <Link href={backHref} className="inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg">
-            <ChevronLeft className="h-3.5 w-3.5" />{standalone ? tp8('standalone.back') : project.data?.name ?? 'Project'}
-          </Link>
-          {grid ? (
-            <div className="flex items-center gap-3">
-              <h1 className="truncate font-display text-[22px]">{grid.name}</h1>
-              <span className="shrink-0 text-xs text-fg-subtle">{grid.paged ? tp8('paging.loaded', { loaded: grid.rows.length, total: grid.paged.totalRows }) : `${grid.rows.length} documents`} · {grid.columns.length} columns</span>
-              {standalone && <span className="shrink-0 rounded bg-surface-3 px-1.5 py-px text-[10px] text-fg-muted">{tp8('standalone.badge')}</span>}
-              {stats.total > 0 && (
-                <span className="flex shrink-0 items-center gap-2 text-xs text-fg-muted" aria-live="polite">
-                  {stats.active > 0 ? (
-                    <>
-                      <Spinner className="h-3.5 w-3.5 text-accent" />
-                      <span className="h-1 w-24 overflow-hidden rounded-full bg-surface-3"><span className="block h-full bg-accent transition-all" style={{ width: pct + '%' }} /></span>
+      {/* Header: breadcrumb, title + meta, and one row of actions */}
+      <header className="px-4 pb-3 pt-5 sm:px-8">
+        <Breadcrumbs
+          className="mb-2"
+          items={standalone
+            ? [{ label: tp8('standalone.back'), href: backHref }, { label: grid?.name ?? '…' }]
+            : [{ label: 'Vault', href: '/vault' }, { label: project.data?.name ?? 'Project', href: backHref }, { label: grid?.name ?? '…' }]}
+        />
+        <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-6">
+          <div className="min-w-0">
+            {grid ? (
+              <>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <h1 className="truncate font-display text-2xl text-fg" title={grid.name}>{grid.name}</h1>
+                  <Button variant="ghost" size="icon-sm" onClick={() => toggleGridStar.mutate()} aria-pressed={!!overlay?.starred}
+                    aria-label={overlay?.starred ? t('home.unstar') : t('home.star')} title={overlay?.starred ? t('home.unstar') : t('home.star')}>
+                    <Star className={cn('h-4 w-4', overlay?.starred ? 'fill-current text-caution' : 'text-fg-subtle')} />
+                  </Button>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle" aria-live="polite">
+                  <span className="tabular-nums">
+                    {grid.paged ? tp8('paging.loaded', { loaded: grid.rows.length, total: grid.paged.totalRows }) : `${grid.rows.length} documents`} · {grid.columns.length} columns
+                  </span>
+                  {standalone && <Badge variant="outline">{tp8('standalone.badge')}</Badge>}
+                  {stats.total > 0 && (stats.active > 0 ? (
+                    <span className="flex items-center gap-2 tabular-nums text-fg-muted">
+                      <StatusDot tone="accent" pulse />
+                      <span className="h-1 w-20 overflow-hidden rounded-full bg-surface-3"><span className="block h-full bg-accent transition-all duration-150" style={{ width: pct + '%' }} /></span>
                       {stats.done + stats.failed}/{stats.total} cells
-                    </>
+                    </span>
                   ) : (
-                    <span className="text-fg-subtle">All cells complete</span>
+                    <StatusDot tone="positive" label="All cells complete" className="text-xs" />
+                  ))}
+                  {stats.failed > 0 && <StatusDot tone="negative" label={`${stats.failed} failed`} className="text-xs text-negative" />}
+                  {overlay?.instructions && (
+                    <button type="button" onClick={() => setInstructionsOpen(true)} className="inline-flex items-center gap-1 rounded-md transition-colors hover:text-fg" title={overlay.instructions}>
+                      <ScrollText className="h-3.5 w-3.5" />{t('instructions.button')}
+                    </button>
                   )}
-                  {stats.failed > 0 && <span className="text-negative">{stats.failed} failed</span>}
-                </span>
-              )}
-            </div>
-          ) : (
-            <Skeleton className="mt-1 h-7 w-64" />
-          )}
-        </div>
-
-        {grid && (
-          <div className="flex shrink-0 items-center gap-2">
-            {canEdit && stats.failed > 0 && (
-              <Button variant="secondary" size="sm" loading={run.isPending} onClick={() => run.mutate(grid.cells.filter((c) => c.status === 'error').map((c) => c.id))}>
-                {!run.isPending && <RotateCw className="h-3.5 w-3.5" />}Retry failed
-              </Button>
+                </div>
+              </>
+            ) : (
+              <><Skeleton className="h-7 w-64" /><Skeleton className="mt-2 h-3.5 w-48" /></>
             )}
-            {canEdit && !standalone && (
-              <Button variant="secondary" size="sm" onClick={() => setGroupFolderOpen(true)} title={tp8('groupFolder.title')}>
-                <FolderTree className="h-3.5 w-3.5" />{tp8('groupFolder.button')}
-              </Button>
-            )}
-            {canEdit && !standalone && (
-              <Button variant="secondary" size="sm" loading={sync.isPending} onClick={() => sync.mutate()} title="Add project files that are not yet in this grid">
-                {!sync.isPending && <RefreshCw className="h-3.5 w-3.5" />}Sync
-                {grid.newFileCount > 0 && <span className="rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-accent-fg">{grid.newFileCount}</span>}
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" onClick={() => toggleGridStar.mutate()} aria-pressed={!!overlay?.starred} aria-label={overlay?.starred ? t('home.unstar') : t('home.star')}>
-              <Star className={cn('h-3.5 w-3.5', overlay?.starred && 'fill-current text-amber-500')} />
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => setInstructionsOpen(true)} title={overlay?.instructions || undefined}>
-              <ScrollText className="h-3.5 w-3.5" />{t('instructions.button')}{overlay?.instructions ? ' •' : ''}
-            </Button>
-            {(overlay?.permission === 'owner' || overlay?.permission === 'admin') && <ShareButtonP8 resourceType="grid" resourceId={gridId} title={grid.name} />}{/* Phase 8 — P */}
-            <Button variant="secondary" size="sm" onClick={() => setExportOpen(true)}><Download className="h-3.5 w-3.5" />Export</Button>
-            <ExportMenu source={{ kind: 'grid', gridId }} projectId={projectId} />
-            {canEdit && overlay?.features.table_actions && (
-              <Button variant={actionsOpen ? 'primary' : 'outline'} size="sm" aria-pressed={actionsOpen}
-                onClick={() => { setActionsOpen((o) => !o); setAskOpen(false); setSelectedCellId(null); }}>
-                <Sparkles className="h-3.5 w-3.5" />{t('actions.button')}
-              </Button>
-            )}
-            {canEdit && (
-              <Button variant="secondary" size="sm" onClick={() => setPublishOpen(true)} disabled={!grid.columns.length}>
-                <Workflow className="h-3.5 w-3.5" />Publish as workflow
-              </Button>
-            )}
-            <Button variant={askOpen ? 'primary' : 'outline'} size="sm" onClick={() => { setAskOpen((o) => !o); setActionsOpen(false); setSelectedCellId(null); }} aria-pressed={askOpen}>
-              <MessagesSquare className="h-3.5 w-3.5" />Ask the grid
-            </Button>
           </div>
-        )}
+          {grid && <ActionBar actions={actions} className="w-full flex-none md:w-auto md:min-w-[120px] md:flex-1" />}
+        </div>
       </header>
 
       {grid && grid.rows.length > 0 && (
@@ -341,38 +348,36 @@ export default function GridPage() {
       )}
       {exportId && <ExportReadyBanner gridId={gridId} exportId={exportId} onDismiss={() => router.replace(projectId ? `/vault/${projectId}/grids/${gridId}` : `/grids/${gridId}`)} />}
       {selectedIds.size > 0 && (
-        <div className="flex flex-col">
-          <BulkBar
-            gridId={gridId}
-            cellIds={[...selectedIds]}
-            onClear={() => setSelectedIds(new Set())}
-            onDone={(r, action) => {
-              if (action === 'rerun') qc.invalidateQueries({ queryKey: key });
-              else p7.patchMarks(r.marks);
-            }}
-          />
-          {(overlay?.members.length ?? 0) > 0 && (
-            <div className="mx-6 -mt-1 mb-2 flex items-center gap-2 text-xs text-fg-muted">
-              {t('rows.assignSelected')}
-              <select className="h-7 rounded border border-border bg-surface px-1" defaultValue="" aria-label={t('rows.assignSelected')}
+        <BulkBar
+          gridId={gridId}
+          cellIds={[...selectedIds]}
+          onClear={() => setSelectedIds(new Set())}
+          onDone={(r, action) => {
+            if (action === 'rerun') qc.invalidateQueries({ queryKey: key });
+            else p7.patchMarks(r.marks);
+          }}
+          assign={(overlay?.members.length ?? 0) > 0 && (
+            <label className="flex items-center gap-2 text-xs text-fg-muted">
+              <span className="whitespace-nowrap">{t('rows.assignSelected')}</span>
+              <Select className="h-7 w-40 text-xs" defaultValue="" aria-label={t('rows.assignSelected')}
                 onChange={(e) => { const v = e.target.value; if (v) void assignSelectedRows(v === 'none' ? null : v); e.target.value = ''; }}>
                 <option value="">…</option>
                 <option value="none">{t('filters.unassigned')}</option>
                 {overlay!.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-            </div>
+              </Select>
+            </label>
           )}
-        </div>
+        />
       )}
 
       {/* Body */}
       <div className="flex min-h-0 flex-1">
         {!grid ? (
-          <div className="flex-1 space-y-2 border-t border-border px-6 py-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          <div className="flex-1 border-t border-border"><SkeletonRows rows={10} /></div>
         ) : grid.rows.length === 0 ? (
           <div className="flex-1 border-t border-border">
             <EmptyState
-              icon={<Table2 className="h-8 w-8" />}
+              icon={<Table2 />}
               title="No documents in this grid"
               description={standalone ? tp8('standalone.empty') : 'Add processed files to the project, then sync to bring them in as rows.'}
               action={canEdit && !standalone && <Button loading={sync.isPending} onClick={() => sync.mutate()}><RefreshCw className="h-4 w-4" />Sync files</Button>}
@@ -381,7 +386,7 @@ export default function GridPage() {
         ) : grid.columns.length === 0 ? (
           <div className="flex-1 border-t border-border">
             <EmptyState
-              icon={<Table2 className="h-8 w-8" />}
+              icon={<Table2 />}
               title="Add your first column"
               description="Each column asks one question of every document."
               action={canEdit && <Button onClick={() => setColumnDialog({ open: true, column: null })}><Plus className="h-4 w-4" />Add column</Button>}
@@ -447,15 +452,16 @@ export default function GridPage() {
           <PublishWorkflowDialog grid={grid} open={publishOpen} onOpenChange={setPublishOpen} />
           <InstructionsDialog gridId={gridId} initial={overlay?.instructions ?? ''} canEdit={canEdit} open={instructionsOpen}
             onOpenChange={setInstructionsOpen} onSaved={(instructions) => { if (overlay) p7.set({ ...overlay, instructions }); }} />
-          <ExportDialog grid={grid} cellLimit={overlay?.exportSyncCellLimit ?? 5000} open={exportOpen} onOpenChange={setExportOpen} />
+          <ExportDialog grid={grid} projectId={projectId} cellLimit={overlay?.exportSyncCellLimit ?? 5000} open={exportOpen} onOpenChange={setExportOpen} />
+          {isManager && <ShareDialogP8 resourceType="grid" resourceId={gridId} title={grid.name} open={shareOpen} onOpenChange={setShareOpen} />}
           <GroupFilesDialog grid={grid} row={groupRow} overlay={overlay} open={!!groupRow} onOpenChange={(o) => { if (!o) setGroupRow(null); }}
             onSaved={(o) => { p7.set(o); qc.invalidateQueries({ queryKey: key }); }} />
         </>
       )}
       {/* Phase 8 — G: row previewer, column language, folder → file groups, paging status */}
       {grid?.paged?.nextCursor && paging.loadingMore && (
-        <div className="pointer-events-none fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-surface px-3 py-1 text-xs text-fg-muted shadow-card" role="status">
-          <Spinner className="mr-1 inline h-3 w-3" />{tp8('paging.loading')}
+        <div className="anim-fade-in pointer-events-none fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-fg-muted shadow-pop" role="status">
+          <Spinner className="h-3.5 w-3.5" />{tp8('paging.loading')}
         </div>
       )}
       <RowPreviewer gridId={gridId} rowId={previewRowId} onClose={() => setPreviewRowId(null)} onNavigate={setPreviewRowId} />

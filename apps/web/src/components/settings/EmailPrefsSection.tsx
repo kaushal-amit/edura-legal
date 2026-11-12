@@ -8,11 +8,12 @@ import { toast } from 'sonner';
 import type { EmailPreferencesDTO, EmailStatusDTO, UpdateEmailPreferencesInput } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
-import { Badge, Button, Card, Skeleton, Switch } from '@/components/ui';
-import { SectionHeading } from './ProfileMemory';
+import Link from 'next/link';
+import { Badge, Button, Card, ErrorState, Notice, Popover, PopoverContent, PopoverTrigger, SettingsCard, SettingsRow, Skeleton, Switch } from '@/components/ui';
+import { SettingsSection } from '@/components/ui';
 
 /** Admin-only banner: outbound email is only being logged. Mount it in the app shell (see the Phase 8 — M report). */
-export function EmailTransportBanner({ compact = false }: { compact?: boolean }) {
+export function EmailTransportBanner({ compact = false, variant }: { compact?: boolean; variant?: 'banner' | 'compact' | 'pill' }) {
   const tr = useTranslations('emailP8');
   const me = useMe();
   const admin = isAdminRole(me.data?.role);
@@ -20,14 +21,32 @@ export function EmailTransportBanner({ compact = false }: { compact?: boolean })
     queryKey: ['email', 'status'], queryFn: () => api.get<EmailStatusDTO>('/email/status'), enabled: admin, staleTime: 5 * 60_000,
   });
   if (!admin || !status.data?.banner) return null;
+  const body = status.data.misconfigured ? status.data.message : tr('bannerBody');
+  const mode = variant ?? (compact ? 'compact' : 'banner');
+  // Phase 9: in the app shell this is a compact status pill in the top bar (admins only), not a full-width banner.
+  if (mode === 'pill') {
+    return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" role="status" aria-label={tr('bannerTitle')}
+            className="mr-1 inline-flex h-7 items-center gap-1.5 rounded-full border border-caution/30 bg-caution-soft px-2.5 text-xs font-medium text-caution transition-colors hover:border-caution/50">
+            <MailWarning className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            <span className="max-lg:sr-only">{tr('pillLabel')}</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-[360px] p-4">
+          <p className="text-ui font-medium text-fg">{tr('bannerTitle')}</p>
+          <p className="mt-1 text-ui leading-relaxed text-fg-muted">{body}</p>
+          <Link href="/settings?tab=email" className="mt-3 inline-flex text-ui font-medium text-accent underline-offset-2 hover:underline">{tr('openSettings')}</Link>
+        </PopoverContent>
+      </Popover>
+    );
+  }
   return (
-    <div role="alert" className={compact ? 'flex items-start gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-[13px]' : 'flex items-start gap-2 border-b border-caution/40 bg-caution-soft px-4 py-2 text-[13px]'}>
-      <MailWarning className="mt-0.5 h-4 w-4 shrink-0 text-caution" aria-hidden />
-      <div>
-        <span className="font-medium">{tr('bannerTitle')}</span>{' '}
-        <span className="text-fg-muted">{status.data.misconfigured ? status.data.message : tr('bannerBody')}</span>
-      </div>
-    </div>
+    <Notice tone="warning" icon={<MailWarning />} title={tr('bannerTitle')} role="alert"
+      className={mode === 'compact' ? undefined : 'rounded-none border-x-0 border-t-0 px-4'}>
+      {body}
+    </Notice>
   );
 }
 
@@ -52,42 +71,35 @@ export function EmailPrefsSection() {
 
   const p = prefs.data;
   return (
-    <section>
-      <SectionHeading title={tr('title')} description={tr('description')} />
-      {admin && <div className="mb-4"><EmailTransportBanner compact /></div>}
+    <SettingsSection title={tr('title')} description={tr('description')}>
+      {admin && <EmailTransportBanner compact />}
       {admin && status.data && (
-        <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="text-[13px]">
-            <div className="flex items-center gap-2 font-medium">{tr('transport')} <Badge tone={status.data.banner ? 'caution' : 'positive'}>{status.data.transport}</Badge></div>
+        <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="text-ui">
+            <div className="flex items-center gap-2 font-medium">{tr('transport')} <Badge variant="dot" tone={status.data.banner ? 'caution' : 'positive'}>{status.data.transport}</Badge></div>
             <p className="mt-1 text-fg-muted">{tr('from', { from: status.data.from })}</p>
           </div>
-          <Button variant="outline" onClick={() => test.mutate()} disabled={test.isPending}>{tr('sendTest')}</Button>
+          <Button variant="secondary" onClick={() => test.mutate()} disabled={test.isPending}>{tr('sendTest')}</Button>
         </Card>
       )}
       {prefs.isLoading && <Skeleton className="h-64 rounded-lg" />}
-      {prefs.isError && <p className="text-[13px] text-danger">{errorMessage(prefs.error)}</p>}
+      {prefs.isError && <ErrorState title={tr('title')} description={errorMessage(prefs.error)} onRetry={() => prefs.refetch()} />}
       {p && (
-        <Card className="divide-y divide-border">
-          {!p.delivering && <p className="px-4 py-3 text-[13px] text-fg-muted">{tr('notDelivering')}</p>}
-          <div className="flex items-center justify-between gap-4 px-4 py-3">
-            <div>
-              <div className="text-[13px] font-medium">{tr('digest')}</div>
-              <p className="text-[12px] text-fg-muted">{tr('digestHelp')}</p>
-            </div>
-            <Switch aria-label={tr('digest')} checked={p.digest} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ digest: v })} />
-          </div>
-          {p.types.map((t) => (
-            <div key={t.type} className="flex items-center justify-between gap-4 px-4 py-3">
-              <div>
-                <div className="text-[13px] font-medium">{t.label}</div>
-                <p className="text-[12px] text-fg-muted">{t.description}</p>
-              </div>
-              <Switch aria-label={t.label} checked={t.enabled} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ types: { [t.type]: v } })} />
-            </div>
-          ))}
-          <p className="px-4 py-3 text-[12px] text-fg-subtle">{tr('privacy')}</p>
-        </Card>
+        <>
+          {!p.delivering && <Notice tone="warning">{tr('notDelivering')}</Notice>}
+          <SettingsCard>
+            <SettingsRow label={tr('digest')} description={tr('digestHelp')}>
+              <Switch aria-label={tr('digest')} checked={p.digest} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ digest: v })} />
+            </SettingsRow>
+            {p.types.map((t) => (
+              <SettingsRow key={t.type} label={t.label} description={t.description}>
+                <Switch aria-label={t.label} checked={t.enabled} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ types: { [t.type]: v } })} />
+              </SettingsRow>
+            ))}
+          </SettingsCard>
+          <p className="text-xs text-fg-subtle">{tr('privacy')}</p>
+        </>
       )}
-    </section>
+    </SettingsSection>
   );
 }

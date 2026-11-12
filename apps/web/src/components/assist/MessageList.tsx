@@ -3,12 +3,12 @@ import { memo, useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BookmarkPlus, Copy, Download, Library, TriangleAlert } from 'lucide-react';
+import { BookmarkPlus, Copy, Download, Library } from 'lucide-react';
 import type { Citation, MessageDTO, QueryContext } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import type { LiveTurn } from '@/lib/thread-stream';
-import { Menu, MenuContent, MenuItem, MenuTrigger, Tooltip } from '@/components/ui';
+import { Menu, MenuContent, MenuItem, MenuTrigger, Notice, Tooltip } from '@/components/ui';
 import { ExportMenuItems } from '@/components/files-p7/ExportMenu';
 import { MessageMemory } from '@/components/files-p7/MessageMemory';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
@@ -40,7 +40,7 @@ async function copyText(text: string, done: string, failed: string) {
   }
 }
 
-const actionCls = 'inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-xs text-fg-subtle transition-colors hover:bg-surface-2 hover:text-fg';
+const actionCls = 'inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs text-fg-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] data-[state=open]:bg-surface-2 data-[state=open]:text-fg';
 
 function contextSummary(c: QueryContext | null, t: (key: string, values?: Record<string, number>) => string): string | null {
   if (!c) return null;
@@ -55,7 +55,7 @@ function contextSummary(c: QueryContext | null, t: (key: string, values?: Record
 export function MessageList({ threadId, messages, live, activeDraftId, canSave, onCite, onShowSources, onOpenDraft }: MessageListProps) {
   const shown = live ? messages.slice(0, live.baseCount) : messages;
   return (
-    <div className="mx-auto flex w-full max-w-[780px] flex-col gap-6 px-4 py-6 sm:px-6">
+    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-4 pb-8 pt-6 sm:px-6 sm:pt-10">
       {shown.map((m, i) =>
         m.role === 'user' ? (
           <UserMessage key={m.id} content={m.content} context={m.context} canSave={canSave} />
@@ -98,11 +98,11 @@ const UserMessage = memo(function UserMessage({ content, context, canSave }: { c
   }
   return (
     <div className="group flex flex-col items-end">
-      <div className="max-w-[88%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-surface-3/70 px-4 py-2.5 text-[15px] leading-relaxed">
+      <div className="max-w-[85%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm border border-border bg-surface-2 px-4 py-2.5 text-[15px] leading-[1.6] text-fg">
         {content}
       </div>
-      <div className="mt-1 flex h-7 items-center gap-1">
-        {scope && <span className="mr-1 text-[11px] text-fg-subtle">{scope}</span>}
+      <div className="mt-1 flex h-7 items-center gap-0.5">
+        {scope && <span className="mr-1.5 text-2xs text-fg-subtle">{scope}</span>}
         <span className="flex opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           <Tooltip content={t('copy')}><button type="button" className={actionCls} aria-label={t('copyMessage')} onClick={() => copyText(content, t('copied'), t('copyFailed'))}><Copy className="h-3.5 w-3.5" /></button></Tooltip>
           {canSave && <Tooltip content={t('savePromptToLibrary')}><button type="button" className={actionCls} aria-label={t('savePromptToLibrary')} onClick={save}><BookmarkPlus className="h-3.5 w-3.5" /></button></Tooltip>}
@@ -129,9 +129,9 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
       )}
       {m.agentRunId && <PlanCard runId={m.agentRunId} />}
       {!m.content.trim() && m.draft === null && !m.agentRunId && (
-        <p className="text-sm text-fg-subtle">{t('noContent')}</p>
+        <p className="text-sm italic text-fg-subtle">{t('noContent')}</p>
       )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-0.5">
+      <div className="-ml-1.5 mt-2 flex flex-wrap items-center gap-0.5">
         <Tooltip content={t('copy')}><button type="button" className={actionCls} aria-label={t('copyResponse')} onClick={() => copyText(plain, t('copied'), t('copyFailed'))}><Copy className="h-3.5 w-3.5" /></button></Tooltip>
         <CiteCheckButton sourceKind="message" sourceId={m.id} variant="ghost" size="sm" title={m.draftTitle ?? undefined} />
         <Menu>
@@ -152,7 +152,7 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
             <Library className="h-3.5 w-3.5" /> {t('sourcesCount', { count: m.citations.length })}
           </button>
         )}
-        {m.model && <span className="ml-auto text-[11px] text-fg-subtle">{m.model}</span>}
+        {m.model && <span className="ml-auto pl-2 text-2xs text-fg-subtle">{m.model}</span>}
       </div>
       <MessageMemory threadId={threadId} messageId={m.id} analyze={latest} />
     </article>
@@ -175,9 +175,7 @@ function LiveMessage({ live, draftActive, onCite, onOpenDraft }: {
       )}
       {live.plan && <PlanCard runId={live.plan.runId} steps={live.plan.steps} live />}
       {live.error && (
-        <div role="alert" className="mt-2 flex items-start gap-2 rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" /> <span>{live.error}</span>
-        </div>
+        <Notice tone="critical" className="mt-3">{live.error}</Notice>
       )}
     </article>
   );

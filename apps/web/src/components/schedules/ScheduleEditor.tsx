@@ -9,7 +9,7 @@ import {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useProjects, useSources } from '@/lib/hooks';
-import { Button, Checkbox, Dialog, DialogContent, Field, Input, Select, Switch, Textarea } from '@/components/ui';
+import { Button, Checkbox, Dialog, DialogContent, DialogFooter, Field, Input, Select, Switch, Textarea } from '@/components/ui';
 import { CronField, browserTimeZone } from './CronField';
 
 export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; schedule: AgentScheduleDTO | null }) {
@@ -77,7 +77,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
             <Textarea id="schedule-task" value={task} onChange={(e) => setTask(e.target.value)} rows={4} placeholder={t('taskPlaceholder')} />
           </Field>
           <Field label={t('workflow')} htmlFor="schedule-workflow" hint={t('workflowHint')}>
-            <Select id="schedule-workflow" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)}>
+            <Select className="w-full" id="schedule-workflow" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)}>
               <option value="">{t('noWorkflow')}</option>
               {(workflows.data ?? []).filter((w) => w.published || w.system).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
@@ -90,7 +90,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                 {projects.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
                 {projects.data?.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noProjects')}</p>}
                 {projects.data?.map((p) => (
-                  <label key={p.id} className="flex items-center gap-2 rounded px-1 py-1 text-[13px] hover:bg-surface-2">
+                  <label key={p.id} className="flex items-center gap-2 rounded px-1 py-1 text-ui hover:bg-surface-2">
                     <Checkbox checked={projectIds.includes(p.id)} onCheckedChange={(v) => setProjectIds((l) => toggleIn(l, p.id, v === true, MAX_PROJECTS_PER_QUERY))} />
                     <span className="truncate">{p.name}</span>
                   </label>
@@ -103,7 +103,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                 {sources.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
                 {sources.data && usableSources.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noSources')}</p>}
                 {usableSources.map((s) => (
-                  <label key={s.id} className="flex items-center gap-2 rounded px-1 py-1 text-[13px] hover:bg-surface-2">
+                  <label key={s.id} className="flex items-center gap-2 rounded px-1 py-1 text-ui hover:bg-surface-2">
                     <Checkbox checked={sourceIds.includes(s.id)} onCheckedChange={(v) => setSourceIds((l) => toggleIn(l, s.id, v === true, MAX_KNOWLEDGE_SOURCES_PER_QUERY))} />
                     <span className="truncate">{s.name}</span>
                   </label>
@@ -120,24 +120,24 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
               <span>
-                <span className="block text-[13px] font-medium">{t('autoApprove')}</span>
+                <span className="block text-ui font-medium">{t('autoApprove')}</span>
                 <span className="block text-xs text-fg-subtle">{t('autoApproveHint')}</span>
               </span>
               <Switch checked={autoApprove} onCheckedChange={setAutoApprove} aria-label={t('autoApprove')} />
             </label>
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
               <span>
-                <span className="block text-[13px] font-medium">{t('enabled')}</span>
+                <span className="block text-ui font-medium">{t('enabled')}</span>
                 <span className="block text-xs text-fg-subtle">{t('enabledHint')}</span>
               </span>
               <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('enabled')} />
             </label>
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
+          <DialogFooter className="pt-1">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
             <Button type="submit" loading={save.isPending} disabled={!valid}>{schedule ? t('save') : t('createSchedule')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

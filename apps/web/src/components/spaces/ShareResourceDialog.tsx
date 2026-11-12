@@ -67,12 +67,12 @@ export function ShareResourceDialog({ space, open, onOpenChange }: { space: Spac
                       <button
                         type="button" role="option" aria-selected={selected} disabled={r.alreadyShared}
                         onClick={() => setPicked(r)}
-                        className={cn('flex w-full items-center gap-3 px-3 py-2 text-left text-[13px] transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none disabled:opacity-50',
+                        className={cn('flex w-full items-center gap-3 px-3 py-2 text-left text-ui transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none disabled:opacity-50',
                           selected && 'bg-accent-soft')}
                       >
                         <Icon className="h-4 w-4 shrink-0 text-fg-subtle" />
                         <span className="min-w-0 flex-1 truncate">{r.title || t('untitled')}</span>
-                        <span className="text-[11px] text-fg-subtle">{ts(`resourceType.${r.resourceType}`)}</span>
+                        <span className="text-2xs text-fg-subtle">{ts(`resourceType.${r.resourceType}`)}</span>
                         {r.alreadyShared && <Badge>{t('alreadyShared')}</Badge>}
                       </button>
                     </li>

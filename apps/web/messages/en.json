@@ -262,7 +262,23 @@
       "unread": "Unread",
       "justNow": "just now",
       "markRead": "Mark read",
-      "markItemRead": "Mark \"{title}\" read"
+      "markItemRead": "Mark \"{title}\" read",
+      "viewAll": "View all notifications"
+    },
+    "search": "Search",
+    "help": "Help",
+    "theme": "Theme",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "languageDefault": "Workspace default",
+    "demoModeShort": "Demo mode",
+    "groups": {
+      "work": "Work",
+      "practice": "Practice",
+      "automate": "Automate",
+      "monitor": "Monitor",
+      "admin": "Admin"
     }
   },
   "assist": {
@@ -327,7 +343,31 @@
     "wordWithCitations": "Word (.docx) with citations",
     "wordWithoutCitations": "Word (.docx) without citations",
     "writing": "Writing…",
-    "thinking": "Thinking…"
+    "thinking": "Thinking…",
+    "thread": {
+      "sources": "Sources",
+      "allSources": "All sources used in this thread",
+      "share": "Share",
+      "exportLatest": "Export latest answer (.docx)",
+      "rename": "Rename",
+      "deleteThread": "Delete thread",
+      "viewOnly": "View only",
+      "sharedWithYou": "Shared with you",
+      "shared": "Shared",
+      "newThread": "New thread",
+      "notFound": "Thread not found",
+      "noAccess": "You do not have access to this thread",
+      "loadFailed": "This thread could not be loaded",
+      "goneBody": "It may have been deleted, or it has not been shared with you.",
+      "startTitle": "Start the conversation",
+      "startBody": "Ask a question, request a draft, or describe a task. Choose sources to ground the answer in your documents or public law.",
+      "startBodyReadOnly": "There are no messages in this thread yet.",
+      "followUp": "Ask a follow-up…",
+      "scrollToLatest": "Scroll to latest",
+      "disclaimer": "Verify citations before relying on an answer. Edura does not give legal advice.",
+      "viewOnlyAccess": "You have view-only access to this thread.",
+      "loading": "Loading thread"
+    }
   },
   "vault": {
     "title": "Vault",
@@ -630,6 +670,18 @@
       "saveTemplateDescription": "Phases and tasks are saved; due dates become days from the matter's start. Assignees are not saved.",
       "templateName": "Template name",
       "saveTemplate": "Save template"
+    },
+    "cols": {
+      "matter": "Matter",
+      "progress": "Progress",
+      "updated": "Updated"
+    },
+    "list": {
+      "tabTasks": "My tasks",
+      "noClient": "No client",
+      "tasksDone": "{done}/{total} done",
+      "overdueN": "{n} overdue",
+      "inReviewN": "{n} in review"
     }
   },
   "contracts": {
@@ -652,6 +704,7 @@
     "colStatus": "Status",
     "colFindings": "Findings",
     "colUpdated": "Updated",
+    "colRisk": "Risk",
     "noMatches": "No contracts match these filters.",
     "shared": {
       "labels": {
@@ -933,7 +986,16 @@
       "security": "Security",
       "api-keys": "API keys",
       "webhooks": "Webhooks"
-    }
+    },
+    "groups": {
+      "account": "Account",
+      "workspace": "Workspace",
+      "security": "Security & compliance",
+      "integrations": "Integrations & API",
+      "ai": "AI & data"
+    },
+    "filter": "Filter settings",
+    "noMatches": "No settings match your filter."
   },
   "language": {
     "title": "Language",
@@ -1352,7 +1414,8 @@
         "title": "Go to",
         "translate": "Translate text or a document",
         "styles": "Writing styles",
-        "help": "Help guide"
+        "help": "Help guide",
+        "scan": "Scan a document"
       },
       "groups": {
         "thread": "Threads",
@@ -1975,7 +2038,9 @@
     "testQueued": "Test email queued. It is sent by the background worker.",
     "testLogged": "Test email stored only: the transport is \"log\", so nothing is delivered.",
     "bannerTitle": "Email is not being sent.",
-    "bannerBody": "Task, review, sharing, intake and export emails are only stored. Set EMAIL_TRANSPORT=smtp (with SMTP_URL) or postmark on the server to deliver them."
+    "bannerBody": "Task, review, sharing, intake and export emails are only stored. Set EMAIL_TRANSPORT=smtp (with SMTP_URL) or postmark on the server to deliver them.",
+    "pillLabel": "Email off",
+    "openSettings": "Open email settings"
   },
   "costP8": {
     "byMatter": "Cost by matter",
@@ -5323,7 +5388,10 @@
       }
     },
     "suggestedWorkflows": "Suggested workflows",
-    "browseAll": "Browse all"
+    "browseAll": "Browse all",
+    "continue": "Continue where you left off",
+    "recentThreads": "Recent threads",
+    "nothingYet": "Nothing here yet."
   },
   "documents": {
     "title": "Documents",
@@ -5374,7 +5442,12 @@
       "wordWithoutComments": "Word without comments",
       "confirmDelete": "Delete \"{title}\" for everyone? This cannot be undone.",
       "deleteDocument": "Delete document"
-    }
+    },
+    "colTitle": "Title",
+    "colMatter": "Matter",
+    "colProject": "Project",
+    "colOwner": "Owner",
+    "colUpdated": "Updated"
   },
   "auth": {
     "layout": {
@@ -5727,7 +5800,15 @@
       "sourcesCount": "{count, plural, one {# source} other {# sources}}",
       "factsCount": "{count, plural, one {# fact} other {# facts}}",
       "openCount": "{count} open",
-      "updated": "Updated {date}"
+      "updated": "Updated {date}",
+      "cols": {
+        "name": "Chronology",
+        "status": "Status",
+        "sources": "Sources",
+        "facts": "Facts",
+        "attention": "Needs attention",
+        "updated": "Updated"
+      }
     },
     "detail": {
       "extractionFailed": "Extraction failed",
@@ -6908,5 +6989,33 @@
     "preparing": "Preparing page {done} of {total}…",
     "reading": "{count, plural, one {Reading # page…} other {Reading # pages…}}",
     "saveScan": "Save scan"
+  },
+  "ui": {
+    "more": "More",
+    "moreActions": "More actions",
+    "close": "Close",
+    "dismiss": "Dismiss",
+    "retry": "Try again",
+    "errorTitle": "Something went wrong",
+    "breadcrumb": "Breadcrumb"
+  },
+  "composer": {
+    "add": "Add sources, files and more",
+    "settings": "Response settings"
+  },
+  "vaultP9": {
+    "projectCount": "{count, plural, one {# project} other {# projects}}",
+    "cols": {
+      "name": "Name",
+      "status": "Status",
+      "files": "Files",
+      "size": "Size",
+      "updated": "Updated"
+    },
+    "status": {
+      "ready": "Ready",
+      "processing": "{count} processing",
+      "empty": "No files yet"
+    }
   }
 }

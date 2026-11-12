@@ -55,14 +55,14 @@ export function LiveSyncBadge({ sync, live }: { sync: DmsSyncDTO; live: DmsLive 
   if (w?.status === 'active' && !err) {
     return (
       <Tooltip content={t('renews', { expires: when(w.expiresAt, t('never')), count: w.notifications, last: when(w.lastNotificationAt, t('never')) })}>
-        <span><Badge tone="positive">{t('live')}</Badge></span>
+        <span><Badge variant="dot" tone="positive">{t('live')}</Badge></span>
       </Tooltip>
     );
   }
   return (
     <span className="flex items-center gap-1.5">
       <Tooltip content={err?.error ?? (w ? t('watchEnded', { state: w.status === 'expired' ? t('expired') : t('stopped') }) : t('startsAfterFirst'))}>
-        <span><Badge tone={err ? 'negative' : 'neutral'}>{err ? t('liveError') : w ? t('liveRenewing') : t('livePending')}</Badge></span>
+        <span><Badge variant="dot" tone={err ? 'negative' : 'neutral'}>{err ? t('liveError') : w ? t('liveRenewing') : t('livePending')}</Badge></span>
       </Tooltip>
       {(err || w) && sync.mine && (
         <Button size="sm" variant="ghost" loading={rewatch.isPending} onClick={() => rewatch.mutate()}>{t('retry')}</Button>

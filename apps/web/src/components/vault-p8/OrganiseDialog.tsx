@@ -7,7 +7,7 @@ import { ArrowRight, FolderInput, FolderPlus, PencilLine, Sparkles } from 'lucid
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { FolderDTO, OrganiseOperation, OrganisePlanDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, Textarea, DialogFooter } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, errMsg } from '@/components/vault/shared';
 import { useFeature } from '@/lib/features';
@@ -84,10 +84,10 @@ export function OrganiseDialog({ projectId, folders = [], open, onOpenChange }: 
           <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length >= 3) propose.mutate(); }}>
             <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={2000} className="min-h-24"
               placeholder={t('placeholder')} aria-label={t('instruction')} autoFocus />
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
               <Button type="submit" loading={propose.isPending} disabled={instruction.trim().length < 3}><Sparkles className="h-3.5 w-3.5" />{t('propose')}</Button>
-            </div>
+            </DialogFooter>
           </form>
         ) : (
           <div className="space-y-3">
@@ -120,10 +120,10 @@ export function OrganiseDialog({ projectId, folders = [], open, onOpenChange }: 
                 <p className="flex items-center gap-1 text-xs text-fg-muted"><ArrowRight className="h-3 w-3" />{t('foldersHint')}</p>
               </>
             )}
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button type="button" variant="ghost" loading={discard.isPending} onClick={() => discard.mutate()}>{t('discard')}</Button>
               <Button type="button" disabled={!picked.size} loading={apply.isPending} onClick={() => apply.mutate()}>{t('apply')}</Button>
-            </div>
+            </DialogFooter>
           </div>
         )}
       </DialogContent>

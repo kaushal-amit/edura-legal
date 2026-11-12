@@ -73,7 +73,7 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
     <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-xs font-semibold uppercase tracking-wide text-fg-subtle">{formatChronologyDate(fact.dateIso, fact.datePrecision)}</div>
+          <div className="font-display text-xl tabular-nums text-fg">{formatChronologyDate(fact.dateIso, fact.datePrecision)}</div>
           {fact.dateText && <div className="text-xs text-fg-muted">{t('asStatedQuoted', { text: fact.dateText })}</div>}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -102,7 +102,7 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
         </form>
       ) : (
         <div>
-          <p className="text-[15px] leading-relaxed">{text}</p>
+          <p className="text-base leading-relaxed">{text}</p>
           {mock && <Badge className="mt-1">{t('mockOutput')}</Badge>}
         </div>
       )}
@@ -119,7 +119,7 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('significance')}</div>
+          <div className="eyebrow mb-1 ">{t('significance')}</div>
           {canEdit ? (
             <Select aria-label={t('significance')} value={fact.significance} className="h-8 w-40" onChange={(e) => patch.mutate({ significance: e.target.value as ChronologySignificance })}>
               {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{ts(`significance.${SIGNIFICANCE_META[s].key}`)}</option>)}
@@ -127,7 +127,7 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
           ) : <SignificanceBadge value={fact.significance} />}
         </div>
         <div>
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('origin')}</div>
+          <div className="eyebrow mb-1 ">{t('origin')}</div>
           <div className="text-sm text-fg-muted">{fact.origin === 'manual' ? t('addedManually') : t('extractedByAi')}{fact.editedBy ? ` · ${t('edited')}` : ''}</div>
         </div>
       </div>
@@ -140,11 +140,11 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
         return (
           <div key={kindKey}>
             <div className="mb-1 flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{label}</span>
+              <span className="eyebrow ">{label}</span>
               {canEdit && <TagPicker label={label} options={options} selected={ids} onChange={(next) => patch.mutate(isEnt ? { entityIds: next } : { issueIds: next })} />}
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {ids.length ? ids.map((id) => <Badge key={id}>{(isEnt ? entityById.get(id)?.name : issueById.get(id)?.name) ?? '…'}</Badge>)
+              {ids.length ? ids.map((id) => <Badge key={id} variant="outline">{(isEnt ? entityById.get(id)?.name : issueById.get(id)?.name) ?? '…'}</Badge>)
                 : <span className="text-sm text-fg-muted">{t('none')}</span>}
             </div>
           </div>
@@ -152,11 +152,11 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
       })}
 
       <div>
-        <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('sources', { count: fact.citations.length })}</div>
+        <div className="eyebrow mb-2 ">{t('sources', { count: fact.citations.length })}</div>
         {fact.citations.length ? (
           <ul className="space-y-2">
             {fact.citations.map((c) => (
-              <li key={`${c.index}-${c.quote.slice(0, 20)}`} className="rounded-[var(--radius)] border border-border bg-surface-2 p-3">
+              <li key={`${c.index}-${c.quote.slice(0, 20)}`} className="rounded-lg border border-border bg-surface-raised p-3">
                 <div className="mb-1.5 flex items-center gap-1.5 text-xs text-fg-muted">
                   <FileText className="h-3.5 w-3.5" />
                   <span className="truncate">{c.target.kind === 'file' ? c.target.fileName : c.target.title}</span>
@@ -164,7 +164,7 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
                     ? <span>{cellRefFromQuote(c.quote)!.ref}</span>
                     : c.target.kind === 'file' && c.target.page ? <span>{t('page', { page: c.target.page })}</span> : null}
                 </div>
-                <blockquote className="border-l-2 border-accent pl-2 text-[13px] italic leading-snug">{c.quote}</blockquote>
+                <blockquote className="border-l-2 border-accent/60 pl-3 font-display text-ui leading-relaxed text-fg">{c.quote}</blockquote>
                 <Button variant="ghost" size="sm" className="mt-1.5" onClick={() => onCite(c, fact.citations)}>{t('viewInSource')}</Button>
               </li>
             ))}

@@ -130,7 +130,7 @@ export function DraftEditor({ threadId, messageId, title, markdown, streaming, o
     <section aria-label={t('editor')} className={cn('flex h-full w-full min-w-0 flex-col border-l border-border bg-surface', className)}>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-4 pr-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{title || t('draft')}</div>
+          <div className="truncate text-ui font-medium">{title || t('draft')}</div>
         </div>
         {streaming && <span className="flex items-center gap-1.5 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" /> {t('drafting')}</span>}
         {edited && !streaming && (

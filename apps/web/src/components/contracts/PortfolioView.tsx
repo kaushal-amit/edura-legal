@@ -5,9 +5,11 @@ import { useTranslations } from 'next-intl';
 import {
   Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
-import { Sparkles } from 'lucide-react';
+import { FileSignature, Sparkles } from 'lucide-react';
 import type { PortfolioDTO, PortfolioDriftSeries } from '@edura/shared';
-import { Badge, Card, EmptyState, Select } from '@/components/ui';
+import {
+  Badge, buttonVariants, Card, EmptyState, Notice, Select, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
 import { axisTick, tooltipStyle } from '@/components/insights/chart';
 import { RiskBadge } from './shared';
 
@@ -23,24 +25,28 @@ const when = (iso: string) => {
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
-    <Card className="px-4 py-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{label}</div>
-      <div className="mt-1 font-display text-2xl tabular-nums">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-fg-muted">{hint}</div>}
+    <Card className="flex flex-col p-4">
+      <div className="eyebrow truncate" title={label}>{label}</div>
+      <div className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-fg">{value}</div>
+      {hint && <div className="mt-1 text-xs text-fg-subtle">{hint}</div>}
     </Card>
   );
 }
 
 function Section({ title, children, note }: { title: string; children: React.ReactNode; note?: string }) {
   return (
-    <section aria-labelledby={`s-${title.replace(/\W+/g, '-').toLowerCase()}`} className="space-y-3">
+    <section aria-labelledby={`s-${title.replace(/\W+/g, '-').toLowerCase()}`} className="min-w-0 space-y-3">
       <div>
-        <h2 id={`s-${title.replace(/\W+/g, '-').toLowerCase()}`} className="font-display text-lg">{title}</h2>
-        {note && <p className="text-xs text-fg-muted">{note}</p>}
+        <h2 id={`s-${title.replace(/\W+/g, '-').toLowerCase()}`} className="font-display text-xl text-fg">{title}</h2>
+        {note && <p className="mt-1 text-ui text-fg-muted">{note}</p>}
       </div>
       {children}
     </section>
   );
+}
+
+function EmptyCard({ text }: { text: string }) {
+  return <p className="rounded-lg border border-dashed border-border-strong px-4 py-6 text-center text-ui text-fg-muted">{text}</p>;
 }
 
 /** Portfolio of everything the caller can access. Charts use recharts; each table has a text equivalent. */
@@ -54,15 +60,15 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
   const hasAny = t.contracts > 0;
 
   if (!hasAny) {
-    return <EmptyState title={tp('emptyTitle')} description={tp('emptyDescription')} action={<Link href="/contracts" className="text-accent hover:underline">{tp('goToContracts')}</Link>} />;
+    return <EmptyState icon={<FileSignature />} title={tp('emptyTitle')} description={tp('emptyDescription')} action={<Link href="/contracts" className={buttonVariants({ variant: 'secondary' })}>{tp('goToContracts')}</Link>} />;
   }
 
   const severityRows = data.riskBySeverity.map((r) => ({ name: tp(`severityNames.${r.severity}`), ...r }));
   const volumeRows = data.volume.map((v) => ({ ...v, label: MONTH(v.month) }));
 
   return (
-    <div className="space-y-8">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+    <div className="space-y-10">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
         <Stat label={tp('contracts')} value={t.contracts} />
         <Stat label={tp('reviewed')} value={t.reviewed} />
         <Stat label={tp('signed')} value={t.signed} />
@@ -71,7 +77,7 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
         <Stat label={tp('uploadToSignature')} value={days(data.turnaround.createdToSignedDays)} hint={tp('medianSigned', { count: data.turnaround.signedCount })} />
       </div>
 
-      <div className="grid gap-8 xl:grid-cols-2">
+      <div className="grid gap-10 xl:grid-cols-2 xl:gap-6">
         <Section title={tp('riskTitle')} note={tp('riskNote')}>
           <Card className="p-4">
             <div className="h-64 w-full" role="img" aria-label={tp('riskChartAria')}>
@@ -113,42 +119,42 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
 
       <Section title={tp('counterpartiesTitle')} note={tp('counterpartiesNote')}>
         {data.counterparties.length ? (
-          <div className="overflow-x-auto rounded-[var(--radius)] border border-border">
-            <table className="w-full min-w-[560px] text-left text-[13px]">
-              <thead className="bg-surface-2 text-xs text-fg-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">{tp('colCounterparty')}</th>
-                  <th className="px-3 py-2 text-right font-medium">{tp('contracts')}</th>
-                  <th className="px-3 py-2 text-right font-medium">{ts('labels.deviates')}</th>
-                  <th className="px-3 py-2 text-right font-medium">{ts('labels.needsReview')}</th>
-                  <th className="px-3 py-2 font-medium">{tp('colHighestRisk')}</th>
-                  <th className="px-3 py-2 font-medium">{tp('colLastUpdate')}</th>
-                </tr>
-              </thead>
-              <tbody>
+          <TableContainer className="max-h-[60vh]">
+            <Table className="min-w-[560px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{tp('colCounterparty')}</TableHead>
+                  <TableHead numeric>{tp('contracts')}</TableHead>
+                  <TableHead numeric>{ts('labels.deviates')}</TableHead>
+                  <TableHead numeric>{ts('labels.needsReview')}</TableHead>
+                  <TableHead>{tp('colHighestRisk')}</TableHead>
+                  <TableHead numeric>{tp('colLastUpdate')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {data.counterparties.map((c) => (
-                  <tr key={c.counterparty} className="border-t border-border">
-                    <td className="px-3 py-2">{c.counterparty}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{c.contracts}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{c.deviates}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{c.needsReview}</td>
-                    <td className="px-3 py-2">{c.highestRisk ? <RiskBadge risk={c.highestRisk} /> : <span className="text-fg-subtle">–</span>}</td>
-                    <td className="px-3 py-2 text-fg-muted">{when(c.latestUpdate)}</td>
-                  </tr>
+                  <TableRow key={c.counterparty}>
+                    <TableCell truncate title={c.counterparty} className="font-medium">{c.counterparty}</TableCell>
+                    <TableCell numeric>{c.contracts}</TableCell>
+                    <TableCell numeric>{c.deviates}</TableCell>
+                    <TableCell numeric>{c.needsReview}</TableCell>
+                    <TableCell>{c.highestRisk ? <RiskBadge risk={c.highestRisk} /> : <span className="text-fg-subtle">–</span>}</TableCell>
+                    <TableCell numeric className="whitespace-nowrap text-fg-muted">{when(c.latestUpdate)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className="text-sm text-fg-muted">{tp('noCounterparties')}</p>}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        ) : <EmptyCard text={tp('noCounterparties')} />}
       </Section>
 
-      <div className="grid gap-8 xl:grid-cols-2">
+      <div className="grid gap-10 xl:grid-cols-2 xl:gap-6">
         <Section title={tp('negotiatedTitle')} note={tp('negotiatedNote')}>
           {data.mostNegotiated.length ? (
-            <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+            <ul className="divide-y divide-border rounded-lg border border-border bg-surface shadow-card">
               {data.mostNegotiated.map((r) => (
-                <li key={r.ruleTitle} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
-                  <span className="mr-auto font-medium">{r.ruleTitle}</span>
+                <li key={r.ruleTitle} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-ui">
+                  <span className="mr-auto font-medium text-fg">{r.ruleTitle}</span>
                   <span className="text-xs text-fg-muted">{tp('contractsCount', { count: r.contracts })}</span>
                   <span className="text-xs text-fg-muted">{tp('redlinesAccepted', { count: r.redlinesAccepted })}</span>
                   <span className="text-xs text-fg-muted">{tp('redlinesRejected', { count: r.redlinesRejected })}</span>
@@ -157,7 +163,7 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-fg-muted">{tp('noNegotiation')}</p>}
+          ) : <EmptyCard text={tp('noNegotiation')} />}
         </Section>
 
         <Section title={tp('driftTitle')} note={tp('driftNote')}>
@@ -179,34 +185,31 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
               </div>
               <p className="text-xs text-fg-muted">{tp('unitNote', { unit: drift?.unit || tp('asStated') })}</p>
             </Card>
-          ) : <p className="text-sm text-fg-muted">{tp('noDrift')}</p>}
+          ) : <EmptyCard text={tp('noDrift')} />}
         </Section>
       </div>
 
       <Section title={tp('renewalsTitle')} note={tp('renewalsNote')}>
         {data.renewals.length ? (
-          <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+          <ul className="divide-y divide-border rounded-lg border border-border bg-surface shadow-card">
             {data.renewals.map((r) => (
-              <li key={r.obligationId} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
-                <span className="w-28 shrink-0 tabular-nums">{when(`${r.dueDate}T00:00:00Z`)}</span>
-                <span className={r.daysUntil < 0 ? 'w-20 shrink-0 text-negative' : r.daysUntil <= 30 ? 'w-20 shrink-0 text-caution' : 'w-20 shrink-0 text-fg-muted'}>
+              <li key={r.obligationId} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3 text-ui">
+                <span className="w-28 shrink-0 tabular-nums text-fg">{when(`${r.dueDate}T00:00:00Z`)}</span>
+                <Badge variant="dot" tone={r.daysUntil < 0 ? 'negative' : r.daysUntil <= 30 ? 'caution' : 'neutral'} className="w-24 shrink-0 pt-0.5">
                   {r.daysUntil < 0 ? tp('overdue', { days: -r.daysUntil }) : tp('inDays', { days: r.daysUntil })}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <Link href={`/contracts/${r.contractId}?tab=obligations`} className="font-medium text-accent hover:underline">{r.contractTitle}</Link>
+                </Badge>
+                <div className="min-w-0 flex-1 basis-60">
+                  <Link href={`/contracts/${r.contractId}?tab=obligations`} className="font-medium text-fg hover:text-accent hover:underline">{r.contractTitle}</Link>
                   <div className="text-fg-muted">{r.party ? `${r.party}: ` : ''}{r.description}</div>
                 </div>
-                <Badge>{r.category}</Badge>
+                <span className="text-xs text-fg-subtle">{r.category}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-fg-muted">{tp('noRenewals')}</p>}
+        ) : <EmptyCard text={tp('noRenewals')} />}
       </Section>
 
-      <p className="flex items-start gap-2 rounded-[var(--radius)] bg-surface-2 px-4 py-3 text-xs leading-relaxed text-fg-muted">
-        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span>{data.note}</span>
-      </p>
+      <Notice tone="neutral" icon={<Sparkles className="h-4 w-4" />}>{data.note}</Notice>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { api } from '@/lib/api';
 import { useAssistConfig } from '@/lib/assist-p7';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Card, Checkbox, Skeleton, Switch } from '@/components/ui';
+import { Button, Card, Checkbox, Notice, SettingsSection, Skeleton, Switch } from '@/components/ui';
 
 /** Phase 7 — A (admin): models members may pick (A5) and the web search notice (A6). */
 export function AssistSettingsSection() {
@@ -39,15 +39,12 @@ export function AssistSettingsSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-xl">{t('title')}</h2>
-        <p className="mt-1 text-sm text-fg-muted">{t('subtitle')}</p>
-      </div>
+    <div className="space-y-10">
+      <SettingsSection title={t('title')} description={t('subtitle')}>
       <Card className="space-y-3 p-5">
-        <h3 className="text-sm font-medium">{t('models')}</h3>
+        <h3 className="text-sm font-semibold">{t('models')}</h3>
         <p className="text-xs text-fg-muted">{t('modelsHint')}</p>
-        {!cfg.data.features.model_picker && <p className="text-xs text-caution">{t('pickerOff')}</p>}
+        {!cfg.data.features.model_picker && <Notice tone="warning">{t('pickerOff')}</Notice>}
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={all} onCheckedChange={(v) => setAllowed(v === true ? [] : models.map((m) => m.id))} /> {t('allModels')}
         </label>
@@ -67,12 +64,13 @@ export function AssistSettingsSection() {
       </Card>
       <Card className="flex items-start justify-between gap-4 p-5">
         <div>
-          <h3 className="text-sm font-medium">{t('notice')}</h3>
+          <h3 className="text-sm font-semibold">{t('notice')}</h3>
           <p className="mt-1 text-xs text-fg-muted">{t('noticeHint')}</p>
         </div>
         <Switch checked={notice} onCheckedChange={setNotice} aria-label={t('notice')} />
       </Card>
       <div className="flex justify-end"><Button onClick={save} loading={busy}>{t('save')}</Button></div>
+      </SettingsSection>
       <DomainPrefsPanel />
     </div>
   );

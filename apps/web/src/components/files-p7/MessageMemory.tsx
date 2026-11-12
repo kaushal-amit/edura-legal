@@ -12,7 +12,7 @@ import { Brain, ChevronDown } from 'lucide-react';
 import { MEMORY_CATEGORIES, type MemoryCategory, type MessageMemoryDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useFeature } from '@/lib/features';
-import { Button, Select, Textarea } from '@/components/ui';
+import { Button, Field, Select, Textarea } from '@/components/ui';
 
 export function MessageMemory({ threadId, messageId, analyze = false }: { threadId: string; messageId: string; analyze?: boolean }) {
   const t = useTranslations('filesP7.memory');
@@ -52,20 +52,20 @@ export function MessageMemory({ threadId, messageId, analyze = false }: { thread
   if (!applied.length && !suggestion) return null;
 
   return (
-    <div className="mt-2 flex flex-col gap-2 text-[12.5px]">
+    <div className="mt-1 flex flex-col gap-2 text-xs">
       {applied.length > 0 && (
         <div>
-          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-fg-muted hover:bg-surface-2 hover:text-fg">
+          <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="-ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-fg-subtle transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
             <Brain className="h-3.5 w-3.5" />{t('appliedCount', { count: applied.length })}
-            <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+            <ChevronDown className={`h-3 w-3 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
           </button>
           {open && (
-            <div className="mt-1 rounded-md border border-border bg-surface-2 px-3 py-2">
-              <p className="mb-1 text-[11.5px] text-fg-subtle">{t('appliedHint')}</p>
-              <ul className="flex flex-col gap-0.5">
+            <div className="anim-fade-in mt-1 rounded-lg border border-border bg-surface-raised px-3 py-2.5">
+              <p className="mb-2 text-xs text-fg-subtle">{t('appliedHint')}</p>
+              <ul className="flex flex-col gap-1.5 text-ui text-fg">
                 {applied.map((m, i) => (
-                  <li key={`${m.memoryId ?? 'x'}-${i}`} className="flex gap-1.5">
-                    <span className="shrink-0 rounded bg-surface-3 px-1.5 text-[11px] text-fg-muted">{t(`categories.${m.category in { drafting: 1, style: 1, jurisdiction: 1, output: 1 } ? m.category : 'other'}`)}</span>
+                  <li key={`${m.memoryId ?? 'x'}-${i}`} className="flex items-start gap-2">
+                    <span className="mt-0.5 inline-flex h-4 shrink-0 items-center rounded-sm bg-surface-2 px-1.5 text-2xs font-medium text-fg-muted ring-1 ring-inset ring-border">{t(`categories.${m.category in { drafting: 1, style: 1, jurisdiction: 1, output: 1 } ? m.category : 'other'}`)}</span>
                     <span>{m.content}{m.memoryId === null && <em className="ml-1 text-fg-subtle">({t('deleted')})</em>}</span>
                   </li>
                 ))}
@@ -75,24 +75,29 @@ export function MessageMemory({ threadId, messageId, analyze = false }: { thread
         </div>
       )}
       {suggestion && (
-        <section aria-label={t('rememberTitle')} className="rounded-lg border border-border bg-surface p-3">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Brain className="h-4 w-4 text-accent" />{t('rememberTitle')}</p>
+        <section aria-label={t('rememberTitle')} className="anim-fade-in rounded-lg border border-border bg-surface p-4 shadow-card">
+          <p className="flex items-center gap-2 text-ui font-medium text-fg">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent"><Brain className="h-3.5 w-3.5" /></span>
+            {t('rememberTitle')}
+          </p>
           {editing ? (
-            <div className="mt-2 flex flex-col gap-2">
-              <label className="text-[11.5px] font-medium text-fg-muted" htmlFor={`mem-c-${suggestion.id}`}>{t('content')}</label>
-              <Textarea id={`mem-c-${suggestion.id}`} value={content} onChange={(e) => setContent(e.target.value)} className="min-h-16 text-[13px]" maxLength={2000} />
-              <label className="text-[11.5px] font-medium text-fg-muted" htmlFor={`mem-k-${suggestion.id}`}>{t('category')}</label>
-              <Select id={`mem-k-${suggestion.id}`} value={category} onChange={(e) => setCategory(e.target.value as MemoryCategory)} className="h-8 w-48 text-xs">
-                {MEMORY_CATEGORIES.map((c) => <option key={c} value={c}>{t(`categories.${c}`)}</option>)}
-              </Select>
+            <div className="mt-3 flex flex-col gap-3">
+              <Field label={t('content')} htmlFor={`mem-c-${suggestion.id}`}>
+                <Textarea id={`mem-c-${suggestion.id}`} value={content} onChange={(e) => setContent(e.target.value)} className="min-h-16 text-ui" maxLength={2000} />
+              </Field>
+              <Field label={t('category')} htmlFor={`mem-k-${suggestion.id}`}>
+                <Select id={`mem-k-${suggestion.id}`} value={category} onChange={(e) => setCategory(e.target.value as MemoryCategory)} className="w-48">
+                  {MEMORY_CATEGORIES.map((c) => <option key={c} value={c}>{t(`categories.${c}`)}</option>)}
+                </Select>
+              </Field>
             </div>
           ) : (
             <>
-              <blockquote className="mt-1.5 border-l-2 border-accent pl-2 text-[13px]">{suggestion.content}</blockquote>
-              <p className="mt-1 text-[11.5px] text-fg-subtle">{suggestion.reason || t('rememberHint')}</p>
+              <blockquote className="mt-2.5 border-l-2 border-accent/60 pl-3 text-ui leading-relaxed text-fg">{suggestion.content}</blockquote>
+              <p className="mt-1.5 text-xs text-fg-subtle">{suggestion.reason || t('rememberHint')}</p>
             </>
           )}
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" loading={accept.isPending} disabled={editing && !content.trim()} onClick={() => accept.mutate(suggestion.id)}>{editing ? t('save') : t('accept')}</Button>
             {!editing && <Button size="sm" variant="secondary" onClick={() => { setContent(suggestion.content); setCategory(suggestion.category); setEditing(true); }}>{t('edit')}</Button>}
             {editing && <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>{t('cancel')}</Button>}

@@ -17,11 +17,11 @@ export function CellMarkIcons({ mark }: { mark: GridCellMarkDTO | undefined }) {
   const t = useTranslations('gridP7');
   if (!mark) return null;
   return (
-    <span className="flex shrink-0 items-center gap-1">
+    <span className="flex shrink-0 items-center gap-1 self-center">
       {mark.locked && <Lock className="h-3 w-3 text-fg-subtle" aria-label={t('cell.locked')} />}
       {mark.verified && <BadgeCheck className="h-3.5 w-3.5 text-positive" aria-label={t('cell.verified')} />}
       {mark.openCommentCount > 0 && (
-        <span className="flex items-center gap-0.5 text-[10px] text-fg-muted" aria-label={t('cell.openComments', { n: mark.openCommentCount })}>
+        <span className="flex items-center gap-0.5 text-2xs text-fg-muted" aria-label={t('cell.openComments', { n: mark.openCommentCount })}>
           <MessageSquare className="h-3 w-3" />{mark.openCommentCount}
         </span>
       )}
@@ -29,9 +29,14 @@ export function CellMarkIcons({ mark }: { mark: GridCellMarkDTO | undefined }) {
   );
 }
 
+/** A cell's colour flag: a small dot in the top-right corner (the label is announced through the cell's title). */
 export function FlagBar({ flag }: { flag: GridCellFlag | null | undefined }) {
+  const t = useTranslations('gridP7');
   if (!flag) return null;
-  return <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1', FLAG_STYLES[flag].bar)} />;
+  return (
+    <span role="img" aria-label={t(`flags.${flag}`)} title={t(`flags.${flag}`)}
+      className={cn('absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-surface', FLAG_STYLES[flag].dot)} />
+  );
 }
 
 export function FlagPicker({ value, onPick, disabled }: { value: GridCellFlag | null; onPick: (f: GridCellFlag | null) => void; disabled?: boolean }) {
@@ -42,7 +47,7 @@ export function FlagPicker({ value, onPick, disabled }: { value: GridCellFlag | 
         <button
           key={f} type="button" disabled={disabled} onClick={() => onPick(value === f ? null : f)}
           aria-pressed={value === f} aria-label={t(`flags.${f}`)} title={t(`flags.${f}`)}
-          className={cn('h-5 w-5 rounded-full ring-offset-1 ring-offset-surface transition disabled:opacity-40', FLAG_STYLES[f].dot, value === f ? 'ring-2 ring-fg' : 'opacity-60 hover:opacity-100')}
+          className={cn('h-4 w-4 rounded-full ring-offset-2 ring-offset-surface transition-opacity duration-150 disabled:opacity-40', FLAG_STYLES[f].dot, value === f ? 'ring-2 ring-fg' : 'opacity-50 hover:opacity-100')}
         />
       ))}
     </div>
@@ -62,17 +67,17 @@ export function CellStateSection({ gridId, cellId, mark, canEdit, onMark }: {
   const locked = mark?.locked ?? false;
   return (
     <section className="space-y-3">
-      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('cell.review')}</div>
+      <div className="eyebrow mb-2">{t('cell.review')}</div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant={verified ? 'primary' : 'secondary'} size="sm" disabled={!canEdit} loading={act.isPending && act.variables?.action.includes('verify')}
+        <Button variant="secondary" size="sm" className={cn(verified && 'border-positive/40 bg-positive-soft text-positive hover:bg-positive-soft')} disabled={!canEdit} loading={act.isPending && act.variables?.action.includes('verify')}
           onClick={() => act.mutate({ action: verified ? 'unverify' : 'verify' })} aria-pressed={verified}>
-          <CheckCircle2 className="h-3.5 w-3.5" />{verified ? t('cell.verified') : t('cell.verify')}
+          <CheckCircle2 className="h-4 w-4" />{verified ? t('cell.verified') : t('cell.verify')}
         </Button>
-        <Button variant={locked ? 'primary' : 'secondary'} size="sm" disabled={!canEdit} loading={act.isPending && act.variables?.action.includes('lock')}
+        <Button variant="secondary" size="sm" className={cn(locked && 'bg-surface-3')} disabled={!canEdit} loading={act.isPending && act.variables?.action.includes('lock')}
           onClick={() => act.mutate({ action: locked ? 'unlock' : 'lock' })} aria-pressed={locked}>
-          {locked ? <Lock className="h-3.5 w-3.5" /> : <LockOpen className="h-3.5 w-3.5" />}{locked ? t('cell.locked') : t('cell.lock')}
+          {locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}{locked ? t('cell.locked') : t('cell.lock')}
         </Button>
-        <span className="flex items-center gap-1.5 text-xs text-fg-muted"><Flag className="h-3.5 w-3.5" />
+        <span className="ml-1 flex items-center gap-2 text-xs text-fg-muted"><Flag className="h-4 w-4 text-fg-subtle" />
           <FlagPicker value={mark?.flag ?? null} disabled={!canEdit || act.isPending} onPick={(f) => act.mutate(f ? { action: 'flag', flag: f } : { action: 'unflag' })} />
         </span>
       </div>
@@ -110,11 +115,11 @@ function CellComments({ gridId, cellId }: { gridId: string; cellId: string }) {
   const roots = all.filter((c) => !c.parentId);
   return (
     <div>
-      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('comments.title', { n: all.length })}</div>
+      <div className="eyebrow mb-2">{t('comments.title', { n: all.length })}</div>
       {roots.length === 0 && <p className="mb-2 text-xs text-fg-subtle">{t('comments.empty')}</p>}
       <ul className="space-y-2">
         {roots.map((c) => (
-          <li key={c.id} className={cn('rounded-[var(--radius)] border border-border bg-surface-2 px-2.5 py-2', c.resolved && 'opacity-70')}>
+          <li key={c.id} className={cn('rounded-lg border border-border bg-surface-raised px-3 py-2.5', c.resolved && 'opacity-70')}>
             <Comment c={c} mine={c.authorId === me.data?.user.id} onDelete={() => remove.mutate(c.id)} />
             {all.filter((r) => r.parentId === c.id).map((r) => (
               <div key={r.id} className="mt-2 flex gap-1.5 border-t border-border pt-2">
@@ -122,7 +127,7 @@ function CellComments({ gridId, cellId }: { gridId: string; cellId: string }) {
                 <div className="min-w-0 flex-1"><Comment c={r} mine={r.authorId === me.data?.user.id} onDelete={() => remove.mutate(r.id)} /></div>
               </div>
             ))}
-            <div className="mt-1.5 flex gap-3 text-[11px]">
+            <div className="mt-1.5 flex gap-3 text-2xs">
               <button type="button" className="text-fg-muted hover:text-fg" onClick={() => setReplyTo(c.id)}>{t('comments.reply')}</button>
               <button type="button" className="text-fg-muted hover:text-fg" onClick={() => update.mutate({ id: c.id, resolved: !c.resolved })}>
                 {c.resolved ? t('comments.reopen') : t('comments.resolve')}
@@ -133,11 +138,11 @@ function CellComments({ gridId, cellId }: { gridId: string; cellId: string }) {
       </ul>
       <form className="mt-2 space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) add.mutate(); }}>
         {replyTo && (
-          <div className="flex items-center justify-between text-[11px] text-fg-muted">
+          <div className="flex items-center justify-between text-2xs text-fg-muted">
             {t('comments.replying')}<button type="button" className="hover:text-fg" onClick={() => setReplyTo(null)}>{t('common.cancel')}</button>
           </div>
         )}
-        <Textarea value={draft} maxLength={5000} onChange={(e) => setDraft(e.target.value)} placeholder={t('comments.placeholder')} className="min-h-14 text-sm" aria-label={t('comments.placeholder')} />
+        <Textarea value={draft} maxLength={5000} onChange={(e) => setDraft(e.target.value)} placeholder={t('comments.placeholder')} className="min-h-16" aria-label={t('comments.placeholder')} />
         <div className="flex justify-end"><Button type="submit" size="sm" disabled={!draft.trim()} loading={add.isPending}>{t('comments.post')}</Button></div>
       </form>
     </div>
@@ -148,7 +153,7 @@ function Comment({ c, mine, onDelete }: { c: GridCellCommentDTO; mine: boolean; 
   const t = useTranslations('gridP7');
   return (
     <div>
-      <div className="flex items-center gap-2 text-[11px] text-fg-muted">
+      <div className="flex items-center gap-2 text-2xs text-fg-muted">
         <span className="font-medium text-fg">{c.authorName}</span><span>{timeAgo(c.createdAt)}</span>
         {c.resolved && <span className="text-positive">{t('comments.resolved')}</span>}
         {mine && (
@@ -157,7 +162,7 @@ function Comment({ c, mine, onDelete }: { c: GridCellCommentDTO; mine: boolean; 
           </button>
         )}
       </div>
-      <p className="mt-0.5 whitespace-pre-wrap text-[13px]">{c.body}</p>
+      <p className="mt-0.5 whitespace-pre-wrap text-ui">{c.body}</p>
     </div>
   );
 }

@@ -44,13 +44,13 @@ export function LinkDocumentDialog({ doc, open, onOpenChange }: { doc: DocumentD
       <DialogContent title={t('linkTitle')} description={t('linkDescription')} className="w-[min(520px,calc(100vw-32px))]">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Field label={t('matter')} htmlFor="doc-link-matter">
-            <Select id="doc-link-matter" value={matterId} onChange={(e) => setMatterId(e.target.value)}>
+            <Select className="w-full" id="doc-link-matter" value={matterId} onChange={(e) => setMatterId(e.target.value)}>
               <option value="">{t('none')}</option>
               {(Array.isArray(matters.data) ? matters.data : []).map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
             </Select>
           </Field>
           <Field label={t('vaultProject')} htmlFor="doc-link-project" hint={t('vaultProjectHint')}>
-            <Select id="doc-link-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            <Select className="w-full" id="doc-link-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
               <option value="">{t('none')}</option>
               {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>

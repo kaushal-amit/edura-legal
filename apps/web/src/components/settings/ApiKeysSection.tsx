@@ -15,8 +15,9 @@ import {
   Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@/components/ui';
 import { ApiReference } from '@/components/developer/ApiReference';
-import { SecretOnceDialog, fmtDateTime, fmtRelative, td, th } from '@/components/developer/shared';
-import { SectionHeading } from './ProfileMemory';
+import { SecretOnceDialog, fmtDateTime, fmtRelative } from '@/components/developer/shared';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { DialogFooter, SettingsSection, StatusDot } from '@/components/ui';
 
 const KEY = ['api-keys'];
 const EXPIRY = [
@@ -54,8 +55,8 @@ function NewKeyForm({ isAdmin, onCreated }: { isAdmin: boolean; onCreated: (r: A
               <label key={s} className={`flex items-start gap-2 rounded-md border border-border px-2.5 py-2 ${locked ? 'opacity-50' : 'cursor-pointer hover:bg-surface-2'}`}>
                 <Checkbox checked={scopes.includes(s)} disabled={locked} onCheckedChange={(v) => toggle(s, v === true)} aria-label={s} className="mt-0.5" />
                 <span className="min-w-0">
-                  <span className="block font-mono text-[12px]">{s}</span>
-                  <span className="block text-[11.5px] text-fg-muted">{API_SCOPE_LABELS[s]}</span>
+                  <span className="block font-mono text-xs">{s}</span>
+                  <span className="block text-2xs text-fg-muted">{API_SCOPE_LABELS[s]}</span>
                 </span>
               </label>
             );
@@ -70,7 +71,7 @@ function NewKeyForm({ isAdmin, onCreated }: { isAdmin: boolean; onCreated: (r: A
           <Select id="ak-exp" value={days} onChange={(e) => setDays(Number(e.target.value))}>{EXPIRY.map((x) => <option key={x.days} value={x.days}>{t(`expiry.${x.label}`)}</option>)}</Select>
         </Field>
       </div>
-      <p className="text-[12px] text-fg-muted">{t('actsAsYou')}</p>
+      <p className="text-xs text-fg-muted">{t('actsAsYou')}</p>
       <div className="flex justify-end"><Button type="submit" loading={create.isPending} disabled={!name.trim() || !scopes.length}>{t('createKey')}</Button></div>
     </form>
   );
@@ -92,7 +93,7 @@ function KeysTable({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <div className="mb-3 flex justify-end">
+      <div className="mb-4 flex justify-end">
         <Dialog open={open} onOpenChange={setOpen}>
           <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newKey')}</Button>
           {open && (
@@ -105,34 +106,34 @@ function KeysTable({ isAdmin }: { isAdmin: boolean }) {
       {keys.isLoading ? (
         <div className="flex flex-col gap-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11" />)}</div>
       ) : !rows.length ? (
-        <Card><EmptyState icon={<KeyRound className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} /></Card>
+        <Card><EmptyState compact icon={<KeyRound className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} /></Card>
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[760px]">
-            <thead className="border-b border-border"><tr>
-              <th className={th}>{t('colName')}</th><th className={th}>{t('colKey')}</th><th className={th}>{t('colScopes')}</th>
-              {isAdmin && <th className={th}>{t('colCreatedBy')}</th>}<th className={th}>{t('colLastUsed')}</th><th className={th}>{t('colStatus')}</th><th className={th}><span className="sr-only">{t('colActions')}</span></th>
-            </tr></thead>
-            <tbody className="divide-y divide-border">
+        <TableContainer>
+          <Table className="min-w-[760px]">
+            <TableHeader><TableRow>
+              <TableHead>{t('colName')}</TableHead><TableHead>{t('colKey')}</TableHead><TableHead>{t('colScopes')}</TableHead>
+              {isAdmin && <TableHead>{t('colCreatedBy')}</TableHead>}<TableHead>{t('colLastUsed')}</TableHead><TableHead>{t('colStatus')}</TableHead><TableHead><span className="sr-only">{t('colActions')}</span></TableHead>
+            </TableRow></TableHeader>
+            <TableBody>
               {rows.map((k) => (
-                <tr key={k.id} className={k.status !== 'active' ? 'text-fg-muted' : ''}>
-                  <td className={td}><div className="font-medium">{k.name}</div><div className="text-[11px] text-fg-subtle">{t('createdMeta', { date: fmtDateTime(k.createdAt) })} · {k.rateLimitPerMinute}/min</div></td>
-                  <td className={td}><code className="font-mono text-[12px]">{k.prefix}_…</code></td>
-                  <td className={td}><div className="flex max-w-[280px] flex-wrap gap-1">{k.scopes.map((s) => <Badge key={s}>{s}</Badge>)}</div></td>
-                  {isAdmin && <td className={td}>{k.createdBy?.name ?? t('removedMember')}</td>}
-                  <td className={td}>{fmtRelative(k.lastUsedAt)}</td>
-                  <td className={td}>
-                    <Badge tone={STATUS_TONE[k.status]}>{t(`status.${k.status}`)}</Badge>
-                    {k.status === 'active' && k.expiresAt && <div className="mt-0.5 text-[11px] text-fg-subtle">{t('until', { date: fmtDateTime(k.expiresAt) })}</div>}
-                  </td>
-                  <td className={`${td} text-right`}>
-                    {k.status === 'active' && <Button size="sm" variant="ghost" aria-label={t('revokeAria', { name: k.name })} onClick={() => setConfirm(k)}><Trash2 className="h-3.5 w-3.5" />{t('revoke')}</Button>}
-                  </td>
-                </tr>
+                <TableRow key={k.id} className={k.status !== 'active' ? 'text-fg-muted' : ''}>
+                  <TableCell><div className="font-medium">{k.name}</div><div className="text-2xs text-fg-subtle">{t('createdMeta', { date: fmtDateTime(k.createdAt) })} · {k.rateLimitPerMinute}/min</div></TableCell>
+                  <TableCell><code className="font-mono text-xs">{k.prefix}_…</code></TableCell>
+                  <TableCell><div className="flex max-w-[280px] flex-wrap gap-1">{k.scopes.map((s) => <Badge key={s}>{s}</Badge>)}</div></TableCell>
+                  {isAdmin && <TableCell>{k.createdBy?.name ?? t('removedMember')}</TableCell>}
+                  <TableCell>{fmtRelative(k.lastUsedAt)}</TableCell>
+                  <TableCell>
+                    <StatusDot tone={STATUS_TONE[k.status]} label={t(`status.${k.status}`)} />
+                    {k.status === 'active' && k.expiresAt && <div className="mt-0.5 text-2xs text-fg-subtle">{t('until', { date: fmtDateTime(k.expiresAt) })}</div>}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {k.status === 'active' && <Button size="sm" variant="ghost" className="text-negative hover:text-negative" aria-label={t('revokeAria', { name: k.name })} onClick={() => setConfirm(k)}><Trash2 className="h-3.5 w-3.5" />{t('revoke')}</Button>}
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </Card>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       {created && (
@@ -142,10 +143,10 @@ function KeysTable({ isAdmin }: { isAdmin: boolean }) {
       <Dialog open={!!confirm} onOpenChange={(o) => { if (!o) setConfirm(null); }}>
         {confirm && (
           <DialogContent title={t('revokeTitle')} description={t('revokeDescription', { name: confirm.name, prefix: confirm.prefix })}>
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setConfirm(null)}>{t('cancel')}</Button>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setConfirm(null)}>{t('cancel')}</Button>
               <Button variant="danger" loading={revoke.isPending} onClick={() => revoke.mutate(confirm.id)}>{t('revokeKey')}</Button>
-            </div>
+            </DialogFooter>
           </DialogContent>
         )}
       </Dialog>
@@ -160,21 +161,19 @@ export function ApiKeysSection() {
   const isAdmin = role === 'owner' || role === 'admin';
   const [tab, setTab] = useState('keys');
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('title')}
-        description={isAdmin ? t('descriptionAdmin') : t('descriptionMember')}
-      />
+        description={isAdmin ? t('descriptionAdmin') : t('descriptionMember')}>
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="mb-4">
           <TabsTrigger value="keys">{t('tabKeys')}</TabsTrigger>
           <TabsTrigger value="reference">{t('tabReference')}</TabsTrigger>
         </TabsList>
         <TabsContent value="keys" className="focus:outline-none">{tab === 'keys' && (role === 'viewer' || role === 'guest'
-          ? <Card className="p-4 text-[13px] text-fg-muted">{t('membersOnly')}</Card>
+          ? <Card className="p-4 text-ui text-fg-muted">{t('membersOnly')}</Card>
           : <KeysTable isAdmin={isAdmin} />)}</TabsContent>
         <TabsContent value="reference" className="focus:outline-none">{tab === 'reference' && <ApiReference />}</TabsContent>
       </Tabs>
-    </section>
+    </SettingsSection>
   );
 }

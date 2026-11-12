@@ -262,7 +262,23 @@
       "unread": "Non letta",
       "justNow": "adesso",
       "markRead": "Segna come letta",
-      "markItemRead": "Segna \"{title}\" come letta"
+      "markItemRead": "Segna \"{title}\" come letta",
+      "viewAll": "Vedi tutte le notifiche"
+    },
+    "search": "Cerca",
+    "help": "Guida",
+    "theme": "Tema",
+    "themeLight": "Chiaro",
+    "themeDark": "Scuro",
+    "themeSystem": "Sistema",
+    "languageDefault": "Predefinita dello spazio di lavoro",
+    "demoModeShort": "Modalità demo",
+    "groups": {
+      "work": "Lavoro",
+      "practice": "Pratica",
+      "automate": "Automatizza",
+      "monitor": "Monitora",
+      "admin": "Amministrazione"
     }
   },
   "assist": {
@@ -327,7 +343,31 @@
     "wordWithCitations": "Word (.docx) con citazioni",
     "wordWithoutCitations": "Word (.docx) senza citazioni",
     "writing": "Scrittura in corso…",
-    "thinking": "Elaborazione…"
+    "thinking": "Elaborazione…",
+    "thread": {
+      "sources": "Fonti",
+      "allSources": "Tutte le fonti usate in questa conversazione",
+      "share": "Condividi",
+      "exportLatest": "Esporta l'ultima risposta (.docx)",
+      "rename": "Rinomina",
+      "deleteThread": "Elimina conversazione",
+      "viewOnly": "Sola lettura",
+      "sharedWithYou": "Condiviso con te",
+      "shared": "Condiviso",
+      "newThread": "Nuova conversazione",
+      "notFound": "Conversazione non trovata",
+      "noAccess": "Non hai accesso a questa conversazione",
+      "loadFailed": "Impossibile caricare questa conversazione",
+      "goneBody": "Potrebbe essere stata eliminata o non essere stata condivisa con te.",
+      "startTitle": "Inizia la conversazione",
+      "startBody": "Fai una domanda, chiedi una bozza o descrivi un'attività. Scegli le fonti per basare la risposta sui tuoi documenti o sul diritto pubblico.",
+      "startBodyReadOnly": "Questa conversazione non contiene ancora messaggi.",
+      "followUp": "Fai una domanda di approfondimento…",
+      "scrollToLatest": "Vai al più recente",
+      "disclaimer": "Verifica le citazioni prima di fare affidamento su una risposta. Edura non fornisce consulenza legale.",
+      "viewOnlyAccess": "Hai accesso in sola lettura a questa conversazione.",
+      "loading": "Caricamento della conversazione"
+    }
   },
   "vault": {
     "title": "Archivio sicuro",
@@ -630,6 +670,18 @@
       "saveTemplateDescription": "Vengono salvate fasi e attività; le scadenze diventano giorni a partire dall'inizio della pratica. Gli assegnatari non vengono salvati.",
       "templateName": "Nome del modello",
       "saveTemplate": "Salva modello"
+    },
+    "cols": {
+      "matter": "Pratica",
+      "progress": "Avanzamento",
+      "updated": "Aggiornato"
+    },
+    "list": {
+      "tabTasks": "Le mie attività",
+      "noClient": "Nessun cliente",
+      "tasksDone": "{done}/{total} completate",
+      "overdueN": "{n} in ritardo",
+      "inReviewN": "{n} in revisione"
     }
   },
   "contracts": {
@@ -652,6 +704,7 @@
     "colStatus": "Stato",
     "colFindings": "Rilievi",
     "colUpdated": "Aggiornato",
+    "colRisk": "Rischio",
     "noMatches": "Nessun contratto corrisponde a questi filtri.",
     "shared": {
       "labels": {
@@ -933,7 +986,16 @@
       "security": "Sicurezza",
       "api-keys": "Chiavi API",
       "webhooks": "Webhook"
-    }
+    },
+    "groups": {
+      "account": "Account",
+      "workspace": "Spazio di lavoro",
+      "security": "Sicurezza e conformità",
+      "integrations": "Integrazioni e API",
+      "ai": "IA e dati"
+    },
+    "filter": "Filtra impostazioni",
+    "noMatches": "Nessuna impostazione corrisponde al filtro."
   },
   "language": {
     "title": "Lingua",
@@ -1352,7 +1414,8 @@
         "title": "Vai a",
         "translate": "Traduci un testo o un documento",
         "styles": "Stili di scrittura",
-        "help": "Guida"
+        "help": "Guida",
+        "scan": "Scansiona un documento"
       },
       "groups": {
         "thread": "Conversazioni",
@@ -1975,7 +2038,9 @@
     "testQueued": "Email di prova in coda. Viene inviata dal worker in background.",
     "testLogged": "Email di prova solo archiviata: il trasporto è \"log\", quindi non viene consegnato nulla.",
     "bannerTitle": "Le email non vengono inviate.",
-    "bannerBody": "Le email di attività, revisione, condivisione, accettazione ed esportazione vengono solo archiviate. Imposti EMAIL_TRANSPORT=smtp (con SMTP_URL) o postmark sul server per consegnarle."
+    "bannerBody": "Le email di attività, revisione, condivisione, accettazione ed esportazione vengono solo archiviate. Imposti EMAIL_TRANSPORT=smtp (con SMTP_URL) o postmark sul server per consegnarle.",
+    "pillLabel": "Email disattivata",
+    "openSettings": "Apri le impostazioni email"
   },
   "costP8": {
     "byMatter": "Costo per pratica",
@@ -5323,7 +5388,10 @@
       }
     },
     "suggestedWorkflows": "Flussi di lavoro suggeriti",
-    "browseAll": "Sfoglia tutti"
+    "browseAll": "Sfoglia tutti",
+    "continue": "Riprendi da dove avevi lasciato",
+    "recentThreads": "Conversazioni recenti",
+    "nothingYet": "Ancora niente."
   },
   "documents": {
     "title": "Documenti",
@@ -5374,7 +5442,12 @@
       "wordWithoutComments": "Word senza commenti",
       "confirmDelete": "Eliminare \"{title}\" per tutti? L'operazione non può essere annullata.",
       "deleteDocument": "Elimina documento"
-    }
+    },
+    "colTitle": "Titolo",
+    "colMatter": "Pratica",
+    "colProject": "Progetto",
+    "colOwner": "Proprietario",
+    "colUpdated": "Aggiornato"
   },
   "auth": {
     "layout": {
@@ -5727,7 +5800,15 @@
       "sourcesCount": "{count, plural, one {# fonte} other {# fonti}}",
       "factsCount": "{count, plural, one {# fatto} other {# fatti}}",
       "openCount": "{count} aperte",
-      "updated": "Aggiornata il {date}"
+      "updated": "Aggiornata il {date}",
+      "cols": {
+        "name": "Cronologia",
+        "status": "Stato",
+        "sources": "Fonti",
+        "facts": "Fatti",
+        "attention": "Da verificare",
+        "updated": "Aggiornato"
+      }
     },
     "detail": {
       "extractionFailed": "Estrazione non riuscita",
@@ -6908,5 +6989,33 @@
     "preparing": "Preparazione della pagina {done} di {total}…",
     "reading": "{count, plural, one {Lettura di # pagina…} other {Lettura di # pagine…}}",
     "saveScan": "Salva scansione"
+  },
+  "ui": {
+    "more": "Altro",
+    "moreActions": "Altre azioni",
+    "close": "Chiudi",
+    "dismiss": "Ignora",
+    "retry": "Riprova",
+    "errorTitle": "Si è verificato un errore",
+    "breadcrumb": "Percorso di navigazione"
+  },
+  "composer": {
+    "add": "Aggiungi fonti, file e altro",
+    "settings": "Impostazioni della risposta"
+  },
+  "vaultP9": {
+    "projectCount": "{count, plural, one {# progetto} other {# progetti}}",
+    "cols": {
+      "name": "Nome",
+      "status": "Stato",
+      "files": "File",
+      "size": "Dimensione",
+      "updated": "Aggiornato"
+    },
+    "status": {
+      "ready": "Pronto",
+      "processing": "{count} in elaborazione",
+      "empty": "Nessun file"
+    }
   }
 }

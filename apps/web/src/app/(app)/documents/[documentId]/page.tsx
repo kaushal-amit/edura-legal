@@ -58,7 +58,7 @@ export default function DocumentPage() {
             <Input
               value={title} onChange={(e) => setTitle(e.target.value)} onBlur={commitTitle}
               onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setTitle(d.title); (e.target as HTMLInputElement).blur(); } }}
-              maxLength={300} aria-label={t('documentTitle')} className="h-8 border-transparent bg-transparent px-1 font-display text-lg hover:border-border"
+              maxLength={300} aria-label={t('documentTitle')} className="h-8 truncate border-transparent bg-transparent px-1 font-display text-lg hover:border-border"
             />
           ) : <h1 className="truncate px-1 font-display text-lg">{d.title}</h1>}
           <div className="flex flex-wrap gap-x-3 px-1 text-xs text-fg-muted">
@@ -67,7 +67,7 @@ export default function DocumentPage() {
             <span>{t('owner', { name: d.ownerName })}</span>
           </div>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { window.location.href = api.url(`/documents/${d.id}/export`); }}>
+        <Button variant="secondary" size="sm" onClick={() => { window.location.href = api.url(`/documents/${d.id}/export`); }}>
           <Download className="h-3.5 w-3.5" /> {t('word')}
         </Button>
         {canManage && <Button size="sm" onClick={() => setShareOpen(true)}><Share2 className="h-3.5 w-3.5" /> {t('share')}</Button>}

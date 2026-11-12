@@ -262,7 +262,23 @@
       "unread": "Ungelesen",
       "justNow": "gerade eben",
       "markRead": "Als gelesen markieren",
-      "markItemRead": "„{title}“ als gelesen markieren"
+      "markItemRead": "„{title}“ als gelesen markieren",
+      "viewAll": "Alle Benachrichtigungen anzeigen"
+    },
+    "search": "Suchen",
+    "help": "Hilfe",
+    "theme": "Design",
+    "themeLight": "Hell",
+    "themeDark": "Dunkel",
+    "themeSystem": "System",
+    "languageDefault": "Standard des Workspace",
+    "demoModeShort": "Demomodus",
+    "groups": {
+      "work": "Arbeit",
+      "practice": "Mandate",
+      "automate": "Automatisieren",
+      "monitor": "Beobachten",
+      "admin": "Verwaltung"
     }
   },
   "assist": {
@@ -327,7 +343,31 @@
     "wordWithCitations": "Word (.docx) mit Quellenangaben",
     "wordWithoutCitations": "Word (.docx) ohne Quellenangaben",
     "writing": "Schreibt…",
-    "thinking": "Denkt nach…"
+    "thinking": "Denkt nach…",
+    "thread": {
+      "sources": "Quellen",
+      "allSources": "Alle in diesem Thread verwendeten Quellen",
+      "share": "Teilen",
+      "exportLatest": "Letzte Antwort exportieren (.docx)",
+      "rename": "Umbenennen",
+      "deleteThread": "Thread löschen",
+      "viewOnly": "Nur lesen",
+      "sharedWithYou": "Mit Ihnen geteilt",
+      "shared": "Geteilt",
+      "newThread": "Neuer Thread",
+      "notFound": "Thread nicht gefunden",
+      "noAccess": "Sie haben keinen Zugriff auf diesen Thread",
+      "loadFailed": "Dieser Thread konnte nicht geladen werden",
+      "goneBody": "Möglicherweise wurde er gelöscht oder nicht mit Ihnen geteilt.",
+      "startTitle": "Unterhaltung beginnen",
+      "startBody": "Stellen Sie eine Frage, fordern Sie einen Entwurf an oder beschreiben Sie eine Aufgabe. Wählen Sie Quellen, damit die Antwort auf Ihren Dokumenten oder dem geltenden Recht beruht.",
+      "startBodyReadOnly": "In diesem Thread gibt es noch keine Nachrichten.",
+      "followUp": "Folgefrage stellen…",
+      "scrollToLatest": "Zum Neuesten scrollen",
+      "disclaimer": "Prüfen Sie die Zitate, bevor Sie sich auf eine Antwort verlassen. Edura erteilt keine Rechtsberatung.",
+      "viewOnlyAccess": "Sie haben für diesen Thread nur Lesezugriff.",
+      "loading": "Thread wird geladen"
+    }
   },
   "vault": {
     "title": "Tresor",
@@ -630,6 +670,18 @@
       "saveTemplateDescription": "Phasen und Aufgaben werden gespeichert; Fälligkeitsdaten werden zu Tagen ab Mandatsbeginn. Zuweisungen werden nicht gespeichert.",
       "templateName": "Name der Vorlage",
       "saveTemplate": "Vorlage speichern"
+    },
+    "cols": {
+      "matter": "Mandat",
+      "progress": "Fortschritt",
+      "updated": "Aktualisiert"
+    },
+    "list": {
+      "tabTasks": "Meine Aufgaben",
+      "noClient": "Kein Mandant",
+      "tasksDone": "{done}/{total} erledigt",
+      "overdueN": "{n} überfällig",
+      "inReviewN": "{n} in Prüfung"
     }
   },
   "contracts": {
@@ -652,6 +704,7 @@
     "colStatus": "Status",
     "colFindings": "Befunde",
     "colUpdated": "Aktualisiert",
+    "colRisk": "Risiko",
     "noMatches": "Keine Verträge entsprechen diesen Filtern.",
     "shared": {
       "labels": {
@@ -933,7 +986,16 @@
       "security": "Sicherheit",
       "api-keys": "API-Schlüssel",
       "webhooks": "Webhooks"
-    }
+    },
+    "groups": {
+      "account": "Konto",
+      "workspace": "Workspace",
+      "security": "Sicherheit & Compliance",
+      "integrations": "Integrationen & API",
+      "ai": "KI & Daten"
+    },
+    "filter": "Einstellungen filtern",
+    "noMatches": "Keine Einstellung passt zu Ihrem Filter."
   },
   "language": {
     "title": "Sprache",
@@ -1352,7 +1414,8 @@
         "title": "Gehe zu",
         "translate": "Text oder Dokument übersetzen",
         "styles": "Schreibstile",
-        "help": "Hilfeleitfaden"
+        "help": "Hilfeleitfaden",
+        "scan": "Dokument scannen"
       },
       "groups": {
         "thread": "Threads",
@@ -1975,7 +2038,9 @@
     "testQueued": "Test-E-Mail eingereiht. Sie wird vom Hintergrund-Worker gesendet.",
     "testLogged": "Test-E-Mail nur gespeichert: Der Transport ist „log“, daher wird nichts zugestellt.",
     "bannerTitle": "E-Mails werden nicht gesendet.",
-    "bannerBody": "E-Mails zu Aufgaben, Prüfungen, Freigaben, Eingängen und Exporten werden nur gespeichert. Setzen Sie auf dem Server EMAIL_TRANSPORT=smtp (mit SMTP_URL) oder postmark, um sie zuzustellen."
+    "bannerBody": "E-Mails zu Aufgaben, Prüfungen, Freigaben, Eingängen und Exporten werden nur gespeichert. Setzen Sie auf dem Server EMAIL_TRANSPORT=smtp (mit SMTP_URL) oder postmark, um sie zuzustellen.",
+    "pillLabel": "E-Mail aus",
+    "openSettings": "E-Mail-Einstellungen öffnen"
   },
   "costP8": {
     "byMatter": "Kosten nach Mandat",
@@ -5323,7 +5388,10 @@
       }
     },
     "suggestedWorkflows": "Empfohlene Workflows",
-    "browseAll": "Alle durchsuchen"
+    "browseAll": "Alle durchsuchen",
+    "continue": "Dort weitermachen, wo Sie aufgehört haben",
+    "recentThreads": "Letzte Threads",
+    "nothingYet": "Noch nichts vorhanden."
   },
   "documents": {
     "title": "Dokumente",
@@ -5374,7 +5442,12 @@
       "wordWithoutComments": "Word ohne Kommentare",
       "confirmDelete": "„{title}“ für alle löschen? Dies kann nicht rückgängig gemacht werden.",
       "deleteDocument": "Dokument löschen"
-    }
+    },
+    "colTitle": "Titel",
+    "colMatter": "Mandat",
+    "colProject": "Projekt",
+    "colOwner": "Inhaber",
+    "colUpdated": "Aktualisiert"
   },
   "auth": {
     "layout": {
@@ -5727,7 +5800,15 @@
       "sourcesCount": "{count, plural, one {# Quelle} other {# Quellen}}",
       "factsCount": "{count, plural, one {# Fakt} other {# Fakten}}",
       "openCount": "{count} offen",
-      "updated": "Aktualisiert {date}"
+      "updated": "Aktualisiert {date}",
+      "cols": {
+        "name": "Chronologie",
+        "status": "Status",
+        "sources": "Quellen",
+        "facts": "Fakten",
+        "attention": "Handlungsbedarf",
+        "updated": "Aktualisiert"
+      }
     },
     "detail": {
       "extractionFailed": "Extraktion fehlgeschlagen",
@@ -6908,5 +6989,33 @@
     "preparing": "Seite {done} von {total} wird vorbereitet…",
     "reading": "{count, plural, one {# Seite wird gelesen…} other {# Seiten werden gelesen…}}",
     "saveScan": "Scan speichern"
+  },
+  "ui": {
+    "more": "Mehr",
+    "moreActions": "Weitere Aktionen",
+    "close": "Schließen",
+    "dismiss": "Ausblenden",
+    "retry": "Erneut versuchen",
+    "errorTitle": "Etwas ist schiefgelaufen",
+    "breadcrumb": "Navigationspfad"
+  },
+  "composer": {
+    "add": "Quellen, Dateien und mehr hinzufügen",
+    "settings": "Antworteinstellungen"
+  },
+  "vaultP9": {
+    "projectCount": "{count, plural, one {# Projekt} other {# Projekte}}",
+    "cols": {
+      "name": "Name",
+      "status": "Status",
+      "files": "Dateien",
+      "size": "Größe",
+      "updated": "Aktualisiert"
+    },
+    "status": {
+      "ready": "Bereit",
+      "processing": "{count} in Verarbeitung",
+      "empty": "Noch keine Dateien"
+    }
   }
 }

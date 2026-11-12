@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Check, Copy, EyeOff, FileText, Mail, Save, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { FileDTO, ProjectDTO, WatchEmailDraftDTO, WatchItemDetailDTO, WatchItemDTO } from '@edura/shared';
-import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
+import { Badge, Button, Dialog, DialogContent, DialogFooter, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe, useProjects } from '@/lib/hooks';
 import { RelevanceChip, errMsg, shortDate } from './shared';
@@ -47,22 +47,22 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
   return (
     <article aria-label={t('itemDetail')} className="flex min-h-0 flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-[11px] text-fg-subtle">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle">
           <RelevanceChip relevance={row.relevance} />
-          <Badge>{row.item.feedName}</Badge>
-          {row.item.jurisdiction && <Badge>{row.item.jurisdiction}</Badge>}
+          <Badge variant="outline">{row.item.feedName}</Badge>
+          {row.item.jurisdiction && <Badge variant="outline">{row.item.jurisdiction}</Badge>}
           <span className="tabular-nums">{t('published', { date: shortDate(row.item.publishedAt) })}</span>
         </div>
-        <button type="button" onClick={onClose} aria-label={t('closeItem')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg xl:hidden">
+        <button type="button" onClick={onClose} aria-label={t('closeItem')} className="rounded-md p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] xl:hidden">
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <h2 className="font-display text-[22px] leading-tight">{row.item.title}</h2>
+      <h2 className="font-display text-xl leading-snug">{row.item.title}</h2>
 
-      <section className="rounded-md border border-border bg-surface-2/50 p-3">
-        <h3 className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('whyMatched', { profile: row.profileName })}</h3>
-        <p className="text-[13px] leading-relaxed text-fg-muted">{row.rationale || t('noReason')}</p>
+      <section className="rounded-lg border border-border bg-surface-raised p-3.5">
+        <h3 className="mb-1 eyebrow">{t('whyMatched', { profile: row.profileName })}</h3>
+        <p className="text-ui leading-relaxed text-fg-muted">{row.rationale || t('noReason')}</p>
       </section>
 
       <GapAnalysis matchId={row.matchId} canRun={canAct} />{/* Phase 8 - H */}
@@ -71,19 +71,19 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
         href={row.item.url}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
+        className="inline-flex w-fit items-center gap-1.5 text-ui font-medium text-accent hover:underline"
       >
         {t('openSource')}
         <span aria-hidden>↗</span>
       </a>
 
-      {row.item.summary && <p className="text-[13.5px] leading-relaxed">{row.item.summary}</p>}
+      {row.item.summary && <p className="text-ui leading-relaxed">{row.item.summary}</p>}
 
       {detail.isLoading && <div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div>}
       {detail.data?.content && detail.data.content !== row.item.summary && (
-        <details className="group rounded-md border border-border">
-          <summary className="cursor-pointer select-none px-3 py-2 text-[12.5px] font-medium text-fg-muted hover:text-fg">{t('fullText')}</summary>
-          <div className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2.5 text-[12.5px] leading-relaxed text-fg-muted">
+        <details className="group rounded-lg border border-border">
+          <summary className="cursor-pointer select-none px-3 py-2 text-ui font-medium text-fg-muted hover:text-fg">{t('fullText')}</summary>
+          <div className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2.5 text-ui leading-relaxed text-fg-muted">
             {detail.data.content}
           </div>
         </details>
@@ -151,7 +151,7 @@ function SaveToVaultDialog({ open, onOpenChange, item, onSaved }: {
       <DialogContent title={t('saveToVault')} description={t('saveDesc')}>
         {projects.isLoading && <Skeleton className="h-9 w-full" />}
         {projects.data && writable.length === 0 && (
-          <p className="text-sm text-fg-muted">{t('needEditAccess')}</p>
+          <p className="text-ui text-fg-muted">{t('needEditAccess')}</p>
         )}
         {writable.length > 0 && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (projectId) save.mutate(); }}>
@@ -160,10 +160,10 @@ function SaveToVaultDialog({ open, onOpenChange, item, onSaved }: {
                 {writable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="ghost" type="button" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
-              <Button type="submit" loading={save.isPending} disabled={!projectId}><FileText className="h-3.5 w-3.5" />{t('save')}</Button>
-            </div>
+              <Button type="submit" loading={save.isPending} disabled={!projectId}><FileText className="h-3.5 w-3.5" aria-hidden />{t('save')}</Button>
+            </DialogFooter>
           </form>
         )}
       </DialogContent>
@@ -218,7 +218,7 @@ function DraftEmailDialog({ open, onOpenChange, item }: { open: boolean; onOpenC
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={() => generate.mutate()} loading={generate.isPending}>{t('regenerate')}</Button>
               <Button variant="secondary" size="sm" onClick={copy}><Copy className="h-3.5 w-3.5" />{t('copy')}</Button>
-              <Button variant="outline" size="sm" onClick={() => saveToLibrary.mutate()} loading={saveToLibrary.isPending}>
+              <Button variant="secondary" size="sm" onClick={() => saveToLibrary.mutate()} loading={saveToLibrary.isPending}>
                 <Archive className="h-3.5 w-3.5" />{t('saveToLibrary')}
               </Button>
             </div>

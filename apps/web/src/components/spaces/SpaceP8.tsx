@@ -49,7 +49,7 @@ export function SpaceAnalyticsTab({ space }: { space: SpaceDetailDTO }) {
               title={t('dayTip', { date: fmtDate(d.date), events: d.events, users: d.users })} />
           ))}
         </div>
-        <div className="mt-1 flex justify-between text-[11px] text-fg-subtle">
+        <div className="mt-1 flex justify-between text-2xs text-fg-subtle">
           <span>{a.activity[0] ? fmtDate(a.activity[0].date) : ''}</span>
           <span>{a.activity.length ? fmtDate(a.activity[a.activity.length - 1]!.date) : ''}</span>
         </div>
@@ -58,7 +58,7 @@ export function SpaceAnalyticsTab({ space }: { space: SpaceDetailDTO }) {
         <Card className="p-4">
           <h3 className="mb-2 text-xs font-medium text-fg-muted">{t('topUsers')}</h3>
           {a.activeUsers.length === 0 ? <p className="text-xs text-fg-subtle">{t('noActivity')}</p> : (
-            <ul className="divide-y divide-border text-[13px]">
+            <ul className="divide-y divide-border text-ui">
               {a.activeUsers.slice(0, 10).map((u) => (
                 <li key={u.user.id} className="flex items-center gap-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate">{u.user.name}</span>
@@ -72,12 +72,12 @@ export function SpaceAnalyticsTab({ space }: { space: SpaceDetailDTO }) {
         <Card className="p-4">
           <h3 className="mb-2 text-xs font-medium text-fg-muted">{t('recentRuns')}</h3>
           {a.runs.recent.length === 0 ? <p className="text-xs text-fg-subtle">{t('noRuns')}</p> : (
-            <ul className="divide-y divide-border text-[13px]">
+            <ul className="divide-y divide-border text-ui">
               {a.runs.recent.map((r) => (
                 <li key={r.id} className="flex items-center gap-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate" title={r.task}>{r.task}</span>
                   <Badge>{r.status}</Badge>
-                  <span className="text-[11px] text-fg-subtle">{fmtDate(r.createdAt)}</span>
+                  <span className="text-2xs text-fg-subtle">{fmtDate(r.createdAt)}</span>
                 </li>
               ))}
             </ul>
@@ -131,7 +131,7 @@ export function SpaceGuestGroupsCard({ space }: { space: SpaceDetailDTO }) {
       <div className="mb-1 flex items-center gap-2"><UsersRound className="h-4 w-4 text-fg-subtle" /><h3 className="text-sm font-medium">{t('heading')}</h3></div>
       <p className="mb-3 text-xs text-fg-muted">{t('intro')}</p>
       {links.isLoading ? <Skeleton className="h-10" /> : rows.length === 0 ? <p className="mb-3 text-xs text-fg-subtle">{t('none')}</p> : (
-        <ul className="mb-3 divide-y divide-border rounded-md border border-border text-[13px]">
+        <ul className="mb-3 divide-y divide-border rounded-md border border-border text-ui">
           {rows.map((l) => (
             <li key={l.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
               <span className="min-w-0 flex-1 truncate">{l.groupName}</span>

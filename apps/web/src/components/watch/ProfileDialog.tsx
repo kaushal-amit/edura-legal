@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { WatchDigest, WatchFeedDTO, WatchProfileDTO } from '@edura/shared';
-import { Button, Checkbox, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
+import { Button, Checkbox, Dialog, DialogContent, DialogFooter, Field, Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useProjects } from '@/lib/hooks'; // Phase 8 - H
 import { errMsg } from './shared';
@@ -74,19 +74,19 @@ export function ProfileDialog({ open, onOpenChange, profile, feeds, onSaved }: {
             <Textarea id="watch-profile-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
           </Field>
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs font-medium text-fg-muted">{t('feeds')}</legend>
-            {feeds.length === 0 && <p className="text-sm text-fg-subtle">{t('noFeeds')}</p>}
+            <legend className="eyebrow mb-1">{t('feeds')}</legend>
+            {feeds.length === 0 && <p className="text-ui text-fg-subtle">{t('noFeeds')}</p>}
             {feeds.map((f) => {
               const checked = feedIds.includes(f.id);
               return (
-                <label key={f.id} className="flex cursor-pointer items-start gap-2.5 rounded-md border border-border px-3 py-2 hover:bg-surface-2/60">
+                <label key={f.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border px-3 py-2 transition-colors hover:bg-surface-2">
                   <Checkbox
                     checked={checked}
                     onCheckedChange={(v) => setFeedIds((cur) => (v === true ? [...cur, f.id] : cur.filter((x) => x !== f.id)))}
                     className="mt-0.5"
                     aria-label={f.name}
                   />
-                  <span className="min-w-0 text-[13px]">
+                  <span className="min-w-0 text-ui">
                     <span className="block truncate font-medium">{f.name}</span>
                     <span className="text-xs text-fg-subtle">{f.jurisdiction || t('customFeed')} · {f.kind.replace('_', ' ')}</span>
                   </span>
@@ -97,12 +97,12 @@ export function ProfileDialog({ open, onOpenChange, profile, feeds, onSaved }: {
           </fieldset>
           {/* Phase 8 - H: projects searched for gap findings on relevant items */}
           <fieldset className="flex flex-col gap-2">
-            <legend className="mb-1 text-xs font-medium text-fg-muted">{t('gapProjects')}</legend>
+            <legend className="eyebrow mb-1">{t('gapProjects')}</legend>
             <p className="text-xs text-fg-subtle">{t('gapHint')}</p>
             {(projects.data ?? []).length === 0 && <p className="text-xs text-fg-subtle">{t('noProjects')}</p>}
             <div className="max-h-36 overflow-auto">
               {(projects.data ?? []).map((p) => (
-                <label key={p.id} className="flex cursor-pointer items-center gap-2.5 px-1 py-1 text-[13px]">
+                <label key={p.id} className="flex cursor-pointer items-center gap-2.5 px-1 py-1 text-ui">
                   <Checkbox checked={gapProjectIds.includes(p.id)} aria-label={p.name}
                     onCheckedChange={(v) => setGapProjectIds((cur) => (v === true ? [...cur, p.id] : cur.filter((x) => x !== p.id)))} />
                   <span className="truncate">{p.name}</span>
@@ -115,10 +115,10 @@ export function ProfileDialog({ open, onOpenChange, profile, feeds, onSaved }: {
               {DIGESTS.map((d) => <option key={d} value={d}>{t('digestLabel.' + d)}</option>)}
             </Select>
           </Field>
-          <div className="mt-1 flex justify-end gap-2">
+          <DialogFooter className="mt-1">
             <Button variant="ghost" type="button" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
             <Button type="submit" disabled={!valid} loading={save.isPending}>{profile ? t('saveChanges') : t('createProfile')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

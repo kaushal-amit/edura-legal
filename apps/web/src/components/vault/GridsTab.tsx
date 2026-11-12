@@ -1,19 +1,26 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { MoreHorizontal, Plus, Table2, Trash2 } from 'lucide-react';
+import { Plus, Table2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { GridSummaryDTO } from '@edura/shared';
-import { Button, Card, EmptyState } from '@/components/ui';
+import {
+  Button, EmptyState, ErrorState, OverflowActions, SkeletonRows,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { NewGridDialog } from '@/components/grid/NewGridDialog';
-import { ErrorNote, Menu, MenuItem, Skeleton, errMsg, timeAgo } from './shared';
+import { errMsg, timeAgo } from './shared';
 
 export function GridsTab({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const t = useTranslations('vault.grids');
+  const tc = useTranslations('gridP7.home.cols');
+  const tu = useTranslations('ui');
   const qc = useQueryClient();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const grids = useQuery({ queryKey: ['grids', projectId], queryFn: () => api.get<GridSummaryDTO[]>(`/projects/${projectId}/grids`) });
   const remove = useMutation({
@@ -23,57 +30,63 @@ export function GridsTab({ projectId, canEdit }: { projectId: string; canEdit: b
   });
 
   return (
-    <div className="px-8 py-5">
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-fg-muted">{t('intro')}</p>
-        {canEdit && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newGrid')}</Button>}
+    <div className="flex-1 px-4 py-5 sm:px-8">
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <p className="min-w-0 text-ui text-fg-muted">{t('intro')}</p>
+        {canEdit && <Button className="shrink-0" onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newGrid')}</Button>}
       </div>
 
       {grids.isLoading ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
-        </div>
+        <TableContainer><SkeletonRows rows={3} /></TableContainer>
       ) : grids.isError ? (
-        <ErrorNote error={grids.error} onRetry={() => grids.refetch()} />
+        <ErrorState description={errMsg(grids.error)} onRetry={() => grids.refetch()} />
       ) : !grids.data?.length ? (
         <EmptyState
-          icon={<Table2 className="h-8 w-8" />}
+          icon={<Table2 />}
           title={t('emptyTitle')}
           description={t('emptyDescription')}
           action={canEdit && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newGrid')}</Button>}
         />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-4">
-          {grids.data.map((g) => (
-            <Card key={g.id} className="relative transition-colors hover:border-border-strong">
-              <Link href={`/vault/${projectId}/grids/${g.id}`} className="block rounded-lg p-4">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent"><Table2 className="h-4 w-4" /></div>
-                  <div className="min-w-0 pr-7">
-                    <div className="truncate font-medium">{g.name}</div>
-                    <div className="text-xs text-fg-subtle">{t('stats', { rows: g.rowCount, columns: g.columnCount })}</div>
-                  </div>
-                </div>
-                <div className="mt-3 text-xs text-fg-subtle">{t('updated', { time: timeAgo(g.updatedAt) })}</div>
-              </Link>
-              {canEdit && (
-                <div className="absolute right-2 top-2">
-                  <Menu
-                    trigger={
-                      <button type="button" aria-label={t('actionsFor', { name: g.name })} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </button>
-                    }
-                  >
-                    <MenuItem icon={<Trash2 />} danger onSelect={() => { if (window.confirm(t('confirmDelete', { name: g.name }))) remove.mutate(g.id); }}>
-                      {t('deleteGrid')}
-                    </MenuItem>
-                  </Menu>
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
+        <TableContainer>
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">{tc('name')}</TableHead>
+                <TableHead numeric className="hidden w-48 sm:table-cell">{tc('size')}</TableHead>
+                <TableHead className="w-36 text-right">{tc('updated')}</TableHead>
+                <TableHead className="w-12"><span className="sr-only">{tu('moreActions')}</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {grids.data.map((g) => (
+                <TableRow key={g.id} interactive onClick={() => router.push(`/vault/${projectId}/grids/${g.id}`)}>
+                  <TableCell className="pl-4">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Table2 className="h-4 w-4 shrink-0 text-fg-subtle" />
+                      <Link href={`/vault/${projectId}/grids/${g.id}`} onClick={(e) => e.stopPropagation()} title={g.name}
+                        className="truncate font-medium text-fg hover:underline hover:underline-offset-2">
+                        {g.name}
+                      </Link>
+                    </div>
+                  </TableCell>
+                  <TableCell numeric className="hidden text-xs text-fg-muted sm:table-cell">{t('stats', { rows: g.rowCount, columns: g.columnCount })}</TableCell>
+                  <TableCell className="truncate text-right text-xs text-fg-subtle">{timeAgo(g.updatedAt)}</TableCell>
+                  <TableCell className="pr-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    <OverflowActions
+                      size="icon-sm"
+                      label={t('actionsFor', { name: g.name })}
+                      actions={[{
+                        id: 'delete', label: t('deleteGrid'), icon: <Trash2 />, danger: true, hidden: !canEdit,
+                        onSelect: () => { if (window.confirm(t('confirmDelete', { name: g.name }))) remove.mutate(g.id); },
+                      }]}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       <NewGridDialog projectId={projectId} open={open} onOpenChange={setOpen} />
     </div>

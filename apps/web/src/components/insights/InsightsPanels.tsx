@@ -9,10 +9,13 @@ import {
   DEFAULT_ROI_SETTINGS, type InsightFeature, type InsightsAskDTO, type InsightsGroupRowDTO, type InsightsOverviewDTO,
   type InsightsUserRowDTO, type RoiSettings,
 } from '@edura/shared';
-import { Badge, Button, Card, EmptyState, Field, Input, Skeleton, Textarea } from '@/components/ui';
+import {
+  Badge, Button, Card, EmptyState, Field, Input, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea,
+} from '@/components/ui';
+import { MetricCard, SectionTitle } from './metrics';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
+import { appLocale, cn } from '@/lib/utils';
 import { axisTick, compact, dayLabel, money, SERIES_COLORS, tooltipStyle } from './chart';
 
 // ───────── KPI tiles ─────────
@@ -21,55 +24,49 @@ export function KpiTiles({ overview }: { overview: InsightsOverviewDTO }) {
   const tn = useTranslations('insights.panels');
   const k = overview.kpis;
   const tiles: { label: string; value: string; exact?: string; hint?: string }[] = [
-    { label: tn('activeToday'), value: compact.format(k.dau), exact: k.dau.toLocaleString(), hint: tn('activeHint', { wau: k.wau, mau: k.mau }) },
-    { label: tn('activeInPeriod'), value: compact.format(k.activeUsers), exact: k.activeUsers.toLocaleString(), hint: tn('dayWindow', { days: overview.days }) },
-    { label: tn('featureActions'), value: compact.format(k.featureActions), exact: k.featureActions.toLocaleString(), hint: tn('featureActionsHint') },
-    { label: tn('llmCalls'), value: compact.format(k.llmCalls), exact: k.llmCalls.toLocaleString(), hint: tn('tokens', { count: compact.format(k.inputTokens + k.outputTokens) }) },
+    { label: tn('activeToday'), value: compact.format(k.dau), exact: k.dau.toLocaleString(appLocale()), hint: tn('activeHint', { wau: k.wau, mau: k.mau }) },
+    { label: tn('activeInPeriod'), value: compact.format(k.activeUsers), exact: k.activeUsers.toLocaleString(appLocale()), hint: tn('dayWindow', { days: overview.days }) },
+    { label: tn('featureActions'), value: compact.format(k.featureActions), exact: k.featureActions.toLocaleString(appLocale()), hint: tn('featureActionsHint') },
+    { label: tn('llmCalls'), value: compact.format(k.llmCalls), exact: k.llmCalls.toLocaleString(appLocale()), hint: tn('tokens', { count: compact.format(k.inputTokens + k.outputTokens) }) },
     { label: tn('estimatedCost'), value: money(k.estimatedCost), hint: tn('listPriceEstimate') },
-    { label: tn('hoursSaved'), value: overview.roi.configured ? `${overview.roi.hoursSaved.toLocaleString(undefined, { maximumFractionDigits: 1 })} h` : tn('notSet'), hint: overview.roi.configured ? tn('atYourRate', { value: money(overview.roi.value, overview.roi.currency) }) : tn('setRoi') },
+    { label: tn('hoursSaved'), value: overview.roi.configured ? `${overview.roi.hoursSaved.toLocaleString(appLocale(), { maximumFractionDigits: 1 })} h` : tn('notSet'), hint: overview.roi.configured ? tn('atYourRate', { value: money(overview.roi.value, overview.roi.currency) }) : tn('setRoi') },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">
-      {tiles.map((t) => (
-        <Card key={t.label} className="px-4 py-3.5">
-          <div className="text-xs text-fg-muted">{t.label}</div>
-          <div className="mt-1 text-2xl font-semibold tabular-nums tracking-tight" title={t.exact}>{t.value}</div>
-          {t.hint && <div className="mt-1 text-[11px] text-fg-subtle">{t.hint}</div>}
-        </Card>
-      ))}
+      {tiles.map((t) => <MetricCard key={t.label} label={t.label} value={t.value} title={t.exact} hint={t.hint} />)}
     </div>
   );
 }
 
 // ───────── Tables ─────────
 
-const th = 'px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
-const td = 'px-4 py-2 align-top text-[13px]';
-
 export function UsersTable({ rows, loading }: { rows: InsightsUserRowDTO[] | undefined; loading: boolean }) {
   const tn = useTranslations('insights.panels');
   if (loading) return <Skeleton className="h-64 rounded-lg" />;
-  if (!rows || rows.length === 0) return <Card><p className="py-10 text-center text-[13px] text-fg-subtle">{tn('noMemberActivity')}</p></Card>;
+  if (!rows || rows.length === 0) return <Card><EmptyState compact title={tn('noMemberActivity')} /></Card>;
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[560px]">
-        <thead className="border-b border-border bg-surface-2/60">
-          <tr><th className={th}>{tn('colMember')}</th><th className={th}>{tn('colActions')}</th><th className={th}>{tn('colAiCalls')}</th><th className={th}>{tn('colTokens')}</th><th className={th}>{tn('colEstCost')}</th><th className={th}>{tn('colLastActive')}</th></tr>
-        </thead>
-        <tbody className="divide-y divide-border">
+    <TableContainer>
+      <Table className="min-w-[560px]">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{tn('colMember')}</TableHead><TableHead numeric>{tn('colActions')}</TableHead><TableHead numeric>{tn('colAiCalls')}</TableHead>
+            <TableHead numeric>{tn('colTokens')}</TableHead><TableHead numeric>{tn('colEstCost')}</TableHead><TableHead numeric>{tn('colLastActive')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((r) => (
-            <tr key={r.userId}>
-              <td className={td}><div className="font-medium">{r.name}</div><div className="text-xs text-fg-subtle">{r.email}</div></td>
-              <td className={cn(td, 'tabular-nums')}>{r.actions.toLocaleString()}</td>
-              <td className={cn(td, 'tabular-nums')}>{r.llmCalls.toLocaleString()}</td>
-              <td className={cn(td, 'tabular-nums text-fg-muted')}>{compact.format(r.tokens)}</td>
-              <td className={cn(td, 'tabular-nums text-fg-muted')}>{money(r.estimatedCost)}</td>
-              <td className={cn(td, 'whitespace-nowrap text-fg-muted')}>{r.lastActiveAt ? new Date(r.lastActiveAt).toLocaleDateString() : '—'}</td>
-            </tr>
+            <TableRow key={r.userId}>
+              <TableCell><div className="truncate font-medium" title={r.name}>{r.name}</div><div className="truncate text-xs text-fg-subtle" title={r.email}>{r.email}</div></TableCell>
+              <TableCell numeric>{r.actions.toLocaleString(appLocale())}</TableCell>
+              <TableCell numeric>{r.llmCalls.toLocaleString(appLocale())}</TableCell>
+              <TableCell numeric className="text-fg-muted">{compact.format(r.tokens)}</TableCell>
+              <TableCell numeric className="text-fg-muted">{money(r.estimatedCost)}</TableCell>
+              <TableCell numeric className="whitespace-nowrap text-fg-muted">{r.lastActiveAt ? new Date(r.lastActiveAt).toLocaleDateString() : '—'}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </Card>
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
@@ -79,30 +76,33 @@ export function GroupsTable({ rows, loading }: { rows: InsightsGroupRowDTO[] | u
   if (!rows || rows.length === 0) {
     return (
       <Card>
-        <EmptyState title={tn('noGroups')} description={tn('noGroupsDescription')} />
+        <EmptyState compact title={tn('noGroups')} description={tn('noGroupsDescription')} />
       </Card>
     );
   }
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[520px]">
-        <thead className="border-b border-border bg-surface-2/60">
-          <tr><th className={th}>{tn('colGroup')}</th><th className={th}>{tn('colMembers')}</th><th className={th}>{tn('colActive')}</th><th className={th}>{tn('colActions')}</th><th className={th}>{tn('colAiCalls')}</th><th className={th}>{tn('colEstCost')}</th></tr>
-        </thead>
-        <tbody className="divide-y divide-border">
+    <TableContainer>
+      <Table className="min-w-[520px]">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{tn('colGroup')}</TableHead><TableHead numeric>{tn('colMembers')}</TableHead><TableHead numeric>{tn('colActive')}</TableHead>
+            <TableHead numeric>{tn('colActions')}</TableHead><TableHead numeric>{tn('colAiCalls')}</TableHead><TableHead numeric>{tn('colEstCost')}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((r) => (
-            <tr key={r.groupId}>
-              <td className={cn(td, 'font-medium')}>{r.name}</td>
-              <td className={cn(td, 'tabular-nums text-fg-muted')}>{r.members}</td>
-              <td className={cn(td, 'tabular-nums')}>{r.activeMembers}</td>
-              <td className={cn(td, 'tabular-nums')}>{r.actions.toLocaleString()}</td>
-              <td className={cn(td, 'tabular-nums text-fg-muted')}>{r.llmCalls.toLocaleString()}</td>
-              <td className={cn(td, 'tabular-nums text-fg-muted')}>{money(r.estimatedCost)}</td>
-            </tr>
+            <TableRow key={r.groupId}>
+              <TableCell truncate title={r.name} className="font-medium">{r.name}</TableCell>
+              <TableCell numeric className="text-fg-muted">{r.members}</TableCell>
+              <TableCell numeric>{r.activeMembers}</TableCell>
+              <TableCell numeric>{r.actions.toLocaleString(appLocale())}</TableCell>
+              <TableCell numeric className="text-fg-muted">{r.llmCalls.toLocaleString(appLocale())}</TableCell>
+              <TableCell numeric className="text-fg-muted">{money(r.estimatedCost)}</TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
-    </Card>
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
@@ -110,30 +110,35 @@ export function ModelTable({ overview }: { overview: InsightsOverviewDTO }) {
   const tn = useTranslations('insights.panels');
   const rows = overview.byModel;
   return (
-    <Card className="overflow-x-auto">
-      <h2 className="px-4 pt-4 text-[13px] font-medium">{tn('modelUsage')}</h2>
+    <section aria-labelledby="model-usage-heading">
+      <SectionTitle id="model-usage-heading">{tn('modelUsage')}</SectionTitle>
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-[13px] text-fg-subtle">{tn('noModelCalls')}</p>
+        <Card><EmptyState compact title={tn('noModelCalls')} /></Card>
       ) : (
-        <table className="mt-2 w-full min-w-[480px]">
-          <thead className="border-b border-border bg-surface-2/60">
-            <tr><th className={th}>{tn('colModel')}</th><th className={th}>{tn('colTier')}</th><th className={th}>{tn('colCalls')}</th><th className={th}>{tn('colInput')}</th><th className={th}>{tn('colOutput')}</th><th className={th}>{tn('colEstCost')}</th></tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {rows.map((r) => (
-              <tr key={r.model}>
-                <td className={cn(td, 'font-mono text-xs')}>{r.model}</td>
-                <td className={td}><Badge>{r.tier}</Badge></td>
-                <td className={cn(td, 'tabular-nums')}>{r.calls.toLocaleString()}</td>
-                <td className={cn(td, 'tabular-nums text-fg-muted')}>{compact.format(r.inputTokens)}</td>
-                <td className={cn(td, 'tabular-nums text-fg-muted')}>{compact.format(r.outputTokens)}</td>
-                <td className={cn(td, 'tabular-nums text-fg-muted')}>{money(r.estimatedCost)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <TableContainer>
+          <Table className="min-w-[480px]">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tn('colModel')}</TableHead><TableHead>{tn('colTier')}</TableHead><TableHead numeric>{tn('colCalls')}</TableHead>
+                <TableHead numeric>{tn('colInput')}</TableHead><TableHead numeric>{tn('colOutput')}</TableHead><TableHead numeric>{tn('colEstCost')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.model}>
+                  <TableCell truncate title={r.model} className="font-mono text-xs">{r.model}</TableCell>
+                  <TableCell><Badge variant="outline">{r.tier}</Badge></TableCell>
+                  <TableCell numeric>{r.calls.toLocaleString(appLocale())}</TableCell>
+                  <TableCell numeric className="text-fg-muted">{compact.format(r.inputTokens)}</TableCell>
+                  <TableCell numeric className="text-fg-muted">{compact.format(r.outputTokens)}</TableCell>
+                  <TableCell numeric className="text-fg-muted">{money(r.estimatedCost)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -161,39 +166,39 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
   const valid = draft.hourlyRate >= 0 && Object.values(draft.minutesPerAction).every((n) => n >= 0 && n <= 600);
 
   return (
-    <Card className="p-4">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+    <Card className="p-5">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[13px] font-medium">{tn('roiTitle')}</h2>
-          <p className="mt-0.5 text-xs text-fg-subtle">{tn('roiIntro')}</p>
+          <h2 className="font-display text-lg leading-tight">{tn('roiTitle')}</h2>
+          <p className="mt-1 max-w-xl text-ui text-fg-muted">{tn('roiIntro')}</p>
         </div>
         <div className="text-right">
-          <div className="text-2xl font-semibold tabular-nums">{overview.roi.hoursSaved.toLocaleString(undefined, { maximumFractionDigits: 1 })} h</div>
-          <div className="text-xs text-fg-muted">{tn('savedIn', { value: money(overview.roi.value, overview.roi.currency), days: overview.days })}</div>
+          <div className="text-3xl font-medium leading-none tracking-tight tabular-nums">{overview.roi.hoursSaved.toLocaleString(appLocale(), { maximumFractionDigits: 1 })} h</div>
+          <div className="mt-1 text-xs text-fg-subtle">{tn('savedIn', { value: money(overview.roi.value, overview.roi.currency), days: overview.days })}</div>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-        <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-fg-subtle">
-                <th className="py-1.5 font-medium">{tn('colAction')}</th><th className="py-1.5 text-right font-medium">{tn('colCount')}</th><th className="py-1.5 text-right font-medium">{tn('colHours')}</th><th className="py-1.5 text-right font-medium">{tn('colValue')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+        <TableContainer className="self-start">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tn('colAction')}</TableHead><TableHead numeric>{tn('colCount')}</TableHead><TableHead numeric>{tn('colHours')}</TableHead><TableHead numeric>{tn('colValue')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {overview.roi.byFeature.map((f) => (
-                <tr key={f.feature}>
-                  <td className="py-1.5">{tn(`features.${f.feature}`)}</td>
-                  <td className="py-1.5 text-right tabular-nums">{f.actions.toLocaleString()}</td>
-                  <td className="py-1.5 text-right tabular-nums text-fg-muted">{f.hours.toFixed(1)}</td>
-                  <td className="py-1.5 text-right tabular-nums text-fg-muted">{money(f.value, overview.roi.currency)}</td>
-                </tr>
+                <TableRow key={f.feature}>
+                  <TableCell>{tn(`features.${f.feature}`)}</TableCell>
+                  <TableCell numeric>{f.actions.toLocaleString(appLocale())}</TableCell>
+                  <TableCell numeric className="text-fg-muted">{f.hours.toFixed(1)}</TableCell>
+                  <TableCell numeric className="text-fg-muted">{money(f.value, overview.roi.currency)}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
 
-        <form className="flex flex-col gap-3 rounded-md border border-border p-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+        <form className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
           <Field label={tn('hourlyRate', { currency: draft.currency })} htmlFor="roi-rate">
             <Input id="roi-rate" type="number" min={0} step={1} value={draft.hourlyRate} onChange={(e) => setDraft((d) => ({ ...d, hourlyRate: Number(e.target.value) }))} />
           </Field>
@@ -208,7 +213,7 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
             ))}
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-fg-subtle">{settings ? tn('savedForWorkspace') : tn('defaultsShown')}</span>
+            <span className="text-2xs text-fg-subtle">{settings ? tn('savedForWorkspace') : tn('defaultsShown')}</span>
             <Button type="submit" size="sm" disabled={!valid} loading={save.isPending}>{tc('save')}</Button>
           </div>
         </form>
@@ -245,13 +250,13 @@ export function AskPanel() {
   const isArea = result?.chart.kind === 'area';
   const data = s?.rows ?? [];
   const isCost = s?.spec.metric === 'estimated_cost';
-  const fmt = (n: number) => (isCost ? `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : compact.format(n));
+  const fmt = (n: number) => (isCost ? `$${n.toLocaleString(appLocale(), { maximumFractionDigits: 2 })}` : compact.format(n));
 
   return (
-    <Card className="p-4">
+    <Card className="p-5">
       <div className="mb-1 flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-accent" />
-        <h2 className="text-[13px] font-medium">{tn('askTitle')}</h2>
+        <Sparkles className="h-4 w-4 text-accent" aria-hidden />
+        <h2 className="font-display text-lg leading-tight">{tn('askTitle')}</h2>
       </div>
       <p className="mb-3 text-xs text-fg-subtle">{tn('askIntro')}</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(question); }}>
@@ -271,7 +276,7 @@ export function AskPanel() {
       </form>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {SAMPLE_QUESTIONS.map((q) => (
-          <button key={q} type="button" onClick={() => submit(q)} className="rounded-full border border-border px-2.5 py-1 text-[11.5px] text-fg-muted hover:bg-surface-2 hover:text-fg">
+          <button key={q} type="button" onClick={() => submit(q)} className="rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
             {q}
           </button>
         ))}
@@ -280,8 +285,8 @@ export function AskPanel() {
       {ask.isPending && <Skeleton className="mt-4 h-40 w-full rounded-md" />}
       {result && s && !ask.isPending && (
         <div className="mt-4 flex flex-col gap-3">
-          <p className="text-[13.5px] leading-relaxed">{result.answer}</p>
-          <p className="text-[11px] text-fg-subtle">
+          <p className="text-sm leading-relaxed">{result.answer}</p>
+          <p className="text-2xs text-fg-subtle">
             {tn('report', { metric: s.metric.replace(/_/g, ' '), group: s.groupBy === 'none' ? tn('notAtAll') : s.groupBy, days: s.days })}
             {result.usedFallback && ` · ${tn('defaultView')}`}
           </p>
@@ -297,7 +302,7 @@ export function AskPanel() {
                   </defs>
                   <CartesianGrid vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} />
+                  <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} allowDecimals={isCost} />
                   <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => fmt(Number(v))} />
                   <Area type="monotone" dataKey="all" stroke="var(--accent)" strokeWidth={2} fill="url(#askFill)" name={tn('all')} />
                 </AreaChart>
@@ -305,7 +310,7 @@ export function AskPanel() {
                 <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--border)" />
                   <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} />
+                  <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} allowDecimals={isCost} />
                   <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => fmt(Number(v))} cursor={{ fill: 'var(--surface-2)' }} />
                   {s.series.map((sr, i) => (
                     <Bar key={sr.key} dataKey={sr.key} name={sr.label} stackId="a" fill={SERIES_COLORS[i % SERIES_COLORS.length]} />
@@ -315,10 +320,10 @@ export function AskPanel() {
             </ResponsiveContainer>
           </div>
           {s.totals.length > 0 && (
-            <ul className="flex flex-wrap gap-2 text-[12px]">
+            <ul className="flex flex-wrap gap-2 text-xs">
               {s.totals.map((t, i) => (
                 <li key={t.key} className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1">
-                  <span className="h-2 w-2 rounded-full" style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
+                  <span className="h-2 w-2 rounded-full" style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} aria-hidden />
                   <span>{t.label}</span>
                   <span className="tabular-nums text-fg-muted">{fmt(t.value)}</span>
                 </li>
@@ -328,7 +333,7 @@ export function AskPanel() {
         </div>
       )}
       {!result && !ask.isPending && (
-        <p className="mt-4 text-[12px] text-fg-subtle">{tn('tryOne')}</p>
+        <p className="mt-4 text-xs text-fg-subtle">{tn('tryOne')}</p>
       )}
       {ask.isError && !ask.isPending && <EmptyState title={tn('askError')} description={tn('askErrorDescription')} />}
     </Card>

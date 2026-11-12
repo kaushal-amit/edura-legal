@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CommentDTO, CommentResourceType } from '@edura/shared';
-import { Button, Skeleton, Textarea, Tooltip } from '@/components/ui';
+import { Avatar, Button, Skeleton, Textarea, Tooltip } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -30,7 +30,7 @@ function timeLabel(iso: string, t: (key: string, values?: Record<string, number>
 function Body({ text }: { text: string }) {
   const parts = text.split(MENTION_SPLIT);
   return (
-    <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-fg">
+    <p className="whitespace-pre-wrap break-words text-ui leading-relaxed text-fg">
       {parts.map((p, i) => (IS_MENTION.test(p)
         ? <span key={i} className="rounded bg-accent-soft px-0.5 font-medium text-accent">{p}</span>
         : <React.Fragment key={i}>{p}</React.Fragment>))}
@@ -78,27 +78,25 @@ export function CommentThread({ resourceType, resourceId, className }: { resourc
 
   return (
     <section aria-label={t('title')} className={cn('flex flex-col gap-3', className)}>
-      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-fg-subtle">
+      <h3 className="flex items-center gap-1.5 eyebrow ">
         <MessageSquare className="h-3.5 w-3.5" />{t('title')}{comments.data?.length ? ` · ${comments.data.length}` : ''}
       </h3>
 
       {comments.isLoading ? (
         <div className="space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-4/5" /></div>
       ) : comments.isError ? (
-        <p className="text-[13px] text-fg-muted">{notFound ? t('notAvailable') : t('loadError')}</p>
+        <p className="text-ui text-fg-muted">{notFound ? t('notAvailable') : t('loadError')}</p>
       ) : comments.data!.length === 0 ? (
-        <p className="text-[13px] text-fg-subtle">{t('empty')}</p>
+        <p className="text-ui text-fg-subtle">{t('empty')}</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {comments.data!.map((c) => (
             <li key={c.id} className="group flex gap-2.5">
-              <span aria-hidden className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-3 text-[10px] font-semibold text-fg-muted">
-                {(c.author.name || c.author.email).slice(0, 1).toUpperCase()}
-              </span>
+              <Avatar name={c.author.name || c.author.email} size="sm" className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
-                  <span className="truncate text-[13px] font-medium">{c.author.name}</span>
-                  <time dateTime={c.createdAt} title={new Date(c.createdAt).toLocaleString()} className="shrink-0 text-[11px] text-fg-subtle">{timeLabel(c.createdAt, t)}</time>
+                  <span className="truncate text-ui font-medium">{c.author.name}</span>
+                  <time dateTime={c.createdAt} title={new Date(c.createdAt).toLocaleString()} className="shrink-0 text-2xs text-fg-subtle">{timeLabel(c.createdAt, t)}</time>
                   {(c.mine || admin) && (
                     <Tooltip content={t('delete')}>
                       <button
@@ -129,11 +127,11 @@ export function CommentThread({ resourceType, resourceId, className }: { resourc
             }}
             placeholder={t('placeholder')}
             aria-label={t('newComment')}
-            className="min-h-16 text-[13px]"
+            className="min-h-16 text-ui"
             maxLength={8000}
           />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-fg-subtle">{t('postHint')}</span>
+            <span className="text-2xs text-fg-subtle">{t('postHint')}</span>
             <Button size="sm" onClick={submit} loading={add.isPending} disabled={!draft.trim()}>{t('submit')}</Button>
           </div>
         </div>

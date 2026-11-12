@@ -1,20 +1,20 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, ExternalLink, Info } from 'lucide-react';
+import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 import {
   CASE_TREATMENTS, CITE_FLAGS,
   type CiteCheckDTO, type CiteCheckEvidence, type CiteCheckResult, type CiteFlag,
 } from '@edura/shared';
-import { Badge, Button, EmptyState } from '@/components/ui';
+import { Badge, Button, EmptyState, Notice } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { AiAssessedNote, FLAG_META, FlagBadge, TreatmentBadge } from './shared';
 
 function Evidence({ e }: { e: CiteCheckEvidence }) {
   const t = useTranslations('citator.results');
   return (
-    <li className="rounded-md border border-border bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+    <li className="rounded-lg border border-border bg-surface p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <TreatmentBadge treatment={e.treatment} />
         <a href={e.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-w-0 items-center gap-1 font-medium text-fg hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
           <span className="truncate">{e.caseName}</span><ExternalLink className="h-3 w-3 shrink-0" aria-hidden /><span className="sr-only">{t('opensCourtListener')}</span>
@@ -23,7 +23,7 @@ function Evidence({ e }: { e: CiteCheckEvidence }) {
         {e.cached && <span className="text-fg-subtle" title={t('cacheTitle')}>{t('cached')}</span>}
       </div>
       {e.passage ? (
-        <blockquote className="mt-2 border-l-2 border-border-strong pl-3 text-sm leading-relaxed text-fg">{e.passage}</blockquote>
+        <blockquote className="mt-2.5 border-l-2 border-border-strong pl-3 text-ui leading-relaxed text-fg">{e.passage}</blockquote>
       ) : (
         <p className="mt-2 text-xs italic text-fg-muted">{t('noPassage')}</p>
       )}
@@ -38,26 +38,26 @@ function ResultRow({ r, open, onToggle }: { r: CiteCheckResult; open: boolean; o
   const counts = CASE_TREATMENTS.filter((tr) => r.counts[tr]).map((tr) => `${tf('treatment.' + tr)} ${r.counts[tr]}`);
   const name = r.case?.caseName ?? r.caseName;
   return (
-    <li className={cn('rounded-lg border bg-surface', r.flag === 'red' ? 'border-negative/40' : r.flag === 'amber' ? 'border-caution/40' : 'border-border')}>
+    <li className={cn('rounded-lg border bg-surface shadow-card', r.flag === 'red' ? 'border-negative/40' : r.flag === 'amber' ? 'border-caution/40' : 'border-border')}>
       <button
         type="button" onClick={onToggle} aria-expanded={open}
-        className="flex w-full items-start gap-3 rounded-lg p-3 text-left hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+        className="flex w-full items-start gap-3 rounded-lg px-4 py-3.5 text-left transition-colors hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         {open ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" />}
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <FlagBadge flag={r.flag} />
-            <span className="font-mono text-sm">{r.citation}</span>
+            <span className="font-mono text-ui">{r.citation}</span>
             {r.occurrences > 1 && <span className="text-xs text-fg-subtle">×{r.occurrences}</span>}
             {r.resolution !== 'resolved' && <Badge>{t('resolution.' + r.resolution)}</Badge>}
           </div>
-          {name && <div className="truncate text-sm font-medium">{name}{r.case?.court || r.year ? <span className="font-normal text-fg-muted"> ({[r.case?.court, r.case?.dateFiled?.slice(0, 4) ?? r.year].filter(Boolean).join(' ')})</span> : null}</div>}
+          {name && <div className="truncate text-ui font-medium">{name}{r.case?.court || r.year ? <span className="font-normal text-fg-muted"> ({[r.case?.court, r.case?.dateFiled?.slice(0, 4) ?? r.year].filter(Boolean).join(' ')})</span> : null}</div>}
           <p className="text-xs text-fg-muted">{r.flagReason}</p>
           {counts.length > 0 && <p className="text-xs text-fg-subtle">{counts.join(' · ')}{r.citingTotal != null ? ` — ${t('citingChecked', { checked: r.citingChecked, total: r.citingTotal })}` : ''}</p>}
         </div>
       </button>
       {open && (
-        <div className="space-y-3 border-t border-border px-3 pb-3 pt-3 sm:pl-10">
+        <div className="space-y-3 border-t border-border bg-surface-raised px-4 pb-4 pt-3 sm:pl-11">
           {r.case && (
             <a href={r.case.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-accent hover:underline">
               {t('openOnCourtListener', { name: r.case.caseName })} <ExternalLink className="h-3 w-3" aria-hidden />
@@ -94,18 +94,13 @@ export function CiteCheckResults({ check }: { check: CiteCheckDTO }) {
 
   return (
     <div className="space-y-4">
-      {check.notes.map((n) => (
-        <div key={n} role="note" className="flex gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-sm text-fg">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-caution" aria-hidden />
-          <span>{n}</span>
-        </div>
-      ))}
+      {check.notes.map((n) => <Notice key={n} tone="warning">{n}</Notice>)}
       <AiAssessedNote text={check.aiNote} />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('filterFlag')}>
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('filterFlag')}>
         <Button size="sm" variant={filter === 'all' ? 'secondary' : 'ghost'} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>{t('all', { count: check.total })}</Button>
         {CITE_FLAGS.map((f) => (
           <Button key={f} size="sm" variant={filter === f ? 'secondary' : 'ghost'} aria-pressed={filter === f} onClick={() => setFilter(f)} disabled={!check.counts[f]}>
-            <span className={cn('h-2 w-2 rounded-full', FLAG_META[f].dot)} aria-hidden />{tf('flag.' + f)} {check.counts[f]}
+            <span className={cn('h-1.5 w-1.5 rounded-full', FLAG_META[f].dot)} aria-hidden />{tf('flag.' + f)} <span className="tabular-nums text-fg-subtle">{check.counts[f]}</span>
           </Button>
         ))}
       </div>

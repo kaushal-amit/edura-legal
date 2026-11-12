@@ -48,7 +48,7 @@ export function ReviewSetupDialog({ contractId, open, onOpenChange, current, onS
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
           <fieldset className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label={t('review.mode')}>
             {(['full', 'redline_only'] as const).map((m) => (
-              <label key={m} className={cn('cursor-pointer rounded-[var(--radius)] border px-3 py-2 text-sm', mode === m ? 'border-accent bg-accent-soft' : 'border-border')}>
+              <label key={m} className={cn('cursor-pointer rounded-md border px-3 py-2.5 text-ui transition-colors', mode === m ? 'border-accent bg-accent-soft ring-1 ring-accent' : 'border-border hover:bg-surface-2')}>
                 <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="sr-only" />
                 <div className="font-medium">{t(`review.modes.${m}.title`)}</div>
                 <div className="text-xs text-fg-muted">{t(`review.modes.${m}.hint`)}</div>
@@ -74,7 +74,7 @@ export function ReviewSetupDialog({ contractId, open, onOpenChange, current, onS
             </Field>
           </div>
           <div>
-            <div className="mb-1 text-xs font-medium text-fg-muted">{t('review.precedents', { max: REVIEW_MAX_PRECEDENTS })}</div>
+            <div className="mb-1 text-xs font-medium text-fg">{t('review.precedents', { max: REVIEW_MAX_PRECEDENTS })}</div>
             <p className="mb-2 text-xs text-fg-subtle">{t('review.precedentsHint')}</p>
             {params.precedentFileIds.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-1.5">
@@ -86,7 +86,7 @@ export function ReviewSetupDialog({ contractId, open, onOpenChange, current, onS
                 ))}
               </div>
             )}
-            <Select aria-label={t('review.project')} value={projectId} onChange={(e) => setProjectId(e.target.value)} className="mb-2 h-9">
+            <Select aria-label={t('review.project')} value={projectId} onChange={(e) => setProjectId(e.target.value)} className="mb-2">
               <option value="">{t('review.chooseProject')}</option>
               {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
@@ -95,7 +95,7 @@ export function ReviewSetupDialog({ contractId, open, onOpenChange, current, onS
                 onChange={(ids) => set('precedentFileIds', ids.slice(0, REVIEW_MAX_PRECEDENTS))} />
             )}
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
             <Button type="submit" loading={start.isPending}>{!start.isPending && <Play className="h-4 w-4" />}{t('review.start')}</Button>
           </div>

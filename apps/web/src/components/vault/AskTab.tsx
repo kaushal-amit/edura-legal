@@ -50,7 +50,7 @@ export function AskTab({ project }: { project: ProjectDTO }) {
                 type="button"
                 disabled={busy}
                 onClick={() => submit({ content: t(`suggestions.${k}`), context: defaultContext, mode: 'auto' })}
-                className="h-full w-full rounded-[var(--radius)] border border-border bg-surface px-3 py-2.5 text-left text-[13px] text-fg-muted transition-colors hover:border-border-strong hover:text-fg disabled:opacity-50"
+                className="h-full w-full rounded-md border border-border bg-surface px-3 py-2.5 text-left text-ui text-fg-muted transition-colors hover:border-border-strong hover:text-fg disabled:opacity-50"
               >
                 {t(`suggestions.${k}`)}
               </button>

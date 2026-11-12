@@ -11,7 +11,7 @@ import { EXPORT_FORMATS, type DocumentExportFormat, type DocxFormattingPatch, ty
 import { useExportTemplates } from '@/components/office-p8/ExportSettingsPanel'; // Phase 8 — F
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import { useFeature } from '@/lib/features';
-import { cn } from '@/lib/utils';
+import { buttonVariants } from '@/components/ui/button';
 
 export type ExportSourceInput = ExportSource;
 
@@ -104,7 +104,7 @@ export function ExportMenu({ source, projectId, className, children }: { source:
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" aria-label={t('aria')} className={cn('inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-fg-muted hover:bg-surface-2 hover:text-fg', className)}>
+        <button type="button" aria-label={t('aria')} className={buttonVariants({ variant: 'ghost', size: 'md', className })}>
           <FileDown className="h-3.5 w-3.5" />{children ?? t('menu')}
         </button>
       </MenuTrigger>

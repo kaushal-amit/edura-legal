@@ -3,32 +3,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, ClipboardPaste, FileText, Info, Link2, LogOut, Moon, Sun } from 'lucide-react';
+import { ClipboardPaste, FileText, Link2, LogOut, Moon, Sun } from 'lucide-react';
 import { ADDIN_DIALOG_MESSAGE, type Citation, type ProjectDTO } from '@edura/shared';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/hooks';
-import { Badge, Button, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Spinner } from '@/components/ui';
+import { Avatar, Badge, Button, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Notice as DsNotice, Spinner } from '@/components/ui';
 import { CitationChip, citationLabel } from '@/components/assist/Markdown';
 import { addinApi, addinErrorMessage, useAddinAuth } from './api';
 import { wordDiff } from './diff';
 import { supports } from './office';
 
 export function Notice({ tone = 'info', children, className }: { tone?: 'info' | 'warn' | 'error'; children: React.ReactNode; className?: string }) {
-  const Icon = tone === 'info' ? Info : AlertTriangle;
   return (
-    <div
-      role={tone === 'error' ? 'alert' : 'status'}
-      className={cn(
-        'flex gap-2 rounded-md border px-3 py-2 text-[12.5px] leading-snug',
-        tone === 'info' && 'border-border bg-surface-2 text-fg-muted',
-        tone === 'warn' && 'border-transparent bg-caution-soft text-caution',
-        tone === 'error' && 'border-transparent bg-negative-soft text-negative',
-        className,
-      )}
-    >
-      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-      <div className="min-w-0">{children}</div>
-    </div>
+    <DsNotice tone={tone === 'info' ? 'neutral' : tone === 'warn' ? 'warning' : 'critical'} className={cn('!px-2.5 !py-2 !text-xs', className)}>
+      {children}
+    </DsNotice>
   );
 }
 
@@ -45,7 +34,7 @@ export function PaneShell({ title, children }: { title: string; children: React.
           <span className="truncate text-xs text-fg-muted">{title}</span>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'dark' ? t('useLightTheme') : t('useDarkTheme')}>
+          <Button variant="ghost" size="icon-sm" onClick={toggle} aria-label={theme === 'dark' ? t('useLightTheme') : t('useDarkTheme')}>
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>
           {me && (
@@ -53,10 +42,10 @@ export function PaneShell({ title, children }: { title: string; children: React.
               <MenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
+                  className="rounded-full"
                   aria-label={t('account', { email: me.user.email })}
                 >
-                  {(me.user.name || me.user.email).slice(0, 1).toUpperCase()}
+                  <Avatar name={me.user.name || me.user.email} size="sm" />
                 </button>
               </MenuTrigger>
               <MenuContent align="end">
@@ -70,7 +59,7 @@ export function PaneShell({ title, children }: { title: string; children: React.
         </div>
       </header>
       {me?.mockLlm && (
-        <div className="shrink-0 border-b border-border bg-caution-soft px-3 py-1 text-[11.5px] text-caution">{t('mockAi')}</div>
+        <div className="shrink-0 border-b border-border bg-caution-soft px-3 py-1 text-2xs text-caution">{t('mockAi')}</div>
       )}
       <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
     </div>
@@ -136,7 +125,7 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
     <div className="flex h-dvh flex-col items-center justify-center bg-bg px-5 py-8 text-fg">
       <div className="w-full max-w-sm">
         <div className="font-display text-3xl">Edura</div>
-        <p className="mt-2 text-[13px] leading-relaxed text-fg-muted">
+        <p className="mt-2 text-ui leading-relaxed text-fg-muted">
           {t('connectIntro', { product, what: product === 'Word' ? t('documents') : t('emailWord') })}
         </p>
         {notice && <Notice tone="warn" className="mt-4">{notice}</Notice>}
@@ -181,7 +170,7 @@ export function DiffPreview({ original, replacement, className }: { original: st
   const t = useTranslations('addin');
   const parts = wordDiff(original, replacement);
   return (
-    <p className={cn('whitespace-pre-wrap break-words text-[13px] leading-relaxed', className)}>
+    <p className={cn('whitespace-pre-wrap break-words text-ui leading-relaxed', className)}>
       {parts.map((p, i) => p.kind === 'same'
         ? <span key={i}>{p.text}</span>
         : p.kind === 'del'
@@ -199,18 +188,18 @@ export function CitationList({ citations, onOpen, openLabel }: { citations: Cita
   return (
     <ol className="flex flex-col gap-2">
       {citations.map((c) => (
-        <li key={c.index} className="rounded-md border border-border bg-surface p-2.5">
+        <li key={c.index} className="rounded-lg border border-border bg-surface p-2.5">
           <div className="flex items-center gap-1.5 text-xs font-medium">
             <CitationChip citation={c} onClick={onOpen ? () => onOpen(c) : undefined} className="translate-y-0" />
             <FileText className="h-3.5 w-3.5 text-fg-subtle" aria-hidden />
             <span className="min-w-0 truncate">{citationLabel(c)}</span>
             {onOpen && (
-              <button type="button" className="ml-auto shrink-0 text-[11.5px] text-accent hover:underline" onClick={() => onOpen(c)}>
+              <button type="button" className="ml-auto shrink-0 text-2xs text-accent hover:underline" onClick={() => onOpen(c)}>
                 {openLabel ?? t('show')}
               </button>
             )}
           </div>
-          {c.quote && <blockquote className="mt-1.5 border-l-2 border-border-strong pl-2 text-[12px] leading-snug text-fg-muted">{c.quote.length > 400 ? c.quote.slice(0, 400) + '…' : c.quote}</blockquote>}
+          {c.quote && <blockquote className="mt-1.5 border-l-2 border-border-strong pl-2 text-xs leading-snug text-fg-muted">{c.quote.length > 400 ? c.quote.slice(0, 400) + '…' : c.quote}</blockquote>}
         </li>
       ))}
     </ol>
@@ -237,7 +226,7 @@ export function LoadingPane({ label }: { label: string }) {
 export function SectionTitle({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <h2 className="text-[11.5px] font-semibold uppercase tracking-wide text-fg-subtle">{children}</h2>
+      <h2 className="text-2xs font-semibold uppercase tracking-wide text-fg-subtle">{children}</h2>
       {action}
     </div>
   );

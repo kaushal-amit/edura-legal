@@ -6,7 +6,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Network, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { KG_NODE_KIND_LABELS, KG_NODE_KINDS, type GraphNodeDTO, type GraphStatsDTO, type KgNodeKindValue } from '@edura/shared';
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
 import { NodeRow } from '@/components/graph/NodeRow';
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
@@ -64,13 +64,13 @@ function GraphHome() {
           </Button>
         ) : undefined}
       />
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
-          <section aria-label={t('searchGraph')} className="space-y-3">
+      <div className="px-4 py-6 sm:px-8">
+        <div className="mx-auto grid w-full max-w-[1200px] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+          <section aria-label={t('searchGraph')} className="space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" aria-hidden />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="h-9 pl-8" aria-label={t('searchNodes')} />
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" aria-hidden />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchNodes')} />
               </div>
               <Select value={kind} onChange={(e) => setKind(e.target.value as KgNodeKindValue | '')} aria-label={t('kind')} className="sm:w-40">
                 <option value="">{t('allKinds')}</option>
@@ -83,44 +83,47 @@ function GraphHome() {
               </Select>
             </div>
             {results.isLoading ? (
-              <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
+              <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>
             ) : results.isError ? (
-              <EmptyState title={t('searchFailed')} description={errorMessage(results.error)} action={<Button variant="secondary" onClick={() => results.refetch()}>{t('retry')}</Button>} />
+              <ErrorState title={t('searchFailed')} description={errorMessage(results.error)} onRetry={() => results.refetch()} />
             ) : !results.data?.length ? (
               <EmptyState
-                icon={<Network className="h-7 w-7" />}
+                icon={<Network />}
                 title={dq ? t('noMatch') : t('empty')}
                 description={dq ? t('noMatchDesc') : t('emptyDesc')}
               />
             ) : (
-              <ul className="space-y-2">{results.data.map((n) => <li key={n.id}><NodeRow n={n} /></li>)}</ul>
+              <Card className="overflow-hidden">
+                <ul className="divide-y divide-border">{results.data.map((n) => <li key={n.id}><NodeRow n={n} /></li>)}</ul>
+              </Card>
             )}
           </section>
           <aside className="space-y-4">
-            <Card className="space-y-2 p-4">
-              <h2 className="text-sm font-medium">{t('inGraph')}</h2>
-              {stats.isLoading ? <Skeleton className="h-16 w-full" /> : s ? (
-                <dl className="grid grid-cols-2 gap-2 text-xs">
-                  <div><dt className="text-fg-muted">{t('publicLaw')}</dt><dd className="text-lg font-semibold tabular-nums">{s.publicNodes}</dd></div>
-                  <div><dt className="text-fg-muted">{t('workspace')}</dt><dd className="text-lg font-semibold tabular-nums">{s.workspaceNodes}</dd></div>
-                  <div className="col-span-2"><dt className="text-fg-muted">{t('links')}</dt><dd className="text-lg font-semibold tabular-nums">{s.edges}</dd></div>
-                  <div className="col-span-2 flex flex-wrap gap-1">
-                    {Object.entries(s.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
-                      <button key={k} type="button" onClick={() => setKind(k as KgNodeKindValue)} className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-                        <Badge>{KG_NODE_KIND_LABELS[k as KgNodeKindValue] ?? k} {n}</Badge>
-                      </button>
-                    ))}
-                  </div>
-                </dl>
-              ) : null}
+            <Card>
+              <CardHeader title={t('inGraph')} />
+              <div className="px-4 pb-4">
+                {stats.isLoading ? <Skeleton className="h-16 w-full" /> : s ? (
+                  <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
+                    <div><dt className="eyebrow">{t('publicLaw')}</dt><dd className="mt-1 text-2xl font-medium leading-none tabular-nums">{s.publicNodes}</dd></div>
+                    <div><dt className="eyebrow">{t('workspace')}</dt><dd className="mt-1 text-2xl font-medium leading-none tabular-nums">{s.workspaceNodes}</dd></div>
+                    <div className="col-span-2"><dt className="eyebrow">{t('links')}</dt><dd className="mt-1 text-2xl font-medium leading-none tabular-nums">{s.edges}</dd></div>
+                    <div className="col-span-2 flex flex-wrap gap-1.5">
+                      {Object.entries(s.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
+                        <button key={k} type="button" onClick={() => setKind(k as KgNodeKindValue)} className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+                          <Badge variant="outline" className="transition-colors hover:bg-surface-2">{KG_NODE_KIND_LABELS[k as KgNodeKindValue] ?? k} <span className="tabular-nums text-fg-subtle">{n}</span></Badge>
+                        </button>
+                      ))}
+                    </div>
+                  </dl>
+                ) : null}
+              </div>
             </Card>
             {canEdit && (
-              <Card className="space-y-2 p-4">
-                <h2 className="text-sm font-medium">{t('addAct')}</h2>
-                <p className="text-xs text-fg-muted">{t('addActDesc')}</p>
-                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (celex.trim()) ingest.mutate({ source: 'celex', id: celex.trim() }); }}>
-                  <Input value={celex} onChange={(e) => setCelex(e.target.value)} placeholder={t('celexPlaceholder')} className="h-8" aria-label={t('celexNumber')} />
-                  <Button type="submit" size="sm" loading={ingest.isPending && ingest.variables?.source === 'celex'} disabled={!celex.trim()}>{t('add')}</Button>
+              <Card>
+                <CardHeader title={t('addAct')} description={t('addActDesc')} />
+                <form className="flex gap-2 px-4 pb-4" onSubmit={(e) => { e.preventDefault(); if (celex.trim()) ingest.mutate({ source: 'celex', id: celex.trim() }); }}>
+                  <Input value={celex} onChange={(e) => setCelex(e.target.value)} placeholder={t('celexPlaceholder')} aria-label={t('celexNumber')} />
+                  <Button type="submit" variant="secondary" loading={ingest.isPending && ingest.variables?.source === 'celex'} disabled={!celex.trim()}>{t('add')}</Button>
                 </form>
               </Card>
             )}

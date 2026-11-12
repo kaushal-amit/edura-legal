@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { passwordProblem, type MeDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Notice } from '@/components/ui';
 import { NewPasswordField } from '@/components/security-p8/MfaParts';
 
 export default function SignupPage() {
@@ -41,8 +41,8 @@ export default function SignupPage() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <div className="mb-2">
-        <h1 className="font-display text-[28px]">Create your workspace</h1>
-        <p className="mt-1.5 text-sm text-fg-muted">You will be the owner and can invite colleagues afterwards.</p>
+        <h1 className="font-display text-3xl">Create your workspace</h1>
+        <p className="mt-2 text-sm leading-relaxed text-fg-muted">You will be the owner and can invite colleagues afterwards.</p>
       </div>
       <Field label="Your name" htmlFor="name">
         <Input id="name" autoComplete="name" autoFocus required maxLength={120} value={form.name} onChange={set('name')} />
@@ -54,7 +54,7 @@ export default function SignupPage() {
         <Input id="email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
       </Field>
       <NewPasswordField id="password" label={t('label')} value={form.password} onChange={(v) => setForm((f) => ({ ...f, password: v }))} email={form.email.trim()} name={form.name.trim()} />
-      {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">{error}</p>}
+      {error && <Notice tone="critical">{error}</Notice>}
       <Button type="submit" size="lg" loading={loading} disabled={!valid} className="mt-1 justify-center">
         Create workspace
       </Button>

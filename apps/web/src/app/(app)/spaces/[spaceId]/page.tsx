@@ -4,11 +4,11 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Archive, ChevronLeft, LayoutTemplate, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
+import { Archive, LayoutTemplate, Pencil, Share2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { SpaceDetailDTO } from '@edura/shared';
 import {
-  Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger,
+  Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, buttonVariants,
   Skeleton, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
 } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -48,72 +48,41 @@ export default function SpacePage() {
     return (
       <div className="px-4 sm:px-8 py-10">
         <EmptyState title="Space unavailable" description={errorMessage(space.error)}
-          action={<Link href="/spaces"><Button variant="secondary">Back to Spaces</Button></Link>} />
+          action={<Link href="/spaces" className={buttonVariants({ variant: 'secondary' })}>Back to Spaces</Link>} />
       </div>
     );
   }
 
   return (
     <Tabs value={tab} onValueChange={setTab} className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="border-b border-border px-4 sm:px-8 pb-0 pt-5">
-        <Link href="/spaces" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-subtle hover:text-fg">
-          <ChevronLeft className="h-3.5 w-3.5" />Spaces
-        </Link>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="min-w-0">
-            {s ? (
-              <>
-                <h1 className="flex flex-wrap items-center gap-2 font-display text-[28px]">
-                  {s.name}
-                  {s.status === 'archived' && <Badge>Archived</Badge>}
-                </h1>
-                <p className="mt-1 text-sm text-fg-muted">
-                  {s.counterpartyName ? `With ${s.counterpartyName}` : 'External collaboration'}
-                  {s.requireGuestApproval ? ' · two-sided approval' : ' · host approval only'}
-                  {s.myRole && ` · you are ${s.myRole === 'guest' ? 'a guest' : `a ${s.myRole === 'space_admin' ? 'space admin' : s.myRole}`}`}
-                </p>
-                {s.description && <p className="mt-2 max-w-3xl text-[13px] text-fg-muted">{s.description}</p>}
-              </>
-            ) : (
-              <><Skeleton className="h-8 w-72" /><Skeleton className="mt-2 h-4 w-48" /></>
-            )}
-          </div>
-          {s && (
-            <div className="flex items-center gap-2">
-              {canShare && <Button onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share resource</Button>}
-              {s.canManage && (
-                <Menu>
-                  <MenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="Space actions"><MoreHorizontal className="h-4 w-4" /></Button>
-                  </MenuTrigger>
-                  <MenuContent align="end">
-                    <MenuItem onSelect={() => setEditOpen(true)}><Pencil className="h-3.5 w-3.5 text-fg-subtle" />Edit details</MenuItem>
-                    <MenuItem onSelect={() => setTemplateOpen(true)}><LayoutTemplate className="h-3.5 w-3.5 text-fg-subtle" />{tr('templates.saveAs')}</MenuItem>
-                    <MenuItem onSelect={() => archive.mutate(s.status === 'active' ? 'archived' : 'active')}>
-                      <Archive className="h-3.5 w-3.5 text-fg-subtle" />{s.status === 'active' ? 'Archive (withdraws access)' : 'Reactivate'}
-                    </MenuItem>
-                    {isOwner && (
-                      <>
-                        <MenuSeparator />
-                        <MenuItem danger onSelect={() => setDeleteOpen(true)}><Trash2 className="h-3.5 w-3.5" />Delete space</MenuItem>
-                      </>
-                    )}
-                  </MenuContent>
-                </Menu>
-              )}
-            </div>
-          )}
-        </div>
-        <div className="mt-5">
-          <TabsList className="border-b-0">
-            <TabsTrigger value="resources">Resources{s && s.pendingCount > 0 && <Badge tone="caution">{s.pendingCount}</Badge>}</TabsTrigger>
-            <TabsTrigger value="members">Members</TabsTrigger>
-            <TabsTrigger value="activity">Activity</TabsTrigger>
-            {s?.canManage && <TabsTrigger value="access">{tr('access.tab')}</TabsTrigger>}
-            {s?.canManage && <TabsTrigger value="analytics">{tp('analytics.tab')}</TabsTrigger>}
-          </TabsList>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumb={[{ label: 'Spaces', href: '/spaces' }]}
+        title={s ? <span className="flex flex-wrap items-center gap-2">{s.name}{s.status === 'archived' && <Badge variant="outline">Archived</Badge>}</span> : <Skeleton className="h-8 w-72" />}
+        subtitle={s ? (s.description || undefined) : undefined}
+        bordered={false}
+        meta={s ? (
+          <>
+            <span>{s.counterpartyName ? `With ${s.counterpartyName}` : 'External collaboration'}</span>
+            <span>{s.requireGuestApproval ? 'Two-sided approval' : 'Host approval only'}</span>
+            {s.myRole && <span>{`You are ${s.myRole === 'guest' ? 'a guest' : `a ${s.myRole === 'space_admin' ? 'space admin' : s.myRole}`}`}</span>}
+          </>
+        ) : undefined}
+        actions={s && canShare ? <Button onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share resource</Button> : undefined}
+        overflow={s && s.canManage ? [
+          { id: 'edit', label: 'Edit details', icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditOpen(true) },
+          { id: 'tpl', label: tr('templates.saveAs'), icon: <LayoutTemplate className="h-4 w-4" />, onSelect: () => setTemplateOpen(true) },
+          { id: 'arch', label: s.status === 'active' ? 'Archive (withdraws access)' : 'Reactivate', icon: <Archive className="h-4 w-4" />, onSelect: () => archive.mutate(s.status === 'active' ? 'archived' : 'active') },
+          { id: 'del', label: 'Delete space', icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !isOwner, separatorBefore: true, onSelect: () => setDeleteOpen(true) },
+        ] : undefined}
+      >
+        <TabsList className="overflow-x-auto">
+          <TabsTrigger value="resources">Resources{s && s.pendingCount > 0 && <span className="text-xs tabular-nums text-caution">{s.pendingCount}</span>}</TabsTrigger>
+          <TabsTrigger value="members">Members</TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
+          {s?.canManage && <TabsTrigger value="access">{tr('access.tab')}</TabsTrigger>}
+          {s?.canManage && <TabsTrigger value="analytics">{tp('analytics.tab')}</TabsTrigger>}
+        </TabsList>
+      </PageHeader>
       <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
         {!s ? (
           <div className="space-y-3">{[1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
@@ -165,7 +134,7 @@ function EditSpaceDialog({ space, onClose }: { space: SpaceDetailDTO; onClose: (
           <Field label="Name" htmlFor="es-name"><Input id="es-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="External party" htmlFor="es-cp"><Input id="es-cp" value={counterparty} maxLength={200} onChange={(e) => setCounterparty(e.target.value)} /></Field>
           <Field label="Description" htmlFor="es-desc"><Textarea id="es-desc" value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} /></Field>
-          <label className="flex items-center gap-3 text-[13px]">
+          <label className="flex items-center gap-3 text-ui">
             <Switch checked={twoSided} onCheckedChange={setTwoSided} aria-label="Require guest approval" />
             Require a guest approval for shared items
           </label>

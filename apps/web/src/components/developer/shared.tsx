@@ -20,8 +20,8 @@ export function fmtRelative(iso: string | null | undefined): string {
   return fmtDateTime(iso);
 }
 
-export const th = 'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
-export const td = 'px-3 py-2.5 align-middle text-[13px]';
+export const th = 'px-3 py-2 text-left text-2xs font-medium uppercase tracking-wide text-fg-subtle';
+export const td = 'px-3 py-2.5 align-middle text-ui';
 
 export function CopyButton({ value, label }: { value: string; label?: string }) {
   const t = useTranslations('developer');
@@ -47,10 +47,10 @@ export function SecretOnceDialog({ open, onClose, title, secret, hint }: { open:
         <div className="flex flex-col gap-3">
           <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 p-2.5">
             <KeyRound className="h-4 w-4 shrink-0 text-fg-subtle" />
-            <code className="min-w-0 flex-1 select-all break-all font-mono text-[12.5px]" data-testid="secret-once">{secret}</code>
+            <code className="min-w-0 flex-1 select-all break-all font-mono text-xs" data-testid="secret-once">{secret}</code>
             <CopyButton value={secret} />
           </div>
-          <p className="text-[12px] text-caution">{t('secretOnce')}</p>
+          <p className="text-xs text-caution">{t('secretOnce')}</p>
           <div className="flex justify-end"><Button onClick={onClose}>{t('done')}</Button></div>
         </div>
       </DialogContent>
@@ -62,7 +62,7 @@ export function SecretOnceDialog({ open, onClose, title, secret, hint }: { open:
 export function CodeBlock({ code }: { code: string }) {
   return (
     <div className="relative">
-      <pre className="overflow-x-auto rounded-md border border-border bg-surface-2 p-3 pr-20 font-mono text-[12px] leading-relaxed">{code}</pre>
+      <pre className="overflow-x-auto rounded-md border border-border bg-surface-2 p-3 pr-20 font-mono text-xs leading-relaxed">{code}</pre>
       <div className="absolute right-2 top-2"><CopyButton value={code} /></div>
     </div>
   );

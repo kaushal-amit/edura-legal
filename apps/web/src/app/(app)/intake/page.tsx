@@ -2,8 +2,8 @@
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Inbox, Settings2, SquarePen } from 'lucide-react';
-import { Button, EmptyState, Input, PageHeader, Select, Tabs, TabsList, TabsTrigger } from '@/components/ui';
+import { Settings2, SquarePen } from 'lucide-react';
+import { Button, EmptyState, ErrorState, Input, PageHeader, Select, Tabs, TabsList, TabsTrigger, buttonVariants } from '@/components/ui';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { QueueList } from '@/components/intake/QueueList';
 import { NewRequestDialog } from '@/components/intake/NewRequestDialog';
@@ -16,6 +16,7 @@ type View = 'triage' | 'mine' | 'all' | 'resolved';
 export default function IntakePage() {
   const t = useTranslations('intake.page');
   const ti = useTranslations('intake');
+  const tg = useTranslations();
   const me = useMe();
   const role = me.data?.role;
   const guest = role === 'guest';
@@ -52,12 +53,13 @@ export default function IntakePage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
+        eyebrow={tg('shell.groups.practice')}
         title={t('title')}
         subtitle={team ? t('subtitleTeam') : t('subtitleMine')}
         actions={(
           <>
             {admin && (
-              <Link href="/settings?tab=intake" className="inline-flex h-9 items-center gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-3.5 text-sm font-medium text-fg hover:bg-surface-3">
+              <Link href="/settings?tab=intake" className={buttonVariants({ variant: 'secondary' })}>
                 <Settings2 className="h-4 w-4" aria-hidden />{t('portalRouting')}
               </Link>
             )}
@@ -68,7 +70,7 @@ export default function IntakePage() {
         )}
       />
 
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5 md:px-8">
+      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-6 md:px-8">
         {team && (
           <Tabs value={view} onValueChange={(v) => setView(v as View)}>
             <TabsList aria-label={t('queueViews')}>
@@ -107,7 +109,7 @@ export default function IntakePage() {
         </div>
 
         {list.isError ? (
-          <EmptyState icon={<Inbox className="h-6 w-6" />} title={t('loadFailed')} description={t('loadFailedDesc')} action={<Button variant="secondary" onClick={() => void list.refetch()}>{t('tryAgain')}</Button>} />
+          <ErrorState title={t('loadFailed')} description={t('loadFailedDesc')} onRetry={() => void list.refetch()} />
         ) : (
           <QueueList
             rows={list.data}

@@ -67,7 +67,7 @@ export function ConnectDialog() {
       <div className="w-full max-w-sm">
         <div className="font-display text-3xl">Edura</div>
         <h1 className="mt-1 text-[15px] font-medium">{t('dialog.title')}</h1>
-        {me && <p className="mt-1 text-[13px] text-fg-muted">{t('dialog.signedInAs', { email: me.user.email, workspace: me.workspace.name })}</p>}
+        {me && <p className="mt-1 text-ui text-fg-muted">{t('dialog.signedInAs', { email: me.user.email, workspace: me.workspace.name })}</p>}
         <div className="mt-5">
           {state.step === 'loading' && <p className="flex items-center gap-2 text-sm text-fg-muted"><Spinner className="h-4 w-4" />{t('dialog.creating')}</p>}
           {state.step === 'sent' && (
@@ -75,7 +75,7 @@ export function ConnectDialog() {
           )}
           {state.step === 'show' && (
             <div className="flex flex-col gap-3">
-              <p className="text-[13px] text-fg-muted">{t('dialog.pasteInstructions')}</p>
+              <p className="text-ui text-fg-muted">{t('dialog.pasteInstructions')}</p>
               <div className="flex items-center gap-2">
                 <code className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-center font-mono text-2xl tracking-[0.3em]" aria-label={t('dialog.pairingCode')}>{state.code}</code>
                 <Button variant="secondary" onClick={() => void copy(state.code)} aria-label={t('dialog.copyCode')}>{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}</Button>

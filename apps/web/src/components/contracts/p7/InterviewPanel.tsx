@@ -52,16 +52,16 @@ export function InterviewPanel({ sessionId, onConverted }: { sessionId: string; 
 
   return (
     <section>
-      <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('title')}</h2>
-      <p className="mb-2 text-xs text-fg-muted">{t('hint')}</p>
+      <h2 className="eyebrow mb-1.5">{t('title')}</h2>
+      <p className="mb-3 text-xs leading-relaxed text-fg-muted">{t('hint')}</p>
       {interview ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => setOpen(true)}><MessagesSquare className="h-3.5 w-3.5" />{t('continue')}</Button>
-          <Badge>{t('progress', { done: interview.answers.length, total: interview.questions.length })}</Badge>
+          <Badge variant="outline">{t('progress', { done: interview.answers.length, total: interview.questions.length })}</Badge>
         </div>
       ) : (
         <div className="space-y-2">
-          <Input aria-label={t('topics')} placeholder={t('topicsPlaceholder')} value={topics} onChange={(e) => setTopics(e.target.value)} className="h-8 text-xs" />
+          <Input aria-label={t('topics')} placeholder={t('topicsPlaceholder')} value={topics} onChange={(e) => setTopics(e.target.value)} className="h-7 text-xs" />
           <Button variant="secondary" size="sm" loading={start.isPending} onClick={() => start.mutate()}><MessagesSquare className="h-3.5 w-3.5" />{t('start')}</Button>
         </div>
       )}
@@ -72,7 +72,7 @@ export function InterviewPanel({ sessionId, onConverted }: { sessionId: string; 
           <div className="max-h-[60vh] space-y-4 overflow-auto pr-1">
             {interview?.questions.map((qq, i) => (
               <Field key={qq.id} label={`${i + 1}. ${qq.topic}`} htmlFor={`iv-${qq.id}`} hint={qq.hint ? t('example', { hint: qq.hint }) : undefined}>
-                <p className="mb-1 text-[13px] text-fg-muted">{qq.question}</p>
+                <p className="mb-1.5 text-ui text-fg-muted">{qq.question}</p>
                 <Textarea id={`iv-${qq.id}`} rows={3} value={answers[qq.id] ?? ''} maxLength={3000} onChange={(e) => setAnswers((a) => ({ ...a, [qq.id]: e.target.value }))} />
               </Field>
             ))}

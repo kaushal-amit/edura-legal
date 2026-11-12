@@ -4,16 +4,16 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, Copy, MoreHorizontal, Pencil, Play, Trash2, UploadCloud } from 'lucide-react';
+import { Copy, Pencil, Play, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import type { WorkflowDTO } from '@edura/shared';
-import { Badge, Button, Card, EmptyState } from '@/components/ui';
+import { Button, Card, EmptyState, PageHeader, StatusDot, buttonVariants, Skeleton, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { COLUMN_TYPE_LABELS } from '@/components/grid/ColumnEditor';
 import { RunWorkflowDialog } from '@/components/workflows/RunWorkflowDialog';
 import { SOURCE_LABELS, STEP_META, stepSummary } from '@/components/workflows/meta';
-import { MODEL_TIER_LABELS, Menu, MenuItem, MenuSeparator, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
+import { MODEL_TIER_LABELS, errMsg, timeAgo } from '@/components/vault/shared';
 import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 export default function WorkflowDetailPage() {
@@ -44,88 +44,75 @@ export default function WorkflowDetailPage() {
   if (wf.isError) {
     return (
       <div className="px-8 py-10">
-        <EmptyState title={t('unavailable')} description={errMsg(wf.error, t('loadFailed'))} action={<Link href="/workflows"><Button variant="secondary">{t('backToWorkflows')}</Button></Link>} />
+        <EmptyState title={t('unavailable')} description={errMsg(wf.error, t('loadFailed'))} action={<Link href="/workflows" className={buttonVariants({ variant: 'secondary' })}>{t('backToWorkflows')}</Link>} />
       </div>
     );
   }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="border-b border-border px-8 pb-5 pt-6">
-        <Link href="/workflows" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('workflows')}</Link>
-        {w ? (
-          <div className="flex items-start justify-between gap-6">
-            <div className="min-w-0">
-              <div className="mb-1.5 flex items-center gap-1.5">
-                {w.system ? <Badge tone="accent">{t('builtIn')}</Badge> : <Badge>{t('workspace')}</Badge>}
-                <Badge>{w.category || t('general')}</Badge>
-                {!w.system && (w.published ? <Badge tone="positive">{t('publishedVersion', { version: w.version })}</Badge> : <Badge tone="caution">{t('draft')}</Badge>)}
-              </div>
-              <h1 className="font-display text-[28px]">{w.name}</h1>
-              {w.description && <p className="mt-1.5 max-w-3xl text-sm text-fg-muted">{w.description}</p>}
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {canEdit && !w.published && (
-                <Button variant="secondary" loading={publish.isPending} onClick={() => publish.mutate()}>{!publish.isPending && <UploadCloud className="h-4 w-4" />}{t('publish')}</Button>
-              )}
-              {canEdit && <ShareButtonP8 resourceType="workflow" resourceId={w.id} title={w.name} />}
-              {canEdit && <Link href={`/workflows/${w.id}/edit`}><Button variant="secondary"><Pencil className="h-4 w-4" />{t('edit')}</Button></Link>}
-              {canCreate && <Button onClick={() => setRunOpen(true)}><Play className="h-4 w-4" />{t('runWorkflow')}</Button>}
-              {canCreate && (
-                <Menu trigger={<Button variant="ghost" size="icon" aria-label={t('moreActions')}><MoreHorizontal className="h-4 w-4" /></Button>}>
-                  <MenuItem icon={<Copy />} onSelect={() => router.push('/workflows/new?from=' + w.id)}>{t('duplicate')}</MenuItem>
-                  {canEdit && (
-                    <>
-                      <MenuSeparator />
-                      <MenuItem icon={<Trash2 />} danger onSelect={() => { if (window.confirm(t('confirmDelete', { name: w.name }))) remove.mutate(); }}>{t('deleteWorkflow')}</MenuItem>
-                    </>
-                  )}
-                </Menu>
-              )}
-            </div>
-          </div>
-        ) : (
-          <><Skeleton className="h-8 w-80" /><Skeleton className="mt-2 h-4 w-[28rem]" /></>
+      <PageHeader
+        breadcrumb={[{ label: t('workflows'), href: '/workflows' }, { label: w?.name ?? '…' }]}
+        title={w?.name ?? ''}
+        subtitle={w?.description || undefined}
+        meta={w && (
+          <>
+            <span>{w.system ? t('builtIn') : t('workspace')}</span>
+            <span>{w.category || t('general')}</span>
+            {!w.system && (w.published ? <StatusDot tone="positive" label={t('publishedVersion', { version: w.version })} /> : <StatusDot tone="caution" label={t('draft')} />)}
+          </>
         )}
-      </header>
+        actions={w && (
+          <>
+            {canEdit && <ShareButtonP8 resourceType="workflow" resourceId={w.id} title={w.name} />}
+            {canEdit && <Link href={`/workflows/${w.id}/edit`} className={buttonVariants({ variant: 'secondary' })}><Pencil className="h-4 w-4" />{t('edit')}</Link>}
+            {canCreate && <Button onClick={() => setRunOpen(true)}><Play className="h-4 w-4" />{t('runWorkflow')}</Button>}
+          </>
+        )}
+        overflow={w && canCreate ? ([
+          ...(canEdit && !w.published ? [{ id: 'publish', label: t('publish'), icon: <UploadCloud />, onSelect: () => publish.mutate() }] : []),
+          { id: 'dup', label: t('duplicate'), icon: <Copy />, onSelect: () => router.push('/workflows/new?from=' + w.id) },
+          ...(canEdit ? [{ id: 'del', label: t('deleteWorkflow'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => { if (window.confirm(t('confirmDelete', { name: w.name }))) remove.mutate(); } }] : []),
+        ] as ActionItem[]) : undefined}
+      />
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_280px] gap-6 px-8 py-6">
+        <div className="mx-auto grid max-w-5xl gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div>
-            <h2 className="mb-3 text-sm font-medium">{t('whatItDoes')}</h2>
+            <h2 className="eyebrow mb-3">{t('whatItDoes')}</h2>
             {!w ? (
               <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}</div>
             ) : (
-              <ol className="relative space-y-2 before:absolute before:bottom-6 before:left-[27px] before:top-6 before:w-px before:bg-border">
+              <ol className="relative space-y-3 before:absolute before:bottom-6 before:left-[15px] before:top-6 before:w-px before:bg-border">
                 {w.definition.steps.map((s, i) => {
                   const meta = STEP_META[s.type];
                   const Icon = meta?.icon;
                   return (
                     <li key={s.id || i}>
-                      <Card className="relative flex gap-3 p-3.5">
-                        <span className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-[11px] font-semibold text-fg-muted">{i + 1}</span>
-                        <div className="min-w-0 flex-1">
+                      <div className="relative flex gap-3">
+                        <span className="relative z-10 mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-xs font-medium tabular-nums text-fg-muted">{i + 1}</span>
+                        <Card className="min-w-0 flex-1 p-3.5">
                           <div className="flex items-center gap-2">
-                            {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                            {Icon && <Icon className="h-4 w-4 shrink-0 text-fg-muted" />}
                             <span className="truncate text-sm font-medium">{s.title}</span>
-                            <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{meta ? tw('stepMeta.' + s.type + '.label') : s.type}</span>
+                            <span className="shrink-0 text-xs text-fg-subtle">{meta ? tw('stepMeta.' + s.type + '.label') : s.type}</span>
                           </div>
                           {s.type === 'grid' ? (
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {s.columns.map((c, j) => (
-                                <span key={j} title={c.prompt} className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] text-fg-muted">
+                                <span key={j} title={c.prompt} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-fg-muted">
                                   {c.title} <span className="text-fg-subtle">· {COLUMN_TYPE_LABELS[c.type]}</span>
                                 </span>
                               ))}
                             </div>
                           ) : (
-                            <p className="mt-0.5 line-clamp-3 text-[13px] text-fg-muted">{stepSummary(s, tw)}</p>
+                            <p className="mt-0.5 line-clamp-3 text-ui text-fg-muted">{stepSummary(s, tw)}</p>
                           )}
                           {s.type === 'retrieve' && s.sources.length > 0 && (
                             <p className="mt-1 text-xs text-fg-subtle">{t('sources', { list: s.sources.map((x) => SOURCE_LABELS[x] ?? x).join(', ') })}</p>
                           )}
-                        </div>
-                      </Card>
+                        </Card>
+                      </div>
                     </li>
                   );
                 })}
@@ -134,8 +121,8 @@ export default function WorkflowDetailPage() {
           </div>
 
           <aside>
-            <h2 className="mb-3 text-sm font-medium">{t('properties')}</h2>
-            <Card className="divide-y divide-border text-[13px]">
+            <h2 className="eyebrow mb-3">{t('properties')}</h2>
+            <Card className="divide-y divide-border text-ui">
               {w ? (
                 <>
                   <Prop label={t('model')}>{MODEL_TIER_LABELS[w.definition.modelTier]?.label ?? w.definition.modelTier}</Prop>

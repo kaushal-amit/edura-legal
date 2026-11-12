@@ -3,16 +3,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDropzone } from 'react-dropzone';
 import { useSearchParams } from 'next/navigation';
-import { ChevronRight, Copy, Download, Folder, FolderUp, Scale, FolderPlus, MoreHorizontal, Search, Trash2, UploadCloud } from 'lucide-react';
+import { ChevronRight, Copy, Download, Folder, FolderUp, Scale, FolderPlus, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { ProjectControlsDTO } from '@edura/shared';
 import { SUPPORTED_EXTENSIONS, type FileDTO, type FileStatus, type FolderDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, EmptyState, Input, Spinner } from '@/components/ui';
+import {
+  ActionBar, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, Notice, OverflowActions, SkeletonRows, Spinner,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, type ActionItem,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn, formatBytes } from '@/lib/utils';
 import { FileDrawer } from './FileDrawer';
-import { ErrorNote, Field, FileIcon, FileStatusBadge, Menu, MenuItem, Skeleton, errMsg, timeAgo } from './shared';
+import { Field, FileIcon, FileStatusBadge, errMsg, timeAgo } from './shared';
 import { useEventStream } from './useEventStream';
 import { useStartCiteCheck } from '@/components/citator/CiteCheckButton';
 
@@ -160,143 +163,141 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   );
   const empty = !files.isLoading && visibleFiles.length === 0 && childFolders.length === 0;
 
+  const rowActions = (f: FileDTO): ActionItem[] => [
+    { id: 'download', label: 'Download', icon: <Download />, hidden: downloadBlocked, onSelect: () => window.open(api.url(`/files/${f.id}/content`), '_blank') },
+    { id: 'duplicate', label: tv('duplicate'), icon: <Copy />, hidden: !canEdit, onSelect: () => duplicate.mutate(f.id) },
+    { id: 'cite', label: 'Cite check', icon: <Scale />, hidden: f.status !== 'ready', onSelect: () => citeCheck.start({ sourceKind: 'file', sourceId: f.id }) },
+    {
+      id: 'delete', label: 'Delete', icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !canEdit,
+      onSelect: () => { if (window.confirm(`Move "${f.name}" to the recycle bin?`)) remove.mutate(f.id); },
+    },
+  ];
+
   return (
-    <div {...getRootProps()} className="relative flex min-h-full flex-col px-8 py-5 focus:outline-none">
+    <div {...getRootProps()} className="relative flex min-h-full flex-1 flex-col px-4 py-5 focus:outline-none sm:px-8">
       <input {...getInputProps()} />
       {isDragActive && (
-        <div className="pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-lg border-2 border-dashed border-accent bg-accent-soft/80">
-          <div className="flex items-center gap-2 font-medium text-accent"><UploadCloud className="h-5 w-5" />Drop files to upload</div>
+        <div className="anim-fade-in pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent-soft/80">
+          <div className="flex items-center gap-2 text-sm font-medium text-accent"><UploadCloud className="h-5 w-5" />Drop files to upload</div>
         </div>
       )}
+      {canEdit && (
+        <input
+          ref={folderInput} type="file" hidden multiple aria-label={tv('uploadFolder')}
+          // @ts-expect-error non-standard attribute: pick a whole folder
+          webkitdirectory="" directory=""
+          onChange={(e) => { void uploadTree(e.target.files); e.target.value = ''; }}
+        />
+      )}
 
-      {/* Toolbar */}
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <nav aria-label="Folder path" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
-          <button type="button" onClick={() => setFolderId(null)} className={cn('rounded px-1.5 py-0.5 hover:bg-surface-2', folderId ? 'text-fg-muted' : 'font-medium text-fg')}>
-            All files
-          </button>
-          {crumbs.map((c, i) => (
-            <span key={c.id} className="flex min-w-0 items-center gap-1">
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
-              <button type="button" onClick={() => setFolderId(c.id)} className={cn('truncate rounded px-1.5 py-0.5 hover:bg-surface-2', i === crumbs.length - 1 ? 'font-medium text-fg' : 'text-fg-muted')}>
-                {c.name}
-              </button>
-            </span>
-          ))}
-        </nav>
-        <div className="relative w-56">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" className="pl-8" aria-label="Search files" />
-        </div>
-        {canEdit && (
+      {/* Toolbar: search and folder path on the left, upload actions on the right (they collapse into "More"). */}
+      <ActionBar
+        className="mb-4 flex-none"
+        leading={(
           <>
-            <Button variant="secondary" onClick={() => setFolderDialog(true)}><FolderPlus className="h-4 w-4" />New folder</Button>
-            <input
-              ref={folderInput} type="file" hidden multiple aria-label={tv('uploadFolder')}
-              // @ts-expect-error non-standard attribute: pick a whole folder
-              webkitdirectory="" directory=""
-              onChange={(e) => { void uploadTree(e.target.files); e.target.value = ''; }}
-            />
-            <Button variant="secondary" onClick={() => folderInput.current?.click()}><FolderUp className="h-4 w-4" />{tv('uploadFolder')}</Button>
-            <Button onClick={openPicker}><UploadCloud className="h-4 w-4" />Upload</Button>
+            <div className="relative w-44 shrink-0 sm:w-60">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" className="pl-8" aria-label="Search files" />
+            </div>
+            <nav aria-label="Folder path" className={cn('min-w-0 items-center gap-0.5 text-ui', crumbs.length ? 'flex' : 'hidden sm:flex')}>
+              <button type="button" onClick={() => setFolderId(null)} className={cn('shrink-0 rounded-md px-1.5 py-1 transition-colors hover:bg-surface-2', folderId ? 'text-fg-muted' : 'font-medium text-fg')}>
+                All files
+              </button>
+              {crumbs.map((c, i) => (
+                <span key={c.id} className="flex min-w-0 items-center gap-0.5">
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+                  <button type="button" onClick={() => setFolderId(c.id)} className={cn('max-w-48 truncate rounded-md px-1.5 py-1 transition-colors hover:bg-surface-2', i === crumbs.length - 1 ? 'font-medium text-fg' : 'text-fg-muted')}>
+                    {c.name}
+                  </button>
+                </span>
+              ))}
+            </nav>
           </>
         )}
-      </div>
+        actions={[
+          { id: 'upload', label: 'Upload', icon: <UploadCloud className="h-4 w-4" />, variant: 'primary', hidden: !canEdit, onSelect: openPicker },
+          { id: 'folder', label: 'New folder', icon: <FolderPlus className="h-4 w-4" />, hidden: !canEdit, onSelect: () => setFolderDialog(true) },
+          { id: 'uploadFolder', label: tv('uploadFolder'), icon: <FolderUp className="h-4 w-4" />, hidden: !canEdit, onSelect: () => folderInput.current?.click() },
+        ]}
+      />
 
       {uploading > 0 && (
-        <div className="mb-3 flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2 text-sm text-fg-muted">
-          <Spinner /> Uploading {uploading} file{uploading === 1 ? '' : 's'}…
-        </div>
+        <Notice tone="info" icon={<Spinner className="text-info" />} className="mb-3">
+          Uploading {uploading} file{uploading === 1 ? '' : 's'}…
+        </Notice>
       )}
 
       {files.isError ? (
-        <ErrorNote error={files.error} onRetry={() => files.refetch()} />
+        <ErrorState description={errMsg(files.error)} onRetry={() => files.refetch()} />
       ) : files.isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+        <TableContainer><SkeletonRows rows={8} /></TableContainer>
       ) : empty ? (
         search ? (
-          <EmptyState icon={<Search className="h-8 w-8" />} title="No files match" description="Try a different search term." />
+          <EmptyState icon={<Search />} title="No files match" description="Try a different search term." />
         ) : (
           <button
             type="button"
             onClick={canEdit ? openPicker : undefined}
             disabled={!canEdit}
-            className="flex flex-1 flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-border-strong bg-surface px-6 py-16 text-center transition-colors enabled:hover:border-accent enabled:hover:bg-accent-soft/40"
+            className="flex flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border-strong bg-surface px-6 py-16 text-center transition-colors duration-150 enabled:hover:border-accent enabled:hover:bg-accent-soft/40"
           >
-            <UploadCloud className="h-8 w-8 text-fg-subtle" />
-            <div className="font-display text-xl">{folderId ? 'This folder is empty' : 'Add documents to this project'}</div>
-            <p className="max-w-md text-sm text-fg-muted">
+            <span className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-fg-muted ring-1 ring-border">
+              <UploadCloud className="h-5 w-5" />
+            </span>
+            <span className="font-display text-xl text-fg">{folderId ? 'This folder is empty' : 'Add documents to this project'}</span>
+            <span className="max-w-md text-ui leading-relaxed text-fg-muted">
               {canEdit
                 ? 'Drag and drop files here, or click to browse. PDF, Word, Excel, PowerPoint, email, text and image files are supported.'
                 : 'You have view access to this project.'}
-            </p>
+            </span>
           </button>
         )
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-surface">
-          <table className="w-full table-fixed text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface-2 text-left text-xs font-medium text-fg-muted">
-                <th className="px-4 py-2 font-medium">Name</th>
-                <th className="w-36 px-3 py-2 font-medium">Type</th>
-                <th className="w-24 px-3 py-2 font-medium">Size</th>
-                <th className="w-28 px-3 py-2 font-medium">Status</th>
-                <th className="w-32 px-3 py-2 font-medium">Added</th>
-                <th className="w-10 px-2 py-2" />
-              </tr>
-            </thead>
-            <tbody>
+        <TableContainer className="sm:max-h-[calc(100dvh-var(--topbar-h)-15rem)]">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="pl-4">Name</TableHead>
+                <TableHead className="hidden w-48 md:table-cell">Type</TableHead>
+                <TableHead numeric className="hidden w-24 sm:table-cell">Size</TableHead>
+                <TableHead className="w-28">Status</TableHead>
+                <TableHead className="hidden w-36 lg:table-cell">Added</TableHead>
+                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {childFolders.map((f) => (
-                <tr key={f.id} className="border-b border-border last:border-0 hover:bg-surface-2">
-                  <td colSpan={6} className="p-0">
-                    <button type="button" onClick={() => setFolderId(f.id)} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left">
-                      <Folder className="h-4 w-4 shrink-0 text-accent" />
+                <TableRow key={f.id} interactive onClick={() => setFolderId(f.id)}>
+                  <TableCell colSpan={6} className="pl-4">
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setFolderId(f.id); }} className="flex w-full min-w-0 items-center gap-2.5 text-left">
+                      <Folder className="h-4 w-4 shrink-0 fill-surface-3 text-fg-muted" />
                       <span className="truncate font-medium">{f.name}</span>
                     </button>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
               {visibleFiles.map((f) => (
-                <tr key={f.id} className="group border-b border-border last:border-0 hover:bg-surface-2">
-                  <td className="p-0">
-                    <button type="button" onClick={() => setOpenFile(f.id)} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left">
+                <TableRow key={f.id} interactive selected={openFile === f.id} onClick={() => setOpenFile(f.id)}>
+                  <TableCell className="pl-4">
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setOpenFile(f.id); }} className="flex w-full min-w-0 items-center gap-2.5 text-left" title={f.name}>
                       <FileIcon ext={f.ext} />
                       <span className="truncate">{f.name}</span>
                     </button>
-                  </td>
-                  <td className="truncate px-3 py-2 text-fg-muted">{f.docType ?? f.ext.toUpperCase()}</td>
-                  <td className="px-3 py-2 text-fg-muted">{formatBytes(f.sizeBytes)}</td>
-                  <td className="px-3 py-2"><FileStatusBadge status={f.status} error={f.error} /></td>
-                  <td className="truncate px-3 py-2 text-fg-muted">{timeAgo(f.createdAt)}</td>
-                  <td className="px-2 py-2">
-                    <Menu
-                      trigger={
-                        <button type="button" aria-label={`Actions for ${f.name}`} className="rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg">
-                          <MoreHorizontal className="h-4 w-4" />
-                        </button>
-                      }
-                    >
-                      {!downloadBlocked && <MenuItem icon={<Download />} onSelect={() => window.open(api.url(`/files/${f.id}/content`), '_blank')}>Download</MenuItem>}
-                      {canEdit && <MenuItem icon={<Copy />} onSelect={() => duplicate.mutate(f.id)}>{tv('duplicate')}</MenuItem>}
-                      {f.status === 'ready' && <MenuItem icon={<Scale />} onSelect={() => citeCheck.start({ sourceKind: 'file', sourceId: f.id })}>Cite check</MenuItem>}
-                      {canEdit && (
-                        <MenuItem
-                          icon={<Trash2 />}
-                          danger
-                          onSelect={() => {
-                            if (window.confirm(`Move "${f.name}" to the recycle bin?`)) remove.mutate(f.id);
-                          }}
-                        >
-                          Delete
-                        </MenuItem>
-                      )}
-                    </Menu>
-                  </td>
-                </tr>
+                  </TableCell>
+                  <TableCell truncate className="hidden text-fg-muted md:table-cell" title={f.docType ?? undefined}>{f.docType ?? f.ext.toUpperCase()}</TableCell>
+                  <TableCell numeric className="hidden text-fg-muted sm:table-cell">{formatBytes(f.sizeBytes)}</TableCell>
+                  <TableCell><FileStatusBadge status={f.status} error={f.error} /></TableCell>
+                  <TableCell className="hidden truncate text-xs text-fg-subtle lg:table-cell">{timeAgo(f.createdAt)}</TableCell>
+                  <TableCell className="pr-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    <span className="inline-flex opacity-70 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
+                      <OverflowActions actions={rowActions(f)} size="icon-sm" label={`Actions for ${f.name}`} />
+                    </span>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />
@@ -324,10 +325,10 @@ function NewFolderDialog({ projectId, parentId, open, onOpenChange }: { projectI
           <Field label="Folder name">
             <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="e.g. Supply agreements" />
           </Field>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" loading={create.isPending} disabled={!name.trim()}>Create</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

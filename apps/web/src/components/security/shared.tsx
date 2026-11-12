@@ -10,11 +10,11 @@ export const fmtUsd = (n: number) => `$${n.toLocaleString(undefined, { minimumFr
 
 const TONE: Record<SecurityStatusTone, 'positive' | 'caution' | 'negative' | 'neutral'> = { ok: 'positive', warn: 'caution', error: 'negative', off: 'neutral' };
 export function ToneBadge({ tone, children }: { tone: SecurityStatusTone; children: React.ReactNode }) {
-  return <Badge tone={TONE[tone]}>{children}</Badge>;
+  return <Badge variant="dot" tone={TONE[tone]}>{children}</Badge>;
 }
 
-export const th = 'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
-export const td = 'px-3 py-2.5 align-middle text-[13px]';
+export const th = 'px-3 py-2 text-left text-2xs font-medium uppercase tracking-wide text-fg-subtle';
+export const td = 'px-3 py-2.5 align-middle text-ui';
 
 /** A labelled meter (usage against a limit). */
 export function Meter({ ratio, label }: { ratio: number; label: string }) {
@@ -25,7 +25,7 @@ export function Meter({ ratio, label }: { ratio: number; label: string }) {
       <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={label}>
         <div className={`h-full ${color}`} style={{ width: `${pct}%` }} />
       </div>
-      <span className="text-[11px] text-fg-subtle">{label}</span>
+      <span className="text-2xs text-fg-subtle">{label}</span>
     </div>
   );
 }

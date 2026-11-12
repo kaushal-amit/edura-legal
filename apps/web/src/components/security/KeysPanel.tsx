@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { FlaskConical, KeyRound, RefreshCw, RotateCw, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { FlaskConical, KeyRound, RefreshCw, RotateCw } from 'lucide-react';
 import type { KeyConfigInput, KeyTestResultDTO, SecurityKeyDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, ErrorState, Field, Input, Select, Skeleton } from '@/components/ui';
 import { fmtDateTime } from './shared';
+import { SettingsSection } from '@/components/ui';
 
 type Provider = 'vault_transit' | 'aws_kms';
 interface Form {
@@ -32,9 +32,9 @@ const PROVIDER_LABEL: Record<string, string> = { vault_transit: 'HashiCorp Vault
 function StatusBadge({ k }: { k: SecurityKeyDTO }) {
   const t = useTranslations('securityL.keys');
   if (k.provider === 'local') return <Badge>{t('platformKeyBadge')}</Badge>;
-  if (k.status === 'active') return <Badge tone="positive"><ShieldCheck className="h-3 w-3" /> {t('active')}</Badge>;
-  if (k.status === 'revoked') return <Badge tone="negative"><ShieldAlert className="h-3 w-3" /> {t('revokedBadge')}</Badge>;
-  return <Badge tone="negative"><ShieldAlert className="h-3 w-3" /> {t('unreachable')}</Badge>;
+  if (k.status === 'active') return <Badge variant="dot" tone="positive">{t('active')}</Badge>;
+  if (k.status === 'revoked') return <Badge variant="dot" tone="negative">{t('revokedBadge')}</Badge>;
+  return <Badge variant="dot" tone="negative">{t('unreachable')}</Badge>;
 }
 
 export function KeysPanel() {
@@ -68,23 +68,21 @@ export function KeysPanel() {
   });
 
   if (q.isLoading) return <Skeleton className="h-64 rounded-lg" />;
-  if (q.isError || !q.data) return <EmptyState title={t('loadError')} description={errorMessage(q.error)} action={<Button variant="outline" onClick={() => q.refetch()}>{t('retry')}</Button>} />;
+  if (q.isError || !q.data) return <ErrorState title={t('loadError')} description={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   const k = q.data;
   const external = k.provider !== 'local';
   const complete = form.provider === 'vault_transit' ? !!(form.address && form.token && form.keyName) : !!(form.region && form.keyId && form.accessKeyId && form.secretAccessKey);
 
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('title')}
         description={t('description')}
-        actions={<StatusBadge k={k} />}
-      />
+        actions={<StatusBadge k={k} />}>
       <Card className={`mb-4 p-4 ${external && k.status !== 'active' ? 'border-negative' : ''}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-medium"><KeyRound className="h-4 w-4 text-fg-muted" /> {k.provider === 'local' ? t('platformManaged') : PROVIDER_LABEL[k.provider]}</div>
-            <p className="mt-1 max-w-2xl text-[13px] text-fg-muted">{k.custody}</p>
+            <p className="mt-1 max-w-2xl text-ui text-fg-muted">{k.custody}</p>
             {external && (
               <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2">
                 {Object.entries(k.details).map(([n, v]) => (
@@ -104,14 +102,14 @@ export function KeysPanel() {
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            {external && <Button variant="outline" size="sm" onClick={() => check.mutate()} loading={check.isPending}><RefreshCw className="h-3.5 w-3.5" /> {t('checkNow')}</Button>}
+            {external && <Button variant="secondary" size="sm" onClick={() => check.mutate()} loading={check.isPending}><RefreshCw className="h-3.5 w-3.5" /> {t('checkNow')}</Button>}
             <Button size="sm" onClick={() => setOpen(true)}>{external ? t('replaceKey') : t('useOwnKey')}</Button>
           </div>
         </div>
         {external && (
           <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-4">
             <Field label={t('rotate')} htmlFor="rotate-ref" hint={t('rotateHint')} className="min-w-[240px] flex-1">
-              <Input id="rotate-ref" value={rotateRef} onChange={(e) => setRotateRef(e.target.value)} placeholder={k.keyRef ?? ''} className="h-9" />
+              <Input id="rotate-ref" value={rotateRef} onChange={(e) => setRotateRef(e.target.value)} placeholder={k.keyRef ?? ''} />
             </Field>
             <Button variant="secondary" onClick={() => rotate.mutate()} loading={rotate.isPending} disabled={k.status !== 'active'}><RotateCw className="h-4 w-4" /> {t('rewrap')}</Button>
             <Button
@@ -160,12 +158,12 @@ export function KeysPanel() {
             )}
             <p className="text-xs text-fg-muted">{t('revokeWarning')}</p>
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => test.mutate()} loading={test.isPending} disabled={!complete}><FlaskConical className="h-4 w-4" /> {t('testRoundTrip')}</Button>
+              <Button type="button" variant="secondary" onClick={() => test.mutate()} loading={test.isPending} disabled={!complete}><FlaskConical className="h-4 w-4" /> {t('testRoundTrip')}</Button>
               <Button type="button" onClick={() => enable.mutate()} loading={enable.isPending} disabled={!complete || !tested?.ok}>{t('enable')}</Button>
             </div>
           </form>
         </DialogContent>
       </Dialog>
-    </section>
+    </SettingsSection>
   );
 }

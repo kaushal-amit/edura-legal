@@ -1,18 +1,20 @@
 'use client';
 /**
  * Small building blocks shared by the Vault, Review grid, Workflows and Agents areas.
- * (W2-owned; generic primitives live in '@/components/ui'.)
+ * (W2-owned; generic primitives live in '@/components/ui'. Phase 9: these now delegate to the design system.)
  */
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { formatDistanceToNowStrict } from 'date-fns';
 import {
   File as FileGeneric, FileImage, FileSpreadsheet, FileText, Mail, Presentation, X,
 } from 'lucide-react';
 import type { FileStatus, ModelTier } from '@edura/shared';
-import { Badge, Spinner } from '@/components/ui';
+import {
+  Button, Notice, Skeleton as UiSkeleton, StatusDot, fieldCls,
+  Menu as UiMenu, MenuContent as UiMenuContent, MenuItem as UiMenuItem, MenuSeparator as UiMenuSeparator, MenuTrigger as UiMenuTrigger,
+} from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 export function errMsg(e: unknown, fallback = 'Something went wrong'): string {
@@ -39,21 +41,16 @@ export const MODEL_TIER_LABELS: Record<ModelTier, { label: string; hint: string 
 
 // ── Skeleton ────────────────────────────────────────────
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden className={cn('animate-pulse rounded bg-surface-3/70', className)} />;
+  return <UiSkeleton className={className} />;
 }
 
 // ── Inline error ────────────────────────────────────────
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const t = useTranslations('vault');
   return (
-    <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-sm text-negative">
-      <span>{errMsg(error)}</span>
-      {onRetry && (
-        <button type="button" onClick={onRetry} className="rounded px-1.5 py-0.5 text-xs font-medium underline underline-offset-2">
-          {t('retry')}
-        </button>
-      )}
-    </div>
+    <Notice tone="critical" action={onRetry && <Button variant="secondary" size="sm" onClick={onRetry}>{t('retry')}</Button>}>
+      <span className="text-fg">{errMsg(error)}</span>
+    </Notice>
   );
 }
 
@@ -61,9 +58,9 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
 export function Field({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
   return (
     <label className={cn('block', className)}>
-      <span className="mb-1 block text-xs font-medium text-fg-muted">{label}</span>
+      <span className="mb-1.5 block text-xs font-medium text-fg-muted">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-fg-subtle">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-xs leading-relaxed text-fg-subtle">{hint}</span>}
     </label>
   );
 }
@@ -71,14 +68,7 @@ export function Field({ label, hint, children, className }: { label: string; hin
 // ── Native select styled like Input ─────────────────────
 export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<HTMLSelectElement>>(
   ({ className, children, ...props }, ref) => (
-    <select
-      ref={ref}
-      className={cn(
-        'h-9 w-full rounded-[var(--radius)] border border-border bg-surface px-2.5 text-sm text-fg focus:border-accent focus:outline-none focus:ring-2 focus:ring-[var(--ring)]',
-        className,
-      )}
-      {...props}
-    >
+    <select ref={ref} className={cn(fieldCls, 'h-8 cursor-pointer pr-7', className)} {...props}>
       {children}
     </select>
   ),
@@ -87,15 +77,15 @@ Select.displayName = 'Select';
 
 // ── Checkbox (native, token-coloured) ───────────────────
 export function Check({ className, ...props }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'>) {
-  return <input type="checkbox" className={cn('h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-border-strong accent-[var(--accent)]', className)} {...props} />;
+  return <input type="checkbox" className={cn('h-4 w-4 shrink-0 cursor-pointer rounded border-border-strong accent-[var(--accent)]', className)} {...props} />;
 }
 
-// ── Tabs (underline style) ──────────────────────────────
+// ── Tabs (underline style, ink underline like the design-system Tabs) ──
 export function TabBar<T extends string>({ tabs, value, onChange, className }: {
   tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (id: T) => void; className?: string;
 }) {
   return (
-    <div role="tablist" className={cn('flex items-center gap-1 border-b border-border px-8', className)}>
+    <div role="tablist" className={cn('flex items-center gap-6 overflow-x-auto border-b border-border px-4 sm:px-8', className)}>
       {tabs.map((t) => (
         <button
           key={t.id}
@@ -104,12 +94,12 @@ export function TabBar<T extends string>({ tabs, value, onChange, className }: {
           aria-selected={value === t.id}
           onClick={() => onChange(t.id)}
           className={cn(
-            '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm transition-colors',
-            value === t.id ? 'border-accent font-medium text-fg' : 'border-transparent text-fg-muted hover:text-fg',
+            '-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 pb-2.5 pt-1 text-ui font-medium transition-colors duration-150',
+            value === t.id ? 'border-fg text-fg' : 'border-transparent text-fg-muted hover:text-fg',
           )}
         >
           {t.label}
-          {t.count !== undefined && <span className="rounded-full bg-surface-2 px-1.5 text-[11px] text-fg-muted">{t.count}</span>}
+          {t.count !== undefined && <span className="text-xs font-normal tabular-nums text-fg-subtle">{t.count}</span>}
         </button>
       ))}
     </div>
@@ -125,61 +115,53 @@ export function Drawer({ open, onClose, title, subtitle, width = 480, children, 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && onClose()} modal={modal}>
       <DialogPrimitive.Portal>
-        {modal && <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/25" />}
+        {modal && <DialogPrimitive.Overlay className="anim-fade-in fixed inset-0 z-40 bg-[var(--overlay)] backdrop-blur-[2px]" />}
         <DialogPrimitive.Content
           aria-describedby={undefined}
           onInteractOutside={(e) => { if (!modal) e.preventDefault(); }}
           style={{ width: `min(${width}px, 100vw)` }}
-          className="fixed inset-y-0 right-0 z-50 flex flex-col border-l border-border bg-surface shadow-pop focus:outline-none"
+          className="anim-sheet-right fixed inset-y-0 right-0 z-50 flex flex-col border-l border-border bg-surface shadow-pop focus:outline-none"
         >
-          <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
             <div className="min-w-0">
-              <DialogPrimitive.Title className="truncate font-display text-lg">{title}</DialogPrimitive.Title>
-              {subtitle && <div className="mt-1 text-xs text-fg-muted">{subtitle}</div>}
+              <DialogPrimitive.Title className="truncate font-display text-lg text-fg">{title}</DialogPrimitive.Title>
+              {subtitle && <div className="mt-1.5 text-xs text-fg-subtle">{subtitle}</div>}
             </div>
-            <DialogPrimitive.Close className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label={t('close')}>
+            <DialogPrimitive.Close
+              className="-mr-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-surface-2 hover:text-fg"
+              aria-label={t('close')}
+            >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
           <div className="min-h-0 flex-1 overflow-auto">{children}</div>
-          {footer && <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-3">{footer}</div>}
+          {footer && <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border bg-surface-raised px-5 py-3">{footer}</div>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
 }
 
-// ── Dropdown menu ───────────────────────────────────────
+// ── Dropdown menu (the design-system Menu with an icon slot) ──
 export function Menu({ trigger, children, align = 'end' }: { trigger: React.ReactNode; children: React.ReactNode; align?: 'start' | 'end' | 'center' }) {
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content align={align} sideOffset={4} className="z-50 min-w-44 rounded-[var(--radius)] border border-border bg-surface p-1 shadow-pop">
-          {children}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <UiMenu>
+      <UiMenuTrigger asChild>{trigger}</UiMenuTrigger>
+      <UiMenuContent align={align}>{children}</UiMenuContent>
+    </UiMenu>
   );
 }
 export function MenuItem({ icon, children, onSelect, danger, disabled }: {
   icon?: React.ReactNode; children: React.ReactNode; onSelect: () => void; danger?: boolean; disabled?: boolean;
 }) {
   return (
-    <DropdownMenu.Item
-      disabled={disabled}
-      onSelect={onSelect}
-      className={cn(
-        'flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 text-sm outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-2',
-        danger ? 'text-negative' : 'text-fg',
-      )}
-    >
-      {icon && <span className="text-fg-subtle [&>svg]:h-3.5 [&>svg]:w-3.5">{icon}</span>}
+    <UiMenuItem disabled={disabled} onSelect={onSelect} danger={danger}>
+      {icon && <span className={cn('[&>svg]:h-4 [&>svg]:w-4', !danger && 'text-fg-subtle')}>{icon}</span>}
       {children}
-    </DropdownMenu.Item>
+    </UiMenuItem>
   );
 }
-export const MenuSeparator = () => <DropdownMenu.Separator className="my-1 h-px bg-border" />;
+export const MenuSeparator = () => <UiMenuSeparator />;
 
 // ── File helpers ────────────────────────────────────────
 export function FileIcon({ ext, className }: { ext: string; className?: string }) {
@@ -200,14 +182,19 @@ const FILE_STATUS: Record<FileStatus, { tone: 'neutral' | 'accent' | 'positive' 
   ready: { tone: 'positive', busy: false },
   failed: { tone: 'negative', busy: false },
 };
+/** File processing status as a dot + label (the dot pulses while the file is being processed). */
 export function FileStatusBadge({ status, error }: { status: FileStatus; error?: string | null }) {
   const t = useTranslations('vault');
   const s = FILE_STATUS[status] ?? FILE_STATUS.uploaded;
   return (
-    <Badge tone={s.tone} title={status === 'failed' && error ? error : undefined}>
-      {s.busy && <Spinner className="h-3 w-3 text-current" />}
-      {t(`fileStatus.${FILE_STATUS[status] ? status : 'uploaded'}`)}
-    </Badge>
+    <span title={status === 'failed' && error ? error : undefined} className="inline-flex min-w-0 align-middle">
+      <StatusDot
+        tone={s.tone}
+        pulse={s.busy}
+        label={t(`fileStatus.${FILE_STATUS[status] ? status : 'uploaded'}`)}
+        className={cn('text-xs', status === 'failed' && 'text-negative')}
+      />
+    </span>
   );
 }
 export const isFileBusy = (s: FileStatus) => FILE_STATUS[s]?.busy ?? false;

@@ -15,10 +15,10 @@ import {
 import { api } from '@/lib/api';
 import { errorMessage, useProjects } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { SettingsSection } from '@/components/ui';
 import {
   Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch,
 } from '@/components/ui';
-import { SectionHeading } from './ProfileMemory';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const tone = (s: string) => (s === 'active' ? 'positive' : s === 'expired' ? 'caution' : 'negative') as 'positive' | 'caution' | 'negative';
@@ -123,9 +123,9 @@ function ThreadView({ connection, threadId }: { connection: MailboxConnectionDTO
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h4 className="min-w-0 font-display text-base leading-snug">{t.subject}</h4>
+        <h4 className="min-w-0 text-sm font-semibold leading-snug">{t.subject}</h4>
         <div className="flex gap-2">
-          <Button size="sm" variant="outline" loading={summary.isPending} onClick={() => summary.mutate()}><Sparkles className="h-3.5 w-3.5" /> {tm('summarise')}</Button>
+          <Button size="sm" variant="secondary" loading={summary.isPending} onClick={() => summary.mutate()}><Sparkles className="h-3.5 w-3.5" /> {tm('summarise')}</Button>
           <Button size="sm" onClick={() => setFiling(true)}><Archive className="h-3.5 w-3.5" /> {tm('fileTitle')}</Button>
         </div>
       </div>
@@ -133,7 +133,7 @@ function ThreadView({ connection, threadId }: { connection: MailboxConnectionDTO
         <ul className="flex flex-col gap-1 text-xs">
           {t.filings.slice(0, 3).map((f) => (
             <li key={f.id} className="flex flex-wrap items-center gap-2 text-fg-muted">
-              <Badge tone={f.status === 'filed' ? 'positive' : f.status === 'queued' ? 'neutral' : 'negative'}>{f.status === 'queued' ? tm('filingEllipsis') : f.status}</Badge>
+              <Badge variant="dot" tone={f.status === 'filed' ? 'positive' : f.status === 'queued' ? 'neutral' : 'negative'}>{f.status === 'queued' ? tm('filingEllipsis') : f.status}</Badge>
               <span>{f.matter ? tm('matterName', { name: f.matter.name }) : f.project?.name}{f.status === 'filed' ? ` · ${tm('fileCount', { count: f.fileIds.length })}` : ''} · {fmt(f.createdAt)}{f.filedBy ? ` ${tm('byName', { name: f.filedBy.name })}` : ''}</span>
               {f.error && <span className="text-negative">{f.error}</span>}
             </li>
@@ -180,7 +180,7 @@ function MailboxBrowser({ connection }: { connection: MailboxConnectionDTO }) {
       <div className="flex min-w-0 flex-col gap-2">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setSelected(null); setSearch(q.trim()); }}>
           <Input aria-label={tm('searchMail')} placeholder={connection.provider === 'gmail' ? tm('searchGmail') : tm('searchMail')} value={q} onChange={(e) => setQ(e.target.value)} className="h-8 text-sm" />
-          <Button type="submit" size="sm" variant="outline" aria-label={tm('search')}><Search className="h-3.5 w-3.5" /></Button>
+          <Button type="submit" size="sm" variant="secondary" aria-label={tm('search')}><Search className="h-3.5 w-3.5" /></Button>
         </form>
         {threads.isLoading && <Skeleton className="h-48 rounded-md" />}
         {threads.isError && <p className="text-sm text-negative">{errorMessage(threads.error)}</p>}
@@ -202,7 +202,7 @@ function MailboxBrowser({ connection }: { connection: MailboxConnectionDTO }) {
                   <span className="truncate">{th.subject}</span>
                   {th.messageCount > 1 && <span className="shrink-0 text-xs font-normal text-fg-subtle">{th.messageCount}</span>}
                   {th.hasAttachments && <Paperclip className="h-3 w-3 shrink-0 text-fg-subtle" aria-label={tm('hasAttachments')} />}
-                  {th.filed && <Badge tone="positive" className="shrink-0">{tm('filed')}</Badge>}
+                  {th.filed && <Badge variant="dot" tone="positive" className="shrink-0">{tm('filed')}</Badge>}
                 </span>
                 <span className="truncate text-xs text-fg-subtle">{th.snippet}</span>
               </button>
@@ -267,20 +267,18 @@ export function MailboxesSection() {
   const open = connections.data?.find((c) => c.id === openId && c.status === 'active');
 
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={tm('title')}
-        description={tm('description')}
-      />
+        description={tm('description')}>
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex items-center gap-2">
             <Mail className="h-4 w-4 text-fg-muted" aria-hidden />
-            <h3 className="font-display text-lg leading-tight">{tm('connectedMailboxes')}</h3>
+            <h3 className="text-sm font-semibold">{tm('connectedMailboxes')}</h3>
           </div>
           <div className="flex flex-wrap gap-2">
             {providers.data?.map((p) => (
-              <Button key={p.provider} size="sm" variant="outline" disabled={!p.configured} loading={connect.isPending && connect.variables === p.provider}
+              <Button key={p.provider} size="sm" variant="secondary" disabled={!p.configured} loading={connect.isPending && connect.variables === p.provider}
                 title={p.configured ? undefined : tm('notConfiguredServer')} onClick={() => connect.mutate(p.provider)}>
                 <Plus className="h-4 w-4" /> {p.label}{!p.configured && ` ${tm('notConfiguredSuffix')}`}
               </Button>
@@ -298,7 +296,7 @@ export function MailboxesSection() {
                   <span className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium">{MAIL_PROVIDER_LABELS[c.provider]}</span>
                     <span className="truncate text-fg-muted">{c.accountEmail}</span>
-                    <Badge tone={tone(c.status)}>{c.status}</Badge>
+                    <Badge variant="dot" tone={tone(c.status)}>{c.status}</Badge>
                     {c.push.newMessages > 0 && <Badge tone="accent">{tm('newCount', { count: c.push.newMessages })}</Badge>}
                   </span>
                   <span className="block text-xs text-fg-muted">
@@ -312,7 +310,7 @@ export function MailboxesSection() {
                       <Switch checked={c.push.enabled} disabled={!pushAvailable(c.provider) || push.isPending} onCheckedChange={(v) => push.mutate({ id: c.id, enabled: v })} aria-label={tm('newMailNotifications')} />
                     </label>
                   )}
-                  {c.status !== 'active' && <Button size="sm" variant="outline" onClick={() => connect.mutate(c.provider)}>{tm('reconnect')}</Button>}
+                  {c.status !== 'active' && <Button size="sm" variant="secondary" onClick={() => connect.mutate(c.provider)}>{tm('reconnect')}</Button>}
                   <Button size="sm" variant="ghost" onClick={() => { if (confirm(tm('disconnectConfirm'))) disconnect.mutate(c.id); }}><Unplug className="h-4 w-4" /> {tm('disconnect')}</Button>
                 </div>
               </li>
@@ -324,6 +322,6 @@ export function MailboxesSection() {
           <div className="flex items-center justify-center gap-2 border-t border-border px-4 py-6 text-sm text-fg-muted"><Spinner className="h-4 w-4" /> {tm('chooseActive')}</div>
         )}
       </Card>
-    </section>
+    </SettingsSection>
   );
 }

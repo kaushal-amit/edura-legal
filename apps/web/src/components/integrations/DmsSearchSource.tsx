@@ -76,7 +76,7 @@ export function DmsSearchSource({ threadId, ensureThread, onImported, children }
       <PopoverTrigger asChild>{children}</PopoverTrigger>
       <PopoverContent className="w-[400px] max-w-[calc(100vw-24px)] p-0" side="top">
         <div className="border-b border-border px-3 py-2.5">
-          <p className="text-[13px] font-medium">{t('title')}</p>
+          <p className="text-ui font-medium">{t('title')}</p>
           <p className="text-xs text-fg-subtle">{t('description')}</p>
         </div>
         {connections.isLoading && <div className="flex justify-center py-6"><Spinner /></div>}
@@ -97,7 +97,7 @@ export function DmsSearchSource({ threadId, ensureThread, onImported, children }
               )}
               <div className="flex gap-2">
                 <Input aria-label={t('searchTerms')} placeholder={t('searchPlaceholder')} value={q} onChange={(e) => setQ(e.target.value)} className="h-8 text-sm" autoFocus />
-                <Button type="submit" size="sm" variant="outline" disabled={!q.trim()} aria-label={t('search')}><Search className="h-3.5 w-3.5" /></Button>
+                <Button type="submit" size="sm" variant="secondary" disabled={!q.trim()} aria-label={t('search')}><Search className="h-3.5 w-3.5" /></Button>
               </div>
             </form>
             <div className="max-h-[min(320px,45vh)] overflow-y-auto border-t border-border px-1 py-1">
@@ -109,7 +109,7 @@ export function DmsSearchSource({ threadId, ensureThread, onImported, children }
                 <label key={r.id} className={cn('flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left hover:bg-surface-2', !r.importable && 'cursor-not-allowed opacity-55 hover:bg-transparent')}>
                   <Checkbox checked={picked.includes(r.id)} disabled={!r.importable} onCheckedChange={() => toggle(r.id)} className="mt-0.5" aria-label={r.name} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                    <span className="flex items-center gap-1.5 text-ui font-medium">
                       <span className="truncate">{r.name}</span>
                       {r.webUrl && (
                         <a href={r.webUrl} target="_blank" rel="noreferrer noopener" className="shrink-0 text-fg-subtle hover:text-fg" aria-label={t('openInTab', { name: r.name })} onClick={(e) => e.stopPropagation()}>

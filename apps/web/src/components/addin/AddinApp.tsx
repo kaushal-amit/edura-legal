@@ -39,7 +39,7 @@ export function AddinApp({ kind }: { kind: 'word' | 'outlook' }) {
               : t('app.installHint', { product })}
         </Notice>
         {!rt.host && (
-          <p className="text-[13px] text-fg-muted">
+          <p className="text-ui text-fg-muted">
             {t.rich('app.devHint', { product, link: () => <a className="text-accent underline" href={`/addin/${kind}?harness=1`}>/addin/{kind}?harness=1</a> })}
           </p>
         )}

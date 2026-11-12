@@ -5,7 +5,7 @@ import { Plus, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { GridColumnDTO, GridColumnInput, GridDetailDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent } from '@/components/ui';
+import { Button, Dialog, DialogContent, DialogFooter } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errMsg } from '@/components/vault/shared';
 import { ColumnFields, cleanColumn, emptyColumn, isColumnValid } from './ColumnEditor';
@@ -108,7 +108,7 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
           )}
 
           {!editing && (
-            <div className="rounded-[var(--radius)] border border-border bg-surface-2 p-3">
+            <div className="rounded-md border border-border bg-surface-2 p-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs text-fg-muted">{t('ideas')}</div>
                 <Button type="button" variant="outline" size="sm" loading={suggest.isPending} onClick={() => suggest.mutate()}>
@@ -118,11 +118,11 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
               {suggestions.length > 0 && (
                 <ul className="mt-3 space-y-1.5">
                   {suggestions.map((s, i) => (
-                    <li key={i} className="flex items-start gap-2 rounded-[var(--radius)] border border-border bg-surface px-2.5 py-2">
+                    <li key={i} className="flex items-start gap-2 rounded-md border border-border bg-surface px-2.5 py-2">
                       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setValue({ ...s })} title={t('loadIntoForm')}>
                         <div className="flex items-center gap-2">
                           <span className="truncate text-sm font-medium">{s.title}</span>
-                          <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{tg(`columnType.${s.type}`)}</span>
+                          <span className="shrink-0 text-2xs text-fg-subtle">{tg(`columnType.${s.type}`)}</span>
                         </div>
                         <div className="line-clamp-2 text-xs text-fg-muted">{s.prompt}</div>
                       </button>
@@ -136,10 +136,10 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
             </div>
           )}
 
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{editing ? tc('cancel') : t('done')}</Button>
             <Button type="submit" loading={save.isPending} disabled={!isColumnValid(value)}>{editing ? t('saveAndRerun') : t('addTitle')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

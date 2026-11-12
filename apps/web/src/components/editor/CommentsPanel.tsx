@@ -75,7 +75,7 @@ export function CommentsPanel({
           className="space-y-2 border-b border-border p-3"
           onSubmit={(e) => { e.preventDefault(); if (draft.trim()) create.mutate({ body: draft.trim(), anchorStart: pending.start, anchorEnd: pending.end, quote: pending.quote }); }}
         >
-          <blockquote className="line-clamp-3 border-l-2 border-amber-500 pl-2 text-xs text-fg-muted">{pending.quote}</blockquote>
+          <blockquote className="line-clamp-3 border-l-2 border-caution pl-2 text-xs text-fg-muted">{pending.quote}</blockquote>
           <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('placeholder')} autoFocus rows={3} maxLength={10_000} aria-label={t('newComment')} />
           <div className="flex justify-end gap-2">
             <Button type="button" size="sm" variant="ghost" onClick={() => { setDraft(''); onCancelPending(); }}>{tc('cancel')}</Button>
@@ -89,7 +89,7 @@ export function CommentsPanel({
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
         {!threads.length && !pending && (
-          <EmptyState icon={<MessageSquarePlus className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} />
+          <EmptyState icon={<MessageSquarePlus />} title={t('emptyTitle')} description={t('emptyDescription')} />
         )}
         {threads.map(({ root, replies }) => {
           const isActive = active === root.id;
@@ -97,22 +97,22 @@ export function CommentsPanel({
           return (
             <article
               key={root.id}
-              className={cn('rounded-lg border p-3 text-sm transition-colors', isActive ? 'border-amber-500 bg-surface-2' : 'border-border bg-surface', root.resolved && 'opacity-70')}
+              className={cn('rounded-lg border p-3 text-sm transition-colors', isActive ? 'border-caution bg-surface shadow-raised' : 'border-border bg-surface', root.resolved && 'opacity-70')}
               onClick={() => onSelect(isActive ? null : root.id)}
               aria-label={t('commentBy', { name: root.authorName })}
             >
-              {root.quote && <blockquote className="mb-2 line-clamp-2 border-l-2 border-amber-500 pl-2 text-xs text-fg-muted">{root.quote}</blockquote>}
-              {!order.has(root.id) && root.anchorStart && <p className="mb-1 text-[11px] text-fg-subtle">{t('textDeleted')}</p>}
+              {root.quote && <blockquote className="mb-2 line-clamp-2 border-l-2 border-caution pl-2 text-xs text-fg-muted">{root.quote}</blockquote>}
+              {!order.has(root.id) && root.anchorStart && <p className="mb-1 text-2xs text-fg-subtle">{t('textDeleted')}</p>}
               {[root, ...replies].map((c) => (
                 <div key={c.id} className={cn('group', c.threadId && 'mt-2 border-t border-border pt-2')}>
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-xs font-medium">{c.threadId && <CornerDownRight className="mr-1 inline h-3 w-3" />}{c.authorName}</span>
-                    <span className="shrink-0 text-[11px] text-fg-subtle">{when(c.createdAt)}</span>
+                    <span className="shrink-0 text-2xs text-fg-subtle">{when(c.createdAt)}</span>
                   </div>
                   <p className="mt-0.5 whitespace-pre-wrap break-words">{c.body}</p>
                   {(c.authorId === meId || canManage) && (
                     <button
-                      type="button" className="mt-1 hidden text-[11px] text-fg-subtle hover:text-negative group-hover:inline-flex items-center gap-1"
+                      type="button" className="mt-1 hidden text-2xs text-fg-subtle hover:text-negative group-hover:inline-flex items-center gap-1"
                       onClick={(e) => { e.stopPropagation(); if (confirm(c.threadId ? t('confirmDeleteReply') : t('confirmDeleteThread'))) remove.mutate(c.id); }}
                     ><Trash2 className="h-3 w-3" /> {tc('delete')}</button>
                   )}

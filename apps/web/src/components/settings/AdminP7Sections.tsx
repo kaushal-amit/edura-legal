@@ -9,7 +9,7 @@ import {
   ACCENT_COLOR_RE, LOGO_MAX_BYTES, NOTICE_LEVELS,
   type AdminFeatureDTO, type BrandingDTO, type FeatureKey, type FeatureScope, type GroupDTO, type NoticeDTO, type NoticeLevel,
 } from '@edura/shared';
-import { Badge, Button, Card, Checkbox, Field, Input, Select, Skeleton, Switch, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Checkbox, ErrorState, Field, Input, Select, SettingsCard, SettingsSection, Skeleton, Switch, Textarea, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { FEATURES_QUERY_KEY } from '@/lib/features';
 import { errorMessage } from '@/lib/hooks';
@@ -54,16 +54,14 @@ export function FeaturesSection() {
   const patch = (key: FeatureKey, p: Partial<Draft>) => setDraft((d) => ({ ...d, [key]: { ...d[key]!, ...p } }));
 
   return (
-    <section>
-      <h2 className="font-display text-xl">{tr('features.title')}</h2>
-      <p className="mt-1 max-w-2xl text-sm text-fg-muted">{tr('features.subtitle')}</p>
+    <SettingsSection title={tr('features.title')} description={tr('features.subtitle')}>
       {features.isLoading ? (
-        <div className="mt-5 space-y-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
+        <div className="space-y-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
       ) : features.isError ? (
-        <p role="alert" className="mt-5 text-sm text-negative">{errorMessage(features.error)}</p>
+        <ErrorState title={tr('features.title')} description={errorMessage(features.error)} onRetry={() => features.refetch()} />
       ) : (
         <>
-          <Card className="mt-5 divide-y divide-border">
+          <SettingsCard>
             {(features.data ?? []).map((f) => {
               const d = draft[f.key];
               if (!d) return null;
@@ -73,9 +71,9 @@ export function FeaturesSection() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {f.label}
-                        {!f.customized && <Badge>{tr('features.default')}</Badge>}
+                        {!f.customized && <Badge variant="outline">{tr('features.default')}</Badge>}
                       </div>
-                      <p className="mt-0.5 text-[13px] text-fg-muted">{f.description}</p>
+                      <p className="mt-0.5 text-ui text-fg-muted">{f.description}</p>
                     </div>
                     <Switch checked={d.enabled} onCheckedChange={(v) => patch(f.key, { enabled: v })} aria-label={tr('features.toggle', { name: f.label })} />
                   </div>
@@ -88,9 +86,9 @@ export function FeaturesSection() {
                       {d.scope === 'groups' && (
                         <div className="flex flex-wrap gap-x-5 gap-y-2">
                           {groups.isLoading && <Skeleton className="h-5 w-40" />}
-                          {(groups.data ?? []).length === 0 && !groups.isLoading && <p className="text-[13px] text-fg-muted">{tr('features.noGroups')}</p>}
+                          {(groups.data ?? []).length === 0 && !groups.isLoading && <p className="text-ui text-fg-muted">{tr('features.noGroups')}</p>}
                           {(groups.data ?? []).map((g) => (
-                            <label key={g.id} className="flex items-center gap-2 text-[13px]">
+                            <label key={g.id} className="flex items-center gap-2 text-ui">
                               <Checkbox
                                 checked={d.groupIds.includes(g.id)}
                                 onCheckedChange={(v) => patch(f.key, { groupIds: v ? [...d.groupIds, g.id] : d.groupIds.filter((x) => x !== g.id) })}
@@ -99,7 +97,7 @@ export function FeaturesSection() {
                               {g.name}
                             </label>
                           ))}
-                          {d.groupIds.length === 0 && (groups.data ?? []).length > 0 && <p className="w-full text-[12px] text-caution">{tr('features.pickGroup')}</p>}
+                          {d.groupIds.length === 0 && (groups.data ?? []).length > 0 && <p className="w-full text-xs text-caution">{tr('features.pickGroup')}</p>}
                         </div>
                       )}
                     </div>
@@ -107,14 +105,14 @@ export function FeaturesSection() {
                 </div>
               );
             })}
-          </Card>
-          <div className="mt-4 flex items-center justify-end gap-3">
-            {dirty.length > 0 && <span className="text-[13px] text-fg-muted">{tr('features.unsaved', { count: dirty.length })}</span>}
+          </SettingsCard>
+          <div className="flex items-center justify-end gap-3">
+            {dirty.length > 0 && <span className="text-ui text-fg-muted">{tr('features.unsaved', { count: dirty.length })}</span>}
             <Button onClick={() => save.mutate()} loading={save.isPending} disabled={dirty.length === 0 || invalid}>{tr('features.save')}</Button>
           </div>
         </>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -126,15 +124,11 @@ export function ExperienceSection() {
     <div className="flex flex-col gap-10">
       <BrandingCard />
       <NoticeCard />
-      <section>
-        <h2 className="font-display text-xl">{tr('agentsExport.title')}</h2>
-        <p className="mt-1 max-w-2xl text-sm text-fg-muted">{tr('agentsExport.subtitle')}</p>
-        <a href={api.url('/admin/agents/export.csv')} download className="mt-4 inline-flex">
-          <span className="inline-flex h-9 items-center gap-2 rounded-[var(--radius)] border border-border-strong px-3.5 text-sm font-medium text-fg hover:bg-surface-2">
-            <Download className="h-4 w-4" />{tr('agentsExport.download')}
-          </span>
-        </a>
-      </section>
+      <SettingsSection
+        title={tr('agentsExport.title')}
+        description={tr('agentsExport.subtitle')}
+        actions={<a href={api.url('/admin/agents/export.csv')} download className={buttonVariants({ variant: 'secondary', size: 'sm' })}><Download className="h-4 w-4" />{tr('agentsExport.download')}</a>}
+      />
     </div>
   );
 }
@@ -188,23 +182,21 @@ function BrandingCard() {
   };
 
   return (
-    <section>
-      <h2 className="font-display text-xl">{tr('branding.title')}</h2>
-      <p className="mt-1 max-w-2xl text-sm text-fg-muted">{tr('branding.subtitle')}</p>
-      <Card className="mt-5 flex flex-col gap-5 p-5">
+    <SettingsSection title={tr('branding.title')} description={tr('branding.subtitle')}>
+      <Card className="flex flex-col gap-5 p-5">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex h-14 w-28 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-2">
             {branding.data?.logoUrl
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={branding.data.logoUrl} alt={tr('branding.logoAlt')} className="max-h-12 max-w-full object-contain" />
-              : <span className="text-[11px] text-fg-subtle">{tr('branding.noLogo')}</span>}
+              : <span className="text-2xs text-fg-subtle">{tr('branding.noLogo')}</span>}
           </div>
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onFile} aria-label={tr('branding.upload')} />
-          <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} loading={upload.isPending}><ImagePlus className="h-4 w-4" />{tr('branding.upload')}</Button>
+          <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()} loading={upload.isPending}><ImagePlus className="h-4 w-4" />{tr('branding.upload')}</Button>
           {branding.data?.hasLogo && (
             <Button variant="ghost" size="sm" onClick={() => removeLogo.mutate()} loading={removeLogo.isPending}><Trash2 className="h-4 w-4" />{tr('branding.removeLogo')}</Button>
           )}
-          <p className="w-full text-[12px] text-fg-subtle">{tr('branding.logoHint', { kb: Math.round(LOGO_MAX_BYTES / 1024) })}</p>
+          <p className="w-full text-xs text-fg-subtle">{tr('branding.logoHint', { kb: Math.round(LOGO_MAX_BYTES / 1024) })}</p>
         </div>
         <Field label={tr('branding.displayName')} htmlFor="br-name" hint={tr('branding.displayNameHint')}>
           <Input id="br-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Edura" />
@@ -213,7 +205,7 @@ function BrandingCard() {
           <div className="flex items-center gap-3">
             <input
               type="color" aria-label={tr('branding.accentPicker')} value={ACCENT_COLOR_RE.test(accent) ? accent : '#0f766e'}
-              onChange={(e) => setAccent(e.target.value)} className="h-9 w-12 cursor-pointer rounded border border-border bg-surface p-1"
+              onChange={(e) => setAccent(e.target.value)} className="h-8 w-12 cursor-pointer rounded-md border border-border bg-surface p-1"
             />
             <Input id="br-accent" value={accent} onChange={(e) => setAccent(e.target.value.trim())} placeholder="#0f766e" className="w-32 font-mono" maxLength={7} aria-invalid={!accentValid} />
             {accent && <Button variant="ghost" size="sm" onClick={() => setAccent('')}>{tr('branding.resetAccent')}</Button>}
@@ -226,7 +218,7 @@ function BrandingCard() {
           <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!accentValid}>{tr('branding.save')}</Button>
         </div>
       </Card>
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -254,10 +246,8 @@ function NoticeCard() {
   });
 
   return (
-    <section>
-      <h2 className="font-display text-xl">{tr('notice.title')}</h2>
-      <p className="mt-1 max-w-2xl text-sm text-fg-muted">{tr('notice.subtitle')}</p>
-      <Card className="mt-5 flex flex-col gap-4 p-5">
+    <SettingsSection title={tr('notice.title')} description={tr('notice.subtitle')}>
+      <Card className="flex flex-col gap-4 p-5">
         <Field label={tr('notice.text')} htmlFor="nt-text">
           <Textarea id="nt-text" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={tr('notice.placeholder')} />
         </Field>
@@ -267,7 +257,7 @@ function NoticeCard() {
               {NOTICE_LEVELS.map((l) => <option key={l} value={l}>{tr(`notice.levels.${l}`)}</option>)}
             </Select>
           </Field>
-          <label className="flex items-center gap-3 text-[13px]">
+          <label className="flex items-center gap-3 text-ui">
             <Switch checked={active} onCheckedChange={setActive} aria-label={tr('notice.show')} />
             {tr('notice.show')}
           </label>
@@ -276,6 +266,6 @@ function NoticeCard() {
           <Button onClick={() => save.mutate()} loading={save.isPending} disabled={active && !text.trim()}>{tr('notice.save')}</Button>
         </div>
       </Card>
-    </section>
+    </SettingsSection>
   );
 }

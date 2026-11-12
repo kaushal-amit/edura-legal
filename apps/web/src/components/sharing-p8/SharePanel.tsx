@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Building2, Search, Trash2, User, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ShareEntryDTO, ShareListDTO, SharePrincipalKind, SharePrincipalOptionDTO, ShareableResourceType } from '@edura/shared';
-import { Badge, Button, Dialog, DialogContent, Input, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, Dialog, DialogContent, Input, SegmentedControl, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -77,7 +77,7 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
   });
 
   if (list.isLoading) return <div className="space-y-2"><Skeleton className="h-9" /><Skeleton className="h-9" /></div>;
-  if (list.isError) return <p className="text-sm text-fg-muted">{errorMessage(list.error)}</p>;
+  if (list.isError) return <p className="text-ui text-fg-muted">{errorMessage(list.error)}</p>;
   if (!list.data!.sharingEnabled) return <p className="text-sm text-fg-muted">{t('disabled')}</p>;
   const entries = list.data!.entries;
   const hasWorkspace = entries.some((e) => e.principalType === 'workspace');
@@ -87,18 +87,14 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
   return (
     <div className="flex flex-col gap-4">
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (canSubmit) grant.mutate(); }}>
-        <div role="radiogroup" aria-label={t('shareWith')} className="inline-flex w-fit rounded-md border border-border p-0.5">
-          {(['user', 'group', 'workspace'] as const).map((k) => {
-            const Icon = ICON[k];
-            return (
-              <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => { setKind(k); setPicked(null); setQ(''); }}
-                className={cn('inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors hover:text-fg',
-                  kind === k && 'bg-surface-2 text-fg')}>
-                <Icon className="h-3.5 w-3.5" />{t(`kind.${k}`)}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          value={kind}
+          onValueChange={(k) => { setKind(k as typeof kind); setPicked(null); setQ(''); }}
+          aria-label={t('shareWith')}
+          size="sm"
+          className="w-fit"
+          options={(['user', 'group', 'workspace'] as const).map((k) => { const Icon = ICON[k]; return { value: k, label: t(`kind.${k}`), icon: <Icon /> }; })}
+        />
         {kind !== 'workspace' ? (
           <div className="flex flex-col gap-1.5">
             <div className="relative">
@@ -113,8 +109,8 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
                 ) : options.map((o) => (
                   <li key={o.principalId}>
                     <button type="button" role="option" aria-selected={false} onClick={() => setPicked(o)}
-                      className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-[13px] hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
-                      <span className="truncate">{o.name}</span><span className="truncate text-[11px] text-fg-subtle">{o.detail}</span>
+                      className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-ui hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
+                      <span className="truncate">{o.name}</span><span className="truncate text-2xs text-fg-subtle">{o.detail}</span>
                     </button>
                   </li>
                 ))}
@@ -142,13 +138,13 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
               const Icon = ICON[e.principalType];
               const current = isAgent ? e.level ?? 'run' : e.permission;
               return (
-                <li key={`${e.principalType}:${e.principalId}`} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+                <li key={`${e.principalType}:${e.principalId}`} className="flex items-center gap-3 px-3 py-2 text-ui">
                   <Icon className="h-4 w-4 shrink-0 text-fg-subtle" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{e.name}</span>
-                    <span className="block truncate text-[11px] text-fg-subtle">{e.detail}</span>
+                    <span className="block truncate text-2xs text-fg-subtle">{e.detail}</span>
                   </span>
-                  {e.principalType !== 'user' && <Badge>{t(`kind.${e.principalType}`)}</Badge>}
+                  {e.principalType !== 'user' && <Badge variant="outline">{t(`kind.${e.principalType}`)}</Badge>}
                   <Select value={current} aria-label={t('changeAccess', { name: e.name })} className="w-32"
                     disabled={change.isPending} onChange={(ev) => change.mutate({ e, access: ev.target.value })}>
                     {choices.map((c) => <option key={c} value={c}>{accessLabel(c)}</option>)}
@@ -160,7 +156,7 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
             })}
           </ul>
         )}
-        <p className="mt-2 text-[11px] text-fg-subtle">{t('wallsNote')}</p>
+        <p className="mt-2 text-2xs text-fg-subtle">{t('wallsNote')}</p>
       </div>
     </div>
   );

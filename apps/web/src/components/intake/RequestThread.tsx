@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import type { IntakeMessageDTO, IntakeRequestDetailDTO } from '@edura/shared';
-import { Button, Checkbox, Label, Textarea } from '@/components/ui';
+import { Avatar, Button, Checkbox, Label, Textarea } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { fmtDateTime } from './format';
@@ -37,7 +37,7 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
 
   return (
     <section aria-labelledby="intake-thread-heading" className="flex min-h-0 flex-col">
-      <h2 id="intake-thread-heading" className="mb-3 text-sm font-medium text-fg-muted">{t('conversation')}</h2>
+      <h2 id="intake-thread-heading" className="mb-3 font-display text-base">{t('conversation')}</h2>
       <ol className="space-y-3" aria-live="polite">
         {detail.messages.length === 0 && (
           <li className="rounded-lg border border-dashed border-border p-4 text-sm text-fg-muted">{t('noMessages')}</li>
@@ -45,7 +45,7 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
         {detail.messages.map((m) => <Bubble key={m.id} m={m} requesterName={detail.requesterName} />)}
       </ol>
 
-      <div className="mt-4 rounded-lg border border-border bg-surface p-3">
+      <div className="mt-4 rounded-lg border border-border bg-surface p-3 shadow-card">
         {canWrite ? (
           <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
             <Label htmlFor="intake-message" className="sr-only">{t('message')}</Label>
@@ -81,20 +81,22 @@ function Bubble({ m, requesterName }: { m: IntakeMessageDTO; requesterName: stri
   const t = useTranslations('intake.thread');
   const who = m.fromAgent ? t('intakeAssistant') : m.fromRequester ? requesterName : m.authorName || t('legalTeam');
   return (
-    <li className={cn(
-      'rounded-lg border p-3.5',
-      m.internal && 'border-dashed border-caution/60 bg-caution-soft/40',
-      !m.internal && m.fromAgent && 'border-border bg-accent-soft/50',
-      !m.internal && !m.fromAgent && m.fromRequester && 'border-border bg-surface-2',
-      !m.internal && !m.fromAgent && !m.fromRequester && 'border-border bg-surface',
-    )}>
-      <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-muted">
-        <span className="font-medium text-fg">{who}</span>
-        {m.fromRequester && <span>{t('requester')}</span>}
-        {m.internal && <span className="inline-flex items-center gap-1 font-medium text-caution"><Lock className="h-3 w-3" aria-hidden />{t('internalNoteHidden')}</span>}
-        <span className="ml-auto whitespace-nowrap">{fmtDateTime(m.createdAt)}</span>
+    <li className="flex gap-3">
+      <Avatar name={who} size="sm" className={cn('mt-0.5', m.fromAgent && 'bg-accent-soft text-accent ring-0')} />
+      <div className={cn(
+        'min-w-0 flex-1 rounded-lg border p-3.5',
+        m.internal && 'border-dashed border-caution/50 bg-caution-soft/40',
+        !m.internal && m.fromRequester && 'border-border bg-surface-raised',
+        !m.internal && !m.fromRequester && 'border-border bg-surface',
+      )}>
+        <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-subtle">
+          <span className="font-medium text-fg">{who}</span>
+          {m.fromRequester && <span>{t('requester')}</span>}
+          {m.internal && <span className="inline-flex items-center gap-1 font-medium text-caution"><Lock className="h-3 w-3" aria-hidden />{t('internalNoteHidden')}</span>}
+          <span className="ml-auto whitespace-nowrap tabular-nums">{fmtDateTime(m.createdAt)}</span>
+        </div>
+        <p className="whitespace-pre-wrap break-words text-ui leading-relaxed">{m.body}</p>
       </div>
-      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.body}</p>
     </li>
   );
 }

@@ -129,7 +129,7 @@ export function NewEmailSection() {
     <section aria-label={t('draft.newTitle')}>
       <SectionTitle>{t('draft.newTitle')}</SectionTitle>
       <div className="flex flex-col gap-2">
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={t('draft.bodyPlaceholder')} aria-label={t('draft.body')} className="min-h-20 text-[13px]" />
+        <Textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={t('draft.bodyPlaceholder')} aria-label={t('draft.body')} className="min-h-20 text-ui" />
         <div className="flex flex-wrap items-center gap-1.5">
           <Button type="button" size="sm" variant="ghost" onClick={() => void loadLatest()} loading={busy}>{t('draft.loadLatest')}</Button>
           <DictationButton onText={(p) => setBody((b) => appendPhrase(b, p))} />

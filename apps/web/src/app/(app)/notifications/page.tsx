@@ -7,7 +7,7 @@ import { AtSign, Bell, CheckCheck, CheckCircle2, Handshake, Play } from 'lucide-
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { NOTIFICATION_GROUPS, type HubNotificationDTO, type NotificationGroup, type NotificationHubDTO } from '@edura/shared';
-import { Badge, Button, Card, EmptyState, PageHeader, Skeleton, Switch } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -72,33 +72,31 @@ export default function NotificationsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader
-        title={tr('title')}
-        subtitle={tr('subtitle')}
-        actions={<Button variant="outline" onClick={() => markAll.mutate()} loading={markAll.isPending} disabled={unreadInView === 0}><CheckCheck className="h-4 w-4" />{tr('markAll')}</Button>}
-      />
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8">
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+        <PageHeader
+          title={tr('title')}
+          subtitle={tr('subtitle')}
+          bordered={false}
+          actions={<Button variant="secondary" onClick={() => markAll.mutate()} loading={markAll.isPending} disabled={unreadInView === 0}>{!markAll.isPending && <CheckCheck className="h-4 w-4" />}{tr('markAll')}</Button>}
+        >
+          <TabsList aria-label={tr('filters')} className="gap-5 overflow-x-auto">
+            {(['all', ...NOTIFICATION_GROUPS] as const).map((g) => {
+              const Icon = ICONS[g];
+              const c = counts?.[g];
+              return (
+                <TabsTrigger key={g} value={g} className="shrink-0">
+                  <Icon className="mr-1.5 h-3.5 w-3.5" aria-hidden />{tr(`groups.${g}`)}
+                  {!!c?.unread && <span className="ml-1.5 text-xs tabular-nums text-accent">{c.unread}</span>}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </PageHeader>
+      </Tabs>
+      <div className="px-4 py-6 sm:px-8">
         <div className="mx-auto flex w-full max-w-[860px] flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div role="tablist" aria-label={tr('filters')} className="flex flex-wrap gap-1.5">
-              {(['all', ...NOTIFICATION_GROUPS] as const).map((g) => {
-                const Icon = ICONS[g];
-                const c = counts?.[g];
-                return (
-                  <button
-                    key={g} type="button" role="tab" aria-selected={filter === g} onClick={() => setFilter(g)}
-                    className={cn(
-                      'inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium transition-colors',
-                      filter === g ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />{tr(`groups.${g}`)}
-                    {!!c?.unread && <Badge tone="accent">{c.unread}</Badge>}
-                  </button>
-                );
-              })}
-            </div>
-            <label className="flex items-center gap-2 text-[13px] text-fg-muted">
+          <div className="flex justify-end">
+            <label className="flex items-center gap-2 text-ui text-fg-muted">
               <Switch checked={unreadOnly} onCheckedChange={setUnreadOnly} aria-label={tr('unreadOnly')} />
               {tr('unreadOnly')}
             </label>
@@ -107,33 +105,33 @@ export default function NotificationsPage() {
           {list.isLoading ? (
             <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
           ) : list.isError ? (
-            <p role="alert" className="text-sm text-negative">{errorMessage(list.error)}</p>
+            <ErrorState description={errorMessage(list.error)} onRetry={() => list.refetch()} />
           ) : items.length === 0 ? (
-            <EmptyState icon={<Bell className="h-8 w-8" />} title={unreadOnly ? tr('emptyUnread') : tr('empty')} description={tr('emptyHint')} />
+            <EmptyState icon={<Bell />} title={unreadOnly ? tr('emptyUnread') : tr('empty')} description={tr('emptyHint')} />
           ) : (
             <Card className="divide-y divide-border overflow-hidden">
               {items.map((n) => (
                 <button
                   key={n.id} type="button" onClick={() => open(n)} disabled={!n.link && !!n.readAt}
-                  className={cn('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2 disabled:cursor-default disabled:hover:bg-transparent', !n.readAt && 'bg-accent-soft/40')}
+                  className={cn('flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-surface-2 focus:outline-none focus-visible:bg-surface-2 disabled:cursor-default disabled:hover:bg-transparent', !n.readAt && 'bg-accent-soft/40')}
                 >
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-accent')} aria-label={n.readAt ? undefined : tr('unread')} />
                   <span className="min-w-0 flex-1">
-                    <span className={cn('block text-sm', !n.readAt && 'font-medium')}>{n.title}</span>
-                    {n.body && <span className="mt-0.5 line-clamp-2 block text-[13px] text-fg-muted">{n.body}</span>}
-                    <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                      {n.groups.map((g) => <Badge key={g}>{tr(`groups.${g}`)}</Badge>)}
-                      {n.link && <span className="text-[11px] text-accent">{tr('open')}</span>}
+                    <span className={cn('block text-ui', n.readAt ? 'text-fg-muted' : 'font-medium text-fg')}>{n.title}</span>
+                    {n.body && <span className="mt-0.5 line-clamp-2 block text-ui text-fg-muted">{n.body}</span>}
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {n.groups.map((g) => <Badge key={g} variant="outline">{tr(`groups.${g}`)}</Badge>)}
+                      {n.link && <span className="text-xs text-accent">{tr('open')}</span>}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs text-fg-subtle">{ago(n.createdAt)}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-fg-subtle">{ago(n.createdAt)}</span>
                 </button>
               ))}
             </Card>
           )}
           {list.hasNextPage && (
             <div className="flex justify-center">
-              <Button variant="outline" onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>{tr('loadMore')}</Button>
+              <Button variant="secondary" onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>{tr('loadMore')}</Button>
             </div>
           )}
         </div>

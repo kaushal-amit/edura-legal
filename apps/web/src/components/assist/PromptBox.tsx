@@ -4,8 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
-  ArrowUp, AtSign, BookMarked, Bot, ChevronDown, ChevronRight, Cpu, Database, FileText, FolderLock, FolderSearch, Globe, Paperclip, Search,
-  LifeBuoy, Mic, Sparkles, Square, WandSparkles, X,
+  ArrowUp, AtSign, BookMarked, Bot, ChevronDown, ChevronRight, Database, FileText, FolderLock, FolderSearch, Globe, Paperclip, Plus, Search,
+  LifeBuoy, Mic, SlidersHorizontal, Square, WandSparkles, X,
 } from 'lucide-react';
 import {
   CUSTOM_AGENT_MENTION_RE, MAX_KNOWLEDGE_SOURCES_PER_QUERY, MAX_PROJECTS_PER_QUERY, SUPPORTED_EXTENSIONS,
@@ -29,8 +29,8 @@ import { DmsReviewCard, GridNudge, PromptSuggestions } from '@/components/assist
 import { Table2 } from 'lucide-react';
 import { useFeature } from '@/lib/features';
 import {
-  Checkbox, Input, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger, Popover, PopoverContent,
-  PopoverTrigger, Skeleton, Spinner, Tooltip,
+  Checkbox, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuShortcut, MenuTrigger, Popover,
+  PopoverAnchor, PopoverContent, PopoverTrigger, Skeleton, Spinner, Tooltip,
 } from '@/components/ui';
 
 export interface PromptBoxProps {
@@ -200,9 +200,6 @@ export function PromptBox({
     requestAnimationFrame(() => taRef.current?.focus());
   }
 
-  const tool = cn(
-    'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-2 data-[state=open]:text-fg',
-  );
   const contextCount = context.sources.length + context.projectIds.length + context.fileIds.length + (context.gridIds?.length ?? 0);
   // Phase 8 — G: a picked suggestion becomes a context chip (sources, projects, tables), an @mention (agents) or opens.
   const suggestionsOn = useFeature('assist_suggestions');
@@ -214,11 +211,23 @@ export function PromptBox({
     else if (s.kind === 'workflow' && s.href) window.open(s.href, '_blank', 'noopener');
   };
 
+  // Phase 9: Sources, Attach, DMS, Library and Dictate live behind one "+" menu. The Sources and Library popovers
+  // (and the DMS search popover) open anchored to the "+" button once the menu has closed.
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const dmsTriggerRef = useRef<HTMLButtonElement>(null);
+  const afterMenu = useRef<null | (() => void)>(null);
+  const modeLabel = assist.help ? tr('assistP7.help.mode') : MODE_LABELS[mode].label;
+  const iconBtn = cn(
+    'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-surface-2 data-[state=open]:text-fg',
+  );
+  const settingsRow = 'flex items-center justify-between gap-4';
+
   return (
     <div
       className={cn(
-        '@container relative rounded-xl border border-border-strong bg-surface shadow-card transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-[var(--ring)]',
-        dragOver && 'border-accent ring-2 ring-[var(--ring)]',
+        '@container relative rounded-xl border border-border-strong bg-surface shadow-raised transition-[border-color,box-shadow] duration-150 focus-within:border-accent/50 focus-within:shadow-[0_0_0_3px_var(--accent-soft),var(--shadow-md)]',
+        dragOver && 'border-accent shadow-[0_0_0_3px_var(--accent-soft)]',
         className,
       )}
       onDragOver={(e) => { if (canAttach && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
@@ -260,6 +269,10 @@ export function PromptBox({
           </span>
           <span className="shrink-0">Listening…</span>
           {dictation.interim && <span className="min-w-0 truncate italic text-fg-subtle">{dictation.interim}</span>}
+          <button type="button" onClick={() => dictation.stop()} aria-label="Stop dictation"
+            className="ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-full border border-border px-2 text-2xs font-medium text-fg-muted hover:border-border-strong hover:text-fg">
+            <Square className="h-2.5 w-2.5 fill-current" /> Stop
+          </button>
         </p>
       )}
 
@@ -284,144 +297,194 @@ export function PromptBox({
         }} />
       <WebSearchNotice o={assist} context={context} />
 
-      <div className="flex min-w-0 items-center gap-0.5 px-2 pb-2 pt-1">
-        <SourcesPopover context={context} onChange={setContext} onFileNames={(m) => setFileNames((p) => ({ ...p, ...m }))}>
-          <button type="button" className={tool} aria-label={tr('assist.sources')}>
-            <Database className="h-3.5 w-3.5" />
-            <span className={cn(compact && 'hidden @[34rem]:inline')}>{tr('assist.sources')}</span>
-            {contextCount > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold text-accent">{contextCount}</span>}
-          </button>
-        </SourcesPopover>
-
+      <div className="relative flex min-w-0 items-center gap-1 px-2 pb-2 pt-1">
+        {canAttach && <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => void attach(e.target.files)} />}
         {canAttach && (
-          <>
-            <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => void attach(e.target.files)} />
-            <Tooltip content="Attach files to this thread">
-              <button type="button" className={tool} onClick={() => fileRef.current?.click()} disabled={uploading > 0} aria-label={tr('assist.attachFiles')}>
-                {uploading > 0 ? <Spinner className="h-3.5 w-3.5" /> : <Paperclip className="h-3.5 w-3.5" />}
-                <span className="hidden @[34rem]:inline">{tr('assist.attach')}</span>
-              </button>
-            </Tooltip>
-            <DmsSearchSource
-              threadId={threadId}
-              ensureThread={ensureThread}
-              onImported={(files) => {
-                setFileNames((m) => ({ ...m, ...Object.fromEntries(files.map((f) => [f.id, f.name])) }));
-                setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...files.map((f) => f.id)])) }));
-              }}
-            >
-              <button type="button" className={tool} aria-label={tr('assist.searchDms')}>
-                <FolderSearch className="h-3.5 w-3.5" />
-                <span className="hidden @[40rem]:inline">DMS</span>
-              </button>
-            </DmsSearchSource>
-          </>
+          // Invisible trigger for the DMS search popover, sitting under the "+" button so the popover anchors there.
+          <DmsSearchSource
+            threadId={threadId}
+            ensureThread={ensureThread}
+            onImported={(files) => {
+              setFileNames((m) => ({ ...m, ...Object.fromEntries(files.map((f) => [f.id, f.name])) }));
+              setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...files.map((f) => f.id)])) }));
+            }}
+          >
+            <button ref={dmsTriggerRef} type="button" tabIndex={-1} aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-8 w-8 opacity-0" />
+          </DmsSearchSource>
         )}
 
-        {dictation.supported && (
-          <Tooltip content={dictation.listening ? 'Stop dictation' : 'Dictate with your microphone'}>
-            <button
-              type="button"
-              className={cn(tool, dictation.listening && 'text-negative')}
-              aria-pressed={dictation.listening}
-              aria-label={dictation.listening ? 'Stop dictation' : 'Start dictation'}
-              onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
-            >
-              <Mic className="h-3.5 w-3.5" />
-              <span className="hidden @[34rem]:inline">{dictation.listening ? 'Stop' : 'Dictate'}</span>
-            </button>
-          </Tooltip>
-        )}
-
-        <LibraryPopover onPick={insertFromLibrary}>
-          <button type="button" className={tool} aria-label={tr('assist.insertFromLibrary')}>
-            <BookMarked className="h-3.5 w-3.5" />
-            <span className="hidden @[34rem]:inline">{tr('assist.library')}</span>
-          </button>
-        </LibraryPopover>
-
-        <Tooltip content="Rewrite the prompt to be clearer and more specific">
-          <button type="button" className={tool} onClick={improve} disabled={!text.trim() || improving} aria-label={tr('assist.improvePrompt')}>
-            {improving ? <Spinner className="h-3.5 w-3.5" /> : <WandSparkles className="h-3.5 w-3.5" />}
-            <span className="hidden @[34rem]:inline">{tr('assist.improve')}</span>
-          </button>
-        </Tooltip>
-
-        <div className="ml-auto flex items-center gap-0.5">
-          <StyleMenu o={assist} />
-          <Menu>
-            <MenuTrigger asChild>
-              <button type="button" className={cn(tool, assist.help && 'text-accent')} aria-label={`Output mode: ${assist.help ? tr('assistP7.help.mode') : MODE_LABELS[mode].label}`}>
-                {assist.help ? <LifeBuoy className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                {assist.help ? tr('assistP7.help.mode') : MODE_LABELS[mode].label}
-                <ChevronDown className="h-3 w-3 opacity-60" />
-              </button>
-            </MenuTrigger>
-            <MenuContent align="end" className="w-64">
-              <MenuLabel>{tr('assist.output')}</MenuLabel>
-              <MenuRadioGroup
-                value={assist.help ? 'help' : mode}
-                onValueChange={(v) => {
-                  if (v === 'help') { assist.setHelp(true); return; }
-                  assist.setHelp(false);
-                  setMode(v as Mode);
+        <SourcesPopover open={sourcesOpen} onOpenChange={setSourcesOpen} context={context} onChange={setContext} onFileNames={(m) => setFileNames((p) => ({ ...p, ...m }))}>
+          <LibraryPopover open={libraryOpen} onOpenChange={setLibraryOpen} onPick={insertFromLibrary}>
+            <Menu>
+              <Tooltip content={tr('composer.add')}>
+                <MenuTrigger asChild>
+                  <button type="button" className={cn(iconBtn, 'relative border border-border text-fg hover:border-border-strong')} aria-label={tr('composer.add')}>
+                    {uploading > 0 ? <Spinner className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    {contextCount > 0 && (
+                      <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-accent-fg ring-2 ring-surface">{contextCount}</span>
+                    )}
+                  </button>
+                </MenuTrigger>
+              </Tooltip>
+              <MenuContent
+                align="start"
+                side="top"
+                className="w-60"
+                onCloseAutoFocus={(e) => {
+                  const next = afterMenu.current;
+                  afterMenu.current = null;
+                  if (next) { e.preventDefault(); next(); }
                 }}
               >
-                {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
-                  <MenuRadioItem key={m} value={m}>
-                    <span className="flex flex-col">
-                      <span>{MODE_LABELS[m].label}</span>
-                      <span className="text-[11px] text-fg-subtle">{MODE_LABELS[m].hint}</span>
-                    </span>
-                  </MenuRadioItem>
-                ))}
-                {assist.features?.help && (
-                  <MenuRadioItem value="help">
-                    <span className="flex flex-col">
-                      <span>{tr('assistP7.help.mode')}</span>
-                      <span className="text-[11px] text-fg-subtle">{tr('assistP7.help.modeHint')}</span>
-                    </span>
-                  </MenuRadioItem>
+                <MenuItem onSelect={() => { afterMenu.current = () => setSourcesOpen(true); }}>
+                  <Database className="h-4 w-4 text-fg-subtle" /> {tr('assist.sources')}
+                  {contextCount > 0 && <MenuShortcut className="rounded-full bg-accent-soft px-1.5 text-[10px] font-semibold tracking-normal text-accent">{contextCount}</MenuShortcut>}
+                </MenuItem>
+                {canAttach && (
+                  <>
+                    <MenuItem disabled={uploading > 0} onSelect={() => { afterMenu.current = () => fileRef.current?.click(); }}>
+                      <Paperclip className="h-4 w-4 text-fg-subtle" /> {tr('assist.attachFiles')}
+                    </MenuItem>
+                    <MenuItem onSelect={() => { afterMenu.current = () => dmsTriggerRef.current?.click(); }}>
+                      <FolderSearch className="h-4 w-4 text-fg-subtle" /> {tr('assist.searchDms')}
+                    </MenuItem>
+                  </>
                 )}
-              </MenuRadioGroup>
-            </MenuContent>
-          </Menu>
+                <MenuItem onSelect={() => { afterMenu.current = () => setLibraryOpen(true); }}>
+                  <BookMarked className="h-4 w-4 text-fg-subtle" /> {tr('assist.insertFromLibrary')}
+                </MenuItem>
+                {dictation.supported && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem onSelect={() => (dictation.listening ? dictation.stop() : dictation.start())}>
+                      <Mic className={cn('h-4 w-4', dictation.listening ? 'text-negative' : 'text-fg-subtle')} />
+                      {dictation.listening ? 'Stop dictation' : 'Dictate with your microphone'}
+                    </MenuItem>
+                  </>
+                )}
+              </MenuContent>
+            </Menu>
+          </LibraryPopover>
+        </SourcesPopover>
 
-          {assist.features?.model_picker ? <ModelMenu o={assist} /> : <Menu>
-            <MenuTrigger asChild>
-              <button type="button" className={tool} aria-label={tr('assist.model')}>
-                <Cpu className="h-3.5 w-3.5" />
-                <span className="hidden @[34rem]:inline">{tier === 'default' ? 'Model' : TIER_LABELS[tier].label}</span>
-                <ChevronDown className="h-3 w-3 opacity-60" />
-              </button>
-            </MenuTrigger>
-            <MenuContent align="end" className="w-64">
-              <MenuLabel>{tr('assist.model')}</MenuLabel>
-              <MenuRadioGroup value={tier} onValueChange={(v) => setTier(v as ModelTier | 'default')}>
-                <MenuRadioItem value="default">
-                  <span className="flex flex-col">
-                    <span>{tr('assist.automatic')}</span>
-                    <span className="text-[11px] text-fg-subtle">{tr('assist.automaticHint')}</span>
-                  </span>
-                </MenuRadioItem>
-                {(Object.keys(TIER_LABELS) as ModelTier[]).map((t) => {
-                  const allowed = allowedTiers.includes(t);
-                  return (
-                    <MenuRadioItem key={t} value={t} disabled={!allowed}>
-                      <span className="flex flex-col">
-                        <span>{TIER_LABELS[t].label}</span>
-                        <span className="text-[11px] text-fg-subtle">{allowed ? TIER_LABELS[t].hint : 'Not enabled for this workspace'}</span>
-                      </span>
-                    </MenuRadioItem>
-                  );
-                })}
-              </MenuRadioGroup>
-            </MenuContent>
-          </Menu>}
+        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+          <Tooltip content="Rewrite the prompt to be clearer and more specific">
+            <button type="button" className={iconBtn} onClick={improve} disabled={!text.trim() || improving} aria-label={tr('assist.improvePrompt')}>
+              {improving ? <Spinner className="h-4 w-4" /> : <WandSparkles className="h-4 w-4" />}
+            </button>
+          </Tooltip>
+
+          <Popover>
+            <Tooltip content={tr('composer.settings')}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`${tr('composer.settings')}: ${modeLabel}`}
+                  className={cn(
+                    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg data-[state=open]:bg-surface-2 data-[state=open]:text-fg',
+                    (assist.help || assist.styleId) && 'text-accent',
+                  )}
+                >
+                  {assist.help ? <LifeBuoy className="h-4 w-4" /> : <SlidersHorizontal className="h-4 w-4" />}
+                  <span className="hidden max-w-[120px] truncate @[26rem]:inline">{modeLabel}</span>
+                  <ChevronDown className="h-3 w-3 opacity-60" />
+                </button>
+              </PopoverTrigger>
+            </Tooltip>
+            <PopoverContent align="end" side="top" className="w-[300px] p-0">
+              <div className="border-b border-border px-4 py-2.5 text-ui font-medium text-fg">{tr('composer.settings')}</div>
+              <div className="flex flex-col gap-3 px-4 py-3.5">
+                {assist.features?.writing_styles && (
+                  <div className={settingsRow}>
+                    <span className="text-xs text-fg-muted">{tr('assistP7.styles.menu')}</span>
+                    <div className="w-[164px]"><StyleMenu o={assist} row /></div>
+                  </div>
+                )}
+                <div className={settingsRow}>
+                  <span className="text-xs text-fg-muted">{tr('assist.output')}</span>
+                  <div className="w-[164px]">
+                    <Menu>
+                      <MenuTrigger asChild>
+                        <button type="button" className={cn(settingsTrigger, assist.help && 'text-accent')} aria-label={`Output mode: ${modeLabel}`}>
+                          <span className="min-w-0 flex-1 truncate text-left">{modeLabel}</span>
+                          <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+                        </button>
+                      </MenuTrigger>
+                      <MenuContent align="end" className="w-64">
+                        <MenuLabel>{tr('assist.output')}</MenuLabel>
+                        <MenuRadioGroup
+                          value={assist.help ? 'help' : mode}
+                          onValueChange={(v) => {
+                            if (v === 'help') { assist.setHelp(true); return; }
+                            assist.setHelp(false);
+                            setMode(v as Mode);
+                          }}
+                        >
+                          {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (
+                            <MenuRadioItem key={m} value={m}>
+                              <span className="flex flex-col">
+                                <span>{MODE_LABELS[m].label}</span>
+                                <span className="text-[11px] text-fg-subtle">{MODE_LABELS[m].hint}</span>
+                              </span>
+                            </MenuRadioItem>
+                          ))}
+                          {assist.features?.help && (
+                            <MenuRadioItem value="help">
+                              <span className="flex flex-col">
+                                <span>{tr('assistP7.help.mode')}</span>
+                                <span className="text-[11px] text-fg-subtle">{tr('assistP7.help.modeHint')}</span>
+                              </span>
+                            </MenuRadioItem>
+                          )}
+                        </MenuRadioGroup>
+                      </MenuContent>
+                    </Menu>
+                  </div>
+                </div>
+                <div className={settingsRow}>
+                  <span className="text-xs text-fg-muted">{tr('assist.model')}</span>
+                  <div className="w-[164px]">
+                    {assist.features?.model_picker ? <ModelMenu o={assist} row /> : (
+                      <Menu>
+                        <MenuTrigger asChild>
+                          <button type="button" className={settingsTrigger} aria-label={tr('assist.model')}>
+                            <span className="min-w-0 flex-1 truncate text-left">{tier === 'default' ? tr('assist.automatic') : TIER_LABELS[tier].label}</span>
+                            <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+                          </button>
+                        </MenuTrigger>
+                        <MenuContent align="end" className="w-64">
+                          <MenuLabel>{tr('assist.model')}</MenuLabel>
+                          <MenuRadioGroup value={tier} onValueChange={(v) => setTier(v as ModelTier | 'default')}>
+                            <MenuRadioItem value="default">
+                              <span className="flex flex-col">
+                                <span>{tr('assist.automatic')}</span>
+                                <span className="text-[11px] text-fg-subtle">{tr('assist.automaticHint')}</span>
+                              </span>
+                            </MenuRadioItem>
+                            {(Object.keys(TIER_LABELS) as ModelTier[]).map((t) => {
+                              const allowed = allowedTiers.includes(t);
+                              return (
+                                <MenuRadioItem key={t} value={t} disabled={!allowed}>
+                                  <span className="flex flex-col">
+                                    <span>{TIER_LABELS[t].label}</span>
+                                    <span className="text-[11px] text-fg-subtle">{allowed ? TIER_LABELS[t].hint : 'Not enabled for this workspace'}</span>
+                                  </span>
+                                </MenuRadioItem>
+                              );
+                            })}
+                          </MenuRadioGroup>
+                        </MenuContent>
+                      </Menu>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </PopoverContent>
+          </Popover>
 
           {busy && onStop ? (
             <Tooltip content="Stop generating">
-              <button type="button" onClick={onStop} aria-label={tr('assist.stopGenerating')} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-fg text-bg transition-opacity hover:opacity-85">
+              <button type="button" onClick={onStop} aria-label={tr('assist.stopGenerating')} className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-fg transition-colors hover:bg-primary-hover">
                 <Square className="h-3 w-3 fill-current" />
               </button>
             </Tooltip>
@@ -431,7 +494,7 @@ export function PromptBox({
               onClick={() => void submit()}
               disabled={!canSend}
               aria-label={tr('assist.send')}
-              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-accent-fg transition-colors hover:bg-accent-hover disabled:bg-surface-3 disabled:text-fg-subtle"
+              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-fg shadow-card transition-colors hover:bg-primary-hover disabled:bg-surface-3 disabled:text-fg-subtle disabled:shadow-none"
             >
               {busy ? <Spinner className="h-4 w-4 text-current" /> : <ArrowUp className="h-4 w-4" />}
             </button>
@@ -441,6 +504,8 @@ export function PromptBox({
     </div>
   );
 }
+
+const settingsTrigger = 'inline-flex h-8 w-full items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-ui font-medium text-fg transition-colors hover:border-border-strong data-[state=open]:border-border-strong';
 
 // ── @-mention of custom agents and the suggested-agent chip (Agent Builder) ──
 const MENTION_AT_CARET = /(?:^|\s)@([a-z0-9-]{0,40})$/;
@@ -668,10 +733,11 @@ function ContextChips({ context, fileNames, gridNames = {}, uploading, onChange 
 }
 
 // ── Sources popover ─────────────────────────────────────
-function SourcesPopover({ context, onChange, onFileNames, children }: {
+function SourcesPopover({ context, onChange, onFileNames, children, open, onOpenChange: setOpen }: {
   context: QueryContext; onChange: (c: QueryContext) => void; onFileNames: (m: Record<string, string>) => void; children: React.ReactNode;
+  /** Phase 9: controlled, anchored to `children` (opened from the composer's "+" menu). */
+  open: boolean; onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const sources = useSources(open);
   const projects = useProjects(open);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -698,7 +764,7 @@ function SourcesPopover({ context, onChange, onFileNames, children }: {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverAnchor asChild><span className="inline-flex">{children}</span></PopoverAnchor>
       <PopoverContent className="w-[360px] max-w-[calc(100vw-24px)] p-0" side="top">
         <div className="max-h-[min(460px,60vh)] overflow-y-auto pb-2">
           <div className={heading}>
@@ -804,8 +870,11 @@ function ProjectFiles({ projectId, selected, onToggle }: { projectId: string; se
 }
 
 // ── Library popover ─────────────────────────────────────
-function LibraryPopover({ onPick, children }: { onPick: (item: LibraryItemDTO) => void; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false);
+function LibraryPopover({ onPick, children, open, onOpenChange: setOpen }: {
+  onPick: (item: LibraryItemDTO) => void; children: React.ReactNode;
+  /** Phase 9: controlled, anchored to `children` (opened from the composer's "+" menu). */
+  open: boolean; onOpenChange: (open: boolean) => void;
+}) {
   const [q, setQ] = useState('');
   const items = useQuery({ queryKey: ['library', { q: '', tag: '' }], queryFn: () => api.get<LibraryItemDTO[]>('/library'), enabled: open });
   const shown = useMemo(() => {
@@ -814,7 +883,7 @@ function LibraryPopover({ onPick, children }: { onPick: (item: LibraryItemDTO) =
   }, [items.data, q]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      <PopoverAnchor asChild><span className="inline-flex">{children}</span></PopoverAnchor>
       <PopoverContent className="w-[360px] max-w-[calc(100vw-24px)] p-0" side="top">
         <div className="relative border-b border-border">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />

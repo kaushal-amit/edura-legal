@@ -14,8 +14,8 @@ import { CellContent, cellKey } from './cells';
 const DOC_W = 280;
 const COL_W = 248;
 const ADD_W = 132;
-const ROW_H = 60;
-const HEAD_H = 40;
+const ROW_H = 52;
+const HEAD_H = 36;
 
 export interface ReviewGridProps {
   grid: GridDetailDTO;
@@ -66,25 +66,25 @@ export function ReviewGrid(props: ReviewGridProps) {
       {
         id: '__doc',
         size: DOC_W,
-        header: () => <span className="px-3 text-xs font-medium text-fg-muted">{t('document')}</span>,
+        header: () => <span className="px-3 text-2xs font-medium uppercase tracking-[0.04em] text-fg-subtle">{t('document')}</span>,
         cell: ({ row }) => {
           const meta = rowMeta?.get(row.original.id);
           const assignee = meta?.assigneeId ? members?.find((m) => m.id === meta.assigneeId) : undefined;
           const group = meta?.groupFiles ?? [];
           return (
-            <div className="group/doc flex h-full w-full items-center hover:bg-surface-2">
+            <div className="group/doc flex h-full w-full items-center transition-colors hover:bg-surface-raised">
               <button
                 type="button"
                 onClick={() => onOpenFile(row.original.fileId)}
                 title={[row.original.fileName, ...group.map((g) => g.fileName)].join(', ')}
                 className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 text-left focus-visible:-outline-offset-2"
               >
-                <span className="w-6 shrink-0 text-right text-[11px] tabular-nums text-fg-subtle">{row.index + 1}</span>
+                <span className="w-6 shrink-0 text-right text-2xs tabular-nums text-fg-subtle">{row.index + 1}</span>
                 <FileIcon ext={row.original.fileName.slice(row.original.fileName.lastIndexOf('.') + 1)} />
                 <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2 break-words text-[13px] font-medium leading-snug">{row.original.fileName}</span>
+                  <span className="line-clamp-1 break-all text-ui font-medium leading-snug text-fg group-hover/doc:underline group-hover/doc:underline-offset-2">{row.original.fileName}</span>
                   {(group.length > 0 || assignee) && (
-                    <span className="flex items-center gap-2 text-[10px] text-fg-muted">
+                    <span className="mt-0.5 flex items-center gap-2 text-2xs text-fg-subtle">
                       {group.length > 0 && <span className="flex items-center gap-0.5"><Layers className="h-3 w-3" />+{group.length}</span>}
                       {assignee && <span className="truncate">@{assignee.name}</span>}
                     </span>
@@ -93,19 +93,19 @@ export function ReviewGrid(props: ReviewGridProps) {
               </button>
               {onToggleStar && (
                 <button type="button" onClick={() => onToggleStar(row.original)} aria-pressed={!!meta?.starred} aria-label={meta?.starred ? t('unstarRow') : t('starRow')}
-                  className={cn('shrink-0 rounded p-1', meta?.starred ? 'text-amber-500' : 'text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100')}>
+                  className={cn('shrink-0 rounded-md p-1 transition-colors hover:bg-surface-2', meta?.starred ? 'text-caution' : 'text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100')}>
                   <Star className={cn('h-3.5 w-3.5', meta?.starred && 'fill-current')} />
                 </button>
               )}
               {onPreviewRow && (
                 <button type="button" onClick={() => onPreviewRow(row.original)} aria-label={t('openRowPreview')} title={t('openRowPreview')}
-                  className="shrink-0 rounded p-1 text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
+                  className="shrink-0 rounded-md p-1 text-fg-subtle opacity-0 transition-colors hover:bg-surface-2 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
                   <Maximize2 className="h-3.5 w-3.5" />
                 </button>
               )}
               {onGroupRow && canEdit && (
                 <button type="button" onClick={() => onGroupRow(row.original)} aria-label={t('groupFiles')}
-                  className="mr-1 shrink-0 rounded p-1 text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
+                  className="mr-1 shrink-0 rounded-md p-1 text-fg-subtle opacity-0 transition-colors hover:bg-surface-2 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
                   <Layers className="h-3.5 w-3.5" />
                 </button>
               )}
@@ -117,16 +117,16 @@ export function ReviewGrid(props: ReviewGridProps) {
         id: col.id,
         size: COL_W,
         header: () => (
-          <div className="flex h-full w-full items-center gap-1 pl-3 pr-1">
+          <div className="group/head flex h-full w-full items-center gap-1.5 pl-3 pr-1">
             <div className="min-w-0 flex-1" title={col.prompt}>
-              <div className="truncate text-xs font-medium text-fg">{col.title}</div>
+              <div className="truncate text-xs font-semibold text-fg">{col.title}</div>
             </div>
-            {columnLanguages?.get(col.id) && <span className="shrink-0 rounded bg-accent-soft px-1 py-px text-[10px] uppercase text-accent" title={t('answerLanguage')}>{columnLanguages.get(col.id)}</span>}
-            <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{tg(`columnType.${col.type}`)}</span>
+            {columnLanguages?.get(col.id) && <span className="shrink-0 text-2xs font-medium uppercase text-accent" title={t('answerLanguage')}>{columnLanguages.get(col.id)}</span>}
+            <span className="shrink-0 text-2xs text-fg-subtle">{tg(`columnType.${col.type}`)}</span>
             {canEdit && (
               <Menu
                 trigger={
-                  <button type="button" aria-label={t('columnOptions', { title: col.title })} className="shrink-0 rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg">
+                  <button type="button" aria-label={t('columnOptions', { title: col.title })} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-surface-3 hover:text-fg data-[state=open]:bg-surface-3 data-[state=open]:text-fg">
                     <ChevronDown className="h-3.5 w-3.5" />
                   </button>
                 }
@@ -152,9 +152,9 @@ export function ReviewGrid(props: ReviewGridProps) {
               aria-label={`${col.title}: ${row.original.fileName}`}
               aria-pressed={multi || undefined}
               className={cn(
-                'relative flex h-full w-full items-center gap-1 px-3 text-left transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2',
-                cell && cell.id === selectedCellId && 'bg-accent-soft ring-1 ring-inset ring-accent hover:bg-accent-soft',
-                multi && 'bg-accent-soft ring-2 ring-inset ring-accent',
+                'relative flex h-full w-full items-center gap-1.5 px-3 text-left transition-colors duration-100 hover:bg-surface-raised focus-visible:-outline-offset-2',
+                cell && cell.id === selectedCellId && 'bg-accent-soft/60 ring-1 ring-inset ring-accent hover:bg-accent-soft/60',
+                multi && 'bg-accent-soft/60 ring-2 ring-inset ring-accent',
               )}
             >
               <FlagBar flag={mark?.flag} />
@@ -185,23 +185,23 @@ export function ReviewGrid(props: ReviewGridProps) {
   }, [onEndReached, lastIndex, tableRows.length]);
 
   return (
-    <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto border-t border-border bg-surface" role="grid" aria-rowcount={rows.length} aria-colcount={gridCols.length + 1}>
+    <div ref={scrollRef} className="relative min-h-0 min-w-0 flex-1 overflow-auto border-t border-border bg-surface" role="grid" aria-rowcount={rows.length} aria-colcount={gridCols.length + 1}>
       <div style={{ width: totalWidth, minWidth: '100%' }}>
         {/* Header */}
-        <div role="row" className="sticky top-0 z-20 flex border-b border-border bg-surface-2" style={{ height: HEAD_H }}>
+        <div role="row" className="sticky top-0 z-20 flex border-b border-border bg-surface-raised" style={{ height: HEAD_H }}>
           {table.getHeaderGroups()[0]?.headers.map((h, i) => (
             <div
               key={h.id}
               role="columnheader"
               style={{ width: h.getSize() }}
-              className={cn('flex shrink-0 items-center border-r border-border bg-surface-2', i === 0 && 'sticky left-0 z-10 shadow-[1px_0_0_var(--border-strong)]')}
+              className={cn('flex shrink-0 items-center border-r border-border bg-surface-raised', i === 0 && 'sticky left-0 z-10 border-r-border-strong')}
             >
               {flexRender(h.column.columnDef.header, h.getContext())}
             </div>
           ))}
           {canEdit && (
             <div style={{ width: ADD_W }} className="flex shrink-0 items-center px-2">
-              <button type="button" onClick={onAddColumn} className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-fg-muted hover:bg-surface-3 hover:text-fg">
+              <button type="button" onClick={onAddColumn} className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-3 hover:text-fg">
                 <Plus className="h-3.5 w-3.5" />{t('addColumn')}
               </button>
             </div>
@@ -217,7 +217,7 @@ export function ReviewGrid(props: ReviewGridProps) {
                 key={row.id}
                 role="row"
                 aria-rowindex={v.index + 1}
-                className="absolute left-0 flex w-full border-b border-border"
+                className="group/row absolute left-0 flex w-full border-b border-border"
                 style={{ height: ROW_H, transform: `translateY(${v.start}px)` }}
               >
                 {row.getVisibleCells().map((c, i) => (
@@ -225,7 +225,7 @@ export function ReviewGrid(props: ReviewGridProps) {
                     key={c.id}
                     role="gridcell"
                     style={{ width: c.column.getSize() }}
-                    className={cn('shrink-0 border-r border-border', i === 0 && 'sticky left-0 z-10 bg-surface shadow-[1px_0_0_var(--border-strong)]')}
+                    className={cn('shrink-0 border-r border-border', i === 0 && 'sticky left-0 z-10 border-r-border-strong bg-surface')}
                   >
                     {flexRender(c.column.columnDef.cell, c.getContext())}
                   </div>

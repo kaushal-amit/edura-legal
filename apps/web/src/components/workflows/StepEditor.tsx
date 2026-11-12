@@ -1,9 +1,9 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { KNOWLEDGE_SOURCE_IDS, MODEL_TIERS, type KnowledgeSourceId, type ModelTier, type WorkflowStep } from '@edura/shared';
-import { Input, Textarea } from '@/components/ui';
+import { Input, Select, Textarea } from '@/components/ui';
 import { ColumnListEditor } from '@/components/grid/ColumnEditor';
-import { Check, Field, MODEL_TIER_LABELS, Select } from '@/components/vault/shared';
+import { Check, Field, MODEL_TIER_LABELS } from '@/components/vault/shared';
 import { SOURCE_LABELS } from './meta';
 import { OptionalToggle, StepEditorP8 } from './StepEditorP8'; // Phase 8 — F
 
@@ -22,7 +22,7 @@ export function StepEditor({ step, onChange, steps = [] }: { step: WorkflowStep;
             <Textarea value={step.prompt} onChange={(e) => onChange({ ...step, prompt: e.target.value })} placeholder={t('questionPlaceholder')} className="min-h-16" />
           </Field>
           <Field label={t('answerWith')}>
-            <Select value={step.accept} onChange={(e) => onChange({ ...step, accept: e.target.value as 'text' | 'files' })}>
+            <Select className="w-full" value={step.accept} onChange={(e) => onChange({ ...step, accept: e.target.value as 'text' | 'files' })}>
               <option value="text">{t('text')}</option>
               <option value="files">{t('documents')}</option>
             </Select>
@@ -41,7 +41,7 @@ export function StepEditor({ step, onChange, steps = [] }: { step: WorkflowStep;
               {KNOWLEDGE_SOURCE_IDS.map((id: KnowledgeSourceId) => {
                 const on = step.sources.includes(id);
                 return (
-                  <label key={id} className="flex cursor-pointer items-center gap-1.5 text-[13px]">
+                  <label key={id} className="flex cursor-pointer items-center gap-1.5 text-ui">
                     <Check checked={on} onChange={() => onChange({ ...step, sources: on ? step.sources.filter((s) => s !== id) : [...step.sources, id] })} />
                     {SOURCE_LABELS[id]}
                   </label>
@@ -59,7 +59,7 @@ export function StepEditor({ step, onChange, steps = [] }: { step: WorkflowStep;
             <Textarea value={step.prompt} onChange={(e) => onChange({ ...step, prompt: e.target.value })} placeholder={t('llmPlaceholder')} className="min-h-24" />
           </Field>
           <Field label={t('model')} hint={MODEL_TIER_LABELS[step.modelTier].hint}>
-            <Select value={step.modelTier} onChange={(e) => onChange({ ...step, modelTier: e.target.value as ModelTier })}>
+            <Select className="w-full" value={step.modelTier} onChange={(e) => onChange({ ...step, modelTier: e.target.value as ModelTier })}>
               {MODEL_TIERS.map((t) => <option key={t} value={t}>{MODEL_TIER_LABELS[t].label}</option>)}
             </Select>
           </Field>

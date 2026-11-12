@@ -46,7 +46,7 @@ export function CreateSpaceDialog({ open, onOpenChange, onCreated }: {
           </Field>
           <label className="flex items-start gap-3 rounded-md border border-border p-3">
             <Switch checked={twoSided} onCheckedChange={setTwoSided} aria-label={t('requireGuestApproval')} className="mt-0.5" />
-            <span className="text-[13px]">
+            <span className="text-ui">
               <span className="block font-medium">{t('twoSided')}</span>
               <span className="text-fg-muted">{t('twoSidedHint')}</span>
             </span>

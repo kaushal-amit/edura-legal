@@ -1,65 +1,113 @@
 @import "tailwindcss";
 
 /*
- * Edura Legal design tokens (original). Cool slate neutrals, one deep-teal accent,
- * editorial serif for display, Inter for UI. Light + dark, user-toggled via [data-theme].
+ * Edura Legal design tokens (Phase 9). Warm paper neutrals, ink primary, one deep-evergreen accent,
+ * editorial serif for display, Inter for UI. Light + true-dark, user-toggled via [data-theme] on <html>.
+ * The ONLY place colours are defined: components use the token utilities (bg-surface, text-fg-muted, ...).
+ * Usage guide: docs/13-ui-design-system.md.
  */
 :root {
-  --bg: #f7f8fa;
+  color-scheme: light;
+  /* Canvas and surfaces */
+  --bg: #f7f6f3;
   --surface: #ffffff;
-  --surface-2: #f1f3f6;
-  --surface-3: #e7eaef;
-  --border: #e2e6ec;
-  --border-strong: #cdd3dc;
-  --fg: #11151c;
-  --fg-muted: #4b5563;
-  --fg-subtle: #7b8494;
-  --accent: #0f766e;
-  --accent-hover: #0d6560;
+  --surface-raised: #fbfaf8;
+  --surface-sunken: #f1efea;
+  --surface-2: #f3f1ec; /* subtle fill, hover */
+  --surface-3: #e9e6df; /* selected / pressed fill */
+  /* Lines */
+  --border: #e6e3dc;
+  --border-strong: #d6d2c9;
+  /* Text */
+  --fg: #16161a;
+  --fg-muted: #57544e;
+  --fg-subtle: #6f6b63; /* brief value #8B877E darkened for WCAG AA on paper */
+  /* Primary action (ink) */
+  --primary: #16161a;
+  --primary-hover: #2b2b31;
+  --primary-fg: #ffffff;
+  /* Accent (evergreen): links, focus, citations, selection, progress */
+  --accent: #1e4d40;
+  --accent-hover: #173d33;
   --accent-fg: #ffffff;
-  --accent-soft: #e6f4f2;
-  --positive: #059669;
-  --positive-soft: #e7f6ef;
-  --caution: #b45309;
-  --caution-soft: #fdf3e2;
-  --negative: #e11d48;
-  --negative-soft: #fde8ee;
-  --highlight: #fde68a;
-  --ring: #0f766e55;
-  --shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 1px 3px rgb(16 24 40 / 0.06);
-  --shadow-lg: 0 12px 32px -8px rgb(16 24 40 / 0.18);
+  --accent-soft: #e9f0ec;
+  /* Status (muted, never neon) */
+  --positive: #2f6b4f;
+  --positive-soft: #eaf3ee;
+  --caution: #9a5b13;
+  --caution-soft: #fbf1e2;
+  --negative: #a3302c;
+  --negative-soft: #fbeae8;
+  --negative-fg: #ffffff;
+  --info: #2c4f7c;
+  --info-soft: #eaf0f8;
+  --highlight: #f6e3a1;
+  /* Focus, overlay */
+  --thumb: #ffffff;
+  --ring: rgb(30 77 64 / 0.35);
+  --overlay: rgb(22 22 26 / 0.28);
+  /* Depth */
+  --shadow: 0 1px 2px rgb(22 22 26 / 0.04), 0 1px 1px rgb(22 22 26 / 0.02);
+  --shadow-md: 0 1px 2px rgb(22 22 26 / 0.04), 0 4px 12px -4px rgb(22 22 26 / 0.08);
+  --shadow-lg: 0 0 0 1px rgb(22 22 26 / 0.03), 0 8px 24px -6px rgb(22 22 26 / 0.12), 0 24px 48px -16px rgb(22 22 26 / 0.16);
+  /* Shape */
   --radius: 6px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration: 150ms;
+  /* Shell metrics */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 56px;
+  --topbar-h: 48px;
 }
 
 :root[data-theme="dark"] {
-  --bg: #0b0d12;
-  --surface: #12151c;
-  --surface-2: #181c24;
-  --surface-3: #212631;
-  --border: #252a35;
-  --border-strong: #343b49;
-  --fg: #e8ebf0;
-  --fg-muted: #a3acba;
-  --fg-subtle: #727c8c;
-  --accent: #2dd4bf;
-  --accent-hover: #5eead4;
-  --accent-fg: #062a27;
-  --accent-soft: #10302d;
-  --positive: #34d399;
-  --positive-soft: #0f2b22;
-  --caution: #fbbf24;
-  --caution-soft: #2e2410;
-  --negative: #fb7185;
-  --negative-soft: #33141c;
-  --highlight: #854d0e;
-  --ring: #2dd4bf55;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-lg: 0 12px 32px -8px rgb(0 0 0 / 0.6);
+  color-scheme: dark;
+  --bg: #0f1012;
+  --surface: #16171a;
+  --surface-raised: #1c1d21;
+  --surface-sunken: #121316;
+  --surface-2: #1e1f23;
+  --surface-3: #27282d;
+  --border: #2a2b30;
+  --border-strong: #36373d;
+  --fg: #eceae6;
+  --fg-muted: #a9a59c;
+  --fg-subtle: #8a867d; /* brief value #77736B lightened for WCAG AA */
+  --primary: #eceae6;
+  --primary-hover: #ffffff;
+  --primary-fg: #16161a;
+  --accent: #7fb8a2;
+  --accent-hover: #9ccbb8;
+  --accent-fg: #0f1012;
+  --accent-soft: #16241f;
+  --positive: #6fbf96;
+  --positive-soft: #13241b;
+  --caution: #e0a458;
+  --caution-soft: #2a2013;
+  --negative: #f08a80;
+  --negative-soft: #2e1716;
+  --negative-fg: #16161a;
+  --info: #8fb3e3;
+  --info-soft: #152031;
+  --highlight: #5c4a17;
+  --thumb: #eceae6;
+  --ring: rgb(127 184 162 / 0.45);
+  --overlay: rgb(0 0 0 / 0.55);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 16px -6px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 24px 56px -16px rgb(0 0 0 / 0.6);
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-sunken: var(--surface-sunken);
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
   --color-border: var(--border);
@@ -67,6 +115,9 @@
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
   --color-fg-subtle: var(--fg-subtle);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-fg: var(--accent-fg);
@@ -77,44 +128,146 @@
   --color-caution-soft: var(--caution-soft);
   --color-negative: var(--negative);
   --color-negative-soft: var(--negative-soft);
+  --color-negative-fg: var(--negative-fg);
+  --color-thumb: var(--thumb);
+  --color-danger: var(--negative);
+  --color-danger-soft: var(--negative-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
   --color-highlight: var(--highlight);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-serif-display), ui-serif, Georgia, serif;
+  /* Type scale: 11 (2xs) / 12 (xs) / 13 (ui) / 14 (sm) / 16 (base) / 20 (xl) / 24 (2xl) / 30 (3xl) / 40 (4xl) */
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-ui: 13px;
+  --text-ui--line-height: 20px;
+  --text-sm: 14px;
+  --text-sm--line-height: 21px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 30px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 40px;
+  --text-4xl--line-height: 46px;
   --radius-DEFAULT: var(--radius);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
   --shadow-card: var(--shadow);
+  --shadow-raised: var(--shadow-md);
   --shadow-pop: var(--shadow-lg);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-html, body { height: 100%; }
-body {
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
+/* Base element styles live in the base layer so Tailwind utilities (e.g. focus:outline-none) always win. */
+@layer base {
+  html, body { height: 100%; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: "cv11", "ss03";
+  }
+  ::selection { background: var(--accent-soft); color: var(--fg); }
+  *:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  button, [role="button"], a { -webkit-tap-highlight-color: transparent; }
+
+  /* lucide icons: one stroke weight everywhere */
+  svg.lucide[stroke-width="2"] { stroke-width: 1.75; }
 }
-::selection { background: var(--accent-soft); }
-*:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-/* Display headings: editorial serif, tight leading */
-.font-display { font-family: var(--font-serif); letter-spacing: -0.01em; line-height: 1.1; }
+@layer components {
+  /* Display headings: editorial serif, tight tracking */
+  .font-display { font-family: var(--font-serif); letter-spacing: -0.02em; line-height: 1.15; font-weight: 500; }
+  /* Eyebrow / group label: 11px uppercase, medium, tracked */
+  .eyebrow { font-size: 11px; line-height: 16px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--fg-subtle); }
+  /* Numbers that line up in tables and metrics */
+  .tabular { font-variant-numeric: tabular-nums; }
+}
 
-/* Markdown answers */
+/* Markdown answers (in the components layer so utility classes on Markdown can override them) */
+@layer components {
 .prose-edura { font-size: 0.9375rem; line-height: 1.65; color: var(--fg); }
 .prose-edura p { margin: 0.6em 0; }
-.prose-edura h1, .prose-edura h2, .prose-edura h3 { font-family: var(--font-serif); margin: 1.1em 0 0.4em; line-height: 1.25; }
+.prose-edura h1, .prose-edura h2, .prose-edura h3 { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.01em; margin: 1.1em 0 0.4em; line-height: 1.25; }
 .prose-edura h1 { font-size: 1.5rem; } .prose-edura h2 { font-size: 1.25rem; } .prose-edura h3 { font-size: 1.075rem; }
 .prose-edura ul { list-style: disc; padding-left: 1.4em; margin: 0.5em 0; }
 .prose-edura ol { list-style: decimal; padding-left: 1.4em; margin: 0.5em 0; }
 .prose-edura li { margin: 0.25em 0; }
-.prose-edura table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.875rem; }
+.prose-edura table { border-collapse: collapse; margin: 0.8em 0; font-size: 0.875rem; font-variant-numeric: tabular-nums; }
 .prose-edura th, .prose-edura td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
-.prose-edura th { background: var(--surface-2); font-weight: 600; }
-.prose-edura code { background: var(--surface-2); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
+.prose-edura th { background: var(--surface-sunken); font-weight: 600; }
+.prose-edura code { background: var(--surface-sunken); padding: 1px 5px; border-radius: 4px; font-size: 0.85em; }
 .prose-edura blockquote { border-left: 3px solid var(--border-strong); padding-left: 0.9em; color: var(--fg-muted); }
 .prose-edura a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+}
 
 /* Citation-highlight mark in document viewer */
 mark.cite-hl { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
 
 /* Thin scrollbars */
-* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+@layer base { * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; } }
+
+/* Overlay entrance (dialogs, popovers, menus): short, ease-out, no bounce */
+@keyframes edura-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes edura-pop-in { from { opacity: 0; transform: translateY(2px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes edura-dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes edura-sheet-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes edura-sheet-in-right { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes edura-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+.anim-fade-in { animation: edura-fade-in 160ms var(--ease); }
+.anim-pop-in { animation: edura-pop-in 140ms var(--ease); }
+.anim-dialog-in { animation: edura-dialog-in 180ms var(--ease); }
+.anim-sheet-left { animation: edura-sheet-in-left 180ms var(--ease); }
+.anim-sheet-right { animation: edura-sheet-in-right 180ms var(--ease); }
+.skeleton-shimmer {
+  background: linear-gradient(90deg, var(--surface-3) 0%, var(--surface-2) 50%, var(--surface-3) 100%);
+  background-size: 200% 100%;
+  animation: edura-shimmer 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Toasts (sonner): tokens instead of the library palette; status toasts use the muted soft tones */
+:root [data-sonner-toaster][data-theme] {
+  --normal-bg: var(--surface);
+  --normal-border: var(--border);
+  --normal-text: var(--fg);
+  --success-bg: var(--positive-soft);
+  --success-border: color-mix(in srgb, var(--positive) 22%, transparent);
+  --success-text: var(--positive);
+  --info-bg: var(--info-soft);
+  --info-border: color-mix(in srgb, var(--info) 22%, transparent);
+  --info-text: var(--info);
+  --warning-bg: var(--caution-soft);
+  --warning-border: color-mix(in srgb, var(--caution) 25%, transparent);
+  --warning-text: var(--caution);
+  --error-bg: var(--negative-soft);
+  --error-border: color-mix(in srgb, var(--negative) 25%, transparent);
+  --error-text: var(--negative);
+  --border-radius: var(--radius-lg);
+  font-family: var(--font-sans);
+}
+:root [data-sonner-toaster] [data-sonner-toast] { box-shadow: var(--shadow-lg); font-size: 13px; }
+:root [data-sonner-toaster] [data-sonner-toast] [data-button] { background: var(--primary); color: var(--primary-fg); border-radius: var(--radius-md); }

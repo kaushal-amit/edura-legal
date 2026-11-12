@@ -8,9 +8,10 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { CreateUsageLimitInput, UsageLimitDTO, UsageLimitsResponseDTO, UsageLimitScope } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
-import { Meter, fmtDateTime, fmtNumber, fmtUsd, td, th } from './shared';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, ErrorState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Meter, fmtDateTime, fmtNumber, fmtUsd } from './shared';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { SettingsSection } from '@/components/ui';
 
 function NewLimit({ data, onDone }: { data: UsageLimitsResponseDTO; onDone: () => void }) {
   const t = useTranslations('securityL.limits');
@@ -58,48 +59,46 @@ export function LimitsPanel() {
   const remove = useMutation({ mutationFn: (id: string) => api.del(`/security/limits/${id}`), onSuccess: () => { refresh(); toast.success(t('removed')); }, onError: (e) => toast.error(errorMessage(e)) });
 
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('title')}
         description={t('description')}
-        actions={q.data && <Button size="sm" onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> {t('addLimit')}</Button>}
-      />
+        actions={q.data && <Button size="sm" onClick={() => setOpen(true)}><Plus className="h-3.5 w-3.5" /> {t('addLimit')}</Button>}>
       {q.isLoading ? <Skeleton className="h-40 rounded-lg" /> : q.isError || !q.data ? (
-        <EmptyState title={t('loadError')} description={errorMessage(q.error)} action={<Button variant="outline" onClick={() => q.refetch()}>{t('retry')}</Button>} />
+        <ErrorState title={t('loadError')} description={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : !q.data.limits.length ? (
         <EmptyState title={t('emptyTitle')} description={t('emptyDescription')} action={<Button onClick={() => setOpen(true)}>{t('addLimit')}</Button>} />
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[640px]">
-            <thead className="border-b border-border"><tr><th className={th}>{t('colScope')}</th><th className={th}>{t('colLimit')}</th><th className={th}>{t('colUsed')}</th><th className={th}>{t('colResets')}</th><th className={th}>{t('colOn')}</th><th className={th}><span className="sr-only">{t('colActions')}</span></th></tr></thead>
-            <tbody>
+        <TableContainer>
+          <Table className="min-w-[640px]">
+            <TableHeader><TableRow><TableHead>{t('colScope')}</TableHead><TableHead>{t('colLimit')}</TableHead><TableHead>{t('colUsed')}</TableHead><TableHead>{t('colResets')}</TableHead><TableHead>{t('colOn')}</TableHead><TableHead><span className="sr-only">{t('colActions')}</span></TableHead></TableRow></TableHeader>
+            <TableBody>
               {q.data.limits.map((l) => (
-                <tr key={l.id} className="border-b border-border last:border-0">
-                  <td className={td}>
+                <TableRow key={l.id}>
+                  <TableCell>
                     <div className="font-medium">{l.scope === 'workspace' ? t('workspace') : l.subjectLabel}</div>
                     <div className="text-xs text-fg-subtle">{l.scope === 'workspace' ? '' : l.scope === 'user' ? t('scopePerson') : t('scopeFeature')} · {l.period === 'day' ? t('perDayShort') : l.period === 'month' ? t('perMonthShort') : t('perPeriod', { period: l.period })}</div>
-                  </td>
-                  <td className={td}>
+                  </TableCell>
+                  <TableCell>
                     <div>{[l.maxTokens != null ? t('tokensCount', { n: fmtNumber(l.maxTokens) }) : null, l.maxCostUsd != null ? fmtUsd(l.maxCostUsd) : null].filter(Boolean).join(' / ')}</div>
-                    <Badge tone={l.action === 'block' ? 'caution' : 'neutral'}>{l.action === 'block' ? t('blocks') : t('warns')}</Badge>
-                  </td>
-                  <td className={td}>
+                    <Badge variant="dot" tone={l.action === 'block' ? 'caution' : 'neutral'}>{l.action === 'block' ? t('blocks') : t('warns')}</Badge>
+                  </TableCell>
+                  <TableCell>
                     <Meter ratio={l.ratio} label={`${t('tokensCount', { n: fmtNumber(l.usage.tokens) })} · ${fmtUsd(l.usage.costUsd)}${l.exceeded ? ` · ${t('reached')}` : ` · ${Math.round(l.ratio * 100)}%`}`} />
-                  </td>
-                  <td className={`${td} whitespace-nowrap text-fg-muted`}>{fmtDateTime(l.usage.resetAt)}</td>
-                  <td className={td}><Switch checked={l.enabled} onCheckedChange={(v) => toggle.mutate({ id: l.id, enabled: v })} aria-label={t('enabled')} /></td>
-                  <td className={td}><Button variant="ghost" size="icon" aria-label={t('removeLimit')} onClick={() => remove.mutate(l.id)}><Trash2 className="h-4 w-4" /></Button></td>
-                </tr>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-fg-muted">{fmtDateTime(l.usage.resetAt)}</TableCell>
+                  <TableCell><Switch checked={l.enabled} onCheckedChange={(v) => toggle.mutate({ id: l.id, enabled: v })} aria-label={t('enabled')} /></TableCell>
+                  <TableCell><Button variant="ghost" size="icon" aria-label={t('removeLimit')} onClick={() => remove.mutate(l.id)}><Trash2 className="h-4 w-4" /></Button></TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </Card>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title={t('addTitle')} className="max-w-xl">
           {q.data && <NewLimit data={q.data} onDone={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
-    </section>
+    </SettingsSection>
   );
 }

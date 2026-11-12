@@ -39,12 +39,12 @@ export function RedlineDiff({ original, revised, className }: { original: string
   const t = useTranslations('contracts.redline');
   const parts = useMemo(() => (original ? wordDiff(original, revised) : [{ kind: 'ins' as const, text: revised }]), [original, revised]);
   return (
-    <div className={cn('whitespace-pre-wrap rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5 text-[13px] leading-relaxed', className)}>
+    <div className={cn('whitespace-pre-wrap rounded-md border border-border bg-surface px-4 py-3 font-serif text-[15px] leading-7 text-fg shadow-card', className)}>
       {parts.map((p, i) =>
         p.kind === 'same' ? <span key={i}>{p.text}</span>
           : p.kind === 'del'
-            ? <del key={i} className="bg-negative-soft text-negative decoration-negative/70" aria-label={t('deleted', { text: p.text })}>{p.text}</del>
-            : <ins key={i} className="bg-positive-soft text-positive no-underline [text-decoration-line:underline] decoration-positive/60" aria-label={t('inserted', { text: p.text })}>{p.text}</ins>,
+            ? <del key={i} className="rounded-sm bg-negative-soft px-px text-negative decoration-negative/70 decoration-1" aria-label={t('deleted', { text: p.text })}>{p.text}</del>
+            : <ins key={i} className="rounded-sm bg-positive-soft px-px text-positive no-underline [text-decoration-line:underline] decoration-positive/60 decoration-1 underline-offset-[3px]" aria-label={t('inserted', { text: p.text })}>{p.text}</ins>,
       )}
     </div>
   );

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Trash2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PlaybookMemberDTO, PlaybookRole } from '@edura/shared';
-import { Badge, Button, Card, Input, Select } from '@/components/ui';
+import { Avatar, Button, Card, CardHeader, Input, Select, SkeletonRows } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errText } from '../shared';
 import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
@@ -34,20 +34,27 @@ export function MembersPanel({ playbookId, canManage, meId }: { playbookId: stri
   });
 
   return (
-    <Card className="px-5 py-4">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg">{t('members.title')}</h2>
-        {/* Phase 8 — P: groups and everyone in the workspace, through the shared picker. */}
-        {canManage && <ShareButtonP8 resourceType="playbook" resourceId={playbookId} title="" variant="ghost"
-          onChanged={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ['playbook', playbookId] }); }} />}
-      </div>
-      <p className="mb-3 text-xs text-fg-muted">{t('members.hint')}</p>
-      <ul className="divide-y divide-border">
+    <Card>
+      <CardHeader
+        title={t('members.title')}
+        description={t('members.hint')}
+        actions={canManage ? (
+          // Phase 8 — P: groups and everyone in the workspace, through the shared picker.
+          <ShareButtonP8 resourceType="playbook" resourceId={playbookId} title="" variant="secondary"
+            onChanged={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ['playbook', playbookId] }); }} />
+        ) : undefined}
+      />
+      <ul className="divide-y divide-border px-4">
+        {q.isLoading && <li className="py-3"><SkeletonRows rows={2} /></li>}
         {(q.data ?? []).map((m) => (
-          <li key={m.userId} className="flex items-center gap-2 py-2 text-sm">
-            <span className="min-w-0 flex-1 truncate">{m.name} <span className="text-xs text-fg-subtle">{m.email}</span></span>
+          <li key={m.userId} className="flex min-h-12 items-center gap-3 py-2 text-ui">
+            <Avatar name={m.name} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium text-fg">{m.name}</span>
+              <span className="block truncate text-xs text-fg-subtle">{m.email}</span>
+            </span>
             {canManage && m.role !== 'owner' ? (
-              <Select aria-label={t('members.role')} className="h-8 w-32 text-xs" value={m.role} onChange={(e) => {
+              <Select aria-label={t('members.role')} className="w-32" value={m.role} onChange={(e) => {
                 const r = e.target.value as PlaybookRole;
                 if (r === 'owner' && !confirm(t('members.confirmTransfer', { name: m.name }))) return;
                 set.mutate({ userId: m.userId, role: r });
@@ -56,15 +63,15 @@ export function MembersPanel({ playbookId, canManage, meId }: { playbookId: stri
                 <option value="viewer">{t('roles.viewer')}</option>
                 <option value="owner">{t('members.makeOwner')}</option>
               </Select>
-            ) : <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'}>{t(`roles.${m.role}`)}</Badge>}
+            ) : <span className="text-xs text-fg-muted">{t(`roles.${m.role}`)}</span>}
             {m.role !== 'owner' && (canManage || m.userId === meId) && (
-              <Button variant="ghost" size="icon" aria-label={t('members.remove')} onClick={() => remove.mutate(m.userId)}><Trash2 className="h-3.5 w-3.5" /></Button>
+              <Button variant="ghost" size="icon-sm" aria-label={t('members.remove')} onClick={() => remove.mutate(m.userId)}><Trash2 className="h-3.5 w-3.5" /></Button>
             )}
           </li>
         ))}
       </ul>
       {canManage && (
-        <form className="mt-3 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (emailAddr.trim()) set.mutate({ email: emailAddr.trim(), role }); }}>
+        <form className="flex flex-wrap gap-2 rounded-b-lg border-t border-border bg-surface-raised px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (emailAddr.trim()) set.mutate({ email: emailAddr.trim(), role }); }}>
           <Input type="email" aria-label={t('members.email')} placeholder={t('members.email')} value={emailAddr} onChange={(e) => setEmail(e.target.value)} className="min-w-48 flex-1" />
           <Select aria-label={t('members.role')} className="w-32" value={role} onChange={(e) => setRole(e.target.value as PlaybookRole)}>
             <option value="editor">{t('roles.editor')}</option>

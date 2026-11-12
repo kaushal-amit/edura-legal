@@ -4,11 +4,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, ArrowLeft, Copy, Download, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowLeft, Copy, Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CustomAgentDTO } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Menu, MenuContent, MenuItem, MenuTrigger, PageHeader, Skeleton } from '@/components/ui';
-import { ErrorNote, TabBar } from '@/components/vault/shared';
+import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, PageHeader, Skeleton, StatusDot, Tabs, TabsList, TabsTrigger, buttonVariants, type ActionItem } from '@/components/ui';
+import { errMsg } from '@/components/vault/shared';
 import { AgentEditor, type AgentSavePayload } from '@/components/agent-builder/AgentEditor';
 import { RunPanel } from '@/components/agent-builder/RunPanel';
 import { RunsPanel, SharingPanel, VersionsPanel } from '@/components/agent-builder/Panels';
@@ -33,7 +33,7 @@ export default function AgentDetailPage() {
 
   if (agent.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full" /></div>;
   if (agent.isError || !agent.data) {
-    return <div className="p-8"><ErrorNote error={agent.error} onRetry={() => agent.refetch()} /></div>;
+    return <div className="p-8"><ErrorState description={errMsg(agent.error)} onRetry={() => agent.refetch()} /></div>;
   }
   const a = agent.data;
   const canView = !!a.config;
@@ -75,55 +75,48 @@ export default function AgentDetailPage() {
       <PageHeader
         title={a.name}
         subtitle={t('subtitle', { handle: a.handle, owner: a.ownerName, version: a.version })}
-        actions={(
-          <div className="flex items-center gap-2">
-            <Link href="/agents/builder" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><ArrowLeft className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('allAgents')}</span></Link>
-            {canView && (
-              <Menu>
-                <MenuTrigger asChild><Button variant="secondary" size="icon" aria-label={t('moreActions')}><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
-                <MenuContent align="end" className="w-52">
-                  {canAuthor && (
-                    <MenuItem onSelect={() => void action(async () => {
-                      const copy = await api.post<CustomAgentDTO>(`/agent-builder/agents/${a.id}/duplicate`);
-                      await qc.invalidateQueries({ queryKey: ['agent-builder', 'list'] });
-                      router.push(`/agents/builder/${copy.id}`);
-                    }, t('copyCreated'))}><Copy className="h-4 w-4" />{t('duplicate')}</MenuItem>
-                  )}
-                  <MenuItem onSelect={() => { window.location.href = `/api/agent-builder/agents/${a.id}/export`; }}><Download className="h-4 w-4" />{t('exportJson')}</MenuItem>
-                  {a.canManage && (
-                    <MenuItem onSelect={() => void action(async () => {
-                      const next = await api.post<CustomAgentDTO>(`/agent-builder/agents/${a.id}/archive`, { archived: !a.archived });
-                      await refresh(next);
-                    }, a.archived ? t('restored') : t('archivedToast'))}>
-                      {a.archived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />}{a.archived ? t('unarchive') : t('archive')}
-                    </MenuItem>
-                  )}
-                  {a.canManage && <MenuItem danger onSelect={() => setConfirmDelete(true)}><Trash2 className="h-4 w-4" />{t('deleteEllipsis')}</MenuItem>}
-                </MenuContent>
-              </Menu>
-            )}
-          </div>
-        )}
-      />
-      <div className="flex flex-wrap items-center gap-1.5 px-4 pb-2 sm:px-8">
-        <Badge>{tc('level.' + a.myLevel)}</Badge>
-        <Badge tone={a.visibility === 'published' ? 'positive' : 'neutral'}>{tc('visibility.' + a.visibility)}</Badge>
-        {a.publishStatus !== 'draft' && <Badge tone={a.publishStatus === 'pending' ? 'caution' : a.publishStatus === 'rejected' ? 'negative' : 'positive'}>{tc('publish.' + a.publishStatus)}</Badge>}
-        {a.archived && <Badge>{t('archivedBadge')}</Badge>}
-      </div>
-      <TabBar className="px-4 sm:px-8" tabs={tabs} value={current} onChange={setTab} />
+        bordered={false}
+        meta={
+          <>
+            <Badge>{tc('level.' + a.myLevel)}</Badge>
+            <StatusDot tone={a.visibility === 'published' ? 'positive' : 'neutral'} label={tc('visibility.' + a.visibility)} />
+            {a.publishStatus !== 'draft' && <StatusDot tone={a.publishStatus === 'pending' ? 'caution' : a.publishStatus === 'rejected' ? 'negative' : 'positive'} label={tc('publish.' + a.publishStatus)} />}
+            {a.archived && <Badge>{t('archivedBadge')}</Badge>}
+          </>
+        }
+        actions={<Link href="/agents/builder" className={buttonVariants({ variant: 'secondary' })}><ArrowLeft className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t('allAgents')}</span></Link>}
+        overflow={canView ? ([
+          ...(canAuthor ? [{ id: 'dup', label: t('duplicate'), icon: <Copy />, onSelect: () => void action(async () => {
+            const copy = await api.post<CustomAgentDTO>(`/agent-builder/agents/${a.id}/duplicate`);
+            await qc.invalidateQueries({ queryKey: ['agent-builder', 'list'] });
+            router.push(`/agents/builder/${copy.id}`);
+          }, t('copyCreated')) }] : []),
+          { id: 'export', label: t('exportJson'), icon: <Download />, onSelect: () => { window.location.href = `/api/agent-builder/agents/${a.id}/export`; } },
+          ...(a.canManage ? [{ id: 'archive', label: a.archived ? t('unarchive') : t('archive'), icon: a.archived ? <ArchiveRestore /> : <Archive />, onSelect: () => void action(async () => {
+            const next = await api.post<CustomAgentDTO>(`/agent-builder/agents/${a.id}/archive`, { archived: !a.archived });
+            await refresh(next);
+          }, a.archived ? t('restored') : t('archivedToast')) }] : []),
+          ...(a.canManage ? [{ id: 'del', label: t('deleteEllipsis'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => setConfirmDelete(true) }] : []),
+        ] as ActionItem[]) : undefined}
+      >
+        <Tabs value={current} onValueChange={(v) => setTab(v as Tab)}>
+          <TabsList className="overflow-x-auto">
+            {tabs.map((x) => <TabsTrigger key={x.id} value={x.id}>{x.label}</TabsTrigger>)}
+          </TabsList>
+        </Tabs>
+      </PageHeader>
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
+        <div className="max-w-4xl px-4 py-6 sm:px-8">
           {current === 'build' && a.config && (
             <>
-              {!a.canEdit && <p className="mb-4 text-sm text-fg-muted">{t('viewOnly')}</p>}
+              {!a.canEdit && <p className="mb-4 text-ui text-fg-muted">{t('viewOnly')}</p>}
               <AgentEditor key={`${a.id}-${a.version}`} initial={a.config} initialHandle={a.handle} readOnly={!a.canEdit} saving={saving} onSave={save} />
             </>
           )}
           {current === 'run' && (a.archived ? (
-            <Card><EmptyState title={t('isArchived')} description={t('isArchivedDesc')} /></Card>
+            <EmptyState title={t('isArchived')} description={t('isArchivedDesc')} />
           ) : !a.canRun ? (
-            <Card><EmptyState title={t('readOnlyAccess')} description={t('readOnlyAccessDesc')} /></Card>
+            <EmptyState title={t('readOnlyAccess')} description={t('readOnlyAccessDesc')} />
           ) : (
             <RunPanel
               key={`${a.id}-${a.version}`}
@@ -145,14 +138,14 @@ export default function AgentDetailPage() {
 
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent title={t('deleteTitle', { name: a.name })} description={t('deleteDesc')}>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="ghost" onClick={() => setConfirmDelete(false)}>{t('cancel')}</Button>
             <Button variant="danger" onClick={() => void action(async () => {
               await api.del(`/agent-builder/agents/${a.id}`);
               await qc.invalidateQueries({ queryKey: ['agent-builder'] });
               router.replace('/agents/builder');
             }, t('deleted'))}>{t('deleteAgent')}</Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

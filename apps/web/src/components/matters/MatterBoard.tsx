@@ -48,7 +48,7 @@ export function MatterBoard({ matter, view, onOpenTask, onStatus, onMovePhase, o
   };
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-8 pb-6 pt-4" role="list" aria-label={tm('boardAria')}>
+    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-6 pt-4 sm:px-8" role="list" aria-label={tm('boardAria')}>
       {columns.map((col) => (
         <section
           key={col.id}
@@ -58,16 +58,16 @@ export function MatterBoard({ matter, view, onOpenTask, onStatus, onMovePhase, o
           onDragLeave={() => setOverCol((c) => (c === col.id ? null : c))}
           onDrop={(e) => { e.preventDefault(); drop(col); }}
           className={cn(
-            'flex w-[280px] min-w-[260px] shrink-0 flex-col rounded-lg border border-border bg-surface-2/60 transition-colors',
-            overCol === col.id && 'border-accent bg-accent-soft/40',
+            'flex min-w-[256px] flex-1 basis-0 flex-col rounded-lg border border-border bg-surface-sunken transition-colors',
+            overCol === col.id && 'border-accent bg-accent-soft',
           )}
         >
-          <header className="flex items-center justify-between gap-2 px-3 pb-2 pt-3">
-            <h3 className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
+          <header className="flex items-center justify-between gap-2 px-3 pb-2 pt-2.5">
+            <h3 className="flex min-w-0 items-center gap-2 text-ui font-medium">
               {col.status && <span className={cn('h-2 w-2 rounded-full', TASK_STATUS[col.status].dot)} />}
               <span className="truncate">{col.title}</span>
             </h3>
-            <span className="rounded-full bg-surface-3 px-1.5 text-[11px] text-fg-muted">{col.tasks.length}</span>
+            <span className="text-xs tabular-nums text-fg-subtle">{col.tasks.length}</span>
           </header>
           <ul className="flex min-h-[60px] flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
             {col.tasks.map((t) => (
@@ -108,22 +108,22 @@ function TaskCard({ task, showPhase, dragging, onDragStart, onDragEnd, onOpen, o
       role="button"
       aria-label={tm('openTask', { title: task.title })}
       className={cn(
-        'group cursor-pointer rounded-md border border-border bg-surface p-2.5 shadow-card transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]',
+        'group cursor-pointer rounded-lg border border-border bg-surface p-3 shadow-card transition-all hover:border-border-strong hover:shadow-raised',
         dragging && 'opacity-50',
         task.status === 'done' && 'opacity-75',
       )}
     >
       <div className="flex items-start gap-1.5">
-        {draggable && <GripVertical aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle opacity-0 group-hover:opacity-100" />}
-        <p className={cn('min-w-0 flex-1 text-[13px] leading-snug', task.status === 'done' && 'line-through decoration-fg-subtle')}>{task.title}</p>
-        <AssigneeChip task={task} />
+        {draggable && <GripVertical aria-hidden className="-ml-1 mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle opacity-0 group-hover:opacity-100" />}
+        <p className={cn('min-w-0 flex-1 text-ui font-medium leading-snug', task.status === 'done' && 'line-through decoration-fg-subtle')}>{task.title}</p>
       </div>
-      {showPhase && <p className="mt-1 truncate text-[11px] text-fg-subtle">{showPhase}</p>}
-      <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      {showPhase && <p className="mt-1 truncate text-2xs text-fg-subtle">{showPhase}</p>}
+      <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <TaskStatusMenu task={task} disabled={!task.canUpdateStatus} onChange={onStatus} compact />
         {task.agentRunStatus && <RunStatusBadge status={task.agentRunStatus} />}
         <ReviewChip task={task} />
         <DueChip task={task} />
+        <span className="ml-auto"><AssigneeChip task={task} /></span>
       </div>
     </div>
   );
@@ -137,7 +137,7 @@ function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {
   const [busy, setBusy] = React.useState(false);
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} className="mx-2 mb-2 flex items-center gap-1.5 rounded px-2 py-1.5 text-[12px] text-fg-muted hover:bg-surface-3 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
+      <button type="button" onClick={() => setOpen(true)} className="mx-2 mb-2 flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-fg-muted hover:bg-surface-3 hover:text-fg">
         <Plus className="h-3.5 w-3.5" />{tm('addTask')}
       </button>
     );
@@ -149,7 +149,7 @@ function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {
   };
   return (
     <form className="flex flex-col gap-1.5 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tm('taskTitle')} aria-label={tm('newTaskTitle')} className="h-8 text-[13px]"
+      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tm('taskTitle')} aria-label={tm('newTaskTitle')} className="h-8"
         onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setTitle(''); } }} maxLength={300} />
       <div className="flex justify-end gap-1">
         <Button type="button" variant="ghost" size="sm" onClick={() => { setOpen(false); setTitle(''); }}>{tc('cancel')}</Button>

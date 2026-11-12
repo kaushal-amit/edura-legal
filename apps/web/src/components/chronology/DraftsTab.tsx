@@ -9,7 +9,7 @@ import {
   type ChronologyDraftDTO, type ChronologyDraftKind, type ChronologyEntityDTO, type ChronologyIssueDTO, type Citation,
 } from '@edura/shared';
 import { Markdown } from '@/components/assist/Markdown';
-import { Badge, Button, Card, EmptyState, Field, Select, Skeleton, Textarea } from '@/components/ui';
+import { Badge, Button, EmptyState, Field, Notice, Select, Skeleton, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { downloadFrom, errText, when } from './shared';
@@ -90,20 +90,20 @@ export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, 
           </form>
         )}
         <div>
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('drafts')}</div>
+          <div className="eyebrow mb-1.5 ">{t('drafts')}</div>
           {drafts.isLoading ? <Skeleton className="h-20 w-full" /> : !drafts.data?.length ? <p className="text-sm text-fg-muted">{t('noDrafts')}</p> : (
             <ul className="space-y-1">
               {drafts.data.map((d) => (
                 <li key={d.id}>
                   <button type="button" onClick={() => setSelected(d.id)} aria-current={d.id === selected}
-                    className={cn('w-full rounded-[var(--radius)] px-2.5 py-2 text-left hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]', d.id === selected && 'bg-accent-soft hover:bg-accent-soft')}>
+                    className={cn('w-full rounded-lg px-2.5 py-2 text-left hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]', d.id === selected && 'bg-surface-3 hover:bg-surface-3')}>
                     <div className="flex items-center gap-1.5">
                       <FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
                       <span className="truncate text-sm font-medium">{d.title}</span>
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-[11px] text-fg-muted">
+                    <div className="mt-0.5 flex items-center gap-2 text-2xs text-fg-muted">
                       {when(d.createdAt)} · {t('factsCount', { count: d.factCount })}
-                      {d.outdated && <Badge tone="caution">{t('outdated')}</Badge>}
+                      {d.outdated && <Badge variant="dot" tone="caution">{t('outdated')}</Badge>}
                     </div>
                   </button>
                 </li>
@@ -114,21 +114,21 @@ export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, 
       </div>
       <div className="min-h-0 min-w-0 flex-1 overflow-auto px-4 py-5 sm:px-8">
         {!draft ? (
-          <EmptyState icon={<FileText className="h-8 w-8" />} title={t('emptyTitle')} description={t('emptyDescription')} />
+          <EmptyState icon={<FileText />} title={t('emptyTitle')} description={t('emptyDescription')} />
         ) : (
           <div className="mx-auto max-w-3xl">
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <Badge>{CHRONOLOGY_DRAFT_LABELS[draft.kind]}</Badge>
-              {draft.outdated && <Badge tone="caution" title={t('outdatedTitle')}>{t('outdated')}</Badge>}
+              <Badge variant="outline">{CHRONOLOGY_DRAFT_LABELS[draft.kind]}</Badge>
+              {draft.outdated && <Badge variant="dot" tone="caution" title={t('outdatedTitle')}>{t('outdated')}</Badge>}
               <div className="ml-auto flex gap-1">
                 <Button size="sm" variant="secondary" onClick={() => void exportDocx(draft)} loading={exporting}>{!exporting && <Download className="h-3.5 w-3.5" />}.docx</Button>
                 {canEdit && <Button size="sm" variant="ghost" aria-label={t('deleteDraft')} onClick={() => { if (confirm(t('confirmDelete'))) remove.mutate(draft.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
               </div>
             </div>
             {draft.outdated && (
-              <Card className="mb-4 border-caution/40 bg-caution-soft px-3 py-2 text-sm">
+              <Notice tone="warning" className="mb-4">
                 {draft.outdatedReason ? `${draft.outdatedReason} ` : `${t('outdatedTitle')}. `}{t('regenerate')}
-              </Card>
+              </Notice>
             )}
             <Markdown content={draft.markdown} citations={draft.citations} onCite={(c) => onCite(c, draft.citations)} />
           </div>

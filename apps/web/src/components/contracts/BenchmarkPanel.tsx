@@ -33,15 +33,15 @@ export function BenchmarkPanel({ benchmark }: { benchmark: BenchmarkDTO }) {
   })();
 
   return (
-    <div className="space-y-3" data-testid="benchmark-panel">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={VERDICT_TONE[verdict]}>{verdictLabel}</Badge>
-        {topicLabel && <span className="text-xs text-fg-muted">{topicLabel}</span>}
-        <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-fg-subtle" title={t('aiAssessedTitle')}>
+    <div className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-card" data-testid="benchmark-panel">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Badge variant="dot" tone={VERDICT_TONE[verdict]} className="text-fg">{verdictLabel}</Badge>
+        {topicLabel && <span className="text-xs text-fg-subtle">{topicLabel}</span>}
+        <span className="ml-auto inline-flex items-center gap-1 text-2xs text-fg-subtle" title={t('aiAssessedTitle')}>
           <Sparkles className="h-3 w-3" aria-hidden />{t('aiAssessed')}
         </span>
       </div>
-      <p className="text-[13px] leading-relaxed">{sentence}</p>
+      <p className="text-ui leading-relaxed text-fg">{sentence}</p>
 
       {!noDeals && distribution.length > 0 && (
         <div className="h-28 w-full" role="img" aria-label={t('chartLabel', { topic: topicLabel ?? t('term'), items: distribution.map((d) => `${d.valueLabel} ${d.count}`).join(', ') })}>
@@ -62,12 +62,12 @@ export function BenchmarkPanel({ benchmark }: { benchmark: BenchmarkDTO }) {
 
       {examples.length > 0 && (
         <div>
-          <h4 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('latestDeals', { count: examples.length })}</h4>
-          <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
+          <h4 className="eyebrow mb-1.5">{t('latestDeals', { count: examples.length })}</h4>
+          <ul className="divide-y divide-border rounded-md border border-border">
             {examples.map((e) => (
-              <li key={`${e.contractId}`} className="px-3 py-2 text-[13px]">
+              <li key={`${e.contractId}`} className="px-3 py-2 text-ui">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                  <Link href={`/contracts/${e.contractId}`} className="font-medium text-accent hover:underline">{e.contractTitle}</Link>
+                  <Link href={`/contracts/${e.contractId}`} className="font-medium text-fg hover:text-accent hover:underline">{e.contractTitle}</Link>
                   {e.counterparty && <span className="text-fg-muted">{t('withParty', { name: e.counterparty })}</span>}
                   <span className="text-xs text-fg-subtle">{t('signed', { date: when(e.executedAt) })}</span>
                   {e.valueLabel && <span className={cn('text-xs', e.matches ? 'font-medium text-positive' : 'text-fg-muted')}>{e.matches ? t('valueSame', { value: e.valueLabel }) : e.valueLabel}</span>}
@@ -75,7 +75,7 @@ export function BenchmarkPanel({ benchmark }: { benchmark: BenchmarkDTO }) {
                 {e.clauseExcerpt && (
                   <details className="mt-1 text-xs text-fg-muted">
                     <summary className="cursor-pointer">{t('clauseAsSigned')}</summary>
-                    <p className="mt-1 font-serif leading-relaxed">{e.clauseExcerpt}</p>
+                    <p className="mt-1.5 border-l-2 border-border-strong pl-3 font-serif text-ui leading-relaxed text-fg">{e.clauseExcerpt}</p>
                   </details>
                 )}
               </li>
@@ -83,7 +83,7 @@ export function BenchmarkPanel({ benchmark }: { benchmark: BenchmarkDTO }) {
           </ul>
         </div>
       )}
-      <p className="text-[11px] leading-relaxed text-fg-subtle">{benchmark.note}</p>
+      <p className="text-2xs leading-relaxed text-fg-subtle">{benchmark.note}</p>
     </div>
   );
 }

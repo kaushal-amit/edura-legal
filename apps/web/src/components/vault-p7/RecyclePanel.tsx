@@ -4,10 +4,13 @@ import { FileText, FolderClosed, RotateCcw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { RecycleItemDTO } from '@edura/shared';
-import { Badge, Button, Card, EmptyState } from '@/components/ui';
+import {
+  Badge, Button, EmptyState, ErrorState, SkeletonRows,
+  Table, TableBody, TableCell, TableContainer, TableRow,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
-import { ErrorNote, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
+import { errMsg, timeAgo } from '@/components/vault/shared';
 
 /** Phase 7 — C1: the recycle bin. Restore or delete forever; the worker sweep purges items after the recycle period. */
 export function RecyclePanel() {
@@ -33,39 +36,56 @@ export function RecyclePanel() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
-  if (bin.isLoading) return <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-14 w-full" />)}</div>;
-  if (bin.isError) return <ErrorNote error={bin.error} onRetry={() => bin.refetch()} />;
+  if (bin.isLoading) return <TableContainer><SkeletonRows rows={4} /></TableContainer>;
+  if (bin.isError) return <ErrorState description={errMsg(bin.error)} onRetry={() => bin.refetch()} />;
   const items = bin.data?.items ?? [];
-  if (items.length === 0) return <EmptyState icon={<Trash2 className="h-5 w-5" />} title={t('emptyTitle')} description={t('empty')} />;
+  if (items.length === 0) return <EmptyState icon={<Trash2 />} title={t('emptyTitle')} description={t('empty')} />;
 
   return (
-    <div className="space-y-2" data-testid="recycle-list">
-      <p className="mb-3 text-sm text-fg-muted">{t('subtitle', { days: bin.data?.recycleDays ?? 30 })}</p>
-      {items.map((i) => (
-        <Card key={`${i.kind}:${i.id}`} className="flex items-center gap-3 px-4 py-3">
-          {i.kind === 'project' ? <FolderClosed className="h-5 w-5 shrink-0 text-accent" /> : <FileText className="h-5 w-5 shrink-0 text-fg-muted" />}
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate font-medium">{i.name}</span>
-              <Badge>{i.kind === 'project' ? t('kindProject') : t('kindFile')}</Badge>
-            </div>
-            <div className="mt-0.5 truncate text-xs text-fg-subtle">
-              {i.kind === 'project' ? t('filesCount', { count: i.fileCount }) : i.projectName ? t('inProject', { project: i.projectName }) : ''}
-              {' · '}{formatBytes(i.sizeBytes)}{' · '}{t('deleted', { when: timeAgo(i.deletedAt) })}{' · '}
-              {t('purgesOn', { date: new Date(i.purgeAt).toLocaleDateString() })}
-            </div>
-          </div>
-          <Button variant="secondary" size="sm" loading={restore.isPending && restore.variables?.id === i.id} onClick={() => restore.mutate(i)}>
-            <RotateCcw className="h-3.5 w-3.5" />{t('restore')}
-          </Button>
-          <Button
-            variant="ghost" size="sm" className="text-negative"
-            onClick={() => { if (window.confirm(t('purgeConfirm', { name: i.name }))) purge.mutate(i); }}
-          >
-            <Trash2 className="h-3.5 w-3.5" />{t('purge')}
-          </Button>
-        </Card>
-      ))}
+    <div className="space-y-4">
+    <p className="text-ui text-fg-muted">{t('subtitle', { days: bin.data?.recycleDays ?? 30 })}</p>
+    <TableContainer data-testid="recycle-list">
+      <Table className="table-fixed">
+        <TableBody>
+          {items.map((i) => (
+            <TableRow key={`${i.kind}:${i.id}`}>
+              <TableCell className="h-auto py-3 pl-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-raised text-fg-muted">
+                    {i.kind === 'project' ? <FolderClosed className="h-4 w-4" /> : <FileText className="h-4 w-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate font-medium text-fg" title={i.name}>{i.name}</span>
+                      <Badge variant="outline" className="shrink-0">{i.kind === 'project' ? t('kindProject') : t('kindFile')}</Badge>
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-fg-subtle">
+                      {i.kind === 'project' ? t('filesCount', { count: i.fileCount }) : i.projectName ? t('inProject', { project: i.projectName }) : ''}
+                      {' · '}{formatBytes(i.sizeBytes)}{' · '}{t('deleted', { when: timeAgo(i.deletedAt) })}
+                      <span className="hidden sm:inline">{' · '}{t('purgesOn', { date: new Date(i.purgeAt).toLocaleDateString() })}</span>
+                    </div>
+                  </div>
+                </div>
+              </TableCell>
+              <TableCell className="w-28 pr-2 text-right sm:w-72">
+                <div className="flex items-center justify-end gap-1.5">
+                  <Button variant="secondary" size="sm" loading={restore.isPending && restore.variables?.id === i.id} onClick={() => restore.mutate(i)}>
+                    <RotateCcw className="h-4 w-4" /><span className="hidden sm:inline">{t('restore')}</span>
+                  </Button>
+                  <Button
+                    variant="ghost" size="sm" className="text-negative hover:bg-negative-soft hover:text-negative" aria-label={t('purge')} title={t('purge')}
+                    loading={purge.isPending && purge.variables?.id === i.id}
+                    onClick={() => { if (window.confirm(t('purgeConfirm', { name: i.name }))) purge.mutate(i); }}
+                  >
+                    <Trash2 className="h-4 w-4" /><span className="hidden sm:inline">{t('purge')}</span>
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
     </div>
   );
 }

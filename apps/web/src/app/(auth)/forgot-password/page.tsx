@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Notice } from '@/components/ui';
 
 export default function ForgotPasswordPage() {
   const t = useTranslations('securityP8.forgot');
@@ -32,17 +32,17 @@ export default function ForgotPasswordPage() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <div className="mb-2">
-        <h1 className="font-display text-[28px]">{t('title')}</h1>
-        <p className="mt-1.5 text-sm text-fg-muted">{t('body')}</p>
+        <h1 className="font-display text-3xl">{t('title')}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t('body')}</p>
       </div>
       {sent ? (
-        <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-[13px] text-fg">{t('sent')}</p>
+        <Notice tone="success">{t('sent')}</Notice>
       ) : (
         <>
           <Field label={t('email')} htmlFor="email">
             <Input id="email" type="email" autoComplete="email" autoFocus required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">{error}</p>}
+          {error && <Notice tone="critical">{error}</Notice>}
           <Button type="submit" size="lg" loading={loading} disabled={!valid} className="justify-center">{t('submit')}</Button>
         </>
       )}

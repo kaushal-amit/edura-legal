@@ -25,7 +25,7 @@ export function HarnessFrame({ kind, children }: { kind: 'word' | 'outlook'; chi
 
   return (
     <div className="flex min-h-dvh flex-col bg-surface-2 text-fg lg:h-dvh">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-caution-soft px-3 py-1.5 text-[12px] text-caution">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-caution-soft px-3 py-1.5 text-xs text-caution">
         <FlaskConical className="h-3.5 w-3.5" aria-hidden />
         <strong>Add-in harness</strong>
         <span>Simulated {kind === 'word' ? 'Word' : 'Outlook'} (Office.js is faked; not real Office).</span>
@@ -107,7 +107,7 @@ function WordDocumentView({ doc }: { doc: FakeWordDocument }) {
   const selText = doc.text().slice(doc.selection.start, doc.selection.end);
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2 text-[12px] text-fg-muted">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
         <span className="font-medium text-fg">{doc.fileName}</span>
         <span className={cn('rounded-full px-2 py-0.5', doc.trackMode !== 'Off' ? 'bg-accent-soft text-accent' : 'bg-surface-3')}>Track changes: {doc.trackMode === 'Off' ? 'Off' : 'On'}</span>
         <span>Selection: {selText ? `"${selText.length > 60 ? selText.slice(0, 60) + '…' : selText}" (${selText.length} chars)` : 'none (drag over the text to select)'}</span>
@@ -133,12 +133,12 @@ function WordDocumentView({ doc }: { doc: FakeWordDocument }) {
       </article>
       {doc.comments.length > 0 && (
         <section aria-label="Comments" className="rounded-md border border-border bg-surface p-3">
-          <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-fg-subtle">Comments</h2>
-          <ol className="flex flex-col gap-2 text-[13px]">
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">Comments</h2>
+          <ol className="flex flex-col gap-2 text-ui">
             {doc.comments.map((c) => (
               <li key={c.id} className="flex gap-2">
                 <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-caution" aria-hidden />
-                <div><p className="text-[11.5px] text-fg-subtle">On "{c.quote.slice(0, 80)}{c.quote.length > 80 ? '…' : ''}" · {c.at}</p><p>{c.text}</p></div>
+                <div><p className="text-2xs text-fg-subtle">On "{c.quote.slice(0, 80)}{c.quote.length > 80 ? '…' : ''}" · {c.at}</p><p>{c.text}</p></div>
               </li>
             ))}
           </ol>
@@ -153,9 +153,9 @@ function ChangeLog({ entries, title }: { entries: HarnessLogEntry[]; title: stri
   const visible = useMemo(() => entries.slice(0, 60), [entries]);
   return (
     <section aria-label={title} className="rounded-md border border-border bg-surface p-3">
-      <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-fg-subtle">{title} ({entries.length})</h2>
-      {visible.length === 0 && <p className="text-[12.5px] text-fg-muted">Nothing yet. Actions the add-in takes on the document appear here.</p>}
-      <ol className="flex flex-col gap-1.5 text-[12.5px]">
+      <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-subtle">{title} ({entries.length})</h2>
+      {visible.length === 0 && <p className="text-xs text-fg-muted">Nothing yet. Actions the add-in takes on the document appear here.</p>}
+      <ol className="flex flex-col gap-1.5 text-xs">
         {visible.map((e) => (
           <li key={e.id} className="flex gap-2">
             <span className="w-16 shrink-0 tabular-nums text-fg-subtle">{e.at}</span>
@@ -183,21 +183,21 @@ function MailView({ mail }: { mail: FakeMailbox }) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-4">
         <article aria-label="Simulated draft" className="rounded-md border border-border bg-surface p-5 shadow-card">
-          <p className="text-[12px] font-semibold uppercase tracking-wide text-accent">New message (compose)</p>
-          <label className="mt-2 block text-[12px] text-fg-muted">Subject
+          <p className="text-xs font-semibold uppercase tracking-wide text-accent">New message (compose)</p>
+          <label className="mt-2 block text-xs text-fg-muted">Subject
             <input className="mt-0.5 block w-full rounded border border-border bg-bg px-2 py-1 text-[14px] text-fg" value={mail.composeSubject}
               onChange={(e) => { mail.composeSubject = e.target.value; mail.store.emit(); }} />
           </label>
-          <label className="mt-2 block text-[12px] text-fg-muted">To (comma separated emails)
+          <label className="mt-2 block text-xs text-fg-muted">To (comma separated emails)
             <input className="mt-0.5 block w-full rounded border border-border bg-bg px-2 py-1 text-[14px] text-fg" value={mail.composeTo.map((t) => t.emailAddress).join(', ')}
               onChange={(e) => { mail.composeTo = e.target.value.split(',').map((x) => x.trim()).filter(Boolean).map((x) => ({ displayName: x, emailAddress: x })); mail.store.emit(); }} />
           </label>
-          <label className="mt-2 flex items-center gap-2 text-[12px] text-fg-muted">
+          <label className="mt-2 flex items-center gap-2 text-xs text-fg-muted">
             <input type="checkbox" checked={mail.composeAttachments.length > 0} className="accent-[var(--accent)]"
               onChange={(e) => { mail.composeAttachments = e.target.checked ? [{ name: 'Draft amendment.docx' }] : []; mail.store.emit(); }} />
             Draft has an attachment
           </label>
-          <label className="mt-2 block text-[12px] text-fg-muted">Body
+          <label className="mt-2 block text-xs text-fg-muted">Body
             <textarea className="mt-0.5 block h-48 w-full rounded border border-border bg-bg px-2 py-1 font-sans text-[14px] text-fg" value={mail.composeBody}
               onChange={(e) => { mail.composeBody = e.target.value; mail.store.emit(); }} />
           </label>
@@ -210,13 +210,13 @@ function MailView({ mail }: { mail: FakeMailbox }) {
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <article aria-label="Simulated email" className="rounded-md border border-border bg-surface p-5 shadow-card">
         <h1 className="text-lg font-semibold">{mail.subject}</h1>
-        <p className="mt-1 text-[13px] text-fg-muted">
+        <p className="mt-1 text-ui text-fg-muted">
           <strong className="text-fg">{mail.from.displayName}</strong> &lt;{mail.from.emailAddress}&gt; · {mail.date.toLocaleString()}
         </p>
-        <p className="text-[12.5px] text-fg-muted">To: {mail.to.map((t) => t.displayName).join(', ')} · Cc: {mail.cc.map((t) => t.displayName).join(', ')}</p>
+        <p className="text-xs text-fg-muted">To: {mail.to.map((t) => t.displayName).join(', ')} · Cc: {mail.cc.map((t) => t.displayName).join(', ')}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {mail.attachments.filter((a) => !a.isInline).map((a) => (
-            <span key={a.id} className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-2 py-0.5 text-[12px]"><Paperclip className="h-3 w-3" />{a.name} · {formatBytes(a.size)}</span>
+            <span key={a.id} className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-2 py-0.5 text-xs"><Paperclip className="h-3 w-3" />{a.name} · {formatBytes(a.size)}</span>
           ))}
         </div>
         <pre className="mt-4 whitespace-pre-wrap font-sans text-[14px] leading-relaxed">{mail.body}</pre>
@@ -224,20 +224,20 @@ function MailView({ mail }: { mail: FakeMailbox }) {
       {mail.replyHtml !== null && (
         <section aria-label="Reply window" className="rounded-md border border-accent/40 bg-surface p-3 shadow-card">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-[12px] font-semibold uppercase tracking-wide text-accent">Reply form (displayReplyForm)</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-accent">Reply form (displayReplyForm)</h2>
             <Button size="sm" variant="ghost" onClick={() => { mail.replyHtml = null; mail.store.emit(); }}>Discard</Button>
           </div>
-          <p className="mb-2 text-[12.5px] text-fg-muted">RE: {mail.subject} · To: {mail.from.displayName}</p>
+          <p className="mb-2 text-xs text-fg-muted">RE: {mail.subject} · To: {mail.from.displayName}</p>
           <iframe title="Reply body" sandbox="" srcDoc={mail.replyHtml} className="h-72 w-full rounded border border-border bg-white" />
         </section>
       )}
       {mail.newMessages.map((m, i) => (
         <section key={i} aria-label="New message window" className="rounded-md border border-accent/40 bg-surface p-3 shadow-card">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-[12px] font-semibold uppercase tracking-wide text-accent">New message (displayNewMessageForm)</h2>
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-accent">New message (displayNewMessageForm)</h2>
             <Button size="sm" variant="ghost" onClick={() => { mail.newMessages = mail.newMessages.filter((_, j) => j !== i); mail.store.emit(); }}>Discard</Button>
           </div>
-          <p className="mb-2 text-[12.5px] text-fg-muted">Subject: {m.subject || '(none)'} · To: {m.to.join(', ') || '(none)'}</p>
+          <p className="mb-2 text-xs text-fg-muted">Subject: {m.subject || '(none)'} · To: {m.to.join(', ') || '(none)'}</p>
           <iframe title="New message body" sandbox="" srcDoc={m.htmlBody} className="h-60 w-full rounded border border-border bg-white" />
         </section>
       ))}

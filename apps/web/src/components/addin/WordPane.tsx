@@ -172,17 +172,17 @@ function AskTab() {
       )}
       <div className="flex flex-col gap-3">
         {messages.map((m) => m.role === 'user'
-          ? <div key={m.id} className="ml-6 whitespace-pre-wrap rounded-lg bg-accent-soft px-3 py-2 text-[13px]">{m.content}</div>
+          ? <div key={m.id} className="ml-6 whitespace-pre-wrap rounded-lg bg-accent-soft px-3 py-2 text-ui">{m.content}</div>
           : (
             <div key={m.id} className="rounded-lg border border-border bg-surface px-3 py-2">
-              <Markdown content={m.content} citations={m.citations} onCite={(c) => void showInDocument(c.quote, tr)} className="text-[13px]" />
+              <Markdown content={m.content} citations={m.citations} onCite={(c) => void showInDocument(c.quote, tr)} className="text-ui" />
               <div className="mt-1 flex justify-end"><EmailAnswerButton markdown={m.content} /></div>
             </div>
           ))}
         {live && (
           <div className="rounded-lg border border-border bg-surface px-3 py-2" aria-live="polite">
             {live.status && <p className="mb-1 flex items-center gap-1.5 text-xs text-fg-muted"><Spinner className="h-3 w-3" />{live.status}</p>}
-            {live.text && <Markdown content={live.text} citations={live.citations} onCite={(c) => void showInDocument(c.quote, tr)} className="text-[13px]" />}
+            {live.text && <Markdown content={live.text} citations={live.citations} onCite={(c) => void showInDocument(c.quote, tr)} className="text-ui" />}
           </div>
         )}
         <div ref={bottom} />
@@ -196,7 +196,7 @@ function AskTab() {
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}
           placeholder={tr('word.askPlaceholder')}
           aria-label={tr('word.question')}
-          className="min-h-16 text-[13px]"
+          className="min-h-16 text-ui"
         />
         <DictationButton onText={(p) => setPrompt((v) => appendPhrase(v, p))} />
         <ContextPicker value={ctx} onChange={setCtx} />
@@ -306,7 +306,7 @@ function EditTab() {
           onChange={(e) => setInstruction(e.target.value)}
           placeholder={tr('word.instructionPlaceholder')}
           aria-label={tr('word.instruction')}
-          className="min-h-20 text-[13px]"
+          className="min-h-20 text-ui"
         />
         <DictationButton onText={(p) => setInstruction((v) => appendPhrase(v, p))} />
         <Select value={playbookId} onChange={(e) => setPlaybookId(e.target.value)} aria-label={tr('word.playbook')} className="h-8 text-xs">
@@ -324,7 +324,7 @@ function EditTab() {
           <SectionTitle action={open > 1 ? <Button size="sm" variant="secondary" onClick={() => void applyAll()}><CheckCheck className="h-3.5 w-3.5" />{tr('word.applyAll')}</Button> : undefined}>
             {tr('word.suggestionCount', { count: result.items.length })}
           </SectionTitle>
-          {result.dropped > 0 && <p className="mb-2 text-[11.5px] text-fg-subtle">{tr('word.dropped', { count: result.dropped })}</p>}
+          {result.dropped > 0 && <p className="mb-2 text-2xs text-fg-subtle">{tr('word.dropped', { count: result.dropped })}</p>}
           <ol className="flex flex-col gap-2">
             {result.items.map((s, i) => {
               const st = state[s.id] ?? { status: 'pending' as const };
@@ -332,14 +332,14 @@ function EditTab() {
               return (
                 <li key={s.id} className={cn('rounded-lg border bg-surface p-2.5', done ? 'border-positive/40' : st.status === 'discarded' ? 'border-border opacity-60' : 'border-border')}>
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-fg-subtle">#{i + 1}</span>
-                    {done && <Badge tone="positive"><Check className="h-3 w-3" />{st.status === 'commented' ? tr('word.appliedWithComment') : tr('word.applied')}</Badge>}
+                    <span className="text-2xs font-semibold text-fg-subtle">#{i + 1}</span>
+                    {done && <Badge variant="dot" tone="positive"><Check className="h-3 w-3" />{st.status === 'commented' ? tr('word.appliedWithComment') : tr('word.applied')}</Badge>}
                     {st.status === 'discarded' && <Badge>{tr('word.discarded')}</Badge>}
-                    {st.status === 'failed' && <Badge tone="negative">{tr('word.notApplied')}</Badge>}
+                    {st.status === 'failed' && <Badge variant="dot" tone="negative">{tr('word.notApplied')}</Badge>}
                   </div>
                   <DiffPreview original={s.original} replacement={s.replacement} />
-                  {s.rationale && <p className="mt-1.5 text-[12px] leading-snug text-fg-muted">{s.rationale}</p>}
-                  {st.message && <p className={cn('mt-1.5 text-[11.5px]', st.status === 'failed' ? 'text-negative' : 'text-caution')}>{st.message}</p>}
+                  {s.rationale && <p className="mt-1.5 text-xs leading-snug text-fg-muted">{s.rationale}</p>}
+                  {st.message && <p className={cn('mt-1.5 text-2xs', st.status === 'failed' ? 'text-negative' : 'text-caution')}>{st.message}</p>}
                   {!done && st.status !== 'discarded' && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Button size="sm" onClick={() => void apply(s, false)} loading={st.status === 'applying'}>{tr('word.apply')}</Button>
@@ -462,14 +462,14 @@ function ReviewTab() {
           {c.status === 'failed' && <Notice tone="error">{c.error || tr('word.reviewFailed')}</Notice>}
           {reviewing && (
             <div aria-live="polite">
-              <div className="mb-1 flex justify-between text-[11.5px] text-fg-muted"><span>{tr('word.reviewing')}</span><span>{finished}/{findings.length}</span></div>
+              <div className="mb-1 flex justify-between text-2xs text-fg-muted"><span>{tr('word.reviewing')}</span><span>{finished}/{findings.length}</span></div>
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-3"><div className="h-full bg-accent transition-all" style={{ width: `${findings.length ? (finished / findings.length) * 100 : 5}%` }} /></div>
             </div>
           )}
           <div className="flex flex-wrap gap-1" role="group" aria-label={tr('word.filterFindings')}>
             {(['all', 'deviates', 'needs_review', 'aligned'] as const).map((k) => (
               <button key={k} type="button" onClick={() => setFilter(k)} aria-pressed={filter === k}
-                className={cn('rounded-full border px-2 py-0.5 text-[11.5px]', filter === k ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:text-fg')}>
+                className={cn('rounded-full border px-2 py-0.5 text-2xs', filter === k ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:text-fg')}>
                 {k === 'all' ? tr('word.filterAll', { count: findings.length }) : tr('word.filterLabel', { label: tr(`word.label.${k}`), count: counts[k] ?? 0 })}
               </button>
             ))}
@@ -481,21 +481,21 @@ function ReviewTab() {
               return (
                 <li key={f.id} className="rounded-lg border border-border bg-surface p-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-[13px] font-medium leading-snug">{f.ruleTitle}</h3>
+                    <h3 className="text-ui font-medium leading-snug">{f.ruleTitle}</h3>
                     {f.status === 'pending' || f.status === 'running'
                       ? <Badge><Spinner className="h-3 w-3" />{f.status === 'running' ? tr('word.checking') : tr('word.queued')}</Badge>
-                      : f.label ? <Badge tone={LABEL[f.label].tone === 'neutral' ? 'neutral' : LABEL[f.label].tone}>{tr(`word.label.${f.label}`)}</Badge>
-                        : <Badge tone="negative">{tr('word.error')}</Badge>}
+                      : f.label ? <Badge variant="dot" tone={LABEL[f.label].tone === 'neutral' ? 'neutral' : LABEL[f.label].tone}>{tr(`word.label.${f.label}`)}</Badge>
+                        : <Badge variant="dot" tone="negative">{tr('word.error')}</Badge>}
                   </div>
-                  {f.explanation && <Markdown content={f.explanation} citations={f.citations} onCite={(cit) => void showInDocument(cit.quote, tr)} className="mt-1 text-[12.5px] text-fg-muted" />}
-                  {f.error && <p className="mt-1 text-[12px] text-negative">{f.error}</p>}
+                  {f.explanation && <Markdown content={f.explanation} citations={f.citations} onCite={(cit) => void showInDocument(cit.quote, tr)} className="mt-1 text-xs text-fg-muted" />}
+                  {f.error && <p className="mt-1 text-xs text-negative">{f.error}</p>}
                   {canRedline && (
                     <details className="mt-1.5">
-                      <summary className="cursor-pointer text-[12px] font-medium text-accent">{tr('word.suggestedRedline')}</summary>
-                      <DiffPreview original={f.clauseText!} replacement={f.suggestedRedline!} className="mt-1.5 text-[12.5px]" />
+                      <summary className="cursor-pointer text-xs font-medium text-accent">{tr('word.suggestedRedline')}</summary>
+                      <DiffPreview original={f.clauseText!} replacement={f.suggestedRedline!} className="mt-1.5 text-xs" />
                     </details>
                   )}
-                  {st && st !== 'applying' && st !== 'applied' && <p className="mt-1.5 text-[11.5px] text-negative">{st}</p>}
+                  {st && st !== 'applying' && st !== 'applied' && <p className="mt-1.5 text-2xs text-negative">{st}</p>}
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {f.clauseText && <Button size="sm" variant="ghost" onClick={() => void showInDocument(f.clauseText!, tr)}><Search className="h-3.5 w-3.5" />{tr('word.showClause')}</Button>}
                     {canRedline && st !== 'applied' && (
@@ -506,7 +506,7 @@ function ReviewTab() {
                         </Button>
                       </>
                     )}
-                    {st === 'applied' && <Badge tone="positive"><Check className="h-3 w-3" />{tr('word.redlineAppliedBadge')}</Badge>}
+                    {st === 'applied' && <Badge variant="dot" tone="positive"><Check className="h-3 w-3" />{tr('word.redlineAppliedBadge')}</Badge>}
                   </div>
                 </li>
               );

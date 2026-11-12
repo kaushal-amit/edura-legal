@@ -3,9 +3,9 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { FileText, Info, Scale } from 'lucide-react';
+import { FileText, Scale } from 'lucide-react';
 import type { CitatorConfigDTO, CiteCheckSummaryDTO, FileDTO, ProjectDTO } from '@edura/shared';
-import { Badge, Card, EmptyState, Field, Select, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@/components/ui';
+import { Card, EmptyState, Field, Notice, Select, Skeleton, StatusDot, Tabs, TabsContent, TabsList, TabsTrigger, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { CiteCheckButton } from './CiteCheckButton';
 import { FLAG_META } from './shared';
@@ -30,17 +30,14 @@ export function CiteCheckPanel() {
   const ready = (files.data ?? []).filter((f) => f.status === 'ready');
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-      <Card className="space-y-4 p-4 sm:p-5">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+      <Card className="space-y-5 p-5 sm:p-6">
         <div>
-          <h2 className="font-display text-lg">{t('title')}</h2>
-          <p className="text-sm text-fg-muted">{t('intro')}</p>
+          <h2 className="font-display text-xl leading-tight">{t('title')}</h2>
+          <p className="mt-1 text-ui text-fg-muted">{t('intro')}</p>
         </div>
         {config.data && !config.data.courtListenerConfigured && (
-          <div role="note" className="flex gap-2 rounded-md border border-caution/40 bg-caution-soft px-3 py-2 text-sm">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-caution" aria-hidden />
-            <span>{config.data.tokenNote}</span>
-          </div>
+          <Notice tone="warning">{config.data.tokenNote}</Notice>
         )}
         <Tabs value={mode} onValueChange={(v) => setMode(v as 'text' | 'file')}>
           <TabsList>
@@ -77,27 +74,27 @@ export function CiteCheckPanel() {
         </Tabs>
       </Card>
 
-      <section aria-labelledby="recent-checks" className="space-y-2">
-        <h2 id="recent-checks" className="text-sm font-medium text-fg-muted">{t('recent')}</h2>
+      <section aria-labelledby="recent-checks" className="min-w-0">
+        <h2 id="recent-checks" className="eyebrow mb-3">{t('recent')}</h2>
         {checks.isLoading ? (
           <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
         ) : !checks.data?.length ? (
-          <EmptyState icon={<Scale className="h-7 w-7" />} title={t('none')} description={t('noneDesc')} />
+          <EmptyState compact icon={<Scale />} title={t('none')} description={t('noneDesc')} />
         ) : (
-          <ul className="space-y-2">
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card">
             {checks.data.map((c) => (
               <li key={c.id}>
-                <Link href={`/research/cite-checks/${c.id}`} className="block rounded-lg border border-border bg-surface p-3 hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+                <Link href={`/research/cite-checks/${c.id}`} className="block px-4 py-3 transition-colors hover:bg-surface-2 focus:outline-none focus-visible:bg-surface-2">
                   <div className="flex items-center gap-2">
                     {c.sourceKind === 'file' && <FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />}
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{c.title || t('untitled')}</span>
-                    {c.status !== 'done' && <Badge tone={c.status === 'failed' ? 'negative' : 'accent'}>{t('status.' + c.status)}</Badge>}
+                    <span className="min-w-0 flex-1 truncate text-ui font-medium">{c.title || t('untitled')}</span>
+                    {c.status !== 'done' && <StatusDot tone={c.status === 'failed' ? 'negative' : 'accent'} pulse={c.status !== 'failed'} label={t('status.' + c.status)} className="text-xs" />}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-fg-muted">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-fg-muted">
                     {(['red', 'amber', 'green', 'grey'] as const).filter((f) => c.counts[f]).map((f) => (
-                      <span key={f} className="inline-flex items-center gap-1"><span className={`h-2 w-2 rounded-full ${FLAG_META[f].dot}`} aria-hidden />{c.counts[f]}<span className="sr-only"> {tf('flag.' + f)}</span></span>
+                      <span key={f} className="inline-flex items-center gap-1.5 tabular-nums"><span className={`h-1.5 w-1.5 rounded-full ${FLAG_META[f].dot}`} aria-hidden />{c.counts[f]}<span className="sr-only"> {tf('flag.' + f)}</span></span>
                     ))}
-                    <span className="ml-auto">{when(c.createdAt)}</span>
+                    <span className="ml-auto tabular-nums text-fg-subtle">{when(c.createdAt)}</span>
                   </div>
                 </Link>
               </li>

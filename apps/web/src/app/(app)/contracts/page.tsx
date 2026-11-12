@@ -1,13 +1,14 @@
 'use client';
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenCheck, CalendarClock, FileSignature, LayoutDashboard, Plus, Search } from 'lucide-react';
 import { CONTRACT_STATUSES, type ContractStatus, type ContractSummaryDTO } from '@edura/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatDate } from '@/i18n/format';
-import { Button, EmptyState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
+import {
+  ActionBar, Button, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
@@ -43,77 +44,81 @@ export default function ContractsPage() {
       <PageHeader
         title={tr('contracts.title')}
         subtitle={tr('contracts.subtitle')}
-        actions={(
-          <>
-            <Link href="/contracts/portfolio"><Button variant="secondary"><LayoutDashboard className="h-4 w-4" />{tr('contracts.portfolio')}</Button></Link>
-            <Link href="/contracts/obligations"><Button variant="secondary"><CalendarClock className="h-4 w-4" />{tr('contracts.obligations')}</Button></Link>
-            {me.data && me.data.role !== 'guest' && <Link href="/contracts/playbooks"><Button variant="secondary"><BookOpenCheck className="h-4 w-4" />{tr('contracts.playbooks')}</Button></Link>}
-            {canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('contracts.upload')}</Button>}
-          </>
-        )}
+        actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('contracts.upload')}</Button> : undefined}
       />
-      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
-        {(list.data?.length ?? 0) > 0 && (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <div className="relative w-72">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('contracts.searchPlaceholder')} className="pl-8" aria-label={tr('contracts.searchLabel')} />
-            </div>
-            <Select value={status} onChange={(e) => setStatus(e.target.value as ContractStatus | '')} className="w-44" aria-label={tr('contracts.filterStatus')}>
-              <option value="">{tr('contracts.allStatuses')}</option>
-              {CONTRACT_STATUSES.map((s) => <option key={s} value={s}>{s[0]!.toUpperCase() + s.slice(1)}</option>)}
-            </Select>
-          </div>
-        )}
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
+        <ActionBar
+          className="mb-4"
+          leading={(list.data?.length ?? 0) > 0 ? (
+            <>
+              <div className="relative w-56 sm:w-72">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('contracts.searchPlaceholder')} className="pl-8" aria-label={tr('contracts.searchLabel')} />
+              </div>
+              <Select value={status} onChange={(e) => setStatus(e.target.value as ContractStatus | '')} className="hidden w-40 sm:block" aria-label={tr('contracts.filterStatus')}>
+                <option value="">{tr('contracts.allStatuses')}</option>
+                {CONTRACT_STATUSES.map((s) => <option key={s} value={s}>{tr(`contracts.shared.status.${s}`)}</option>)}
+              </Select>
+            </>
+          ) : undefined}
+          actions={[
+            { id: 'portfolio', label: tr('contracts.portfolio'), icon: <LayoutDashboard className="h-4 w-4" />, href: '/contracts/portfolio', variant: 'ghost' },
+            { id: 'obligations', label: tr('contracts.obligations'), icon: <CalendarClock className="h-4 w-4" />, href: '/contracts/obligations', variant: 'ghost' },
+            { id: 'playbooks', label: tr('contracts.playbooks'), icon: <BookOpenCheck className="h-4 w-4" />, href: '/contracts/playbooks', variant: 'ghost', hidden: !me.data || me.data.role === 'guest', priority: 1 },
+          ]}
+        />
 
         {list.isLoading ? (
-          <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+          <SkeletonRows rows={6} />
         ) : list.isError ? (
-          <p role="alert" className="text-sm text-negative">{tr('contracts.loadError')}</p>
+          <ErrorState description={tr('contracts.loadError')} onRetry={() => void list.refetch()} />
         ) : !list.data?.length ? (
           <EmptyState
-            icon={<FileSignature className="h-8 w-8" />}
+            icon={<FileSignature />}
             title={tr('contracts.noContracts')}
             description={tr('contracts.noContractsDescription')}
             action={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('contracts.upload')}</Button> : undefined}
           />
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[880px] text-left text-[13px]">
-              <thead className="bg-surface-2 text-xs text-fg-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">{tr('contracts.colContract')}</th>
-                  <th className="px-3 py-2 font-medium">{tr('contracts.colCounterparty')}</th>
-                  <th className="px-3 py-2 font-medium">{tr('contracts.colPlaybook')}</th>
-                  <th className="px-3 py-2 font-medium">{tr('contracts.colStatus')}</th>
-                  <th className="px-3 py-2 font-medium">{tr('contracts.colFindings')}</th>
-                  <th className="px-3 py-2 font-medium">{tr('contracts.colUpdated')}</th>
-                </tr>
-              </thead>
-              <tbody>
+          <TableContainer>
+            <Table className="min-w-[860px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-[34%]">{tr('contracts.colContract')}</TableHead>
+                  <TableHead>{tr('contracts.colCounterparty')}</TableHead>
+                  <TableHead>{tr('contracts.colStatus')}</TableHead>
+                  <TableHead>{tr('contracts.colRisk')}</TableHead>
+                  <TableHead>{tr('contracts.colFindings')}</TableHead>
+                  <TableHead>{tr('contracts.colPlaybook')}</TableHead>
+                  <TableHead numeric>{tr('contracts.colUpdated')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {rows.map((c) => (
-                  <tr
+                  <TableRow
                     key={c.id}
+                    interactive
                     tabIndex={0}
                     onClick={() => router.push(`/contracts/${c.id}`)}
                     onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/contracts/${c.id}`); }}
-                    className="cursor-pointer border-t border-border bg-surface hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+                    className="focus-visible:bg-surface-raised focus-visible:outline-none"
                   >
-                    <td className="max-w-[320px] px-3 py-2.5">
-                      <div className="truncate font-medium">{c.title}</div>
-                      <div className="truncate text-xs text-fg-muted">{c.contractType || 'Contract'} · v{c.versionNumber} · {c.fileName}</div>
-                    </td>
-                    <td className="max-w-[200px] truncate px-3 py-2.5 text-fg-muted">{c.counterparty || '—'}</td>
-                    <td className="max-w-[200px] truncate px-3 py-2.5 text-fg-muted">{c.playbookName ?? '—'}</td>
-                    <td className="px-3 py-2.5"><div className="flex items-center gap-1.5"><StatusBadge status={c.status} /><RiskBadge risk={c.riskLevel} /></div></td>
-                    <td className="px-3 py-2.5"><LabelCounts counts={c.labelCounts} pending={c.pendingCount} /></td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-fg-muted">{when(c.updatedAt, locale)}</td>
-                  </tr>
+                    <TableCell className="max-w-[360px] py-2.5">
+                      <div className="truncate font-medium text-fg" title={c.title}>{c.title}</div>
+                      <div className="truncate text-xs text-fg-subtle [font-variant-numeric:normal]" title={c.fileName}>{c.contractType || 'Contract'} · v{c.versionNumber} · {c.fileName}</div>
+                    </TableCell>
+                    <TableCell truncate title={c.counterparty || undefined} className="max-w-[200px] text-fg-muted">{c.counterparty || '—'}</TableCell>
+                    <TableCell className="whitespace-nowrap"><StatusBadge status={c.status} /></TableCell>
+                    <TableCell className="whitespace-nowrap">{c.riskLevel ? <RiskBadge risk={c.riskLevel} /> : <span className="text-fg-subtle">—</span>}</TableCell>
+                    <TableCell><LabelCounts counts={c.labelCounts} pending={c.pendingCount} /></TableCell>
+                    <TableCell truncate title={c.playbookName ?? undefined} className="max-w-[200px] text-fg-muted">{c.playbookName ?? '—'}</TableCell>
+                    <TableCell numeric className="whitespace-nowrap text-xs text-fg-muted">{when(c.updatedAt, locale)}</TableCell>
+                  </TableRow>
                 ))}
-                {!rows.length && <tr><td colSpan={6} className="px-3 py-8 text-center text-sm text-fg-muted">{tr('contracts.noMatches')}</td></tr>}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+            {!rows.length && <EmptyState compact icon={<Search />} title={tr('contracts.noMatches')} />}
+          </TableContainer>
         )}
       </div>
       <UploadContractDialog open={open} onOpenChange={setOpen} />

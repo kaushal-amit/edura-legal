@@ -59,7 +59,7 @@ export function SourcePanel({ citation, citations, onClose, className }: SourceP
             <ArrowLeft className="h-4 w-4" />
           </Button>
         )}
-        <div className="min-w-0 flex-1 truncate text-[13px] font-medium">
+        <div className="min-w-0 flex-1 truncate text-ui font-medium">
           {active ? citationLabel(active) : `${t('sources')}${list.length ? ` (${list.length})` : ''}`}
         </div>
         <Button variant="ghost" size="icon" aria-label={t('closeSources')} onClick={onClose}>
@@ -88,7 +88,7 @@ function CitationList({ citations, onSelect }: { citations: Citation[]; onSelect
           <button type="button" onClick={() => onSelect(c)} className="flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-2">
             <span className="pt-1"><CitationChip citation={c} className="translate-y-0" /></span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-[13px] font-medium">
+              <span className="flex items-center gap-1.5 text-ui font-medium">
                 {c.target.kind === 'file' ? <FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /> : <Globe className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
                 <span className="truncate">{citationLabel(c)}</span>
               </span>
@@ -125,12 +125,12 @@ function StatementChecks({ checks }: { checks: NonNullable<Citation['checks']> }
   const sorted = [...checks].sort((a, b) => Number(a.verification === 'verified') - Number(b.verification === 'verified'));
   return (
     <section aria-labelledby="statement-checks-heading" className="shrink-0 border-b border-border px-4 py-3">
-      <h3 id="statement-checks-heading" className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('statements')}</h3>
+      <h3 id="statement-checks-heading" className="eyebrow">{t('statements')}</h3>
       <ul className="mt-2 max-h-60 space-y-2.5 overflow-y-auto">
         {sorted.map((check, i) => (
           <li key={i} className="flex items-start gap-2.5">
             <Badge tone={TONE[check.verification]} className="mt-0.5 shrink-0">{tv(check.verification)}</Badge>
-            <p title={check.claim} className="line-clamp-3 min-w-0 text-[13px] leading-relaxed text-fg">{check.claim}</p>
+            <p title={check.claim} className="line-clamp-3 min-w-0 text-ui leading-relaxed text-fg">{check.claim}</p>
           </li>
         ))}
       </ul>
@@ -145,13 +145,13 @@ function SourceSnippet({ citation, target }: { citation: Citation; target: Extra
   const safe = /^https?:\/\//i.test(target.url);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{target.sourceId.replace(/_/g, ' ')}{host && ` · ${host}`}</div>
+      <div className="eyebrow">{target.sourceId.replace(/_/g, ' ')}{host && ` · ${host}`}</div>
       <h2 className="mt-1.5 font-display text-xl">{target.title}</h2>
       <blockquote className="mt-4 whitespace-pre-wrap rounded-md border-l-[3px] border-accent bg-surface-2 px-4 py-3 text-sm leading-relaxed">
         <mark className="cite-hl">{citation.quote}</mark>
       </blockquote>
       {safe && (
-        <a href={target.url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-[13px] font-medium text-accent underline-offset-2 hover:underline">
+        <a href={target.url} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-ui font-medium text-accent underline-offset-2 hover:underline">
           {t('openOriginal')} <ExternalLink className="h-3.5 w-3.5" />
         </a>
       )}
@@ -201,7 +201,7 @@ function FilePassage({ citation, target }: { citation: Citation; target: Extract
   if (file.isError || !file.data) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-        <p className="text-[13px] text-fg-muted">{t('loadError', { detail: file.error instanceof Error ? ` (${file.error.message})` : '' })}</p>
+        <p className="text-ui text-fg-muted">{t('loadError', { detail: file.error instanceof Error ? ` (${file.error.message})` : '' })}</p>
         <blockquote className="mt-3 whitespace-pre-wrap rounded-md border-l-[3px] border-accent bg-surface-2 px-4 py-3 text-sm leading-relaxed">{citation.quote}</blockquote>
       </div>
     );

@@ -21,9 +21,9 @@ export function BlockedToolBadge({ connector, tool }: { connector: ConnectorDTO;
   });
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-2">
-      <Badge tone="negative"><ShieldAlert className="h-3 w-3" /> {t('blocked')}</Badge>
+      <Badge variant="dot" tone="negative"><ShieldAlert className="h-3 w-3" /> {t('blocked')}</Badge>
       <span className="text-xs text-fg-muted">{t('blockedHelp')}</span>
-      <Button size="sm" variant="outline" loading={approve.isPending} onClick={() => approve.mutate()}>{t('approve')}</Button>
+      <Button size="sm" variant="secondary" loading={approve.isPending} onClick={() => approve.mutate()}>{t('approve')}</Button>
     </div>
   );
 }
@@ -47,16 +47,16 @@ export function ConnectorGovernanceBar({ connector }: { connector: ConnectorDTO 
       <div className="flex flex-wrap items-center gap-2 text-xs text-fg-muted">
         <Users className="h-3.5 w-3.5" />
         <span>{current.length ? t('onlyGroups', { groups: names.join(', ') || current.length }) : t('everyone')}</span>
-        {blocked.length > 0 && <Badge tone="negative">{t('changedCount', { count: blocked.length })}</Badge>}
+        {blocked.length > 0 && <Badge variant="dot" tone="negative">{t('changedCount', { count: blocked.length })}</Badge>}
       </div>
       <Popover>
-        <PopoverTrigger asChild><Button size="sm" variant="outline">{t('groups')}</Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button size="sm" variant="secondary">{t('groups')}</Button></PopoverTrigger>
         <PopoverContent className="w-72 p-3">
           <p className="mb-2 text-xs text-fg-muted">{t('groupsHint')}</p>
           <div className="max-h-56 space-y-1.5 overflow-y-auto">
             {(groups.data ?? []).length === 0 && <p className="text-xs text-fg-subtle">{t('noGroups')}</p>}
             {(groups.data ?? []).map((g) => (
-              <label key={g.id} className="flex items-center gap-2 text-[13px]">
+              <label key={g.id} className="flex items-center gap-2 text-ui">
                 <Checkbox checked={picked.has(g.id)} onCheckedChange={(v) => setPicked((s) => { const n = new Set(s); if (v) n.add(g.id); else n.delete(g.id); return n; })} />
                 {g.name}
               </label>

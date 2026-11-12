@@ -53,10 +53,10 @@ export function SlackCard() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <MessageSquare className="h-4 w-4 text-fg-muted" aria-hidden />
-            <h3 className="font-display text-lg leading-tight">Slack</h3>
-            {d && <Badge tone={d.configured ? (d.enabled ? 'positive' : 'neutral') : 'neutral'}>{d.configured ? (d.enabled ? `${t('connected')}${d.teamName ? ` · ${d.teamName}` : ''}` : t('paused')) : t('notConnected')}</Badge>}
+            <h3 className="text-sm font-semibold">Slack</h3>
+            {d && <Badge variant="dot" tone={d.configured ? (d.enabled ? 'positive' : 'neutral') : 'neutral'}>{d.configured ? (d.enabled ? `${t('connected')}${d.teamName ? ` · ${d.teamName}` : ''}` : t('paused')) : t('notConnected')}</Badge>}
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-fg-muted">
+          <p className="mt-1 max-w-2xl text-ui leading-relaxed text-fg-muted">
             {t('description')}
           </p>
         </div>
@@ -69,7 +69,7 @@ export function SlackCard() {
           <Field label={t('requestUrl')} htmlFor="slack-url" className="md:col-span-2" hint={t('requestUrlHint')}>
             <div className="flex gap-2">
               <Input id="slack-url" readOnly value={d.eventsUrl} className="font-mono text-xs" />
-              <Button type="button" variant="outline" aria-label={t('copyUrl')} onClick={() => copyText(d.eventsUrl, t('urlCopied'), t('copyFailed'))}><Copy className="h-4 w-4" /></Button>
+              <Button type="button" variant="secondary" aria-label={t('copyUrl')} onClick={() => copyText(d.eventsUrl, t('urlCopied'), t('copyFailed'))}><Copy className="h-4 w-4" /></Button>
             </div>
           </Field>
           <Field label={t('botToken')} htmlFor="slack-token" hint={d.configured ? t('configuredHint') : t('botTokenHint')}>

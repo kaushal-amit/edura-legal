@@ -6,8 +6,9 @@ import { CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { MatterTaskDTO, MatterTaskStatus } from '@edura/shared';
-import { EmptyState, Skeleton } from '@/components/ui';
+import { Checkbox, EmptyState, ErrorState, SkeletonRows } from '@/components/ui';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/hooks';
 import { AssigneeChip, DueChip, ReviewChip, TaskStatusMenu, effectiveStatus } from './meta';
 
 export function MyTasks() {
@@ -43,27 +44,27 @@ export function MyTasks() {
 
   return (
     <div className="flex flex-col gap-5">
-      <label className="flex items-center gap-2 self-end text-[13px] text-fg-muted">
-        <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} className="accent-[var(--accent)]" />
+      <label className="flex cursor-pointer items-center gap-2 self-end text-ui text-fg-muted">
+        <Checkbox checked={showDone} onCheckedChange={(v) => setShowDone(v === true)} />
         {tm('showDone')}
       </label>
       {q.isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+        <SkeletonRows rows={5} />
       ) : q.isError ? (
-        <p className="text-sm text-negative">{tm('loadError')}</p>
+        <ErrorState description={errorMessage(q.error)} onRetry={() => q.refetch()} />
       ) : groups.length === 0 ? (
-        <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title={tm('emptyTitle')} description={tm('emptyDescription')} />
+        <EmptyState icon={<CheckCircle2 />} title={tm('emptyTitle')} description={tm('emptyDescription')} />
       ) : groups.map((g) => (
         <section key={g.id} aria-label={g.label}>
-          <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-fg-subtle">{g.label} · {g.items.length}</h2>
+          <h2 className="eyebrow mb-2">{g.label} <span className="tabular-nums">{g.items.length}</span></h2>
           <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {g.items.map((t) => (
-              <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+              <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-surface-raised">
                 <TaskStatusMenu task={t} disabled={!t.canUpdateStatus} onChange={(s) => update.mutate({ id: t.id, status: effectiveStatus(t, s) })} />
-                <Link href={`/matters/${t.matterId}?task=${t.id}`} className="min-w-0 flex-1 truncate rounded text-[13px] font-medium hover:underline focus-visible:outline-2">
+                <Link href={`/matters/${t.matterId}?task=${t.id}`} className="min-w-0 flex-1 truncate rounded text-ui font-medium hover:underline">
                   {t.title}
                 </Link>
-                <span className="truncate text-[12px] text-fg-muted">{t.matterName}</span>
+                <span className="truncate text-xs text-fg-muted">{t.matterName}</span>
                 <ReviewChip task={t} />
                 <DueChip task={t} />
                 <AssigneeChip task={t} />

@@ -6,7 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Download, Play, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { IntakeMemberDTO, IntakePriorityLevel, IntakeRequestDetailDTO, IntakeRequestStatus } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, DialogContent, Field, Input, Select, StatusDot, Textarea } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import {
@@ -51,8 +51,8 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
     <aside aria-label={t('requestDetails')} className="space-y-4">
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium">{t('status')}</h2>
-          <Badge tone={STATUS_TONE[detail.status]}>{ti('status.' + detail.status)}</Badge>
+          <h2 className="font-display text-base">{t('status')}</h2>
+          <StatusDot tone={STATUS_TONE[detail.status]} label={ti('status.' + detail.status)} />
         </div>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm">
           <dt className="text-fg-muted">{t('requester')}</dt>
@@ -72,7 +72,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
             {detail.escalatedAt && <span className="block text-xs text-negative">{t('escalated', { when: fmtDateTime(detail.escalatedAt) })}</span>}
           </dd>
           <dt className="text-fg-muted">{t('priority')}</dt>
-          <dd><Badge tone={PRIORITY_TONE[detail.priority]}>{ti('priority.' + detail.priority)}</Badge></dd>
+          <dd><Badge variant="dot" tone={PRIORITY_TONE[detail.priority]}>{ti('priority.' + detail.priority)}</Badge></dd>
           {!team && (
             <>
               <dt className="text-fg-muted">{t('owner')}</dt>
@@ -138,7 +138,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
       {team && detail.triage && (
         <Card className="p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">{t('aiTriage')}</h2>
+            <h2 className="font-display text-base">{t('aiTriage')}</h2>
             <Button size="sm" variant="ghost" onClick={() => void runAction(`/intake/requests/${detail.id}/triage`, t('triageQueued'))} aria-label={t('runTriageAgain')}>
               <RefreshCw className="h-3.5 w-3.5" aria-hidden />{t('again')}
             </Button>
@@ -154,7 +154,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
           </dl>
           {detail.triage.riskFlags.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t('riskFlags')}>
-              {detail.triage.riskFlags.map((f) => <Badge key={f} tone="caution">{f}</Badge>)}
+              {detail.triage.riskFlags.map((f) => <Badge key={f} variant="dot" tone="caution">{f}</Badge>)}
             </div>
           )}
           {detail.triage.missingDetails.length > 0 && (
@@ -171,7 +171,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
       {team && (
         <Card className="p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-medium">{t('routing')}</h2>
+            <h2 className="font-display text-base">{t('routing')}</h2>
             {detail.route && (
               <Button size="sm" variant="secondary" onClick={() => void runAction(`/intake/requests/${detail.id}/route`, t('routeStarted'))} aria-label={t('runRouteNow')}>
                 <Play className="h-3.5 w-3.5" aria-hidden />{t('runNow')}
@@ -189,7 +189,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
 
       {team && detail.draftResolution && !closed && (
         <Card className="p-4">
-          <h2 className="mb-2 text-sm font-medium">{t('draftFromAgent')}</h2>
+          <h2 className="mb-2 font-display text-base">{t('draftFromAgent')}</h2>
           <p className="mb-2 text-xs text-fg-subtle">{t('draftHint')}</p>
           <div className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-2 p-3 text-sm leading-relaxed">{detail.draftResolution}</div>
           <Button size="sm" variant="secondary" className="mt-3" onClick={() => { setResolveDraft(detail.draftResolution ?? ''); setResolveOpen(true); }}>
@@ -200,7 +200,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
 
       {detail.resolution && (
         <Card className="p-4">
-          <h2 className="mb-2 text-sm font-medium">{t('resolution')}</h2>
+          <h2 className="mb-2 font-display text-base">{t('resolution')}</h2>
           <p className="whitespace-pre-wrap text-sm leading-relaxed">{detail.resolution}</p>
           {detail.resolvedAt && <p className="mt-2 text-xs text-fg-subtle">{t('sent', { when: fmtDate(detail.resolvedAt) })}</p>}
         </Card>
@@ -208,7 +208,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
 
       {detail.fields.length > 0 && (
         <Card className="p-4">
-          <h2 className="mb-2 text-sm font-medium">{t('detailsGiven')}</h2>
+          <h2 className="mb-2 font-display text-base">{t('detailsGiven')}</h2>
           <dl className="space-y-2 text-sm">
             {detail.fields.filter((f) => f.type !== 'file').map((f) => {
               const v = detail.answers[f.key];
@@ -225,14 +225,14 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
       )}
 
       <Card className="p-4">
-        <h2 className="mb-2 text-sm font-medium">{t('attachments')}</h2>
+        <h2 className="mb-2 font-display text-base">{t('attachments')}</h2>
         {detail.attachments.length === 0 ? (
           <p className="text-sm text-fg-muted">{t('noneAttached')}</p>
         ) : (
           <ul className="space-y-1.5">
             {detail.attachments.map((a) => (
               <li key={a.id}>
-                <a href={api.url(`/files/${a.id}/content`)} className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-sm hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+                <a href={api.url(`/files/${a.id}/content`)} className="flex items-center justify-between gap-2 rounded-md border border-border px-2.5 py-2 text-sm transition-colors hover:bg-surface-raised">
                   <span className="min-w-0 truncate">{a.name}</span>
                   <span className="flex shrink-0 items-center gap-1.5 text-xs text-fg-subtle">{formatBytes(a.sizeBytes)}<Download className="h-3.5 w-3.5" aria-hidden /></span>
                 </a>

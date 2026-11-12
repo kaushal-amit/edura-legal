@@ -140,7 +140,7 @@ export function ClientMattersPanel() {
         {list.isLoading ? <Skeleton className="h-24 w-full" /> : list.isError ? <ErrorNote error={list.error} onRetry={() => list.refetch()} /> : (list.data?.length ?? 0) === 0 ? (
           <p className="text-sm text-fg-muted">{t('empty')}</p>
         ) : (
-          <div className="max-h-96 overflow-auto rounded-[var(--radius)] border border-border">
+          <div className="max-h-96 overflow-auto rounded-md border border-border">
             <table className="w-full text-sm">
               <tbody>
                 {list.data!.map((c) => (

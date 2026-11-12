@@ -21,7 +21,7 @@ export function SourceOverlay({ cite, onClose }: { cite: { citation: Citation; a
   if (!cite) return null;
   return (
     <div className="fixed inset-0 z-40" role="dialog" aria-label={t('title')}>
-      <button type="button" aria-label={t('close')} tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-black/20" />
+      <button type="button" aria-label={t('close')} tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-[var(--overlay)]" />
       <div className="absolute inset-y-0 right-0 w-[min(560px,100vw)] shadow-pop">
         <SourcePanel citation={cite.citation} citations={cite.all} onClose={onClose} />
       </div>

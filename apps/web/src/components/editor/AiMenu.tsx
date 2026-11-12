@@ -6,7 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ChevronDown, FileSearch, Lightbulb, Minimize2, Sparkles, Wand2 } from 'lucide-react';
 import type { DocumentAiAction, DocumentAiResultDTO, DocumentDraftDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, Field, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Select, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, DialogFooter, Field, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useProjects } from '@/lib/hooks';
 
@@ -64,7 +64,7 @@ export function AiMenu({ editor, documentId, canEdit, defaultProjectId }: {
     <>
       <Menu>
         <MenuTrigger asChild>
-          <Button variant="outline" size="sm" disabled={!editor} loading={run.isPending}><Sparkles className="h-3.5 w-3.5" /> AI <ChevronDown className="h-3 w-3 opacity-60" /></Button>
+          <Button variant="secondary" size="sm" disabled={!editor} loading={run.isPending}><Sparkles className="h-3.5 w-3.5" /> AI <ChevronDown className="h-3 w-3 text-fg-subtle" /></Button>
         </MenuTrigger>
         <MenuContent align="end" className="w-64">
           <MenuLabel>{t('selection')}</MenuLabel>
@@ -94,15 +94,15 @@ export function AiMenu({ editor, documentId, canEdit, defaultProjectId }: {
               <Textarea id="doc-draft-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} maxLength={4000} autoFocus placeholder={t('draftPlaceholder')} />
             </Field>
             <Field label={t('vaultProject')} htmlFor="doc-draft-project">
-              <Select id="doc-draft-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <Select className="w-full" id="doc-draft-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                 <option value="">{t('chooseProject')}</option>
                 {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setDraftOpen(false)}>{tc('cancel')}</Button>
               <Button type="submit" disabled={!prompt.trim() || !projectId} loading={draft.isPending}>{t('draftAndInsert')}</Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

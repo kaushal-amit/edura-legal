@@ -4,7 +4,10 @@ import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { IntakeMemberDTO, IntakeRequestStatus, IntakeRequestSummaryDTO } from '@edura/shared';
-import { Badge, EmptyState, Select, Skeleton } from '@/components/ui';
+import { Inbox } from 'lucide-react';
+import {
+  Badge, Card, EmptyState, Select, SkeletonRows, StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { OPEN_STATUS_OPTIONS, PRIORITY_TONE, STATUS_TONE, fmtDateTime, slaLabel } from './format';
@@ -21,77 +24,75 @@ export function QueueList({
   const t = useTranslations('intake.queue');
   const ti = useTranslations('intake');
   if (loading && !rows) {
-    return (
-      <div className="space-y-2" aria-busy="true" aria-label={t('loading')}>
-        {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
-      </div>
-    );
+    return <div aria-busy="true" aria-label={t('loading')}><SkeletonRows rows={5} /></div>;
   }
-  if (!rows?.length) return <EmptyState title={empty.title} description={empty.description} />;
+  if (!rows?.length) return <EmptyState icon={<Inbox />} title={empty.title} description={empty.description} />;
   return (
     <>
-      <div className="hidden overflow-hidden rounded-lg border border-border bg-surface md:block">
-        <table className="w-full text-left text-sm">
+      <TableContainer className="hidden md:block">
+        <Table>
           <caption className="sr-only">{t('intakeRequests')}</caption>
-          <thead className="border-b border-border bg-surface-2 text-xs text-fg-muted">
-            <tr>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colReference')}</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colRequest')}</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colRequester')}</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colPriority')}</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colStatus')}</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colAssignee')}</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">{t('colUpdated')}</th>
-            </tr>
-          </thead>
-          <tbody>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('colReference')}</TableHead>
+              <TableHead>{t('colRequest')}</TableHead>
+              <TableHead>{t('colRequester')}</TableHead>
+              <TableHead>{t('colPriority')}</TableHead>
+              <TableHead>{t('colStatus')}</TableHead>
+              <TableHead>{t('colAssignee')}</TableHead>
+              <TableHead numeric>{t('colUpdated')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-fg-muted">
-                  <Link href={`/intake/${r.id}`} className="rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">{r.reference}</Link>
-                </td>
-                <td className="max-w-[320px] px-3 py-2.5">
-                  <Link href={`/intake/${r.id}`} className="block truncate font-medium hover:underline">{r.title}</Link>
+              <TableRow key={r.id}>
+                <TableCell className="whitespace-nowrap font-mono text-xs text-fg-subtle">
+                  <Link href={`/intake/${r.id}`} className="rounded underline-offset-2 hover:underline">{r.reference}</Link>
+                </TableCell>
+                <TableCell className="max-w-[320px]">
+                  <Link href={`/intake/${r.id}`} className="block truncate font-medium hover:underline" title={r.title}>{r.title}</Link>
                   <div className="truncate text-xs text-fg-subtle">{r.typeName ?? t('noTypeYet')}{r.channel === 'portal' ? t('portalSuffix') : ''}</div>
-                </td>
-                <td className="max-w-[180px] truncate px-3 py-2.5 text-fg-muted">{r.requesterName}</td>
-                <td className="px-3 py-2.5">
+                </TableCell>
+                <TableCell truncate title={r.requesterName} className="max-w-[180px] text-fg-muted">{r.requesterName}</TableCell>
+                <TableCell>
                   <PriorityCell r={r} />
-                </td>
-                <td className="px-3 py-2.5">
+                </TableCell>
+                <TableCell>
                   {canManage && r.status !== 'resolved' ? (
                     <QuickStatus row={r} />
                   ) : (
-                    <Badge tone={STATUS_TONE[r.status]}>{ti('status.' + r.status)}</Badge>
+                    <StatusDot tone={STATUS_TONE[r.status]} label={ti('status.' + r.status)} className="text-xs" />
                   )}
-                </td>
-                <td className="px-3 py-2.5">
+                </TableCell>
+                <TableCell>
                   {canManage ? <QuickAssign row={r} members={members} /> : <span className="text-fg-muted">{r.assigneeName ?? t('unassigned')}</span>}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-xs text-fg-muted">{fmtDateTime(r.updatedAt)}</td>
-              </tr>
+                </TableCell>
+                <TableCell numeric className="whitespace-nowrap text-xs text-fg-subtle">{fmtDateTime(r.updatedAt)}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+          </TableBody>
+        </Table>
+      </TableContainer>
 
-      <ul className="space-y-2 md:hidden" aria-label="Intake requests">
+      <ul className="space-y-2 md:hidden" aria-label={t('intakeRequests')}>
         {rows.map((r) => (
           <li key={r.id}>
-            <Link href={`/intake/${r.id}`} className="block rounded-lg border border-border bg-surface p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="font-mono text-[11px] text-fg-subtle">{r.reference}</div>
-                  <div className="truncate font-medium">{r.title}</div>
-                  <div className="truncate text-xs text-fg-muted">{r.typeName ?? t('noTypeYet')} · {r.requesterName}</div>
+            <Link href={`/intake/${r.id}`} className="block">
+              <Card interactive className="p-3.5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="font-mono text-2xs text-fg-subtle">{r.reference}</div>
+                    <div className="truncate font-medium">{r.title}</div>
+                    <div className="truncate text-xs text-fg-muted">{r.typeName ?? t('noTypeYet')} · {r.requesterName}</div>
+                  </div>
+                  <StatusDot tone={STATUS_TONE[r.status]} label={ti('status.' + r.status)} className="shrink-0 text-xs" />
                 </div>
-                <Badge tone={STATUS_TONE[r.status]} className="shrink-0">{ti('status.' + r.status)}</Badge>
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-                <PriorityBadge r={r} />
-                {slaLabel(r.slaDueAt, r.slaBreached) && <span className={cn(r.slaBreached && 'text-negative')}>{slaLabel(r.slaDueAt, r.slaBreached)}</span>}
-                <span>· {r.assigneeName ?? t('unassigned')}</span>
-              </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
+                  <PriorityBadge r={r} />
+                  {slaLabel(r.slaDueAt, r.slaBreached) && <span className={cn(r.slaBreached && 'text-negative')}>{slaLabel(r.slaDueAt, r.slaBreached)}</span>}
+                  <span>{r.assigneeName ?? t('unassigned')}</span>
+                </div>
+              </Card>
             </Link>
           </li>
         ))}
@@ -102,15 +103,15 @@ export function QueueList({
 
 function PriorityBadge({ r }: { r: IntakeRequestSummaryDTO }) {
   const ti = useTranslations('intake');
-  return <Badge tone={PRIORITY_TONE[r.priority]}>{ti('priority.' + r.priority)}</Badge>;
+  return <Badge variant="dot" tone={PRIORITY_TONE[r.priority]}>{ti('priority.' + r.priority)}</Badge>;
 }
 
 function PriorityCell({ r }: { r: IntakeRequestSummaryDTO }) {
   const sla = slaLabel(r.slaDueAt, r.slaBreached);
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className="flex flex-col items-start">
       <PriorityBadge r={r} />
-      {sla && <span className={cn('text-[11px]', r.slaBreached ? 'text-negative' : 'text-fg-subtle')}>{sla}</span>}
+      {sla && <span className={cn('pl-3 text-2xs', r.slaBreached ? 'text-negative' : 'text-fg-subtle')}>{sla}</span>}
     </div>
   );
 }
@@ -136,7 +137,7 @@ function QuickAssign({ row, members }: { row: IntakeRequestSummaryDTO; members: 
   return (
     <Select
       aria-label={t('assigneeFor', { ref: row.reference })}
-      className="h-8 w-40 text-xs"
+      className="h-7 w-40 border-transparent bg-transparent text-xs hover:border-border"
       value={row.assigneeId ?? ''}
       onChange={(e) => void update({ assigneeId: e.target.value || null }, t('assigneeUpdated'))}
     >
@@ -154,7 +155,7 @@ function QuickStatus({ row }: { row: IntakeRequestSummaryDTO }) {
   return (
     <Select
       aria-label={t('statusFor', { ref: row.reference })}
-      className="h-8 w-44 text-xs"
+      className="h-7 w-44 border-transparent bg-transparent text-xs hover:border-border"
       value={row.status}
       onChange={(e) => void update({ status: e.target.value }, t('statusUpdated'))}
     >

@@ -3,14 +3,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, CheckCheck, ChevronLeft, Download, FilePlus2, FileText, ListChecks, MoreHorizontal, Play, Trash2 } from 'lucide-react';
+import { BadgeCheck, CalendarClock, CheckCheck, Download, FilePlus2, FileText, ListChecks, Play, Trash2, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type {
   Citation, ContractBenchmarksDTO, ContractDetailDTO, ContractFindingDTO, ContractReviewP7DTO, ContractStatus, FindingP7Detail, ObligationDTO, PlaybookDTO,
 } from '@edura/shared';
 import {
-  Button, Card, EmptyState, Menu, MenuContent, MenuItem, MenuTrigger, Select, Skeleton, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
+  Button, buttonVariants, Card, EmptyState, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
+  type ActionItem,
 } from '@/components/ui';
 import { Markdown } from '@/components/assist/Markdown';
 import { CommentThread } from '@/components/comments/CommentThread';
@@ -28,7 +29,7 @@ import { ReviewSetupDialog } from '@/components/contracts/p7/ReviewSetupDialog';
 import { FollowUpPanel } from '@/components/contracts/p7/FollowUpPanel';
 import { AcceptRerunDialog, downloadReviewMemo } from '@/components/contracts/p7/AcceptRerunDialog';
 import { api } from '@/lib/api';
-import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 const TABS = ['review', 'summary', 'history', 'obligations', 'discussion'] as const;
 type Tab = (typeof TABS)[number];
@@ -46,6 +47,9 @@ export default function ContractPage() {
   const [cite, setCite] = useState<{ citation: Citation; all: Citation[] } | null>(null);
   const [versionOpen, setVersionOpen] = useState(false);
   const tp = useTranslations('playbookP7');
+  const tr = useTranslations();
+  const ts = useTranslations('sharingP8');
+  const [shareOpen, setShareOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [acceptOpen, setAcceptOpen] = useState(false);
   const [memoBusy, setMemoBusy] = useState(false);
@@ -167,100 +171,90 @@ export default function ContractPage() {
   };
 
   if (q.isLoading) {
-    return <div className="space-y-3 p-8"><Skeleton className="h-8 w-80" /><Skeleton className="h-5 w-56" /><Skeleton className="h-[60vh] w-full" /></div>;
+    return (
+      <div className="space-y-3 px-4 pt-8 sm:px-8">
+        <Skeleton className="h-4 w-40" /><Skeleton className="h-8 w-80" /><Skeleton className="h-4 w-64" />
+        <Skeleton className="!mt-8 h-[60vh] w-full" />
+      </div>
+    );
   }
   if (q.isError || !c) {
-    return <EmptyState title="Contract not found" description="It may have been deleted, or you no longer have access." action={<Link href="/contracts"><Button variant="secondary">Back to contracts</Button></Link>} />;
+    return <EmptyState title="Contract not found" description="It may have been deleted, or you no longer have access." icon={<FileText />} action={<Link href="/contracts" className={buttonVariants({ variant: 'secondary' })}>Back to contracts</Link>} />;
   }
 
   const finding = c.findings.find((f) => f.id === selected) ?? null;
   const reviewing = c.status === 'reviewing' || c.pendingCount > 0;
   const acceptedCount = c.findings.filter((f) => f.status === 'accepted').length;
 
-  return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      {/* Header */}
-      <div className="border-b border-border px-6 pb-3 pt-5 lg:px-8">
-        <Link href="/contracts" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Contracts</Link>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-[26px] leading-tight">{c.title}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
-              {c.counterparty && <span>with <span className="text-fg">{c.counterparty}</span></span>}
-              {c.contractType && <span>{c.contractType}</span>}
-              <span>v{c.versionNumber} · {c.fileName}</span>
-              <StatusBadge status={c.status} />
-              <RiskBadge risk={c.riskLevel} />
-              {reviewing && <span className="inline-flex items-center gap-1 text-xs"><Spinner className="h-3 w-3" />{c.pendingCount} rules left</span>}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canEdit ? (
-              <Select
-                aria-label="Playbook" className="h-9 w-56" value={c.playbookId ?? ''} disabled={reviewing}
-                onChange={(e) => setPlaybook.mutate(e.target.value || null)}
-              >
-                <option value="">Choose a playbook…</option>
-                {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
-            ) : c.playbookName && <span className="text-sm text-fg-muted">Playbook: {c.playbookName}</span>}
-            {canEdit && (
-              <Button onClick={() => setSetupOpen(true)} disabled={!c.playbookId || reviewing} loading={review.isPending}>
-                {!review.isPending && <Play className="h-4 w-4" />}{c.findings.length ? 'Re-run review' : 'Run review'}
-              </Button>
-            )}
-            {canEdit && c.findings.length > 0 && (
-              <Button variant="secondary" onClick={() => setAcceptOpen(true)} disabled={reviewing} title={tp('accept.description')}>
-                <CheckCheck className="h-4 w-4" />{tp('accept.button')}
-              </Button>
-            )}
-            {c.findings.length > 0 && (
-              <Button variant="secondary" loading={memoBusy} onClick={async () => {
-                setMemoBusy(true);
-                try { await downloadReviewMemo(c.id); toast.success(tp('memo.done')); } catch (e) { toast.error(errText(e, tp('memo.failed'))); } finally { setMemoBusy(false); }
-              }}>{!memoBusy && <FileText className="h-4 w-4" />}{tp('memo.button')}</Button>
-            )}
-            {canEdit && <Button variant="secondary" onClick={() => setVersionOpen(true)}><FilePlus2 className="h-4 w-4" />New version</Button>}
-            {canEdit && c.status !== 'signed' && (
-              <Button variant="secondary" onClick={() => markExecuted.mutate()} loading={markExecuted.isPending} title="Record that this contract is signed; its positions join the precedent bank">
-                {!markExecuted.isPending && <BadgeCheck className="h-4 w-4" />}Mark executed
-              </Button>
-            )}
-            <Button variant="secondary" onClick={() => void exportRedline()} loading={exporting} title={acceptedCount ? `${acceptedCount} accepted redlines` : 'Accept redlines to include them as tracked changes'}>
-              {!exporting && <Download className="h-4 w-4" />}Export redline
-            </Button>
-            {(c.permission === 'owner' || c.permission === 'admin') && <ShareButtonP8 resourceType="contract" resourceId={c.id} title={c.title} />}
-            {(c.permission === 'owner' || c.permission === 'admin') && (
-              <Menu>
-                <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
-                <MenuContent align="end">
-                  <MenuItem danger onSelect={() => { if (confirm('Delete this contract, its versions, findings and obligations?')) remove.mutate(); }}>
-                    <Trash2 className="h-4 w-4" />Delete contract
-                  </MenuItem>
-                </MenuContent>
-              </Menu>
-            )}
-          </div>
-        </div>
-        {c.error && <p role="alert" className="mt-2 rounded-[var(--radius)] bg-negative-soft px-3 py-1.5 text-sm text-negative">{c.error}</p>}
-      </div>
+  const isManager = c.permission === 'owner' || c.permission === 'admin';
+  const downloadMemo = async () => {
+    setMemoBusy(true);
+    try { await downloadReviewMemo(c.id); toast.success(tp('memo.done')); } catch (e) { toast.error(errText(e, tp('memo.failed'))); } finally { setMemoBusy(false); }
+  };
+  const overflow: ActionItem[] = [
+    { id: 'accept', label: tp('accept.button'), icon: <CheckCheck />, onSelect: () => setAcceptOpen(true), disabled: reviewing, hidden: !canEdit || !c.findings.length },
+    { id: 'memo', label: tp('memo.button'), icon: <FileText />, onSelect: () => void downloadMemo(), loading: memoBusy, hidden: !c.findings.length },
+    { id: 'redline', label: 'Export redline', icon: <Download />, onSelect: () => void exportRedline(), loading: exporting },
+    { id: 'version', label: 'New version', icon: <FilePlus2 />, onSelect: () => setVersionOpen(true), hidden: !canEdit, separatorBefore: true },
+    { id: 'executed', label: 'Mark executed', icon: <BadgeCheck />, onSelect: () => markExecuted.mutate(), loading: markExecuted.isPending, hidden: !canEdit || c.status === 'signed' },
+    { id: 'share', label: ts('share'), icon: <Users />, onSelect: () => setShareOpen(true), hidden: !isManager },
+    { id: 'delete', label: 'Delete contract', icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !isManager,
+      onSelect: () => { if (confirm('Delete this contract, its versions, findings and obligations?')) remove.mutate(); } },
+  ];
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center justify-between border-b border-border px-6 lg:px-8">
-          <TabsList>
-            <TabsTrigger value="review">Review</TabsTrigger>
-            <TabsTrigger value="summary">Summary</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="obligations">Obligations</TabsTrigger>
-            <TabsTrigger value="discussion">Discussion</TabsTrigger>
-          </TabsList>
-          <LabelCounts counts={c.labelCounts} />
+  return (
+    <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex h-full min-h-0 flex-1 flex-col">
+      <PageHeader
+        breadcrumb={[{ label: tr('contracts.title'), href: '/contracts' }, { label: c.title }]}
+        title={c.title}
+        bordered={false}
+        meta={(
+          <>
+            {c.counterparty && <span>with <span className="text-fg-muted">{c.counterparty}</span></span>}
+            {c.contractType && <span>{c.contractType}</span>}
+            <span className="max-w-[320px] truncate" title={c.fileName}>v{c.versionNumber} · {c.fileName}</span>
+            <span aria-hidden className="hidden h-3 w-px bg-border sm:block" />
+            <StatusBadge status={c.status} className="text-xs" />
+            <RiskBadge risk={c.riskLevel} />
+            {reviewing && <span className="inline-flex items-center gap-1.5"><Spinner className="h-3 w-3" />{c.pendingCount} rules left</span>}
+            {!canEdit && c.playbookName && <span>Playbook: {c.playbookName}</span>}
+          </>
+        )}
+        actions={canEdit ? (
+          <>
+            <Select
+              aria-label="Playbook" className="min-w-0 flex-1 sm:w-52 sm:flex-none" value={c.playbookId ?? ''} disabled={reviewing}
+              onChange={(e) => setPlaybook.mutate(e.target.value || null)}
+            >
+              <option value="">Choose a playbook…</option>
+              {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </Select>
+            <Button className="shrink-0" onClick={() => setSetupOpen(true)} disabled={!c.playbookId || reviewing} loading={review.isPending}>
+              {!review.isPending && <Play className="h-4 w-4" />}{c.findings.length ? 'Re-run review' : 'Run review'}
+            </Button>
+          </>
+        ) : undefined}
+        overflow={overflow}
+      >
+        {c.error && <Notice tone="critical" className="mb-4">{c.error}</Notice>}
+        <div className="-mx-4 flex items-center justify-between gap-4 border-b border-border px-4 sm:-mx-8 sm:px-8">
+          <div className="min-w-0 overflow-x-auto">
+            <TabsList>
+              <TabsTrigger value="review">Review</TabsTrigger>
+              <TabsTrigger value="summary">Summary</TabsTrigger>
+              <TabsTrigger value="history">History</TabsTrigger>
+              <TabsTrigger value="obligations">Obligations</TabsTrigger>
+              <TabsTrigger value="discussion">Discussion</TabsTrigger>
+            </TabsList>
+          </div>
+          <div className="hidden shrink-0 sm:block"><LabelCounts counts={c.labelCounts} /></div>
         </div>
+      </PageHeader>
 
         <TabsContent value="review" className="min-h-0 flex-1 data-[state=inactive]:hidden">
           {!c.findings.length ? (
             <EmptyState
-              icon={<ListChecks className="h-8 w-8" />}
+              icon={<ListChecks />}
               title={c.playbookId ? 'Ready to review' : 'Choose a playbook'}
               description={c.playbookId
                 ? `Run the review to check every rule of ${c.playbookName ?? 'the playbook'} against this contract.`
@@ -269,49 +263,49 @@ export default function ContractPage() {
             />
           ) : (
             <div className="flex h-full min-h-0 flex-col md:flex-row">
-              <div className="max-h-[42vh] w-full shrink-0 overflow-y-auto border-b border-border md:max-h-none md:w-[300px] md:border-b-0 md:border-r xl:w-[340px]">
+              <div className="max-h-[42vh] w-full shrink-0 overflow-y-auto border-b border-border bg-surface-raised md:max-h-none md:w-[300px] md:border-b-0 md:border-r xl:w-[340px]">
                 <FindingsList findings={c.findings} selectedId={selected} onSelect={setSelected} filter={filter} onFilter={setFilter} />
               </div>
-              <div className="min-w-0 flex-1 overflow-auto px-6 py-5 lg:px-8">
-                {c.summary && (
-                  <Card className="mb-5 px-4 py-3">
-                    <div className="mb-1 flex items-center justify-between">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">Summary</span>
-                      <button type="button" className="text-xs text-accent hover:underline" onClick={() => setTab('summary')}>Read full summary</button>
-                    </div>
-                    <div className="line-clamp-3"><Markdown content={c.summary.split('\n\n')[0] ?? ''} citations={c.summaryCitations} onCite={(x) => setCite({ citation: x, all: c.summaryCitations })} className="text-[13px]" /></div>
-                  </Card>
-                )}
-                {finding && (
-                  <div className="mb-4">
+              <div className="min-w-0 flex-1 overflow-auto">
+                <div className="mx-auto w-full max-w-[880px] space-y-6 px-4 py-6 sm:px-8">
+                  {c.summary && (
+                    <Card className="px-4 py-3.5">
+                      <div className="mb-1.5 flex items-center justify-between gap-3">
+                        <span className="eyebrow">Summary</span>
+                        <button type="button" className="text-xs font-medium text-accent hover:underline focus:outline-none focus-visible:underline" onClick={() => setTab('summary')}>Read full summary</button>
+                      </div>
+                      <div className="line-clamp-3"><Markdown content={c.summary.split('\n\n')[0] ?? ''} citations={c.summaryCitations} onCite={(x) => setCite({ citation: x, all: c.summaryCitations })} className="!text-ui !leading-relaxed text-fg-muted [&_p]:!my-0" /></div>
+                    </Card>
+                  )}
+                  {finding && (
                     <FollowUpPanel
                       contractId={c.id} finding={finding} detail={p7.data?.findings[finding.id]} canEdit={canEdit}
                       rule={finding.ruleId ? p7.data?.rules[finding.ruleId] : undefined}
                       onStarted={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
                     />
-                  </div>
-                )}
-                {finding
-                  ? <FindingPanel
-                      contractId={c.id} finding={finding} canEdit={canEdit} onChange={patchFinding}
-                      benchmark={benchmarks.data?.benchmarks.find((b) => b.findingId === finding.id) ?? null}
-                      onCite={(x, all) => setCite({ citation: x, all })} onRerun={(id) => review.mutate({ findingIds: [id] })}
-                    />
-                  : <p className="text-sm text-fg-muted">Select a finding.</p>}
+                  )}
+                  {finding
+                    ? <FindingPanel
+                        contractId={c.id} finding={finding} canEdit={canEdit} onChange={patchFinding}
+                        benchmark={benchmarks.data?.benchmarks.find((b) => b.findingId === finding.id) ?? null}
+                        onCite={(x, all) => setCite({ citation: x, all })} onRerun={(id) => review.mutate({ findingIds: [id] })}
+                      />
+                    : <p className="text-ui text-fg-muted">Select a finding.</p>}
+                </div>
               </div>
             </div>
           )}
         </TabsContent>
 
         <TabsContent value="summary" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <div className="mx-auto max-w-3xl px-6 py-6">
+          <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8">
             {c.summary ? (
               <>
-                <div className="mb-3 flex items-center gap-2"><h2 className="font-display text-xl">Review summary</h2><RiskBadge risk={c.riskLevel} /></div>
+                <div className="mb-4 flex flex-wrap items-center gap-3"><h2 className="font-display text-2xl">Review summary</h2><RiskBadge risk={c.riskLevel} variant="soft" /></div>
                 <Markdown content={c.summary} citations={c.summaryCitations} onCite={(x) => setCite({ citation: x, all: c.summaryCitations })} />
               </>
             ) : (
-              <EmptyState title={reviewing ? 'Summary in progress' : 'No summary yet'} description={reviewing ? 'The summary is written once every rule has been reviewed.' : 'Run the review to get an overall risk level, the top issues and a negotiation strategy.'} />
+              <EmptyState icon={<FileText />} title={reviewing ? 'Summary in progress' : 'No summary yet'} description={reviewing ? 'The summary is written once every rule has been reviewed.' : 'Run the review to get an overall risk level, the top issues and a negotiation strategy.'} />
             )}
           </div>
         </TabsContent>
@@ -321,26 +315,25 @@ export default function ContractPage() {
         </TabsContent>
 
         <TabsContent value="obligations" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <div className="px-6 py-5 lg:px-8">
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm text-fg-muted">Each party&apos;s obligations, with the clause they come from. All contracts: <Link href="/contracts/obligations" className="text-accent hover:underline">obligations register</Link>.</p>
+          <div className="px-4 py-6 sm:px-8">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-ui text-fg-muted">Each party&apos;s obligations, with the clause they come from. All contracts: <Link href="/contracts/obligations" className="text-accent hover:underline">obligations register</Link>.</p>
               {canEdit && (
-                <Button variant="secondary" onClick={() => extract.mutate()} loading={extract.isPending || extracting}>
+                <Button variant="secondary" size="sm" className="shrink-0 self-start sm:self-auto" onClick={() => extract.mutate()} loading={extract.isPending || extracting}>
                   {obligations.data?.length ? 'Re-extract' : 'Extract obligations'}
                 </Button>
               )}
             </div>
-            {obligations.isLoading ? <Skeleton className="h-40 w-full" />
+            {obligations.isLoading ? <SkeletonRows rows={5} />
               : obligations.data?.length
                 ? <ObligationsTable rows={obligations.data} canEdit={canEdit} queryKey={obligationsKey} onCite={(x, all) => setCite({ citation: x, all })} />
-                : <EmptyState title="No obligations extracted" description={extracting ? 'Reading the contract…' : 'Extract the obligations to track payments, notices, deliveries and deadlines.'} />}
+                : <EmptyState icon={<CalendarClock />} title="No obligations extracted" description={extracting ? 'Reading the contract…' : 'Extract the obligations to track payments, notices, deliveries and deadlines.'} />}
           </div>
         </TabsContent>
 
         <TabsContent value="discussion" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <div className="mx-auto max-w-2xl px-6 py-6"><CommentThread resourceType="contract" resourceId={c.id} /></div>
+          <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-8"><CommentThread resourceType="contract" resourceId={c.id} /></div>
         </TabsContent>
-      </Tabs>
 
       <NewVersionDialog contract={c} open={versionOpen} onOpenChange={setVersionOpen} onUploaded={(d) => { qc.setQueryData(key, d); setSelected(null); setTab('review'); }} />
       <ConvertToWordDialog open={convertFormat !== null} onOpenChange={(v) => { if (!v) setConvertFormat(null); }} format={convertFormat ?? 'pdf'} busy={exporting} onConvert={() => void exportRedline(true)} />
@@ -353,6 +346,7 @@ export default function ContractPage() {
         contractId={c.id} findings={c.findings} open={acceptOpen} onOpenChange={setAcceptOpen}
         onDone={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
       />
-    </div>
+      {isManager && <ShareDialogP8 resourceType="contract" resourceId={c.id} title={c.title} open={shareOpen} onOpenChange={setShareOpen} />}
+    </Tabs>
   );
 }

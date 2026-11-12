@@ -38,7 +38,7 @@ export function NewVersionDialog({ contract, open, onOpenChange, onUploaded }: {
           <Field label={t('noteLabel')} htmlFor="vnote">
             <Input id="vnote" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t('notePlaceholder')} />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
             <Button type="submit" disabled={!file} loading={m.isPending}>{t('uploadAndReview')}</Button>
           </div>

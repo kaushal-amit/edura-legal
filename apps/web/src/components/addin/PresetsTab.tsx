@@ -163,7 +163,7 @@ export function PresetsTab() {
           </button>
         ))}
       </div>
-      <p className="text-[12px] text-fg-muted">{t(`presets.help.${preset}`)}</p>
+      <p className="text-xs text-fg-muted">{t(`presets.help.${preset}`)}</p>
 
       <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <fieldset className="flex gap-1 rounded-md bg-surface-2 p-0.5 text-xs" aria-label={t('scope')}>
@@ -184,8 +184,8 @@ export function PresetsTab() {
         {preset === 'redact' && (
           <div className="flex flex-col gap-2">
             <fieldset>
-              <legend className="mb-1 text-[11.5px] font-medium text-fg-muted">{t('redact.types')}</legend>
-              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-[12px]">
+              <legend className="mb-1 text-2xs font-medium text-fg-muted">{t('redact.types')}</legend>
+              <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-xs">
                 {DLP_DETECTORS.map((d) => (
                   <label key={d} className="flex items-center gap-1.5">
                     <input type="checkbox" className="accent-[var(--accent)]" checked={entityTypes.includes(d)} onChange={() => toggleEntity(d)} />
@@ -204,7 +204,7 @@ export function PresetsTab() {
             {placeholders && placeholders.length > 0 && (
               <>
                 <div className="flex flex-col gap-1.5 rounded-md border border-border bg-surface p-2">
-                  <p className="text-[11.5px] font-medium text-fg-muted">{t('fill.fromFile')}</p>
+                  <p className="text-2xs font-medium text-fg-muted">{t('fill.fromFile')}</p>
                   <div className="grid grid-cols-2 gap-1.5">
                     <Select value={fileProject} onChange={(e) => { setFileProject(e.target.value); setFileId(''); }} aria-label={t('fill.project')} className="h-8 text-xs">
                       <option value="">{t('fill.project')}</option>
@@ -219,7 +219,7 @@ export function PresetsTab() {
                 </div>
                 <ul className="flex flex-col gap-1.5" aria-label={t('fill.answers')}>
                   {placeholders.map((p) => (
-                    <li key={p.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2 text-[12px]">
+                    <li key={p.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] items-center gap-2 text-xs">
                       <label htmlFor={`ph-${p.key}`} className="truncate font-medium" title={p.label}>{p.label} <span className="font-normal text-fg-subtle">×{p.count}</span></label>
                       <Input id={`ph-${p.key}`} value={answers[p.label] ?? ''} onChange={(e) => setAnswers((a) => ({ ...a, [p.label]: e.target.value }))} className="h-7 text-xs" placeholder={t('fill.leaveBlank')} />
                     </li>
@@ -230,7 +230,7 @@ export function PresetsTab() {
           </div>
         )}
 
-        <Textarea value={extra} onChange={(e) => setExtra(e.target.value)} placeholder={t('presets.extra')} aria-label={t('presets.extra')} className="min-h-12 text-[13px]" />
+        <Textarea value={extra} onChange={(e) => setExtra(e.target.value)} placeholder={t('presets.extra')} aria-label={t('presets.extra')} className="min-h-12 text-ui" />
         {modelBacked && <ContextPicker value={ctx} onChange={setCtx} />}
         <Button type="submit" loading={busy && (!!result || preset !== 'fill_template')} disabled={!canRun}><Wand2 className="h-4 w-4" />{t(`presets.run.${preset}`)}</Button>
       </form>
@@ -245,17 +245,17 @@ export function PresetsTab() {
           </SectionTitle>
           <AppliedLine applied={result.data.applied} />
           {result.data.entities && result.data.entities.length > 0 && (
-            <p className="flex flex-wrap gap-1 text-[11.5px] text-fg-muted">
+            <p className="flex flex-wrap gap-1 text-2xs text-fg-muted">
               {result.data.entities.map((e) => <Badge key={e.detector}>{e.label}: {e.count}</Badge>)}
             </p>
           )}
           {result.data.placeholders && result.data.placeholders.length > 0 && (
-            <p className="flex flex-wrap items-center gap-1 text-[11.5px] text-fg-muted">
+            <p className="flex flex-wrap items-center gap-1 text-2xs text-fg-muted">
               {result.data.preset === 'fill_template' ? t('fill.open') : t('template.placeholders')}
               {result.data.placeholders.filter((p) => result.data.preset === 'to_template' || p.value === null).map((p) => <Badge key={p.key}>[{p.label}]</Badge>)}
             </p>
           )}
-          {result.data.dropped > 0 && <p className="text-[11.5px] text-fg-subtle">{t('dropped', { count: result.data.dropped })}</p>}
+          {result.data.dropped > 0 && <p className="text-2xs text-fg-subtle">{t('dropped', { count: result.data.dropped })}</p>}
           <ol className="flex flex-col gap-2">
             {items.map((s, i) => {
               const st = state[s.id] ?? { status: 'pending' as const };
@@ -263,17 +263,17 @@ export function PresetsTab() {
               return (
                 <li key={s.id} className={cn('rounded-lg border bg-surface p-2.5', done ? 'border-positive/40' : st.status === 'discarded' ? 'border-border opacity-60' : 'border-border')}>
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-fg-subtle">#{i + 1}{s.label ? ` · ${s.label}` : ''}</span>
+                    <span className="text-2xs font-semibold text-fg-subtle">#{i + 1}{s.label ? ` · ${s.label}` : ''}</span>
                     <span className="flex items-center gap-1">
                       {s.all && (s.count ?? 0) > 1 && <Badge>{t('allOccurrences', { count: s.count ?? 0 })}</Badge>}
-                      {done && <Badge tone="positive"><Check className="h-3 w-3" />{t('appliedBadge')}</Badge>}
+                      {done && <Badge variant="dot" tone="positive"><Check className="h-3 w-3" />{t('appliedBadge')}</Badge>}
                       {st.status === 'discarded' && <Badge>{t('discarded')}</Badge>}
-                      {st.status === 'failed' && <Badge tone="negative">{t('notApplied')}</Badge>}
+                      {st.status === 'failed' && <Badge variant="dot" tone="negative">{t('notApplied')}</Badge>}
                     </span>
                   </div>
                   <DiffPreview original={s.original} replacement={s.replacement} />
-                  {s.rationale && <p className="mt-1.5 text-[12px] leading-snug text-fg-muted">{s.rationale}</p>}
-                  {st.message && <p className={cn('mt-1.5 text-[11.5px]', st.status === 'failed' ? 'text-negative' : 'text-caution')}>{st.message}</p>}
+                  {s.rationale && <p className="mt-1.5 text-xs leading-snug text-fg-muted">{s.rationale}</p>}
+                  {st.message && <p className={cn('mt-1.5 text-2xs', st.status === 'failed' ? 'text-negative' : 'text-caution')}>{st.message}</p>}
                   {!done && st.status !== 'discarded' && (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       <Button size="sm" onClick={() => void apply(s)} loading={st.status === 'applying'}>{t('apply')}</Button>

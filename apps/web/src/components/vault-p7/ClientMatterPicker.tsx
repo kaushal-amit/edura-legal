@@ -82,7 +82,7 @@ export function ClientMatterGate({ threadId }: { threadId: string }) {
   const g = gate.data;
   if (!g || g.state === 'ok') return null;
   return (
-    <div role="status" className="mb-2 rounded-[var(--radius)] border border-border bg-surface-2 p-3 text-sm" data-testid="client-matter-gate">
+    <div role="status" className="mb-2 rounded-md border border-border bg-surface-2 p-3 text-sm" data-testid="client-matter-gate">
       {g.state === 'client_matter_required' ? (
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <span className="text-fg-muted">{t('required')}</span>

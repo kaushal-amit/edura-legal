@@ -13,8 +13,7 @@ import { LOCALES, LOCALE_NATIVE_NAMES, resolveLocale, type Locale, type Workspac
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
 import { writeLocaleCookie } from '@/i18n/cookie';
-import { Button, Select } from '@/components/ui';
-import { SectionHeading } from './ProfileMemory';
+import { Button, Select, SettingsCard, SettingsRow, SettingsSection } from '@/components/ui';
 
 const NONE = '';
 
@@ -71,14 +70,13 @@ export function LanguageSection() {
   });
 
   return (
-    <section className="flex flex-col gap-8">
-      <div>
-        <SectionHeading title={tr('title')} description={tr('description')} />
-        <div className="flex max-w-md flex-col gap-3">
-          <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-            {tr('yourLanguage')}
+    <div className="flex flex-col gap-10">
+      <SettingsSection title={tr('title')} description={tr('description')}>
+        <SettingsCard>
+          <SettingsRow label={tr('yourLanguage')} description={tr('profileHint')} htmlFor="lang-user">
             <Select
-              aria-label={tr('yourLanguage')}
+              id="lang-user"
+              className="w-48"
               value={shown}
               onChange={(e) => setChoice(e.target.value)}
             >
@@ -87,9 +85,6 @@ export function LanguageSection() {
                 <option key={l} value={l}>{LOCALE_NATIVE_NAMES[l]}</option>
               ))}
             </Select>
-          </label>
-          <p className="text-xs text-fg-subtle">{tr('profileHint')}</p>
-          <div>
             <Button
               loading={saveProfile.isPending}
               disabled={choice === null || choice === (userLocale ?? NONE)}
@@ -97,18 +92,17 @@ export function LanguageSection() {
             >
               {tr('save')}
             </Button>
-          </div>
-        </div>
-      </div>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
 
       {admin && (
-        <div>
-          <SectionHeading title={tr('workspaceTitle')} description={tr('workspaceDescription')} />
-          <div className="flex max-w-md flex-col gap-3">
-            <label className="flex flex-col gap-1.5 text-[13px] font-medium">
-              {tr('workspaceDefault')}
+        <SettingsSection title={tr('workspaceTitle')} description={tr('workspaceDescription')}>
+          <SettingsCard>
+            <SettingsRow label={tr('workspaceDefault')} htmlFor="lang-ws">
               <Select
-                aria-label={tr('workspaceDefault')}
+                id="lang-ws"
+                className="w-48"
                 value={shownDefault}
                 onChange={(e) => setDefaultChoice(e.target.value as Locale)}
               >
@@ -116,8 +110,6 @@ export function LanguageSection() {
                   <option key={l} value={l}>{LOCALE_NATIVE_NAMES[l]}</option>
                 ))}
               </Select>
-            </label>
-            <div>
               <Button
                 loading={saveDefault.isPending}
                 disabled={defaultChoice === null || defaultChoice === workspaceSetting.data?.defaultLocale}
@@ -125,13 +117,8 @@ export function LanguageSection() {
               >
                 {tr('save')}
               </Button>
-            </div>
-          </div>
-
-          <div className="mt-8 max-w-xl rounded-lg border border-border p-4">
-            <h3 className="text-[13px] font-medium">{tr('reembedTitle')}</h3>
-            <p className="mt-1 text-xs leading-relaxed text-fg-subtle">{tr('reembedDescription')}</p>
-            <div className="mt-3">
+            </SettingsRow>
+            <SettingsRow label={tr('reembedTitle')} description={tr('reembedDescription')}>
               <Button
                 variant="secondary"
                 loading={reembed.isPending}
@@ -141,10 +128,10 @@ export function LanguageSection() {
               >
                 {tr('reembedButton')}
               </Button>
-            </div>
-          </div>
-        </div>
+            </SettingsRow>
+          </SettingsCard>
+        </SettingsSection>
       )}
-    </section>
+    </div>
   );
 }

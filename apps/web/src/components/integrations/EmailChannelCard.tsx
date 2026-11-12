@@ -54,14 +54,14 @@ export function EmailChannelCard() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Mail className="h-4 w-4 text-fg-muted" aria-hidden />
-            <h3 className="font-display text-lg leading-tight">{t('title')}</h3>
+            <h3 className="text-sm font-semibold">{t('title')}</h3>
             {status.data && (
-              <Badge tone={status.data.emailTransport === 'log' ? 'neutral' : status.data.emailTransportConfigured ? 'positive' : 'caution'}>
+              <Badge variant="dot" tone={status.data.emailTransport === 'log' ? 'neutral' : status.data.emailTransportConfigured ? 'positive' : 'caution'}>
                 {t('outbound', { value: status.data.emailTransport === 'log' ? t('logOnly') : status.data.emailTransportConfigured ? status.data.emailTransport : t('notConfiguredTransport', { transport: status.data.emailTransport }) })}
               </Badge>
             )}
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-fg-muted">
+          <p className="mt-1 max-w-2xl text-ui leading-relaxed text-fg-muted">
             {t('description')}
           </p>
         </div>
@@ -71,7 +71,7 @@ export function EmailChannelCard() {
       {inboxes.isLoading && <div className="p-4"><Skeleton className="h-16 rounded-md" /></div>}
       {inboxes.isError && <p className="p-4 text-sm text-negative">{errorMessage(inboxes.error)}</p>}
       {inboxes.data?.length === 0 && (
-        <EmptyState icon={<Mail className="h-7 w-7" />} title={t('emptyTitle')} description={t('emptyDescription')} />
+        <EmptyState compact icon={<Mail className="h-7 w-7" />} title={t('emptyTitle')} description={t('emptyDescription')} />
       )}
       <ul className="divide-y divide-border">
         {inboxes.data?.map((ib) => (
@@ -79,10 +79,10 @@ export function EmailChannelCard() {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-sm font-medium">{ib.target === 'intake' ? t('targetIntake') : t('targetMatters')}</span>
-                <Badge tone={ib.enabled ? 'positive' : 'neutral'}>{ib.enabled ? t('enabled') : t('disabled')}</Badge>
+                <Badge variant="dot" tone={ib.enabled ? 'positive' : 'neutral'}>{ib.enabled ? t('enabled') : t('disabled')}</Badge>
               </div>
               <p className="mt-0.5 truncate text-xs text-fg-muted">{ib.address ?? t('noReplyTo')} · {t('received', { count: ib.inboundCount })} · {t('lastInbound', { when: fmt(ib.lastInboundAt, t('never')) })}</p>
-              <button type="button" onClick={() => copyText(ib.webhookUrl, t('webhookCopied'), t('copyFailed'))} className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded text-left font-mono text-[11px] text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+              <button type="button" onClick={() => copyText(ib.webhookUrl, t('webhookCopied'), t('copyFailed'))} className="mt-1 inline-flex max-w-full items-center gap-1 truncate rounded text-left font-mono text-2xs text-fg-muted hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
                 <Copy className="h-3 w-3 shrink-0" aria-hidden /> <span className="truncate">{ib.webhookUrl}</span>
               </button>
             </div>
@@ -94,7 +94,7 @@ export function EmailChannelCard() {
               <label className="flex items-center gap-2 text-xs text-fg-muted">
                 <Switch checked={ib.enabled} onCheckedChange={(v) => update.mutate({ id: ib.id, patch: { enabled: v } })} aria-label={t('enableInbox')} /> {t('on')}
               </label>
-              <Button size="sm" variant="outline" onClick={() => rotate.mutate(ib.id)} loading={rotate.isPending && rotate.variables === ib.id}><KeyRound className="h-3.5 w-3.5" /> {t('newSecret')}</Button>
+              <Button size="sm" variant="secondary" onClick={() => rotate.mutate(ib.id)} loading={rotate.isPending && rotate.variables === ib.id}><KeyRound className="h-3.5 w-3.5" /> {t('newSecret')}</Button>
               <Button size="icon" variant="ghost" aria-label={t('removeInbox')} onClick={() => { if (confirm(t('removeConfirm'))) remove.mutate(ib.id); }}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </li>
@@ -128,13 +128,13 @@ export function EmailChannelCard() {
               <Field label={t('urlWithAuth')} htmlFor="wh-auth">
                 <div className="flex gap-2">
                   <Input id="wh-auth" readOnly value={secret.webhookUrlWithAuth} className="font-mono text-xs" />
-                  <Button type="button" variant="outline" onClick={() => copyText(secret.webhookUrlWithAuth, t('urlCopied'), t('copyFailed'))} aria-label={t('copyUrl')}><Copy className="h-4 w-4" /></Button>
+                  <Button type="button" variant="secondary" onClick={() => copyText(secret.webhookUrlWithAuth, t('urlCopied'), t('copyFailed'))} aria-label={t('copyUrl')}><Copy className="h-4 w-4" /></Button>
                 </div>
               </Field>
               <Field label={t('secretLabel')} htmlFor="wh-secret">
                 <div className="flex gap-2">
                   <Input id="wh-secret" readOnly value={secret.secret} className="font-mono text-xs" />
-                  <Button type="button" variant="outline" onClick={() => copyText(secret.secret, t('secretCopied'), t('copyFailed'))} aria-label={t('copySecret')}><Copy className="h-4 w-4" /></Button>
+                  <Button type="button" variant="secondary" onClick={() => copyText(secret.secret, t('secretCopied'), t('copyFailed'))} aria-label={t('copySecret')}><Copy className="h-4 w-4" /></Button>
                 </div>
               </Field>
               <div className="flex justify-end"><Button onClick={() => setSecret(null)}>{t('done')}</Button></div>

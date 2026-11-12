@@ -5,19 +5,19 @@ import { ExportMenu } from '@/components/files-p7/ExportMenu';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, ChevronLeft, Download, FileCheck2 } from 'lucide-react';
+import { Ban, Download, FileCheck2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AgentRunDetailDTO, AgentRunStatus, Citation, PlanStep, StreamEvent } from '@edura/shared';
 import { Markdown } from '@/components/assist/Markdown';
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
-import { Button, Card, EmptyState, Spinner } from '@/components/ui';
+import { Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton, Spinner, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { PlanCard } from '@/components/agents/PlanCard';
 import { QuestionCard } from '@/components/agents/QuestionCard';
 import { RunSidePanel } from '@/components/agents/RunSidePanel';
 import { StepLog } from '@/components/agents/StepLog';
 import { RunStatusBadge, isTerminal } from '@/components/agents/status';
-import { ErrorNote, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
+import { errMsg, timeAgo } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { RunFilesP8 } from '@/components/agents/RunFilesP8'; // Phase 8 — F
 
@@ -147,7 +147,7 @@ export default function AgentRunPage() {
   if (runQ.isError) {
     return (
       <div className="px-8 py-10">
-        <EmptyState title={t('unavailable')} description={errMsg(runQ.error, t('loadFailed'))} action={<Link href="/agents"><Button variant="secondary">{t('backToAgents')}</Button></Link>} />
+        <EmptyState title={t('unavailable')} description={errMsg(runQ.error, t('loadFailed'))} action={<Link href="/agents" className={buttonVariants({ variant: 'secondary' })}>{t('backToAgents')}</Link>} />
       </div>
     );
   }
@@ -158,12 +158,12 @@ export default function AgentRunPage() {
   const working = run?.status === 'running' || run?.status === 'planning';
 
   return (
-    <div className="flex h-full min-h-0 flex-1">
+    <div className="flex min-h-full flex-1 flex-col lg:h-full lg:min-h-0 lg:flex-row">
       {/* Centre */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-4 border-b border-border px-8 py-3">
+      <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-2.5 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Link href="/agents" className="inline-flex shrink-0 items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('agents')}</Link>
+            <Breadcrumbs items={[{ label: t('agents'), href: '/agents' }]} />
             {run && <RunStatusBadge status={run.status} />}
             {run && <span className="truncate text-xs text-fg-subtle">{t('started', { when: timeAgo(run.createdAt) })}</span>}
           </div>
@@ -174,22 +174,22 @@ export default function AgentRunPage() {
               </Button>
             )}
             {run?.output && (
-              <a href={api.url(`/agents/runs/${runId}/export`)} download>
-                <Button variant="secondary" size="sm"><Download className="h-3.5 w-3.5" />{t('exportDocx')}</Button>
+              <a href={api.url(`/agents/runs/${runId}/export`)} download className={buttonVariants({ variant: 'secondary', size: 'sm' })}>
+                <Download className="h-3.5 w-3.5" />{t('exportDocx')}
               </a>
             )}
             {run?.output && <ExportMenu source={{ kind: 'agent_run', runId }} />}
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-auto">
-          <div className="mx-auto max-w-3xl space-y-5 px-8 py-6">
+        <div className="min-h-0 flex-1 lg:overflow-auto">
+          <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-8">
             {!run ? (
               <><Skeleton className="h-20 w-full rounded-lg" /><Skeleton className="h-40 w-full rounded-lg" /><Skeleton className="h-24 w-full rounded-lg" /></>
             ) : (
               <>
                 <section aria-label={t('task')}>
-                  <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('task')}</div>
+                  <div className="eyebrow mb-1.5">{t('task')}</div>
                   <TaskText text={run.task} />
                 </section>
 
@@ -229,22 +229,22 @@ export default function AgentRunPage() {
                 )}
 
                 <RunFilesP8 steps={run.steps} />
-                {run.error && run.status !== 'cancelled' && <ErrorNote error={new Error(run.error)} />}
+                {run.error && run.status !== 'cancelled' && <ErrorState compact description={run.error} />}
                 {run.status === 'cancelled' && (
-                  <div className="rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2 text-sm text-fg-muted">{t('wasCancelled')}</div>
+                  <div className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-ui text-fg-muted">{t('wasCancelled')}</div>
                 )}
 
                 {output && (
                   <section aria-label={t('output')}>
                     <div className="mb-2 flex items-center justify-between">
-                      <h2 className="flex items-center gap-2 text-sm font-medium">
-                        <FileCheck2 className="h-4 w-4 text-accent" />{run.output ? t('result') : t('writingResult')}
+                      <h2 className="eyebrow flex items-center gap-2">
+                        <FileCheck2 className="h-4 w-4" />{run.output ? t('result') : t('writingResult')}
                       </h2>
                       {run.output && (
                         <span className="text-xs text-fg-subtle">{t('citations', { count: outputCitations.length })}</span>
                       )}
                     </div>
-                    <Card className="px-6 py-5">
+                    <Card className="px-5 py-5 sm:px-8 sm:py-6">
                       <Markdown content={output} citations={outputCitations} onCite={(c) => setCite({ citation: c, all: outputCitations })} />
                     </Card>
                   </section>
@@ -263,7 +263,7 @@ export default function AgentRunPage() {
       {run ? (
         <RunSidePanel run={run} liveCitations={liveCitations} onCite={(citation, all) => setCite({ citation, all })} />
       ) : (
-        <aside className="w-[320px] shrink-0 space-y-3 border-l border-border bg-surface p-4"><Skeleton className="h-4 w-24" /><Skeleton className="h-24 w-full" /><Skeleton className="h-4 w-24" /><Skeleton className="h-16 w-full" /></aside>
+        <aside className="w-full shrink-0 space-y-3 border-t border-border bg-surface-raised p-4 lg:w-[320px] lg:border-l lg:border-t-0"><Skeleton className="h-4 w-24" /><Skeleton className="h-24 w-full" /><Skeleton className="h-4 w-24" /><Skeleton className="h-16 w-full" /></aside>
       )}
 
       <SourceOverlay cite={cite} onClose={closeCite} />
@@ -277,7 +277,7 @@ function TaskText({ text }: { text: string }) {
   const long = text.length > 420;
   return (
     <div>
-      <p className={'whitespace-pre-wrap font-display text-[19px] leading-snug ' + (long && !open ? 'line-clamp-4' : '')}>{text}</p>
+      <p className={'whitespace-pre-wrap font-display text-xl leading-snug ' + (long && !open ? 'line-clamp-4' : '')}>{text}</p>
       {long && (
         <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1 rounded text-xs text-fg-muted underline underline-offset-2 hover:text-fg">
           {open ? t('showLess') : t('showFullTask')}

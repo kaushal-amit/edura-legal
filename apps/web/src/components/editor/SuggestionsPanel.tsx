@@ -35,7 +35,7 @@ export function SuggestionsPanel({ editor, suggestions, canEdit, onResolved }: {
   };
 
   if (!suggestions.length) {
-    return <div className="p-3"><EmptyState icon={<GitPullRequestArrow className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} /></div>;
+    return <div className="p-3"><EmptyState icon={<GitPullRequestArrow />} title={t('emptyTitle')} description={t('emptyDescription')} /></div>;
   }
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
@@ -60,7 +60,7 @@ export function SuggestionsPanel({ editor, suggestions, canEdit, onResolved }: {
             {g.items.map((s) => (
               <li key={`${s.kind}:${s.id}`} className="rounded-md border border-border bg-surface p-2 text-sm">
                 <button type="button" className="block w-full text-left" onClick={() => focus(s)}>
-                  <span className="mr-1 text-[11px] font-medium uppercase text-fg-subtle">{s.kind === 'insert' ? t('add') : t('delete')}</span>
+                  <span className="mr-1 text-2xs font-medium uppercase text-fg-subtle">{s.kind === 'insert' ? t('add') : t('delete')}</span>
                   <span className={s.kind === 'insert' ? 'text-positive' : 'text-negative line-through'}>{s.text.length > 160 ? `${s.text.slice(0, 160)}…` : s.text}</span>
                 </button>
                 {canEdit && (

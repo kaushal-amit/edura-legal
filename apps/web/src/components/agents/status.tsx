@@ -2,7 +2,7 @@
 import { useTranslations } from 'next-intl';
 import { AlertCircle, CheckCircle2, Circle, CircleDashed, MinusCircle } from 'lucide-react';
 import type { AgentRunStatus, PlanStep } from '@edura/shared';
-import { Badge, Spinner } from '@/components/ui';
+import { Spinner, StatusDot } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 type Tone = 'neutral' | 'accent' | 'positive' | 'caution' | 'negative';
@@ -20,12 +20,7 @@ export const isTerminal = (s: AgentRunStatus | undefined) => s === 'completed' |
 export function RunStatusBadge({ status, className }: { status: AgentRunStatus; className?: string }) {
   const t = useTranslations('agentsL.status');
   const s = RUN_STATUS[status] ?? RUN_STATUS.running;
-  return (
-    <Badge tone={s.tone} className={className}>
-      {s.busy && <Spinner className="h-3 w-3 text-current" />}
-      {RUN_STATUS[status] ? t(status) : t('running')}
-    </Badge>
-  );
+  return <StatusDot tone={s.tone} pulse={s.busy} className={className} label={RUN_STATUS[status] ? t(status) : t('running')} />;
 }
 
 export function StepStatusIcon({ status, className }: { status: PlanStep['status']; className?: string }) {

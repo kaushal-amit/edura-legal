@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { ProjectDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, Input, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, Input, Textarea, DialogFooter } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Field, errMsg } from './shared';
 
@@ -45,10 +45,10 @@ export function CreateProjectDialog({ open, onOpenChange, onCreated }: {
           <Field label={t('descriptionLabel')}>
             <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} placeholder={t('descriptionPlaceholder')} />
           </Field>
-          <div className="flex justify-end gap-2 pt-1">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
             <Button type="submit" loading={create.isPending} disabled={!name.trim()}>{t('submit')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

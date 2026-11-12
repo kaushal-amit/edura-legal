@@ -18,7 +18,7 @@ import {
   Strikethrough, Underline as UnderlineIcon, Undo2,
 } from 'lucide-react';
 import { DOCUMENT_FRAGMENT, type DocumentCommentDTO, type DocumentDetailDTO } from '@edura/shared';
-import { Badge, Button, Spinner, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from '@/components/ui';
+import { ActionBar, Button, Notice, Spinner, StatusDot, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AiMenu } from './AiMenu';
@@ -37,50 +37,43 @@ function Presence({ collab }: { collab: Collab }) {
   const peers = collab.peers;
   const label = collab.status === 'connected' ? (collab.synced ? t('live') : t('syncing')) : collab.status === 'connecting' || collab.status === 'loading' ? t('connecting') : collab.status === 'denied' ? t('noAccess') : t('offline');
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex shrink-0 items-center gap-3">
       <div className="flex -space-x-1.5" aria-label={t('peopleHere', { count: peers.length })}>
         {peers.slice(0, 6).map((p) => (
           <Tooltip key={p.clientId} content={p.self ? t('nameYou', { name: p.name }) : p.name}>
-            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface text-[10px] font-semibold text-white" style={{ background: p.color }}>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface text-2xs font-medium text-primary-fg" style={{ background: p.color }}>
               {p.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
             </span>
           </Tooltip>
         ))}
-        {peers.length > 6 && <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface bg-surface-3 text-[10px]">+{peers.length - 6}</span>}
+        {peers.length > 6 && <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface bg-surface-3 text-2xs text-fg-muted">+{peers.length - 6}</span>}
       </div>
-      <Badge tone={collab.status === 'connected' ? 'positive' : collab.status === 'denied' || collab.status === 'error' ? 'negative' : 'neutral'}>{label}</Badge>
+      <StatusDot pulse={collab.status === 'connecting' || collab.status === 'loading'} tone={collab.status === 'connected' ? 'positive' : collab.status === 'denied' || collab.status === 'error' ? 'negative' : 'neutral'} label={label} className="hidden sm:inline-flex" />
     </div>
   );
 }
 
-function Toolbar({ editor, disabled }: { editor: Editor | null; disabled: boolean }) {
-  const t = useTranslations('editor.collab');
-  const btn = (label: string, icon: React.ReactNode, active: boolean, run: () => void) => (
-    <Tooltip content={label}>
-      <Button type="button" size="icon" variant="ghost" aria-label={label} aria-pressed={active} disabled={disabled || !editor}
-        className={cn(active && 'bg-surface-3 text-fg')} onMouseDown={(e) => e.preventDefault()} onClick={run}>{icon}</Button>
-    </Tooltip>
-  );
+/** The formatting actions (one ActionBar row; whatever does not fit moves into "More"). */
+function formatActions(editor: Editor | null, disabled: boolean, t: (k: string) => string): ActionItem[] {
   const e = editor;
   const c = () => e!.chain().focus();
-  return (
-    <div className="flex flex-wrap items-center gap-0.5" role="toolbar" aria-label={t('formatting')}>
-      {btn(t('undo'), <Undo2 className="h-4 w-4" />, false, () => c().undo().run())}
-      {btn(t('redo'), <Redo2 className="h-4 w-4" />, false, () => c().redo().run())}
-      <span className="mx-1 h-5 w-px bg-border" />
-      {btn(t('bold'), <Bold className="h-4 w-4" />, !!e?.isActive('bold'), () => c().toggleBold().run())}
-      {btn(t('italic'), <Italic className="h-4 w-4" />, !!e?.isActive('italic'), () => c().toggleItalic().run())}
-      {btn(t('underline'), <UnderlineIcon className="h-4 w-4" />, !!e?.isActive('underline'), () => c().toggleUnderline().run())}
-      {btn(t('strikethrough'), <Strikethrough className="h-4 w-4" />, !!e?.isActive('strike'), () => c().toggleStrike().run())}
-      <span className="mx-1 h-5 w-px bg-border" />
-      {btn(t('heading1'), <Heading1 className="h-4 w-4" />, !!e?.isActive('heading', { level: 1 }), () => c().toggleHeading({ level: 1 }).run())}
-      {btn(t('heading2'), <Heading2 className="h-4 w-4" />, !!e?.isActive('heading', { level: 2 }), () => c().toggleHeading({ level: 2 }).run())}
-      {btn(t('heading3'), <Heading3 className="h-4 w-4" />, !!e?.isActive('heading', { level: 3 }), () => c().toggleHeading({ level: 3 }).run())}
-      {btn(t('bulletedList'), <List className="h-4 w-4" />, !!e?.isActive('bulletList'), () => c().toggleBulletList().run())}
-      {btn(t('numberedList'), <ListOrdered className="h-4 w-4" />, !!e?.isActive('orderedList'), () => c().toggleOrderedList().run())}
-      {btn(t('quote'), <Quote className="h-4 w-4" />, !!e?.isActive('blockquote'), () => c().toggleBlockquote().run())}
-    </div>
-  );
+  const item = (id: string, label: string, icon: React.ReactNode, active: boolean, run: () => void, priority = 0): ActionItem => ({
+    id, label, icon, iconOnly: true, variant: active ? 'secondary' : 'ghost', disabled: disabled || !e, onSelect: run, priority,
+  });
+  return [
+    item('undo', t('undo'), <Undo2 />, false, () => c().undo().run()),
+    item('redo', t('redo'), <Redo2 />, false, () => c().redo().run()),
+    item('bold', t('bold'), <Bold />, !!e?.isActive('bold'), () => c().toggleBold().run(), 3),
+    item('italic', t('italic'), <Italic />, !!e?.isActive('italic'), () => c().toggleItalic().run(), 3),
+    item('underline', t('underline'), <UnderlineIcon />, !!e?.isActive('underline'), () => c().toggleUnderline().run(), 2),
+    item('strike', t('strikethrough'), <Strikethrough />, !!e?.isActive('strike'), () => c().toggleStrike().run()),
+    item('h1', t('heading1'), <Heading1 />, !!e?.isActive('heading', { level: 1 }), () => c().toggleHeading({ level: 1 }).run(), 1),
+    item('h2', t('heading2'), <Heading2 />, !!e?.isActive('heading', { level: 2 }), () => c().toggleHeading({ level: 2 }).run(), 1),
+    item('h3', t('heading3'), <Heading3 />, !!e?.isActive('heading', { level: 3 }), () => c().toggleHeading({ level: 3 }).run()),
+    item('ul', t('bulletedList'), <List />, !!e?.isActive('bulletList'), () => c().toggleBulletList().run(), 1),
+    item('ol', t('numberedList'), <ListOrdered />, !!e?.isActive('orderedList'), () => c().toggleOrderedList().run(), 1),
+    item('quote', t('quote'), <Quote />, !!e?.isActive('blockquote'), () => c().toggleBlockquote().run()),
+  ];
 }
 
 function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: Collab & { ydoc: NonNullable<Collab['ydoc']>; provider: NonNullable<Collab['provider']> }; meId: string | null }) {
@@ -192,33 +185,39 @@ function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-3 py-1.5">
-          <Toolbar editor={editor} disabled={!canEdit} />
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="ghost" disabled={!hasSelection} onClick={startComment}><MessageSquarePlus className="h-3.5 w-3.5" /> {t('comment')}</Button>
+        <div className="flex items-center gap-3 border-b border-border bg-surface px-3 py-1.5" role="toolbar" aria-label={t('formatting')}>
+          <ActionBar
+            align="start"
+            actions={[
+              ...formatActions(editor, !canEdit, t),
+              { id: 'comment', label: t('comment'), icon: <MessageSquarePlus />, iconOnly: true, variant: 'ghost', disabled: !hasSelection, onSelect: startComment, priority: 2 },
+            ]}
+          />
+          <div className="flex shrink-0 items-center gap-2">
             <AiMenu editor={editor} documentId={doc.id} canEdit={canEdit} defaultProjectId={doc.projectId} />
             {canEdit && (
-              <label className={cn('flex items-center gap-2 rounded-md px-2 py-1 text-xs', suggesting && 'bg-positive-soft text-positive')}>
-                <GitPullRequestArrow className="h-3.5 w-3.5" /> {t('suggesting')}
+              <label className={cn('flex h-7 items-center gap-2 rounded-md px-2 text-xs text-fg-muted', suggesting && 'bg-positive-soft text-positive')}>
+                <GitPullRequestArrow className="h-3.5 w-3.5" /><span className="hidden md:inline">{t('suggesting')}</span>
                 <Switch checked={suggesting} onCheckedChange={setSuggesting} aria-label={t('suggestionMode')} />
               </label>
             )}
             <Tooltip content={showMarkup ? t('hideMarkup') : t('showMarkup')}>
-              <Button size="icon" variant="ghost" aria-label={t('toggleMarkup')} aria-pressed={!showMarkup} onClick={() => setShowMarkup((v) => !v)}><Eye className="h-4 w-4" /></Button>
+              <Button size="icon-sm" variant={showMarkup ? 'ghost' : 'secondary'} aria-label={t('toggleMarkup')} aria-pressed={!showMarkup} onClick={() => setShowMarkup((v) => !v)}><Eye className="h-4 w-4" /></Button>
             </Tooltip>
+            <Presence collab={collab} />
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-auto bg-surface-2 px-4 py-6">
-          <div className="mx-auto max-w-3xl rounded-lg border border-border bg-surface px-8 py-10 shadow-sm sm:px-14">
-            {!collab.synced && <div className="mb-4 flex items-center gap-2 text-xs text-fg-muted"><Spinner className="h-3.5 w-3.5" /> {t('loadingLatest')}</div>}
-            {!canEdit && <p className="mb-4 text-xs text-fg-muted">{t('viewAndComment')}</p>}
+        <div className="min-h-0 flex-1 overflow-auto bg-surface-sunken px-3 py-6 sm:px-6 sm:py-8">
+          <div className="mx-auto max-w-[820px] rounded-md border border-border bg-surface px-6 py-10 shadow-card sm:px-16 sm:py-14">
+            {!collab.synced && <div className="mb-4 flex items-center gap-2 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" /> {t('loadingLatest')}</div>}
+            {!canEdit && <p className="mb-4 text-xs text-fg-subtle">{t('viewAndComment')}</p>}
             <EditorContent editor={editor} />
           </div>
         </div>
       </div>
-      <aside className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface lg:flex" aria-label={t('documentPanel')}>
+      <aside className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface-raised lg:flex" aria-label={t('documentPanel')}>
         <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-          <TabsList className="mx-3 mt-2">
+          <TabsList className="mx-3 mt-2 gap-4">
             <TabsTrigger value="comments">{t('tabComments')}</TabsTrigger>
             <TabsTrigger value="suggestions">{t('tabSuggestions')}{suggestions.length ? ` (${suggestions.length})` : ''}</TabsTrigger>
             <TabsTrigger value="history">{t('tabHistory')}</TabsTrigger>
@@ -256,14 +255,8 @@ export function CollaborativeEditor({ doc, meId }: { doc: DocumentDetailDTO; meI
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-end gap-2 border-b border-border px-3 py-1">
-        <Presence collab={collab} />
-      </div>
       {collab.status === 'error' || collab.status === 'denied' ? (
-        <div className="m-6 rounded-lg border border-negative/40 bg-negative-soft p-4 text-sm text-negative" role="alert">
-          {collab.error ?? t('serverUnreachable')}
-          {collab.status === 'error' && <p className="mt-1 text-xs text-fg-muted">{t('serverRunning')}</p>}
-        </div>
+        <div className="m-6"><Notice tone="critical" title={collab.error ?? t('serverUnreachable')}>{collab.status === 'error' ? t('serverRunning') : null}</Notice></div>
       ) : ready ? (
         <EditorSurface doc={doc} collab={collab as never} meId={meId} />
       ) : (

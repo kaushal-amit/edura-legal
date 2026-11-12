@@ -13,11 +13,11 @@ export function RunFilesP8({ steps }: { steps: AgentStepDTO[] }) {
   if (!files.length) return null;
   return (
     <section aria-label={t('files')}>
-      <h2 className="mb-2 text-sm font-medium">{t('files')}</h2>
+      <h2 className="eyebrow mb-2">{t('files')}</h2>
       <Card className="divide-y divide-border">
         {files.map((f) => (
-          <a key={f.fileId} href={api.url(`/files/${f.fileId}/content`)} download={f.name} className="flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-surface-2">
-            <FileDown className="h-4 w-4 shrink-0 text-accent" />
+          <a key={f.fileId} href={api.url(`/files/${f.fileId}/content`)} download={f.name} className="flex items-center gap-3 px-4 py-2.5 text-ui hover:bg-surface-2">
+            <FileDown className="h-4 w-4 shrink-0 text-fg-muted" />
             <span className="min-w-0 flex-1 truncate">{f.name}</span>
             <span className="shrink-0 text-xs text-fg-subtle">{f.projectId ? t('inProject') : t('inMyFiles')} · {formatBytes(f.sizeBytes)}</span>
           </a>

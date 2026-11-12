@@ -4,15 +4,15 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Blocks, Bot, CalendarClock, ChevronRight, Workflow } from 'lucide-react';
+import { Blocks, Bot, CalendarClock, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AgentRunDTO, SendMessageInput } from '@edura/shared';
 import { PromptBox } from '@/components/assist/PromptBox';
-import { Card, EmptyState, PageHeader } from '@/components/ui';
+import { EmptyState, ErrorState, PageHeader, SkeletonRows, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { RunStatusBadge, isTerminal } from '@/components/agents/status';
-import { ErrorNote, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
+import { errMsg, timeAgo } from '@/components/vault/shared';
 
 export default function AgentsPage() {
   const t = useTranslations('agentsL.page');
@@ -44,17 +44,22 @@ export default function AgentsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} actions={<div className="flex items-center gap-2"><Link href="/agents/builder" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><Blocks className="h-4 w-4" />{t('builder')}</Link><Link href="/agents/schedules" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><CalendarClock className="h-4 w-4" />{t('schedules')}</Link></div>} />
+      <PageHeader
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={
+          <>
+            <Link href="/agents/builder" className={buttonVariants({ variant: 'secondary' })}><Blocks className="h-4 w-4" />{t('builder')}</Link>
+            <Link href="/agents/schedules" className={buttonVariants({ variant: 'secondary' })}><CalendarClock className="h-4 w-4" />{t('schedules')}</Link>
+          </>
+        }
+      />
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-4xl px-8 py-6">
+        <div className="max-w-4xl space-y-8 px-4 py-6 sm:px-8">
           {canStart && (
-            <section aria-label={t('newTask')} className="mb-8">
-              <h2 className="mb-2 font-display text-lg">{t('newTask')}</h2>
-              <PromptBox
-                onSubmit={start}
-                busy={starting}
-                placeholder={t('placeholder')}
-              />
+            <section aria-label={t('newTask')}>
+              <h2 className="eyebrow mb-2">{t('newTask')}</h2>
+              <PromptBox onSubmit={start} busy={starting} placeholder={t('placeholder')} />
               <p className="mt-2 text-xs text-fg-subtle">
                 {t('sourcesHint')}{' '}
                 <Link href="/workflows" className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"><Workflow className="h-3 w-3" />{t('browseWorkflows')}</Link>
@@ -62,33 +67,31 @@ export default function AgentsPage() {
             </section>
           )}
 
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="font-display text-lg">{t('runs')}</h2>
-            {needsYou > 0 && <span className="text-xs text-caution">{t('waitingOnYou', { count: needsYou })}</span>}
-          </div>
+          <section aria-label={t('runs')}>
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="eyebrow">{t('runs')}</h2>
+              {needsYou > 0 && <span className="text-xs text-caution">{t('waitingOnYou', { count: needsYou })}</span>}
+            </div>
 
-          {runs.isLoading ? (
-            <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}</div>
-          ) : runs.isError ? (
-            <ErrorNote error={runs.error} onRetry={() => runs.refetch()} />
-          ) : !runs.data?.length ? (
-            <Card>
-              <EmptyState icon={<Bot className="h-8 w-8" />} title={t('noRuns')} description={t('noRunsDesc')} />
-            </Card>
-          ) : (
-            <ul className="space-y-2">
-              {runs.data.map((r) => {
-                const done = r.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
-                return (
-                  <li key={r.id}>
-                    <Link href={'/agents/' + r.id} className="group block rounded-lg">
-                      <Card className="flex items-center gap-4 px-4 py-3 transition-colors group-hover:border-border-strong">
+            {runs.isLoading ? (
+              <SkeletonRows rows={5} />
+            ) : runs.isError ? (
+              <ErrorState description={errMsg(runs.error)} onRetry={() => runs.refetch()} />
+            ) : !runs.data?.length ? (
+              <EmptyState icon={<Bot />} title={t('noRuns')} description={t('noRunsDesc')} />
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+                {runs.data.map((r) => {
+                  const done = r.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
+                  return (
+                    <li key={r.id}>
+                      <Link href={'/agents/' + r.id} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2">
                         <div className="min-w-0 flex-1">
-                          <div className="line-clamp-1 text-sm font-medium">{r.task}</div>
+                          <div className="line-clamp-1 text-ui font-medium">{r.task}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-subtle">
                             <span>{timeAgo(r.createdAt)}</span>
                             {r.workflowId && <span className="flex items-center gap-1">· <Workflow className="h-3 w-3" />{t('workflow')}</span>}
-                            {r.plan.length > 0 && <span>· {t('stepsProgress', { done, total: r.plan.length })}</span>}
+                            {r.plan.length > 0 && <span className="tabular-nums">· {t('stepsProgress', { done, total: r.plan.length })}</span>}
                             {r.status === 'awaiting_input' && r.pendingQuestion && <span className="line-clamp-1 text-caution">· {r.pendingQuestion.question}</span>}
                             {r.status === 'failed' && r.error && <span className="line-clamp-1 text-negative">· {r.error}</span>}
                           </div>
@@ -99,14 +102,13 @@ export default function AgentsPage() {
                           </div>
                         )}
                         <RunStatusBadge status={r.status} className="shrink-0" />
-                        <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />
-                      </Card>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
       </div>
     </div>

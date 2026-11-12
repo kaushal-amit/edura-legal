@@ -31,10 +31,10 @@ export function EnrolSecret({ enrol }: { enrol: MfaEnrolStartDTO }) {
   return (
     <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
       <OtpQr uri={enrol.otpauthUri} />
-      <div className="min-w-0 flex-1 space-y-2 text-[13px]">
+      <div className="min-w-0 flex-1 space-y-2 text-ui">
         <p className="text-fg-muted">{t('scanHint')}</p>
         <div>
-          <div className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('manualKey')}</div>
+          <div className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('manualKey')}</div>
           <div className="mt-1 flex items-center gap-2">
             <code className="break-all rounded bg-surface-2 px-2 py-1 font-mono text-xs">{groupKey(enrol.secret)}</code>
             <Button type="button" variant="ghost" size="icon" aria-label={t('copyKey')} onClick={() => void copyText(enrol.secret, t('copied'))}>
@@ -72,13 +72,13 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   };
   return (
     <div className="rounded-md border border-border bg-surface-2 p-3">
-      <p className="text-[13px] text-fg-muted">{t('recoveryBody')}</p>
+      <p className="text-ui text-fg-muted">{t('recoveryBody')}</p>
       <ul className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-sm" aria-label={t('recoveryCodes')}>
         {codes.map((c) => <li key={c}>{c}</li>)}
       </ul>
       <div className="mt-3 flex gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={() => void copyText(codes.join('\n'), t('copied'))}><Copy className="h-3.5 w-3.5" /> {t('copy')}</Button>
-        <Button type="button" variant="outline" size="sm" onClick={download}><Download className="h-3.5 w-3.5" /> {t('download')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void copyText(codes.join('\n'), t('copied'))}><Copy className="h-3.5 w-3.5" /> {t('copy')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={download}><Download className="h-3.5 w-3.5" /> {t('download')}</Button>
       </div>
     </div>
   );
@@ -114,7 +114,7 @@ export function NewPasswordField({ id, label, value, onChange, email, name }: {
               <span key={i} className={cn('h-1 flex-1 rounded-full', i <= (problem ? 1 : score) ? (problem || score <= 1 ? 'bg-negative' : score === 2 ? 'bg-caution' : 'bg-positive') : 'bg-surface-3')} />
             ))}
           </div>
-          <span className="text-[11px] text-fg-subtle">{problem ? t('weak') : labels[score]}</span>
+          <span className="text-2xs text-fg-subtle">{problem ? t('weak') : labels[score]}</span>
         </div>
       )}
     </Field>

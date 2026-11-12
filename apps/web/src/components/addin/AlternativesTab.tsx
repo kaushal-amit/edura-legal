@@ -66,7 +66,7 @@ export function AlternativesTab() {
             </label>
           ))}
         </fieldset>
-        <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={t('word.instructionPlaceholder')} aria-label={t('word.instruction')} className="min-h-20 text-[13px]" />
+        <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={t('word.instructionPlaceholder')} aria-label={t('word.instruction')} className="min-h-20 text-ui" />
         <div className="flex gap-2">
           <Select value={playbookId} onChange={(e) => setPlaybookId(e.target.value)} aria-label={t('word.playbook')} className="h-8 flex-1 text-xs">
             <option value="">{t('word.noPlaybook')}</option>
@@ -84,19 +84,19 @@ export function AlternativesTab() {
       {result && (
         <section aria-label={t('word.alternatives')}>
           <SectionTitle>{t('word.editsN', { n: result.items.length })}</SectionTitle>
-          {result.dropped > 0 && <p className="mb-2 text-[11.5px] text-fg-subtle">{t('word.dropped', { n: result.dropped })}</p>}
+          {result.dropped > 0 && <p className="mb-2 text-2xs text-fg-subtle">{t('word.dropped', { n: result.dropped })}</p>}
           <ol className="flex flex-col gap-3">
             {result.items.map((s, idx) => {
               const row = rows[s.id] ?? { status: 'pending' as const };
               return (
                 <li key={s.id} className={cn('rounded-lg border bg-surface p-2.5', row.status === 'applied' ? 'border-positive/40' : 'border-border')}>
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-fg-subtle">#{idx + 1}</span>
+                    <span className="text-2xs font-semibold text-fg-subtle">#{idx + 1}</span>
                     <Button size="sm" variant="ghost" onClick={async () => { if (!(await selectQuoteInWord(s.original).catch(() => false))) toast.error(t('word.notFound')); }}>
                       <Search className="h-3.5 w-3.5" />{t('word.find')}
                     </Button>
                   </div>
-                  <p className="mb-2 line-clamp-3 rounded bg-surface-2 px-2 py-1 font-serif text-[12px] text-fg-muted">{s.original}</p>
+                  <p className="mb-2 line-clamp-3 rounded bg-surface-2 px-2 py-1 font-serif text-xs text-fg-muted">{s.original}</p>
                   <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${s.alternatives.length}, minmax(0, 1fr))` }}>
                     {s.alternatives.map((a, i) => {
                       const chosen = row.chosen === i;
@@ -106,8 +106,8 @@ export function AlternativesTab() {
                             <Badge tone="accent">{a.label}</Badge>
                             {chosen && row.status === 'applied' && <Check className="h-3.5 w-3.5 text-positive" aria-label={t('word.applied')} />}
                           </div>
-                          <DiffPreview original={s.original} replacement={a.replacement} className="flex-1 text-[12px]" />
-                          {a.rationale && <p className="mt-1 text-[11px] leading-snug text-fg-muted">{a.rationale}</p>}
+                          <DiffPreview original={s.original} replacement={a.replacement} className="flex-1 text-xs" />
+                          {a.rationale && <p className="mt-1 text-2xs leading-snug text-fg-muted">{a.rationale}</p>}
                           {row.status !== 'applied' && (
                             <Button size="sm" className="mt-2" variant={i === 0 ? 'primary' : 'secondary'} loading={row.status === 'applying' && chosen} onClick={() => void apply(s, i)}>
                               {t('word.useThis')}
@@ -117,7 +117,7 @@ export function AlternativesTab() {
                       );
                     })}
                   </div>
-                  {row.message && <p className={cn('mt-1.5 text-[11.5px]', row.status === 'failed' ? 'text-negative' : 'text-caution')}>{row.message}</p>}
+                  {row.message && <p className={cn('mt-1.5 text-2xs', row.status === 'failed' ? 'text-negative' : 'text-caution')}>{row.message}</p>}
                 </li>
               );
             })}

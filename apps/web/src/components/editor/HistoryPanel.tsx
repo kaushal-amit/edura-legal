@@ -9,7 +9,7 @@ import Highlight from '@tiptap/extension-highlight';
 import { toast } from 'sonner';
 import { History, RotateCcw, Save } from 'lucide-react';
 import type { DocumentSnapshotDetailDTO, DocumentSnapshotDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, EmptyState, Input, Skeleton, Spinner } from '@/components/ui';
+import { Button, Dialog, DialogContent, DialogFooter, EmptyState, Input, Skeleton, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Citation, SuggestionDelete, SuggestionInsert } from './extensions';
 
@@ -65,14 +65,14 @@ export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }:
       )}
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {list.isLoading ? <Skeleton className="h-24 w-full" /> : !list.data?.length ? (
-          <EmptyState icon={<History className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} />
+          <EmptyState icon={<History />} title={t('emptyTitle')} description={t('emptyDescription')} />
         ) : (
           <ol className="space-y-1.5">
             {list.data.map((s) => (
               <li key={s.id}>
-                <button type="button" onClick={() => setPreviewId(s.id)} className="w-full rounded-md border border-border bg-surface p-2 text-left text-sm hover:bg-surface-2">
+                <button type="button" onClick={() => setPreviewId(s.id)} className="w-full rounded-lg border border-border bg-surface p-2.5 text-left text-ui transition-colors hover:border-border-strong hover:bg-surface-2">
                   <div className="truncate font-medium">{s.label || t('versionN', { n: s.version })}</div>
-                  <div className="text-[11px] text-fg-muted">{when(s.createdAt)}{s.createdByName ? ` · ${s.createdByName}` : ''} · v{s.version}</div>
+                  <div className="text-2xs text-fg-muted">{when(s.createdAt)}{s.createdByName ? ` · ${s.createdByName}` : ''} · v{s.version}</div>
                 </button>
               </li>
             ))}
@@ -84,14 +84,14 @@ export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }:
           <div className="max-h-[60vh] overflow-auto rounded-md border border-border bg-surface p-6">
             {preview.isLoading ? <Spinner /> : preview.data ? <Preview snapshot={preview.data} /> : null}
           </div>
-          <div className="mt-4 flex justify-end gap-2">
+          <DialogFooter className="mt-4">
             <Button variant="ghost" onClick={() => setPreviewId(null)}>{t('close')}</Button>
             {canEdit && previewId && (
               <Button onClick={() => { if (confirm(t('confirmRestore'))) restore.mutate(previewId); }} loading={restore.isPending}>
                 <RotateCcw className="h-4 w-4" /> {t('restore')}
               </Button>
             )}
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -8,25 +8,17 @@ import type { MeDTO, MemoryDTO, ModelTier } from '@edura/shared';
 import { api } from '@/lib/api';
 import { TIER_LABELS } from '@/lib/assist';
 import { errorMessage, useTheme } from '@/lib/hooks';
-import { Badge, Button, Card, EmptyState, Select, Skeleton, Textarea } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Notice, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, StatusDot, Textarea } from '@/components/ui';
 
+/** Sub-section heading inside a settings pane: same typography as SettingsSection's header, without the card stack. */
 export function SectionHeading({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 className="font-display text-xl">{title}</h2>
-        {description && <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-fg-muted">{description}</p>}
+    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="font-display text-xl text-fg">{title}</h2>
+        {description && <p className="mt-1 max-w-2xl text-ui leading-relaxed text-fg-muted">{description}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
-      <dt className="w-40 shrink-0 text-xs font-medium text-fg-muted">{label}</dt>
-      <dd className="min-w-0 text-sm">{children}</dd>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -35,41 +27,33 @@ export function ProfileSection({ me }: { me: MeDTO }) {
   const t = useTranslations('settingsL.profile');
   const { theme, setTheme } = useTheme();
   return (
-    <div className="flex flex-col gap-8">
-      <section>
-        <SectionHeading title={t('profileTitle')} description={t('profileDescription')} />
-        <Card>
-          <dl className="divide-y divide-border">
-            <Row label={t('name')}>{me.user.name}</Row>
-            <Row label={t('email')}>{me.user.email}</Row>
-            <Row label={t('role')}><Badge tone="accent" className="capitalize">{t(`roles.${me.role}`)}</Badge></Row>
-            <Row label={t('workspace')}>{me.workspace.name}</Row>
-            <Row label={t('dataRegion')}>{me.workspace.region}</Row>
-            <Row label={t('appearance')}>
-              <Select value={theme} onChange={(e) => setTheme(e.target.value === 'dark' ? 'dark' : 'light')} aria-label={t('theme')} className="w-40">
-                <option value="light">{t('light')}</option>
-                <option value="dark">{t('dark')}</option>
-              </Select>
-            </Row>
-          </dl>
-        </Card>
-      </section>
-      <section>
-        <SectionHeading title={t('modelsTitle')} description={t('modelsDescription')} />
-        <Card>
-          <dl className="divide-y divide-border">
-            {(Object.keys(TIER_LABELS) as ModelTier[]).map((tier) => (
-              <Row key={tier} label={TIER_LABELS[tier].label}>
-                <span className="flex flex-wrap items-center gap-2">
-                  <code className="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{me.models[tier]}</code>
-                  {me.settings.allowedModelTiers.includes(tier) ? <Badge tone="positive">{t('enabled')}</Badge> : <Badge>{t('notEnabled')}</Badge>}
-                  {me.mockLlm && <Badge tone="caution">{t('mockResponses')}</Badge>}
-                </span>
-              </Row>
-            ))}
-          </dl>
-        </Card>
-      </section>
+    <div className="flex flex-col gap-10">
+      <SettingsSection title={t('profileTitle')} description={t('profileDescription')}>
+        <SettingsCard>
+          <SettingsRow label={t('name')}><span className="text-ui">{me.user.name}</span></SettingsRow>
+          <SettingsRow label={t('email')}><span className="text-ui">{me.user.email}</span></SettingsRow>
+          <SettingsRow label={t('role')}><Badge className="capitalize">{t(`roles.${me.role}`)}</Badge></SettingsRow>
+          <SettingsRow label={t('workspace')}><span className="text-ui">{me.workspace.name}</span></SettingsRow>
+          <SettingsRow label={t('dataRegion')}><span className="text-ui">{me.workspace.region}</span></SettingsRow>
+          <SettingsRow label={t('appearance')}>
+            <Select value={theme} onChange={(e) => setTheme(e.target.value === 'dark' ? 'dark' : 'light')} aria-label={t('theme')} className="w-40">
+              <option value="light">{t('light')}</option>
+              <option value="dark">{t('dark')}</option>
+            </Select>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title={t('modelsTitle')} description={t('modelsDescription')}>
+        <SettingsCard>
+          {(Object.keys(TIER_LABELS) as ModelTier[]).map((tier) => (
+            <SettingsRow key={tier} label={TIER_LABELS[tier].label} description={TIER_LABELS[tier].hint}>
+              <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs">{me.models[tier]}</code>
+              {me.settings.allowedModelTiers.includes(tier) ? <StatusDot tone="positive" label={t('enabled')} /> : <StatusDot tone="neutral" label={t('notEnabled')} />}
+              {me.mockLlm && <Badge variant="dot" tone="caution">{t('mockResponses')}</Badge>}
+            </SettingsRow>
+          ))}
+        </SettingsCard>
+      </SettingsSection>
     </div>
   );
 }
@@ -95,31 +79,26 @@ export function MemorySection({ me }: { me: MeDTO }) {
   });
 
   return (
-    <section>
-      <SectionHeading
-        title={t('memoryTitle')}
-        description={t('memoryDescription')}
-        actions={!readOnly && !adding && <Button onClick={() => { setAdding(true); setEditing(null); }}><Plus className="h-4 w-4" /> {t('addMemory')}</Button>}
-      />
-      {!me.settings.memoryEnabled && (
-        <div className="mb-4 rounded-md bg-caution-soft px-3 py-2 text-[13px] text-caution">
-          {t('memoryOff')}
-        </div>
-      )}
+    <SettingsSection
+      title={t('memoryTitle')}
+      description={t('memoryDescription')}
+      actions={!readOnly && !adding && <Button onClick={() => { setAdding(true); setEditing(null); }}><Plus className="h-4 w-4" /> {t('addMemory')}</Button>}
+    >
+      {!me.settings.memoryEnabled && <Notice tone="warning">{t('memoryOff')}</Notice>}
       {adding && (
-        <Card className="mb-3 p-4">
+        <Card className="p-4">
           <MemoryForm onDone={() => { setAdding(false); refresh(); }} onCancel={() => setAdding(false)} />
         </Card>
       )}
       {memories.isLoading && <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>}
-      {memories.isError && <EmptyState title={t('memoriesLoadError')} description={errorMessage(memories.error)} action={<Button variant="outline" onClick={() => memories.refetch()}>{t('retry')}</Button>} />}
+      {memories.isError && <ErrorState title={t('memoriesLoadError')} description={errorMessage(memories.error)} onRetry={() => memories.refetch()} />}
       {memories.data?.length === 0 && !adding && (
         <Card>
-          <EmptyState
+          <EmptyState compact
             icon={<Brain className="h-7 w-7" />}
             title={t('emptyTitle')}
             description={t('emptyDescription')}
-            action={!readOnly && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> {t('addMemory')}</Button>}
+            action={!readOnly && <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> {t('addMemory')}</Button>}
           />
         </Card>
       )}
@@ -141,8 +120,8 @@ export function MemorySection({ me }: { me: MeDTO }) {
                     </div>
                     {!readOnly && (
                       <div className="flex shrink-0 gap-0.5">
-                        <Button variant="ghost" size="icon" aria-label={t('editMemory')} onClick={() => { setEditing(m.id); setAdding(false); }}><Pencil className="h-3.5 w-3.5" /></Button>
-                        <Button variant="ghost" size="icon" aria-label={t('deleteMemory')} disabled={remove.isPending} onClick={() => remove.mutate(m.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="icon-sm" aria-label={t('editMemory')} onClick={() => { setEditing(m.id); setAdding(false); }}><Pencil className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="icon-sm" aria-label={t('deleteMemory')} disabled={remove.isPending} onClick={() => remove.mutate(m.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                       </div>
                     )}
                   </div>
@@ -152,7 +131,7 @@ export function MemorySection({ me }: { me: MeDTO }) {
           </ul>
         </Card>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 

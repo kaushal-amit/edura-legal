@@ -71,7 +71,7 @@ export function OrgContextSection() {
 
       <Card className="flex items-start justify-between gap-4 p-5">
         <div>
-          <h3 className="text-sm font-medium">{t('enabled')}</h3>
+          <h3 className="text-sm font-semibold">{t('enabled')}</h3>
           <p className="mt-1 text-xs text-fg-muted">{t('enabledHint')}</p>
         </div>
         <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('enabled')} />
@@ -94,7 +94,7 @@ export function OrgContextSection() {
               aria-label={s.title || s.key} rows={5} value={s.body} maxLength={ORG_CONTEXT_SECTION_MAX_CHARS}
               onChange={(e) => update(i, { body: e.target.value })} placeholder={t('bodyPlaceholder')}
             />
-            <p className="text-right text-[11px] tabular-nums text-fg-subtle">{s.body.length} / {ORG_CONTEXT_SECTION_MAX_CHARS}</p>
+            <p className="text-right text-2xs tabular-nums text-fg-subtle">{s.body.length} / {ORG_CONTEXT_SECTION_MAX_CHARS}</p>
           </div>
         ))}
         <Button variant="ghost" size="sm" onClick={addSection} disabled={sections.length >= ORG_CONTEXT_MAX_SECTIONS}><Plus className="h-3.5 w-3.5" />{t('addSection')}</Button>
@@ -130,7 +130,7 @@ function HistoryDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
           {(versions.data ?? []).map((v, i) => (
             <li key={v.version} className="flex items-start gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium">
+                <div className="flex flex-wrap items-center gap-1.5 text-ui font-medium">
                   {t('version', { version: v.version })}
                   {i === 0 && <Badge tone="accent">{t('latest')}</Badge>}
                 </div>

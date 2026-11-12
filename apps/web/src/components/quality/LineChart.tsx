@@ -20,24 +20,24 @@ export function MetricLineChart({ points, ariaLabel }: { points: LinePoint[]; ar
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} className="h-auto w-full text-fg-subtle">
         {[0, 0.5, 1].map((g) => (
           <g key={g}>
-            <line x1={pad.l} x2={W - pad.r} y1={ys(g)} y2={ys(g)} stroke="currentColor" strokeOpacity={0.15} />
-            <text x={pad.l - 4} y={ys(g) + 3} textAnchor="end" fontSize={9} fill="currentColor">{Math.round(g * 100)}%</text>
+            <line x1={pad.l} x2={W - pad.r} y1={ys(g)} y2={ys(g)} stroke="var(--border)" />
+            <text x={pad.l - 4} y={ys(g) + 3} textAnchor="end" fontSize={10} fill="currentColor">{Math.round(g * 100)}%</text>
           </g>
         ))}
-        {path && <path d={path} fill="none" stroke="var(--accent, #6b4fbb)" strokeWidth={1.6} />}
+        {path && <path d={path} fill="none" stroke="var(--accent)" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />}
         {drawn.map((p, i) => (p.y === null ? null : (
-          <circle key={i} cx={p.x} cy={p.y} r={3} fill="var(--accent, #6b4fbb)">
+          <circle key={i} cx={p.x} cy={p.y} r={3} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1.75}>
             <title>{`${p.label}: ${Math.round((p.value as number) * 100)}%${p.hint ? ` (${p.hint})` : ''}`}</title>
           </circle>
         )))}
         {points.length > 0 && (
-          <text x={pad.l} y={H - 4} fontSize={9} fill="currentColor">{points[0]!.label}</text>
+          <text x={pad.l} y={H - 4} fontSize={10} fill="currentColor">{points[0]!.label}</text>
         )}
         {points.length > 1 && (
-          <text x={W - pad.r} y={H - 4} fontSize={9} textAnchor="end" fill="currentColor">{points[points.length - 1]!.label}</text>
+          <text x={W - pad.r} y={H - 4} fontSize={10} textAnchor="end" fill="currentColor">{points[points.length - 1]!.label}</text>
         )}
       </svg>
-      {valid === 0 && <figcaption className="mt-1 text-xs text-fg-muted">{t('noRuns')}</figcaption>}
+      {valid === 0 && <figcaption className="mt-1 text-xs text-fg-subtle">{t('noRuns')}</figcaption>}
     </figure>
   );
 }

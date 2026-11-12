@@ -33,10 +33,10 @@ export function GapAnalysis({ matchId, canRun }: { matchId: string; canRun: bool
   const d = q.data;
 
   return (
-    <section className="rounded-md border border-border p-3" aria-label={t('title')}>
+    <section className="rounded-lg border border-border bg-surface p-3.5" aria-label={t('title')}>
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
-        <h3 className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('title')}</h3>
-        {d?.projects.map((p) => <Badge key={p.id}>{p.name}</Badge>)}
+        <h3 className="eyebrow">{t('title')}</h3>
+        {d?.projects.map((p) => <Badge key={p.id} variant="outline">{p.name}</Badge>)}
         {canRun && d && d.projects.length > 0 && (
           <Button size="sm" variant="ghost" className="ml-auto" loading={run.isPending || d.status === 'pending'} onClick={() => run.mutate()}>
             <ScanSearch className="h-3.5 w-3.5" />{d.status === 'none' ? t('run') : t('rerun')}
@@ -45,23 +45,23 @@ export function GapAnalysis({ matchId, canRun }: { matchId: string; canRun: bool
       </div>
 
       {q.isLoading && <Skeleton className="h-10 w-full" />}
-      {d && d.projects.length === 0 && d.status !== 'done' && <p className="text-[12.5px] text-fg-muted">{t('notConfigured')}</p>}
-      {d?.status === 'none' && d.projects.length > 0 && <p className="text-[12.5px] text-fg-muted">{t('notRun')}</p>}
-      {d?.status === 'pending' && <p className="text-[12.5px] text-fg-muted">{t('pending')}</p>}
-      {d?.status === 'failed' && <p className="text-[12.5px] text-negative">{t('failed', { error: d.error ?? '' })}</p>}
-      {d?.status === 'skipped' && <p className="text-[12.5px] text-fg-muted">{d.error ?? t('notConfigured')}</p>}
+      {d && d.projects.length === 0 && d.status !== 'done' && <p className="text-ui text-fg-muted">{t('notConfigured')}</p>}
+      {d?.status === 'none' && d.projects.length > 0 && <p className="text-ui text-fg-muted">{t('notRun')}</p>}
+      {d?.status === 'pending' && <p className="text-ui text-fg-muted">{t('pending')}</p>}
+      {d?.status === 'failed' && <p className="text-ui text-negative">{t('failed', { error: d.error ?? '' })}</p>}
+      {d?.status === 'skipped' && <p className="text-ui text-fg-muted">{d.error ?? t('notConfigured')}</p>}
       {d?.status === 'done' && (
         <div className="space-y-3">
-          {d.summary && <p className="text-[13px] leading-relaxed">{d.summary.replace(/\[\[c:\d+\]\]/g, '')}</p>}
+          {d.summary && <p className="text-ui leading-relaxed">{d.summary.replace(/\[\[c:\d+\]\]/g, '')}</p>}
           <ul className="space-y-2.5">
             {d.findings.map((f: WatchGapFindingDTO, i: number) => (
               <li key={i} className="flex items-start gap-2">
-                <Badge tone={TONE[f.kind]} className="mt-0.5 shrink-0">{t(`kind.${f.kind}`)}</Badge>
-                <Markdown className="min-w-0 text-[13px]" content={f.statement} citations={f.citations} onCite={(c) => setCite({ citation: c, all: f.citations })} />
+                <Badge variant="dot" tone={TONE[f.kind]} className="mt-1 w-20 shrink-0">{t(`kind.${f.kind}`)}</Badge>
+                <Markdown className="min-w-0 text-ui" content={f.statement} citations={f.citations} onCite={(c) => setCite({ citation: c, all: f.citations })} />
               </li>
             ))}
           </ul>
-          {d.ranAt && <p className="text-[11px] text-fg-subtle">{t('ranAt', { date: shortDate(d.ranAt) })}</p>}
+          {d.ranAt && <p className="text-2xs text-fg-subtle">{t('ranAt', { date: shortDate(d.ranAt) })}</p>}
         </div>
       )}
       <SourceOverlay cite={cite} onClose={() => setCite(null)} />

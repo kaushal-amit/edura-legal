@@ -8,8 +8,7 @@ import { ShieldCheck, ShieldOff } from 'lucide-react';
 import { passwordProblem, type MfaEnrolStartDTO, type MfaRecoveryCodesDTO, type MfaStatusDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
-import { Badge, Button, Card, Field, Input, Skeleton } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
+import { Badge, Button, Card, CardHeader, Field, StatusDot, Input, SettingsSection, Skeleton } from '@/components/ui';
 import { CodeInput, EnrolSecret, NewPasswordField, RecoveryCodes } from './MfaParts';
 
 const KEY = ['auth', 'mfa'] as const;
@@ -52,19 +51,19 @@ function TwoFactorCard() {
         <div className="flex items-start gap-3">
           {s.enabled ? <ShieldCheck className="mt-0.5 h-5 w-5 text-positive" /> : <ShieldOff className="mt-0.5 h-5 w-5 text-fg-subtle" />}
           <div>
-            <div className="flex items-center gap-2 text-sm font-medium">
+            <div className="flex items-center gap-2 text-ui font-medium">
               {t('title')}
-              <Badge tone={s.enabled ? 'positive' : 'neutral'}>{s.enabled ? t('statusOn') : t('statusOff')}</Badge>
-              {s.required && <Badge tone="caution">{t('required')}</Badge>}
+              <StatusDot tone={s.enabled ? 'positive' : 'neutral'} label={s.enabled ? t('statusOn') : t('statusOff')} />
+              {s.required && <Badge variant="dot" tone="caution">{t('required')}</Badge>}
             </div>
-            <p className="mt-1 max-w-xl text-[13px] text-fg-muted">{s.exempt ? t('exempt') : t('description')}</p>
+            <p className="mt-1 max-w-xl text-ui text-fg-muted">{s.exempt ? t('exempt') : t('description')}</p>
             {s.enabled && <p className="mt-1 text-xs text-fg-subtle">{t('recoveryRemaining', { count: s.recoveryCodesRemaining })}</p>}
           </div>
         </div>
         {!s.exempt && !s.enabled && !enrol && <Button size="sm" loading={start.isPending} onClick={() => start.mutate()}>{t('setUp')}</Button>}
         {s.enabled && mode === 'idle' && (
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => { setMode('regenerate'); setCode(''); }}>{t('regenerate')}</Button>
+            <Button size="sm" variant="secondary" onClick={() => { setMode('regenerate'); setCode(''); }}>{t('regenerate')}</Button>
             {!s.required && <Button size="sm" variant="ghost" onClick={() => { setMode('disable'); setCode(''); }}>{t('turnOff')}</Button>}
           </div>
         )}
@@ -119,10 +118,9 @@ function ChangePasswordCard() {
   });
   const weak = passwordProblem(next, { email: me.data?.user.email, name: me.data?.user.name });
   return (
-    <Card className="p-5">
-      <div className="text-sm font-medium">{t('title')}</div>
-      <p className="mt-1 text-[13px] text-fg-muted">{t('description')}</p>
-      <form className="mt-4 grid max-w-md gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+    <Card>
+      <CardHeader title={t('title')} description={t('description')} />
+      <form className="grid max-w-md gap-3 p-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Field label={t('current')} htmlFor="pw-current">
           <Input id="pw-current" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
         </Field>
@@ -138,10 +136,9 @@ export function AccountSecuritySection() {
   const t = useTranslations('securityP8');
   const status = useQuery({ queryKey: KEY, queryFn: () => api.get<MfaStatusDTO>('/auth/mfa') });
   return (
-    <div className="flex flex-col gap-6">
-      <SectionHeading title={t('account.title')} description={t('account.description')} />
+    <SettingsSection title={t('account.title')} description={t('account.description')}>
       <TwoFactorCard />
       {status.data && !status.data.exempt && <ChangePasswordCard />}
-    </div>
+    </SettingsSection>
   );
 }

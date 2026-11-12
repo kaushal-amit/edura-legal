@@ -37,17 +37,17 @@ function EmailHeader({ data, onReload, loading }: { data: OutlookEmail; onReload
   return (
     <div className="rounded-lg border border-border bg-surface p-2.5">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="min-w-0 text-[13px] font-semibold leading-snug">{e.subject || t('outlook.noSubject')}</h2>
+        <h2 className="min-w-0 text-ui font-semibold leading-snug">{e.subject || t('outlook.noSubject')}</h2>
         <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0" onClick={onReload} aria-label={t('outlook.reloadEmail')} disabled={loading}>
           <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
         </Button>
       </div>
-      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-[11.5px] text-fg-muted">
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 text-2xs text-fg-muted">
         <dt>{t('outlook.from')}</dt><dd className="truncate">{e.from || t('outlook.unknown')}</dd>
         {e.to.length > 0 && <><dt>{t('outlook.to')}</dt><dd className="truncate">{e.to.join(', ')}</dd></>}
         {e.date && <><dt>{t('outlook.date')}</dt><dd>{new Date(e.date).toLocaleString()}</dd></>}
       </dl>
-      {data.truncated && <p className="mt-1 text-[11px] text-caution">{t('outlook.longThread')}</p>}
+      {data.truncated && <p className="mt-1 text-2xs text-caution">{t('outlook.longThread')}</p>}
     </div>
   );
 }
@@ -132,26 +132,26 @@ function SummarySection({ data }: { data: OutlookEmail }) {
       </SectionTitle>
       {error && <Notice tone="error">{error}</Notice>}
       {summary && (
-        <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5 text-[13px]">
+        <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface p-2.5 text-ui">
           {summary.needsJudgment && (
             <div className="rounded-md bg-caution-soft px-2.5 py-2 text-caution">
-              <p className="flex items-center gap-1.5 text-[12px] font-semibold"><AlertTriangle className="h-3.5 w-3.5" />{t('outlook.needsJudgement')}</p>
+              <p className="flex items-center gap-1.5 text-xs font-semibold"><AlertTriangle className="h-3.5 w-3.5" />{t('outlook.needsJudgement')}</p>
               {summary.judgmentReasons.length > 0 && (
-                <ul className="mt-1 list-disc pl-5 text-[12px]">{summary.judgmentReasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                <ul className="mt-1 list-disc pl-5 text-xs">{summary.judgmentReasons.map((r) => <li key={r}>{r}</li>)}</ul>
               )}
             </div>
           )}
           <p className="leading-relaxed">{summary.summary}</p>
           {summary.keyPoints.length > 0 && (
             <div>
-              <p className="text-[11.5px] font-semibold text-fg-subtle">{t('outlook.keyPoints')}</p>
-              <ul className="mt-0.5 list-disc pl-5 text-[12.5px] leading-snug">{summary.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
+              <p className="text-2xs font-semibold text-fg-subtle">{t('outlook.keyPoints')}</p>
+              <ul className="mt-0.5 list-disc pl-5 text-xs leading-snug">{summary.keyPoints.map((k, i) => <li key={i}>{k}</li>)}</ul>
             </div>
           )}
           {summary.actionItems.length > 0 && (
             <div>
-              <p className="flex items-center gap-1 text-[11.5px] font-semibold text-fg-subtle"><ListChecks className="h-3.5 w-3.5" />{t('outlook.actionItems')}</p>
-              <ul className="mt-0.5 list-disc pl-5 text-[12.5px] leading-snug">{summary.actionItems.map((k, i) => <li key={i}>{k}</li>)}</ul>
+              <p className="flex items-center gap-1 text-2xs font-semibold text-fg-subtle"><ListChecks className="h-3.5 w-3.5" />{t('outlook.actionItems')}</p>
+              <ul className="mt-0.5 list-disc pl-5 text-xs leading-snug">{summary.actionItems.map((k, i) => <li key={i}>{k}</li>)}</ul>
             </div>
           )}
         </div>
@@ -210,18 +210,18 @@ function ReplySection({ data }: { data: OutlookEmail }) {
     <section aria-label={t('outlook.draftReplyLabel')}>
       <SectionTitle>{t('outlook.draftReply')}</SectionTitle>
       <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
-        <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={t('outlook.replyPlaceholder')} aria-label={t('outlook.howToReply')} className="min-h-14 text-[13px]" />
+        <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={t('outlook.replyPlaceholder')} aria-label={t('outlook.howToReply')} className="min-h-14 text-ui" />
         <fieldset>
-          <legend className="mb-1 text-[11.5px] font-medium text-fg-muted">{t('outlook.groundProjects', { max: ADDIN_MAX_REPLY_PROJECTS })}</legend>
+          <legend className="mb-1 text-2xs font-medium text-fg-muted">{t('outlook.groundProjects', { max: ADDIN_MAX_REPLY_PROJECTS })}</legend>
           {projects.isLoading && <p className="text-xs text-fg-subtle">{t('outlook.loadingProjects')}</p>}
           {projects.data?.length === 0 && <p className="text-xs text-fg-subtle">{t('outlook.noProjects')}</p>}
           <div className="flex max-h-28 flex-col gap-0.5 overflow-y-auto">
             {(projects.data ?? []).map((p) => (
-              <label key={p.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-[12.5px] hover:bg-surface-2">
+              <label key={p.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-surface-2">
                 <input type="checkbox" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} className="accent-[var(--accent)]"
                   disabled={!selected.includes(p.id) && selected.length >= ADDIN_MAX_REPLY_PROJECTS} />
                 <span className="min-w-0 truncate">{p.name}</span>
-                <span className="ml-auto shrink-0 text-[11px] text-fg-subtle">{t('outlook.fileCount', { count: p.readyCount })}</span>
+                <span className="ml-auto shrink-0 text-2xs text-fg-subtle">{t('outlook.fileCount', { count: p.readyCount })}</span>
               </label>
             ))}
           </div>
@@ -234,7 +234,7 @@ function ReplySection({ data }: { data: OutlookEmail }) {
       {draft && (
         <div className="mt-2 flex flex-col gap-2">
           <div className="rounded-lg border border-border bg-surface p-2.5">
-            <Markdown content={draft.body} citations={draft.citations} onCite={setActive} className="text-[13px]" />
+            <Markdown content={draft.body} citations={draft.citations} onCite={setActive} className="text-ui" />
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Button size="sm" onClick={insert}><CornerUpLeft className="h-3.5 w-3.5" />{t('outlook.insertReply')}</Button>
@@ -242,7 +242,7 @@ function ReplySection({ data }: { data: OutlookEmail }) {
           </div>
           {draft.citations.length > 0 && (
             <div>
-              <p className="mb-1 text-[11.5px] font-semibold text-fg-subtle">{t('outlook.sourcesNotIncluded')}</p>
+              <p className="mb-1 text-2xs font-semibold text-fg-subtle">{t('outlook.sourcesNotIncluded')}</p>
               <CitationList
                 citations={active ? [active, ...draft.citations.filter((c) => c.index !== active.index)] : draft.citations}
                 onOpen={(c) => (c.target.kind === 'file' ? openInBrowser(`/files/${c.target.fileId}`) : window.open(c.target.url, '_blank', 'noopener'))}
@@ -307,7 +307,7 @@ function SaveSection({ data }: { data: OutlookEmail }) {
           {projects.isLoading && <option>{t('outlook.loading')}</option>}
           {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </Select>
-        <div className="flex flex-col gap-0.5 text-[12.5px]">
+        <div className="flex flex-col gap-0.5 text-xs">
           <span className="flex items-center gap-2 px-1 py-0.5"><Mail className="h-3.5 w-3.5 text-fg-subtle" />{t('outlook.theEmail')}</span>
           {files.map((a) => (
             <label key={a.id} className={cn('flex items-center gap-2 rounded px-1 py-0.5', (a.tooLarge || !data.canReadAttachments || a.kind === 'cloud') ? 'text-fg-subtle' : 'hover:bg-surface-2')}>
@@ -315,7 +315,7 @@ function SaveSection({ data }: { data: OutlookEmail }) {
                 onChange={() => setChosen((c) => (c.includes(a.id) ? c.filter((x) => x !== a.id) : [...c, a.id]))} />
               <Paperclip className="h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0 truncate">{a.name}</span>
-              <span className="ml-auto shrink-0 text-[11px] text-fg-subtle">{a.tooLarge ? t('outlook.tooLarge') : a.kind === 'cloud' ? t('outlook.link') : formatBytes(a.size)}</span>
+              <span className="ml-auto shrink-0 text-2xs text-fg-subtle">{a.tooLarge ? t('outlook.tooLarge') : a.kind === 'cloud' ? t('outlook.link') : formatBytes(a.size)}</span>
             </label>
           ))}
         </div>

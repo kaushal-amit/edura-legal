@@ -1,17 +1,16 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, ChevronDown, ChevronRight, GitBranch, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { MODEL_TIERS, SUPPORTED_EXTENSIONS, type ModelTier, type WorkflowDTO, type WorkflowDefinition, type WorkflowStep } from '@edura/shared';
-import { Badge, Button, Card, Input, Textarea } from '@/components/ui';
+import { Button, Card, Input, PageHeader, Select, Skeleton, StatusDot, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { IconBtn, cleanColumn } from '@/components/grid/ColumnEditor';
-import { Field, MODEL_TIER_LABELS, Menu, MenuItem, Select, Skeleton, errMsg } from '@/components/vault/shared';
+import { Field, MODEL_TIER_LABELS, Menu, MenuItem, errMsg } from '@/components/vault/shared';
 import { StepEditor } from './StepEditor';
 import { RetryPolicyFields, WorkflowAssistant } from './WorkflowAssistant'; // Phase 8 — F
 import { STEP_META, STEP_TYPES, newStep, normalizeDefinition, stepProblem, stepSummary, type StepType } from './meta';
@@ -114,32 +113,32 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <header className="flex items-end justify-between gap-4 border-b border-border px-8 pb-4 pt-6">
-        <div className="min-w-0">
-          <Link
-            href={backHref}
-            onClick={(e) => { if (dirty && !window.confirm(t('discard'))) e.preventDefault(); }}
-            className="mb-1.5 inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />{workflow ? workflow.name : t('workflows')}
-          </Link>
-          <h1 className="font-display text-[26px]">{workflow ? t('editWorkflow') : t('newWorkflow')}</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {workflow && (workflow.published ? <Badge tone="positive">{t('publishedVersion', { version: workflow.version })}</Badge> : <Badge>{t('draft')}</Badge>)}
-          <Button variant="secondary" loading={save.isPending && save.variables === false} disabled={save.isPending} onClick={() => submit(false)}>
-            {workflow?.published ? t('saveChanges') : t('saveDraft')}
-          </Button>
-          {!workflow?.published && (
-            <Button loading={save.isPending && save.variables === true} disabled={save.isPending} onClick={() => submit(true)}>{t('saveAndPublish')}</Button>
-          )}
-        </div>
-      </header>
+      <div
+        onClickCapture={(e) => {
+          if (dirty && (e.target as HTMLElement).closest('nav a') && !window.confirm(t('discard'))) { e.preventDefault(); e.stopPropagation(); }
+        }}
+      >
+        <PageHeader
+          breadcrumb={[{ label: workflow ? workflow.name : t('workflows'), href: backHref }]}
+          title={workflow ? t('editWorkflow') : t('newWorkflow')}
+          meta={workflow && (workflow.published ? <StatusDot tone="positive" label={t('publishedVersion', { version: workflow.version })} /> : <StatusDot tone="caution" label={t('draft')} />)}
+          actions={
+            <>
+              <Button variant="secondary" loading={save.isPending && save.variables === false} disabled={save.isPending} onClick={() => submit(false)}>
+                {workflow?.published ? t('saveChanges') : t('saveDraft')}
+              </Button>
+              {!workflow?.published && (
+                <Button loading={save.isPending && save.variables === true} disabled={save.isPending} onClick={() => submit(true)}>{t('saveAndPublish')}</Button>
+              )}
+            </>
+          }
+        />
+      </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)_320px] gap-6 px-8 py-6">
+        <div className="grid max-w-6xl gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_320px]">
           {/* Steps */}
-          <div className="min-w-0 space-y-5">
+          <div className="min-w-0 space-y-6">
             <Card className="p-4">
               <div className="mb-2 flex items-center gap-2 text-sm font-medium"><Sparkles className="h-4 w-4 text-accent" />{t('describe')}</div>
               <Textarea
@@ -154,7 +153,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
                   {def.steps.length > 0 ? t('redraftNote') : t('draftNote')}
                 </span>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="sm"
                   loading={draft.isPending}
                   disabled={brief.trim().length < 10}
@@ -167,7 +166,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
 
             <div>
               <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-medium">{t('steps')} <span className="font-normal text-fg-subtle">({def.steps.length})</span></h2>
+                <h2 className="eyebrow">{t('steps')} <span className="ml-1 tabular-nums">{def.steps.length}</span></h2>
                 {def.steps.length > 1 && (
                   <button type="button" className="rounded text-xs text-fg-muted hover:text-fg" onClick={() => setExpanded(expanded.size ? new Set() : new Set(def.steps.map((s) => s.id)))}>
                     {expanded.size ? t('collapseAll') : t('expandAll')}
@@ -176,29 +175,38 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
               </div>
 
               {def.steps.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border-strong px-6 py-10 text-center text-sm text-fg-muted">
+                <div className="rounded-lg border border-dashed border-border-strong px-6 py-10 text-center text-ui text-fg-muted">
                   {t('noSteps')}
                 </div>
               ) : (
-                <ol className="space-y-2">
+                <ol className="relative space-y-3 before:absolute before:bottom-4 before:left-[19px] before:top-4 before:w-px before:bg-border">
                   {def.steps.map((s, i) => {
                     const meta = STEP_META[s.type];
                     const Icon = meta.icon;
                     const open = expanded.has(s.id);
                     const problem = problems[i];
                     return (
-                      <li key={s.id}>
-                        <Card className={cn('overflow-hidden', open && 'border-border-strong')}>
+                      <li key={s.id} className="relative flex gap-3">
+                        <span
+                          className={cn(
+                            'relative z-10 mt-2 flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border bg-surface text-fg-muted',
+                            problem ? 'border-caution' : open ? 'border-fg-subtle text-fg' : 'border-border',
+                          )}
+                          title={tw('stepMeta.' + s.type + '.label')}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <Card className={cn('min-w-0 flex-1 overflow-hidden', open && 'border-border-strong shadow-raised')}>
                           <div className="flex items-center gap-2 px-3 py-2.5">
-                            <button type="button" onClick={() => toggle(s.id)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2.5 rounded text-left">
+                            <button type="button" onClick={() => toggle(s.id)} aria-expanded={open} className="flex min-w-0 flex-1 items-center gap-2 rounded text-left">
                               {open ? <ChevronDown className="h-4 w-4 shrink-0 text-fg-subtle" /> : <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle" />}
-                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-semibold text-fg-muted">{i + 1}</span>
-                              <Icon className="h-4 w-4 shrink-0 text-accent" />
                               <span className="min-w-0 flex-1">
                                 <span className="flex items-center gap-2">
+                                  <span className="text-xs tabular-nums text-fg-subtle">{i + 1}</span>
                                   <span className="truncate text-sm font-medium">{s.title || t('untitledStep')}</span>
-                                  <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{tw('stepMeta.' + s.type + '.label')}</span>
-                                  {s.optional && <span className="shrink-0 rounded border border-border px-1 py-px text-[10px] text-fg-muted">{t('optional')}</span>}
+                                  <span className="hidden shrink-0 text-xs text-fg-subtle sm:inline">{tw('stepMeta.' + s.type + '.label')}</span>
+                                  {s.type === 'branch' && <GitBranch className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
+                                  {s.optional && <span className="shrink-0 rounded-md bg-surface-2 px-1.5 text-2xs text-fg-muted">{t('optional')}</span>}
                                 </span>
                                 {!open && <span className="block truncate text-xs text-fg-muted">{stepSummary(s, tw)}</span>}
                               </span>
@@ -213,7 +221,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
                             </div>
                           </div>
                           {open && (
-                            <div className="border-t border-border bg-surface-2/50 px-4 py-4">
+                            <div className="border-t border-border bg-surface-raised px-4 py-4">
                               <StepEditor step={s} steps={def.steps} onChange={(next) => setSteps(def.steps.map((x) => (x.id === s.id ? next : x)))} />
                               {problem && <p className="mt-3 text-xs text-caution">{problem}.</p>}
                             </div>
@@ -225,7 +233,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
                 </ol>
               )}
 
-              <div className="mt-3">
+              <div className="mt-3 pl-[50px]">
                 <Menu align="start" trigger={<Button variant="secondary" size="sm"><Plus className="h-3.5 w-3.5" />{t('addStep')}</Button>}>
                   {STEP_TYPES.map((st) => {
                     const Icon = STEP_META[st].icon;
@@ -253,7 +261,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
               />
             )}
             <Card className="space-y-4 p-4">
-              <h2 className="text-sm font-medium">{t('details')}</h2>
+              <h2 className="eyebrow">{t('details')}</h2>
               <Field label={t('name')}><Input value={name} maxLength={200} onChange={(e) => { setName(e.target.value); touch(); }} placeholder={t('namePlaceholder')} /></Field>
               <Field label={t('description')}><Textarea value={description} maxLength={2000} onChange={(e) => { setDescription(e.target.value); touch(); }} placeholder={t('descriptionPlaceholder')} className="min-h-20" /></Field>
               <Field label={t('category')}>
@@ -263,9 +271,9 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
             </Card>
 
             <Card className="space-y-4 p-4">
-              <h2 className="text-sm font-medium">{t('runSettings')}</h2>
+              <h2 className="eyebrow">{t('runSettings')}</h2>
               <Field label={t('defaultModel')} hint={MODEL_TIER_LABELS[def.modelTier].hint}>
-                <Select value={def.modelTier} onChange={(e) => { setDef((d) => ({ ...d, modelTier: e.target.value as ModelTier })); touch(); }}>
+                <Select className="w-full" value={def.modelTier} onChange={(e) => { setDef((d) => ({ ...d, modelTier: e.target.value as ModelTier })); touch(); }}>
                   {MODEL_TIERS.map((t) => <option key={t} value={t}>{MODEL_TIER_LABELS[t].label}</option>)}
                 </Select>
               </Field>
@@ -284,7 +292,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
                         aria-pressed={on}
                         onClick={() => { setDef((d) => ({ ...d, acceptedFileTypes: on ? d.acceptedFileTypes.filter((x) => x !== ext) : [...d.acceptedFileTypes, ext] })); touch(); }}
                         className={cn(
-                          'rounded border px-1.5 py-0.5 text-[11px] font-medium uppercase transition-colors',
+                          'rounded-md border px-1.5 py-0.5 text-2xs font-medium uppercase transition-colors',
                           on ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:border-border-strong hover:text-fg',
                         )}
                       >
@@ -319,7 +327,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
 
 export function BuilderSkeleton() {
   return (
-    <div className="space-y-4 px-8 py-8" aria-busy="true">
+    <div className="space-y-4 px-4 py-8 sm:px-8" aria-busy="true">
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-28 w-full max-w-3xl rounded-lg" />
       <Skeleton className="h-14 w-full max-w-3xl rounded-lg" />

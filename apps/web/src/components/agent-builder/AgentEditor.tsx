@@ -102,7 +102,7 @@ export function AgentEditor({
           <h2 className={legend}>{t('outputTemplate')}</h2>
           <p className="text-sm text-fg-muted">{t('outputTemplateHint')}</p>
         </div>
-        <Textarea aria-label={t('outputTemplate')} rows={8} className="font-mono text-[13px]" value={cfg.outputTemplate} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ outputTemplate: e.target.value })} />
+        <Textarea aria-label={t('outputTemplate')} rows={8} className="font-mono text-ui" value={cfg.outputTemplate} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ outputTemplate: e.target.value })} />
       </Card>
 
       <Card className={section}>
@@ -149,12 +149,12 @@ export function AgentEditor({
         {cfg.parallel.enabled && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('documentsAtATime')} htmlFor="ab-workers">
-              <Select id="ab-workers" value={String(cfg.parallel.maxWorkers)} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, maxWorkers: Number(e.target.value) } })}>
+              <Select className="w-full" id="ab-workers" value={String(cfg.parallel.maxWorkers)} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, maxWorkers: Number(e.target.value) } })}>
                 {Array.from({ length: CUSTOM_AGENT_MAX_WORKERS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
               </Select>
             </Field>
             <Field label={t('splitBy')} htmlFor="ab-split">
-              <Select id="ab-split" value={cfg.parallel.splitBy} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, splitBy: e.target.value as 'document' | 'none' } })}>
+              <Select className="w-full" id="ab-split" value={cfg.parallel.splitBy} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, splitBy: e.target.value as 'document' | 'none' } })}>
                 <option value="document">{t('document')}</option>
                 <option value="none">{t('dontSplit')}</option>
               </Select>
@@ -205,7 +205,7 @@ function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConf
                 <Checkbox checked={value.projectIds.includes(p.id)} disabled={disabled || (!value.projectIds.includes(p.id) && value.projectIds.length >= 10)} onCheckedChange={() => toggle('projectIds', p.id)} aria-label={t('useAllOf', { name: p.name })} />
                 <button type="button" className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
                   <span className="truncate">{p.name}</span>
-                  <span className="flex items-center text-[11px] text-fg-subtle">{t('files')} <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open === p.id && 'rotate-90')} /></span>
+                  <span className="flex items-center text-2xs text-fg-subtle">{t('files')} <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open === p.id && 'rotate-90')} /></span>
                 </button>
               </div>
               {open === p.id && (

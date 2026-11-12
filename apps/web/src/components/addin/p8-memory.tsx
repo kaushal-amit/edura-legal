@@ -63,10 +63,10 @@ export function MemoryCard({ suggestion, onDone }: { suggestion: MemorySuggestio
   }
 
   return (
-    <div role="status" className="rounded-lg border border-accent/40 bg-accent-soft p-2.5 text-[12.5px]">
+    <div role="status" className="rounded-lg border border-accent/40 bg-accent-soft p-2.5 text-xs">
       <p className="flex items-center gap-1.5 font-semibold text-accent"><Brain className="h-3.5 w-3.5" aria-hidden />{t('memory.title')}</p>
       <p className="mt-1 leading-snug">{suggestion.content}</p>
-      {suggestion.reason && <p className="mt-0.5 text-[11.5px] text-fg-muted">{suggestion.reason}</p>}
+      {suggestion.reason && <p className="mt-0.5 text-2xs text-fg-muted">{suggestion.reason}</p>}
       <div className="mt-2 flex gap-1.5">
         <Button size="sm" onClick={() => void answer(true)} loading={busy}><Check className="h-3.5 w-3.5" />{t('memory.yes')}</Button>
         <Button size="sm" variant="ghost" onClick={() => void answer(false)} disabled={busy}><X className="h-3.5 w-3.5" />{t('memory.no')}</Button>

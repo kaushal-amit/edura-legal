@@ -56,7 +56,7 @@ export function SpaceTemplatesDialog({ open, onOpenChange }: { open: boolean; on
                 <button
                   key={t.id} type="button" role="option" aria-selected={picked === t.id}
                   onClick={() => { setPicked(t.id); setName(t.name); setCounterparty(t.counterpartyName); }}
-                  className={`rounded-md border px-3 py-2 text-left text-[13px] ${picked === t.id ? 'border-accent bg-accent-soft' : 'border-border hover:bg-surface-2'}`}
+                  className={`rounded-md border px-3 py-2 text-left text-ui ${picked === t.id ? 'border-accent bg-accent-soft' : 'border-border hover:bg-surface-2'}`}
                 >
                   <span className="block font-medium">{t.name}</span>
                   <span className="text-fg-muted">{tr('summary', { resources: t.placeholders.length, members: t.members.length })}</span>
@@ -65,9 +65,9 @@ export function SpaceTemplatesDialog({ open, onOpenChange }: { open: boolean; on
             </div>
             {tpl && (
               <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
-                {tpl.description && <p className="text-[13px] text-fg-muted">{tpl.description}</p>}
+                {tpl.description && <p className="text-ui text-fg-muted">{tpl.description}</p>}
                 {tpl.placeholders.length > 0 && (
-                  <ul className="list-disc pl-5 text-[13px] text-fg-muted">
+                  <ul className="list-disc pl-5 text-ui text-fg-muted">
                     {tpl.placeholders.map((p, i) => <li key={i}>{p.label} <span className="text-fg-subtle">({RESOURCE_LABELS[p.resourceType]}, {p.permission})</span></li>)}
                   </ul>
                 )}
@@ -131,13 +131,13 @@ export function PlaceholdersCard({ spaceId, onShare }: { spaceId: string; onShar
     <Card className="mb-4 p-4">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-medium">{tr('checklist')}</h3>
-        {onShare && <Button size="sm" variant="outline" onClick={onShare}><Plus className="h-3.5 w-3.5" />{tr('shareResource')}</Button>}
+        {onShare && <Button size="sm" variant="secondary" onClick={onShare}><Plus className="h-3.5 w-3.5" />{tr('shareResource')}</Button>}
       </div>
       <ul className="mt-3 flex flex-col gap-2">
         {items.map((p) => {
           const options = shared.filter((r) => r.resourceType === p.resourceType);
           return (
-            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-ui">
               <span><span className="font-medium">{p.label}</span> <span className="text-fg-subtle">({RESOURCE_LABELS[p.resourceType]}, {p.permission})</span></span>
               {p.filledResourceId ? <Badge tone="positive">{tr('filled')}</Badge> : options.length > 0 ? (
                 <Select aria-label={tr('pick', { label: p.label })} defaultValue="" className="w-52" onChange={(e) => e.target.value && fill.mutate({ pid: p.id, resourceId: e.target.value })}>
@@ -177,15 +177,15 @@ export function SpaceAccessTab({ space }: { space: SpaceDetailDTO }) {
     <div className="flex flex-col gap-8">
       <section>
         <h2 className="font-display text-lg">{tr('title')}</h2>
-        <p className="mt-1 max-w-2xl text-[13px] text-fg-muted">{tr('subtitle')}</p>
+        <p className="mt-1 max-w-2xl text-ui text-fg-muted">{tr('subtitle')}</p>
         <Card className="mt-4 divide-y divide-border">
           {orgs.isLoading ? <Skeleton className="h-16" /> : (orgs.data?.organisations ?? []).length === 0 ? (
-            <p className="p-4 text-[13px] text-fg-muted">{tr('none')}</p>
+            <p className="p-4 text-ui text-fg-muted">{tr('none')}</p>
           ) : (orgs.data?.organisations ?? []).map((o) => (
             <div key={o.organisation} className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <div className="text-sm font-medium">{o.organisation}</div>
-                <div className="text-[12px] text-fg-subtle">{tr('counts', { guests: o.guests, pending: o.pending })}</div>
+                <div className="text-xs text-fg-subtle">{tr('counts', { guests: o.guests, pending: o.pending })}</div>
               </div>
               <div className="flex items-center gap-2">
                 <Select
@@ -205,16 +205,16 @@ export function SpaceAccessTab({ space }: { space: SpaceDetailDTO }) {
           onSubmit={(e) => { e.preventDefault(); const d = newOrg.trim().toLowerCase(); if (d) { set.mutate({ organisation: d, level: 'view' }); setNewOrg(''); } }}
         >
           <Input value={newOrg} onChange={(e) => setNewOrg(e.target.value)} placeholder="client.com" className="w-60" aria-label={tr('addOrg')} />
-          <Button type="submit" variant="outline" size="sm" disabled={!newOrg.trim()}><Plus className="h-3.5 w-3.5" />{tr('addOrg')}</Button>
+          <Button type="submit" variant="secondary" size="sm" disabled={!newOrg.trim()}><Plus className="h-3.5 w-3.5" />{tr('addOrg')}</Button>
         </form>
-        <p className="mt-2 text-[12px] text-fg-subtle">{tr('levelHelp')}</p>
+        <p className="mt-2 text-xs text-fg-subtle">{tr('levelHelp')}</p>
       </section>
 
       <section>
         <h2 className="font-display text-lg">{tr('previewTitle')}</h2>
-        <p className="mt-1 max-w-2xl text-[13px] text-fg-muted">{tr('previewSubtitle')}</p>
+        <p className="mt-1 max-w-2xl text-ui text-fg-muted">{tr('previewSubtitle')}</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {guests.length === 0 && <p className="text-[13px] text-fg-muted">{tr('noGuests')}</p>}
+          {guests.length === 0 && <p className="text-ui text-fg-muted">{tr('noGuests')}</p>}
           {guests.map((g) => (
             <Button key={g.userId} variant={previewAs?.userId === g.userId ? 'primary' : 'outline'} size="sm" onClick={() => setPreviewAs({ userId: g.userId })}>
               <Eye className="h-3.5 w-3.5" />{g.name}
@@ -235,7 +235,7 @@ function PreviewPanel({ spaceId, target, onClose }: { spaceId: string; target: {
   return (
     <div className="mt-4 rounded-lg border border-dashed border-border-strong p-4" role="region" aria-label={tr('previewTitle')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-[13px] font-medium"><Lock className="h-3.5 w-3.5" />{tr('readOnly')}{p && <span className="text-fg-muted">{tr('viewingAs', { name: p.as.name })}</span>}</div>
+        <div className="flex items-center gap-2 text-ui font-medium"><Lock className="h-3.5 w-3.5" />{tr('readOnly')}{p && <span className="text-fg-muted">{tr('viewingAs', { name: p.as.name })}</span>}</div>
         <Button variant="ghost" size="sm" onClick={onClose}>{tr('closePreview')}</Button>
       </div>
       {preview.isLoading ? <Skeleton className="mt-3 h-24" /> : preview.isError ? (
@@ -244,17 +244,17 @@ function PreviewPanel({ spaceId, target, onClose }: { spaceId: string; target: {
         <div className="mt-3 flex flex-col gap-3">
           <div>
             <div className="font-display text-base">{p.space.name}</div>
-            {p.space.counterpartyName && <div className="text-[12px] text-fg-muted">{tr('with', { name: p.space.counterpartyName })}</div>}
+            {p.space.counterpartyName && <div className="text-xs text-fg-muted">{tr('with', { name: p.space.counterpartyName })}</div>}
             <div className="mt-1 flex flex-wrap gap-1.5">
               <Badge tone={p.orgLevel ? 'accent' : 'neutral'}>{p.orgLevel ? tr(`levels.${p.orgLevel}`) : tr('noCap')}</Badge>
               <Badge>{tr('members', { count: p.members.length })}</Badge>
               {p.hiddenCount > 0 && <Badge>{tr('hidden', { count: p.hiddenCount })}</Badge>}
             </div>
           </div>
-          {p.resources.length === 0 ? <p className="text-[13px] text-fg-muted">{tr('nothingVisible')}</p> : (
+          {p.resources.length === 0 ? <p className="text-ui text-fg-muted">{tr('nothingVisible')}</p> : (
             <ul className="divide-y divide-border rounded-md border border-border">
               {p.resources.map((r) => (
-                <li key={`${r.resourceType}:${r.resourceId}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[13px]">
+                <li key={`${r.resourceType}:${r.resourceId}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-ui">
                   <span className="min-w-0"><span className="font-medium">{r.title}</span> <span className="text-fg-subtle">{RESOURCE_LABELS[r.resourceType]}</span></span>
                   <span className="flex items-center gap-1.5">
                     <Badge tone={r.permission === 'edit' ? 'accent' : 'neutral'}>{r.permission === 'edit' ? tr('canEdit') : tr('canView')}</Badge>

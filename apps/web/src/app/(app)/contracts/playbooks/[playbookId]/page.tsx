@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ChevronLeft, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookOpenCheck, ListChecks, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
@@ -11,7 +11,7 @@ import {
   type PlaybookDetailDTO, type PlaybookDetailP7DTO, type PlaybookRuleP7Input, type PlaybookSeverity, type RuleFallback, type RuleSourceCitation,
   type RuleUnacceptable,
 } from '@edura/shared';
-import { Badge, Button, Card, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea } from '@/components/ui';
+import { Badge, Button, buttonVariants, Card, EmptyState, Field, Input, PageHeader, Select, Skeleton, StatusDot, Switch, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { errText, SeverityTag } from '@/components/contracts/shared';
@@ -34,6 +34,7 @@ export default function PlaybookEditorPage() {
   const key = ['playbook', playbookId, 'p7'] as const;
   const q = useQuery({ queryKey: key, queryFn: () => api.get<PlaybookDetailP7DTO>(`/playbooks/${playbookId}/p7`) });
   const tp = useTranslations('playbookP7');
+  const tr = useTranslations();
   const me = useMe();
   const p = q.data;
   const canEdit = !!p?.canEdit;
@@ -85,35 +86,39 @@ export default function PlaybookEditorPage() {
   };
   const invalid = rules.some((r) => !r.title.trim() || !r.standardPosition.trim()) || !meta.name.trim();
 
-  if (q.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-8 w-72" /><Skeleton className="h-64 w-full" /></div>;
-  if (q.isError || !p) return <EmptyState title="Playbook not found" action={<Link href="/contracts/playbooks"><Button variant="secondary">Back to playbooks</Button></Link>} />;
+  if (q.isLoading) return <div className="space-y-3 px-4 pt-8 sm:px-8"><Skeleton className="h-4 w-40" /><Skeleton className="h-8 w-72" /><Skeleton className="!mt-8 h-64 w-full" /></div>;
+  if (q.isError || !p) return <EmptyState icon={<BookOpenCheck />} title="Playbook not found" action={<Link href="/contracts/playbooks" className={buttonVariants({ variant: 'secondary' })}>Back to playbooks</Link>} />;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border px-8 pb-4 pt-5">
-        <div className="min-w-0">
-          <Link href="/contracts/playbooks" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Playbooks</Link>
-          <h1 className="truncate font-display text-[26px]">{meta.name || 'Untitled playbook'}</h1>
-          <div className="mt-1 flex gap-1.5">{!meta.published && <Badge>Draft</Badge>}{!canEdit && <Badge>Read only</Badge>}</div>
-        </div>
-        {canEdit && (
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" onClick={() => { if (confirm('Delete this playbook? Existing findings keep their text.')) remove.mutate(); }}><Trash2 className="h-4 w-4" />Delete</Button>
-            <Button onClick={() => save.mutate()} disabled={!dirty || invalid} loading={save.isPending}><Save className="h-4 w-4" />Save</Button>
-          </div>
+      <PageHeader
+        breadcrumb={[{ label: tr('contracts.title'), href: '/contracts' }, { label: tr('contracts.playbooks'), href: '/contracts/playbooks' }, { label: meta.name || 'Untitled playbook' }]}
+        title={meta.name || 'Untitled playbook'}
+        meta={(
+          <>
+            {meta.contractType && <span>{meta.contractType}</span>}
+            {meta.partySide && <span>For the {meta.partySide}</span>}
+            <span className="tabular-nums">{rules.length} rules</span>
+            {meta.published ? <StatusDot tone="positive" label={tp('admin.published')} className="text-xs" /> : <StatusDot tone="neutral" label="Draft" className="text-xs" />}
+            {!canEdit && <Badge variant="outline">Read only</Badge>}
+          </>
         )}
-      </div>
+        actions={canEdit ? <Button onClick={() => save.mutate()} disabled={!dirty || invalid} loading={save.isPending}><Save className="h-4 w-4" />Save</Button> : undefined}
+        overflow={canEdit ? [
+          { id: 'delete', label: 'Delete', icon: <Trash2 />, danger: true, onSelect: () => { if (confirm('Delete this playbook? Existing findings keep their text.')) remove.mutate(); } },
+        ] : undefined}
+      />
 
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
-        <div className="mx-auto max-w-4xl space-y-6">
-          <Card className="grid grid-cols-1 gap-4 px-5 py-4 md:grid-cols-2">
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
+        <div className="mx-auto max-w-4xl space-y-8">
+          <Card className="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-2">
             <Field label="Name" htmlFor="pname"><Input id="pname" disabled={!canEdit} value={meta.name} onChange={(e) => { setMeta({ ...meta, name: e.target.value }); setDirty(true); }} /></Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Contract type" htmlFor="ptype"><Input id="ptype" disabled={!canEdit} value={meta.contractType} onChange={(e) => { setMeta({ ...meta, contractType: e.target.value }); setDirty(true); }} /></Field>
               <Field label="We act for" htmlFor="pside"><Input id="pside" disabled={!canEdit} value={meta.partySide} onChange={(e) => { setMeta({ ...meta, partySide: e.target.value }); setDirty(true); }} /></Field>
             </div>
             <Field label="Description" htmlFor="pdesc" className="md:col-span-2"><Textarea id="pdesc" disabled={!canEdit} value={meta.description} onChange={(e) => { setMeta({ ...meta, description: e.target.value }); setDirty(true); }} className="min-h-16" /></Field>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex items-center gap-2.5 text-ui text-fg-muted md:col-span-2">
               <Switch checked={meta.published} disabled={!canEdit} onCheckedChange={(v) => { setMeta({ ...meta, published: v }); setDirty(true); }} aria-label="Published" />
               Published (visible to everyone in the workspace)
             </label>
@@ -123,9 +128,9 @@ export default function PlaybookEditorPage() {
 
           {p && <MembersPanel playbookId={playbookId} meId={me.data?.user.id} canManage={p.myRole === 'owner' || p.myRole === 'admin'} />}
 
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="font-display text-lg">Rules <span className="text-sm text-fg-muted">({rules.length})</span></h2>
+          <section>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-display text-xl">Rules <span className="font-sans text-sm tabular-nums text-fg-subtle">{rules.length}</span></h2>
               {canEdit && (
                 <Button variant="secondary" size="sm" onClick={() => {
                   const k = newKey();
@@ -134,31 +139,31 @@ export default function PlaybookEditorPage() {
                 }}><Plus className="h-3.5 w-3.5" />Add rule</Button>
               )}
             </div>
-            {!rules.length && <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-fg-muted">No rules yet. Add the clause topics this playbook should check.</p>}
-            <ol className="space-y-2">
+            {!rules.length && <Card><EmptyState compact icon={<ListChecks />} title="Rules" description="No rules yet. Add the clause topics this playbook should check." /></Card>}
+            <ol className={rules.length ? 'divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card' : 'hidden'}>
               {rules.map((r, i) => {
                 const expanded = open === r.key;
                 return (
-                  <li key={r.key}>
-                    <Card className="px-4 py-3">
+                  <li key={r.key} className={expanded ? 'bg-surface-raised' : undefined}>
+                    <div className="px-4 py-3">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 text-xs tabular-nums text-fg-subtle">{i + 1}.</span>
-                        <button type="button" className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => setOpen(expanded ? null : r.key)} aria-expanded={expanded}>
+                        <span className="w-6 shrink-0 text-xs tabular-nums text-fg-subtle">{i + 1}.</span>
+                        <button type="button" className="min-w-0 flex-1 truncate rounded text-left text-sm font-medium text-fg hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]" onClick={() => setOpen(expanded ? null : r.key)} aria-expanded={expanded}>
                           {r.title || <span className="text-fg-subtle">Untitled rule</span>}
                         </button>
-                        {r.absenceAcceptable && <Badge>{tp('rules.optional')}</Badge>}
+                        {r.absenceAcceptable && <Badge variant="outline" className="hidden sm:inline-flex">{tp('rules.optional')}</Badge>}
                         <SeverityTag severity={r.severity} />
                         {canEdit && (
-                          <>
-                            <Button variant="ghost" size="icon" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-                            <Button variant="ghost" size="icon" aria-label="Move down" disabled={i === rules.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
-                            <Button variant="ghost" size="icon" aria-label="Delete rule" onClick={() => { setRules((rs) => rs.filter((x) => x.key !== r.key)); setDirty(true); }}><Trash2 className="h-3.5 w-3.5" /></Button>
-                          </>
+                          <div className="ml-1 flex shrink-0 items-center">
+                            <Button variant="ghost" size="icon-sm" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                            <Button variant="ghost" size="icon-sm" aria-label="Move down" disabled={i === rules.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                            <Button variant="ghost" size="icon-sm" aria-label="Delete rule" onClick={() => { setRules((rs) => rs.filter((x) => x.key !== r.key)); setDirty(true); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                          </div>
                         )}
                       </div>
-                      {!expanded && r.standardPosition && <p className="ml-8 mt-1 line-clamp-2 text-xs text-fg-muted">{r.standardPosition}</p>}
+                      {!expanded && r.standardPosition && <p className="ml-8 mt-0.5 line-clamp-2 text-ui text-fg-muted">{r.standardPosition}</p>}
                       {expanded && (
-                        <div className="ml-8 mt-3 grid grid-cols-1 gap-3 md:grid-cols-[1fr_160px]">
+                        <div className="mt-4 grid grid-cols-1 gap-4 sm:ml-8 md:grid-cols-[1fr_160px]">
                           <Field label="Clause topic" htmlFor={`t-${r.key}`}><Input id={`t-${r.key}`} disabled={!canEdit} value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} placeholder="Limitation of liability" /></Field>
                           <Field label="Severity" htmlFor={`s-${r.key}`}>
                             <Select id={`s-${r.key}`} disabled={!canEdit} value={r.severity} onChange={(e) => update(r.key, { severity: e.target.value as PlaybookSeverity })}>
@@ -173,12 +178,12 @@ export default function PlaybookEditorPage() {
                           <div className="md:col-span-2"><SourceQuotes sources={r.sources} /></div>
                         </div>
                       )}
-                    </Card>
+                    </div>
                   </li>
                 );
               })}
             </ol>
-          </div>
+          </section>
         </div>
       </div>
     </div>

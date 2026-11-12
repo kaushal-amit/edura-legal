@@ -10,11 +10,10 @@ import type { AuthPolicyDTO, OidcConfigDTO, UpsertOidcConfigInput } from '@edura
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { Badge, Button, Card, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
 import { copyText } from './MfaParts';
+import { StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { SettingsSection } from '@/components/ui';
 
-const th = 'px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
-const td = 'px-4 py-2.5 align-middle text-[13px]';
 
 function Toggle({ id, title, description, checked, onChange }: { id: string; title: string; description: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -46,39 +45,38 @@ export function MfaPolicyPanel() {
   const p = policy.data;
   const withoutMfa = p ? p.members.filter((m) => !m.mfaEnabled && !m.ssoOnly).length : 0;
   return (
-    <section>
-      <SectionHeading title={t('title')} description={t('description')} />
+    <SettingsSection title={t('title')} description={t('description')}>
       {!p ? <Skeleton className="h-40 w-full" /> : (
         <Card className="overflow-hidden">
           <div className="p-5">
             <Toggle id="require-mfa" title={t('requireMfa')} description={t('requireMfaHint')} checked={p.requireMfa} onChange={(v) => save.mutate(v)} />
             {p.requireMfa && withoutMfa > 0 && <p className="mt-3 text-xs text-caution">{t('pending', { count: withoutMfa })}</p>}
           </div>
-          <table className="w-full border-t border-border">
-            <thead><tr><th className={th}>{t('member')}</th><th className={th}>{t('role')}</th><th className={th}>{t('status')}</th><th className={th} /></tr></thead>
-            <tbody>
+          <Table>
+            <TableHeader><TableRow><TableHead>{t('member')}</TableHead><TableHead>{t('role')}</TableHead><TableHead>{t('status')}</TableHead><TableHead /></TableRow></TableHeader>
+            <TableBody>
               {p.members.map((m) => (
-                <tr key={m.userId} className="border-t border-border">
-                  <td className={td}><div className="font-medium">{m.name}</div><div className="text-xs text-fg-subtle">{m.email}</div></td>
-                  <td className={`${td} capitalize`}>{m.role}</td>
-                  <td className={td}>
-                    {m.ssoOnly ? <Badge>{t('sso')}</Badge> : m.mfaEnabled ? <Badge tone="positive"><ShieldCheck className="h-3 w-3" /> {t('on')}</Badge> : <Badge tone={p.requireMfa ? 'caution' : 'neutral'}>{t('off')}</Badge>}
-                  </td>
-                  <td className={`${td} text-right`}>
+                <TableRow key={m.userId}>
+                  <TableCell><div className="font-medium">{m.name}</div><div className="text-xs text-fg-subtle">{m.email}</div></TableCell>
+                  <TableCell className="capitalize">{m.role}</TableCell>
+                  <TableCell>
+                    {m.ssoOnly ? <StatusDot tone="info" label={t('sso')} /> : m.mfaEnabled ? <StatusDot tone="positive" label={t('on')} /> : <StatusDot tone={p.requireMfa ? 'caution' : 'neutral'} label={t('off')} />}
+                  </TableCell>
+                  <TableCell className="text-right">
                     {m.mfaEnabled && m.userId !== me.data?.user.id && (m.role !== 'owner' || me.data?.role === 'owner') && (
                       <Button size="sm" variant="ghost" loading={reset.isPending && reset.variables === m.userId}
                         onClick={() => { if (window.confirm(t('resetConfirm', { name: m.name }))) reset.mutate(m.userId); }}>
                         {t('reset')}
                       </Button>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </Card>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -106,8 +104,7 @@ export function OidcPanel() {
   });
   const c = config.data;
   return (
-    <section>
-      <SectionHeading title={t('title')} description={t('description')} actions={c?.enabled ? <Badge tone="positive">{t('on')}</Badge> : undefined} />
+    <SettingsSection title={t('title')} description={t('description')} actions={c?.enabled ? <StatusDot tone="positive" label={t('on')} /> : undefined}>
       {!form || !c ? <Skeleton className="h-64 w-full" /> : (
         <Card className="space-y-5 p-5">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -135,8 +132,8 @@ export function OidcPanel() {
               </Select>
             </Field>
           </div>
-          <div className="rounded-md border border-border bg-surface-2 p-3 text-[13px]">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('redirectUri')}</div>
+          <div className="rounded-md border border-border bg-surface-2 p-3 text-ui">
+            <div className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('redirectUri')}</div>
             <div className="mt-1 flex items-center gap-2">
               <code className="break-all font-mono text-xs">{c.redirectUri}</code>
               <Button type="button" variant="ghost" size="icon" aria-label={t('copy')} onClick={() => void copyText(c.redirectUri, t('copied'))}><Copy className="h-4 w-4" /></Button>
@@ -149,10 +146,10 @@ export function OidcPanel() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(form)}>{t('save')}</Button>
-            <Button variant="outline" disabled={!c.clientId} onClick={() => window.open(c.testUrl, '_blank', 'noopener')}><FlaskConical className="h-4 w-4" /> {t('test')}</Button>
+            <Button variant="secondary" disabled={!c.clientId} onClick={() => window.open(c.testUrl, '_blank', 'noopener')}><FlaskConical className="h-4 w-4" /> {t('test')}</Button>
           </div>
         </Card>
       )}
-    </section>
+    </SettingsSection>
   );
 }

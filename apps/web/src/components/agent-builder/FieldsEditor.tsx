@@ -72,7 +72,7 @@ export function FieldsEditor({ fields, onChange, disabled }: { fields: FieldDraf
                 <Input id={`ab-field-label-${i}`} value={f.label} disabled={disabled} maxLength={120} onChange={(e) => set(i, { label: e.target.value })} />
               </Field>
               <Field label={t('type')} htmlFor={`ab-field-type-${i}`}>
-                <Select id={`ab-field-type-${i}`} value={f.type} disabled={disabled} onChange={(e) => set(i, { type: e.target.value as IntakeFieldType })}>
+                <Select className="w-full" id={`ab-field-type-${i}`} value={f.type} disabled={disabled} onChange={(e) => set(i, { type: e.target.value as IntakeFieldType })}>
                   {FIELD_TYPES.map((ft) => <option key={ft.value} value={ft.value}>{t('types.' + ft.value)}</option>)}
                 </Select>
               </Field>

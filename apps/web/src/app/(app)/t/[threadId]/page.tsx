@@ -4,14 +4,14 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowDown, Download, Eye, Library, MessageSquareDashed, MoreHorizontal, Pencil, Share2, Trash2 } from 'lucide-react';
+import { ArrowDown, Download, Eye, Library, MessageSquareDashed, NotebookPen, Pencil, Share2, Trash2, Users } from 'lucide-react';
 import type { Citation, SendMessageInput, ThreadDetailDTO } from '@edura/shared';
 import { api, ApiError } from '@/lib/api';
 import { takePendingPrompt } from '@/lib/assist';
 import { useMe } from '@/lib/hooks';
 import { sendThreadMessage, stopThreadMessage, useThreadStreams } from '@/lib/thread-stream';
 import { cn } from '@/lib/utils';
-import { Badge, Button, EmptyState, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Skeleton, Tooltip } from '@/components/ui';
+import { ActionBar, Badge, Button, EmptyState, Skeleton, buttonVariants, type ActionItem } from '@/components/ui';
 import { PromptBox } from '@/components/assist/PromptBox';
 import { ClientMatterGate } from '@/components/vault-p7/ClientMatterPicker';
 import { LIVE_DRAFT_ID, MessageList } from '@/components/assist/MessageList';
@@ -23,7 +23,6 @@ import { DeleteThreadDialog, RenameThreadDialog } from '@/components/shell/Sideb
 import { DraftsPanel } from '@/components/assist-p7/DraftsPanel';
 import { useAssistFeature } from '@/lib/assist-p7';
 import { useTranslations } from 'next-intl';
-import { NotebookPen } from 'lucide-react';
 
 type Panel =
   | { type: 'source'; citation: Citation | null; citations: Citation[] }
@@ -138,16 +137,17 @@ function ThreadView({ threadId }: { threadId: string }) {
   if (thread.isLoading) return <ThreadSkeleton />;
   if (thread.isError || !thread.data) {
     const status = thread.error?.status;
+    const gone = status === 404 || status === 403;
     return (
       <div className="flex h-full items-center justify-center px-6">
         <EmptyState
-          icon={<MessageSquareDashed className="h-7 w-7" />}
-          title={status === 404 ? 'Thread not found' : status === 403 ? 'You do not have access to this thread' : 'This thread could not be loaded'}
-          description={status === 404 || status === 403 ? 'It may have been deleted, or it has not been shared with you.' : thread.error?.message}
+          icon={<MessageSquareDashed />}
+          title={status === 404 ? tr('assist.thread.notFound') : status === 403 ? tr('assist.thread.noAccess') : tr('assist.thread.loadFailed')}
+          description={gone ? tr('assist.thread.goneBody') : thread.error?.message}
           action={
             <div className="flex gap-2">
-              {status !== 404 && status !== 403 && <Button variant="outline" onClick={() => thread.refetch()}>Retry</Button>}
-              <Link href="/" className="inline-flex h-9 items-center rounded-[var(--radius)] bg-accent px-3.5 text-sm font-medium text-accent-fg hover:bg-accent-hover">New thread</Link>
+              {!gone && <Button variant="secondary" onClick={() => thread.refetch()}>{tr('ui.retry')}</Button>}
+              <Link href="/" className={buttonVariants({ variant: 'primary' })}>{tr('assist.thread.newThread')}</Link>
             </div>
           }
         />
@@ -170,52 +170,38 @@ function ThreadView({ threadId }: { threadId: string }) {
     return m && m.draft !== null ? { messageId: m.id, title: m.draftTitle ?? 'Draft', markdown: m.draft, streaming: false } : null;
   })();
   const panelOpen = panel?.type === 'source' || panel?.type === 'drafts' || Boolean(draftPanel);
+  const hasAnswer = messages.some((m) => m.role === 'assistant');
+  const headerActions: ActionItem[] = [
+    {
+      id: 'drafts', label: tr('assistP7.drafts.title'), icon: <NotebookPen className="h-4 w-4" />, variant: panel?.type === 'drafts' ? 'secondary' : 'ghost',
+      hidden: !draftsOn, onSelect: () => setPanel((p) => (p?.type === 'drafts' ? null : { type: 'drafts' })),
+    },
+    {
+      id: 'sources', label: `${tr('assist.thread.sources')} · ${allCitations.length}`, icon: <Library className="h-4 w-4" />,
+      variant: panel?.type === 'source' ? 'secondary' : 'ghost', hidden: allCitations.length === 0, priority: 1,
+      onSelect: () => onShowSources(allCitations),
+    },
+    { id: 'share', label: tr('assist.thread.share'), icon: <Share2 className="h-4 w-4" />, variant: 'ghost', hidden: !isOwner, priority: 2, onSelect: () => setDialog('share') },
+    {
+      id: 'export', label: tr('assist.thread.exportLatest'), icon: <Download className="h-4 w-4" />, overflow: true, disabled: !hasAnswer,
+      onSelect: () => download(api.url(`/threads/${threadId}/export?citations=1`)),
+    },
+    { id: 'rename', label: tr('assist.thread.rename'), icon: <Pencil className="h-4 w-4" />, overflow: true, hidden: !isOwner, onSelect: () => setDialog('rename') },
+    { id: 'delete', label: tr('assist.thread.deleteThread'), icon: <Trash2 className="h-4 w-4" />, overflow: true, danger: true, separatorBefore: true, hidden: !isOwner, onSelect: () => setDialog('delete') },
+  ];
 
   return (
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border bg-surface/80 px-4 backdrop-blur sm:px-5">
-          <h1 className="min-w-0 truncate font-display text-[17px]" title={t.title}>{t.title || 'New thread'}</h1>
-          {!isOwner && <Badge tone="neutral" className="shrink-0"><Eye className="h-3 w-3" /> {t.permission === 'view' ? 'View only' : 'Shared with you'}</Badge>}
-          {isOwner && t.shared && <Badge tone="accent" className="hidden shrink-0 sm:inline-flex">Shared</Badge>}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            {draftsOn && (
-              <Tooltip content={tr('assistP7.drafts.title')}>
-                <Button variant="ghost" size="sm" onClick={() => setPanel((p) => (p?.type === 'drafts' ? null : { type: 'drafts' }))} aria-pressed={panel?.type === 'drafts'}>
-                  <NotebookPen className="h-3.5 w-3.5" /> <span className="hidden sm:inline">{tr('assistP7.drafts.title')}</span>
-                </Button>
-              </Tooltip>
+        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-surface/85 px-4 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 shrink items-center gap-2">
+            <h1 className="min-w-0 truncate font-display text-lg leading-6 text-fg" title={t.title}>{t.title || tr('assist.untitledThread')}</h1>
+            {!isOwner && (
+              <Badge className="shrink-0"><Eye className="h-3 w-3" /> {t.permission === 'view' ? tr('assist.thread.viewOnly') : tr('assist.thread.sharedWithYou')}</Badge>
             )}
-            {allCitations.length > 0 && (
-              <Tooltip content="All sources used in this thread">
-                <Button variant="ghost" size="sm" onClick={() => onShowSources(allCitations)}>
-                  <Library className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Sources</span> {allCitations.length}
-                </Button>
-              </Tooltip>
-            )}
-            {isOwner && (
-              <Button variant="ghost" size="sm" onClick={() => setDialog('share')}>
-                <Share2 className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Share</span>
-              </Button>
-            )}
-            <Menu>
-              <MenuTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Thread actions"><MoreHorizontal className="h-4 w-4" /></Button>
-              </MenuTrigger>
-              <MenuContent align="end" className="w-60">
-                <MenuItem asChild disabled={!messages.some((m) => m.role === 'assistant')}>
-                  <a href={api.url(`/threads/${threadId}/export?citations=1`)} download><Download className="h-3.5 w-3.5 text-fg-subtle" /> Export latest answer (.docx)</a>
-                </MenuItem>
-                {isOwner && (
-                  <>
-                    <MenuItem onSelect={() => setDialog('rename')}><Pencil className="h-3.5 w-3.5 text-fg-subtle" /> Rename</MenuItem>
-                    <MenuSeparator />
-                    <MenuItem danger onSelect={() => setDialog('delete')}><Trash2 className="h-3.5 w-3.5" /> Delete thread</MenuItem>
-                  </>
-                )}
-              </MenuContent>
-            </Menu>
+            {isOwner && t.shared && <Badge className="hidden shrink-0 sm:inline-flex"><Users className="h-3 w-3" /> {tr('assist.thread.shared')}</Badge>}
           </div>
+          <ActionBar className="min-w-[45%]" actions={headerActions} moreVariant="ghost" />
         </header>
 
         <div className="relative min-h-0 flex-1">
@@ -223,9 +209,9 @@ function ThreadView({ threadId }: { threadId: string }) {
             {empty ? (
               <div className="flex h-full items-center justify-center px-6">
                 <EmptyState
-                  icon={<MessageSquareDashed className="h-7 w-7" />}
-                  title="Start the conversation"
-                  description={canWrite ? 'Ask a question, request a draft, or describe a task. Choose sources to ground the answer in your documents or public law.' : 'There are no messages in this thread yet.'}
+                  icon={<MessageSquareDashed />}
+                  title={tr('assist.thread.startTitle')}
+                  description={canWrite ? tr('assist.thread.startBody') : tr('assist.thread.startBodyReadOnly')}
                 />
               </div>
             ) : (
@@ -245,8 +231,9 @@ function ThreadView({ threadId }: { threadId: string }) {
             <button
               type="button"
               onClick={() => toBottom(true)}
-              aria-label="Scroll to latest"
-              className="absolute bottom-3 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-border-strong bg-surface text-fg-muted shadow-pop hover:text-fg"
+              aria-label={tr('assist.thread.scrollToLatest')}
+              title={tr('assist.thread.scrollToLatest')}
+              className="anim-pop-in absolute bottom-3 left-1/2 flex h-8 w-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-surface text-fg-muted shadow-raised transition-colors duration-150 hover:bg-surface-2 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <ArrowDown className="h-4 w-4" />
             </button>
@@ -254,7 +241,7 @@ function ThreadView({ threadId }: { threadId: string }) {
         </div>
 
         <div className="shrink-0 px-3 pb-3 sm:px-6 sm:pb-4">
-          <div className="mx-auto w-full max-w-[780px]">
+          <div className="mx-auto w-full max-w-[760px]">
             {canWrite ? (
               <>
                 <ClientMatterGate threadId={threadId} />
@@ -266,14 +253,14 @@ function ThreadView({ threadId }: { threadId: string }) {
                   onStop={() => stopThreadMessage(threadId)}
                   defaultContext={lastUserContext}
                   knownFiles={t.files}
-                  placeholder={empty ? undefined : 'Ask a follow-up…'}
+                  placeholder={empty ? undefined : tr('assist.thread.followUp')}
                   autoFocus={!q}
                 />
-                <p className="mt-1.5 hidden text-center text-[11px] text-fg-subtle sm:block">Verify citations before relying on an answer. Edura does not give legal advice.</p>
+                <p className="mt-2 hidden text-center text-2xs text-fg-subtle sm:block">{tr('assist.thread.disclaimer')}</p>
               </>
             ) : (
-              <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-surface-2 px-4 py-3 text-[13px] text-fg-muted">
-                <Eye className="h-4 w-4" /> You have view-only access to this thread.
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-raised px-4 py-3 text-ui text-fg-muted">
+                <Eye className="h-4 w-4 text-fg-subtle" /> {tr('assist.thread.viewOnlyAccess')}
               </div>
             )}
           </div>
@@ -282,7 +269,7 @@ function ThreadView({ threadId }: { threadId: string }) {
 
       {panelOpen && (
         <div className={cn(
-          'fixed inset-0 z-30 bg-surface lg:static lg:z-auto lg:shrink-0',
+          'anim-fade-in fixed inset-0 z-30 bg-surface lg:static lg:z-auto lg:shrink-0',
           draftPanel ? 'lg:w-[min(52%,760px)]' : 'lg:w-[min(42%,560px)]',
         )}>
           {draftPanel ? (
@@ -303,19 +290,30 @@ function ThreadView({ threadId }: { threadId: string }) {
 }
 
 function ThreadSkeleton() {
+  const tr = useTranslations('assist.thread');
   return (
-    <div className="flex h-full flex-col" aria-busy="true" aria-label="Loading thread">
-      <div className="flex h-12 items-center border-b border-border px-5"><Skeleton className="h-5 w-64 max-w-[60%]" /></div>
-      <div className="mx-auto flex w-full max-w-[780px] flex-1 flex-col gap-6 px-6 py-8">
-        <Skeleton className="ml-auto h-10 w-2/3 rounded-2xl" />
-        <div className="space-y-2.5">
+    <div className="flex h-full flex-col" aria-busy="true" aria-label={tr('loading')}>
+      <div className="flex h-12 items-center border-b border-border px-4 sm:px-6"><Skeleton className="h-5 w-64 max-w-[60%]" /></div>
+      <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-8 px-4 pt-10 sm:px-6">
+        <Skeleton className="ml-auto h-10 w-2/3 rounded-xl" />
+        <div className="space-y-3">
           {[96, 100, 88, 94, 60].map((w, i) => <Skeleton key={i} className="h-4" style={{ width: `${w}%` }} />)}
         </div>
-        <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl" />
-        <div className="space-y-2.5">
+        <Skeleton className="ml-auto h-10 w-1/2 rounded-xl" />
+        <div className="space-y-3">
           {[100, 90, 72].map((w, i) => <Skeleton key={i} className="h-4" style={{ width: `${w}%` }} />)}
         </div>
       </div>
     </div>
   );
+}
+
+/** Starts a file download from an API URL (the export endpoints answer with an attachment). */
+function download(href: string) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = '';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }

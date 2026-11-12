@@ -6,16 +6,14 @@ import { EmailChannelCard } from '@/components/integrations/EmailChannelCard';
 import { OutboundLog } from '@/components/integrations/OutboundLog';
 import { SlackCard } from '@/components/integrations/SlackCard';
 import { TeamsCard } from '@/components/integrations/TeamsCard';
-import { SectionHeading } from './ProfileMemory';
+import { SettingsSection } from '@/components/ui';
 
 export function IntegrationsSection() {
   const t = useTranslations('settingsL.integrations');
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={t('title')}
-        description={t('description')}
-      />
+        description={t('description')}>
       <div className="flex flex-col gap-4">
         <EmailChannelCard />
         <SlackCard />
@@ -23,6 +21,6 @@ export function IntegrationsSection() {
         <DmsCard />
         <OutboundLog />
       </div>
-    </section>
+    </SettingsSection>
   );
 }

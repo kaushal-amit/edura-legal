@@ -8,9 +8,8 @@ import { ArrowDown, ArrowUp, Camera, FileText, X } from 'lucide-react';
 import { SCAN_MAX_PAGES, type FileDTO, type ThreadSummaryDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe, useProjects } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
 import { prepareScanPage } from '@/components/pwa/scan-images';
-import { Badge, Button, Card, EmptyState, Input, Label, Select, Skeleton, Spinner } from '@/components/ui';
+import { Button, Card, EmptyState, Input, Label, PageHeader, Select, Skeleton, StatusDot, buttonVariants } from '@/components/ui';
 
 interface ScanPageItem { id: string; file: File; preview: string }
 interface SavedScan { file: FileDTO; projectId: string | null; threadId: string | null }
@@ -141,7 +140,6 @@ export default function ScanPage() {
 
   const openHref = saved?.projectId ? `/vault/${saved.projectId}` : saved?.threadId ? `/t/${saved.threadId}` : '/';
   const askHref = saved?.projectId ? `/vault/${saved.projectId}?tab=ask` : saved?.threadId ? `/t/${saved.threadId}` : '/';
-  const buttonLink = 'inline-flex h-9 items-center gap-2 rounded-[var(--radius)] px-3.5 text-sm font-medium transition-colors';
 
   if (me.isLoading) {
     return <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-8"><Skeleton className="h-8 w-40" /><Skeleton className="mt-4 h-40 w-full" /></div>;
@@ -155,11 +153,9 @@ export default function ScanPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-8 pt-6 sm:px-8 sm:pt-8">
-      <header>
-        <h1 className="font-display text-[28px] leading-tight">{t('title')}</h1>
-        <p className="mt-1 text-sm text-fg-muted">{t('subtitle')}</p>
-      </header>
+    <>
+    <PageHeader title={t('title')} subtitle={t('subtitle')} />
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-8 pt-6 sm:px-8">
 
       {saved && file ? (
         <Card className="flex flex-col gap-4 p-4 sm:p-5" aria-live="polite">
@@ -171,16 +167,13 @@ export default function ScanPage() {
                 {file.pageCount ? t('pageCount', { count: file.pageCount }) : t('scannedPdf')}
               </div>
             </div>
-            <Badge tone={file.status === 'ready' ? 'accent' : 'neutral'}>
-              {file.status !== 'ready' && file.status !== 'failed' && <Spinner className="mr-1 h-3 w-3" />}
-              {t('status.' + file.status)}
-            </Badge>
+            <StatusDot tone={file.status === 'ready' ? 'positive' : file.status === 'failed' ? 'negative' : 'caution'} pulse={file.status !== 'ready' && file.status !== 'failed'} label={t('status.' + file.status)} />
           </div>
           {file.status === 'failed' && file.error && <p role="alert" className="text-sm text-negative">{file.error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Link href={openHref} className={cn(buttonLink, 'border border-border-strong text-fg hover:bg-surface-2')}>{t('open')}</Link>
+            <Link href={openHref} className={buttonVariants({ variant: 'secondary' })}>{t('open')}</Link>
             {file.status === 'ready' && (
-              <Link href={askHref} className={cn(buttonLink, 'bg-accent text-accent-fg hover:bg-accent-hover')}>{t('askAbout')}</Link>
+              <Link href={askHref} className={buttonVariants()}>{t('askAbout')}</Link>
             )}
           </div>
           <div>
@@ -192,7 +185,7 @@ export default function ScanPage() {
           <section aria-labelledby="scan-pages" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <h2 id="scan-pages" className="sr-only">{t('pages')}</h2>
-              <Button onClick={() => inputRef.current?.click()} disabled={busy !== null || pages.length >= SCAN_MAX_PAGES}>
+              <Button variant={pages.length ? 'secondary' : 'primary'} onClick={() => inputRef.current?.click()} disabled={busy !== null || pages.length >= SCAN_MAX_PAGES}>
                 <Camera className="h-4 w-4" aria-hidden="true" />
                 {pages.length ? t('addPages') : t('takePhotos')}
               </Button>
@@ -228,7 +221,7 @@ export default function ScanPage() {
                     <div className="relative aspect-[3/4] overflow-hidden rounded-md border border-border bg-surface-2">
                       {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
                       <img src={p.preview} alt={t('pageN', { n: i + 1 })} className="h-full w-full object-cover" />
-                      <span className="absolute left-1.5 top-1.5 rounded bg-surface/90 px-1.5 py-0.5 text-[11px] font-semibold text-fg">{i + 1}</span>
+                      <span className="absolute left-1.5 top-1.5 rounded bg-surface/90 px-1.5 py-0.5 text-2xs font-semibold text-fg">{i + 1}</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1">
@@ -250,7 +243,7 @@ export default function ScanPage() {
           </section>
 
           <section aria-labelledby="scan-options" className="flex flex-col gap-4">
-            <h2 id="scan-options" className="text-[13px] font-medium text-fg-muted">{t('saveAs')}</h2>
+            <h2 id="scan-options" className="text-ui font-medium text-fg-muted">{t('saveAs')}</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="scan-title">{t('titleLabel')}</Label>
@@ -284,5 +277,6 @@ export default function ScanPage() {
         </>
       )}
     </div>
+    </>
   );
 }

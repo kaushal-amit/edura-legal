@@ -41,7 +41,7 @@ export function CatalogueDialog({ open, onOpenChange }: { open: boolean; onOpenC
         <div className="mb-3 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label={t('region')}>
           {['all', ...regions].map((r) => (
             <button key={r} type="button" role="radio" aria-checked={region === r} onClick={() => setRegion(r)}
-              className={`rounded-full border px-2.5 py-0.5 text-[12px] ${region === r ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:text-fg'}`}>
+              className={`h-7 rounded-full border px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${region === r ? 'border-accent bg-accent-soft text-accent' : 'border-border-strong bg-surface text-fg-muted hover:bg-surface-2 hover:text-fg'}`}>
               {r === 'all' ? t('all') : r}
             </button>
           ))}
@@ -49,15 +49,15 @@ export function CatalogueDialog({ open, onOpenChange }: { open: boolean; onOpenC
             onClick={() => enable.mutate(off.map((e) => e.key))}>{t('enableAll', { n: off.length })}</Button>
         </div>
         {q.isLoading && <Skeleton className="h-48 w-full" />}
-        <ul className="max-h-[56vh] divide-y divide-border overflow-auto rounded-md border border-border">
+        <ul className="max-h-[56vh] divide-y divide-border overflow-auto rounded-lg border border-border">
           {shown.map((e) => (
             <li key={e.key} className="flex items-start gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[13px] font-medium">{e.name}</span>
-                  <Badge>{e.jurisdiction}</Badge>
+                  <span className="text-ui font-medium">{e.name}</span>
+                  <Badge variant="outline">{e.jurisdiction}</Badge>
                 </div>
-                <p className="mt-0.5 text-[12px] text-fg-muted">{e.regulator}. {e.description}</p>
+                <p className="mt-0.5 text-xs text-fg-muted">{e.regulator}. {e.description}</p>
               </div>
               <Switch checked={e.enabled} aria-label={t('toggle', { name: e.name })}
                 onCheckedChange={(v) => (v ? enable.mutate([e.key]) : disable.mutate(e.key))} />

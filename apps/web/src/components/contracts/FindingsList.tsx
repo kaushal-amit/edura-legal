@@ -36,51 +36,59 @@ export function FindingsList({ findings, selectedId, onSelect, filter, onFilter 
     return out;
   }, [findings, filter, t, ts]);
 
+  const dotFor = (key: string) => (key in LABEL_META ? LABEL_META[key as ContractFindingLabel].dot : key === 'error' ? 'bg-negative' : null);
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex flex-wrap gap-1 border-b border-border p-2" role="toolbar" aria-label={t('filterAria')}>
-        {(['all', ...LABEL_ORDER] as FindingFilter[]).map((f) => (
+      <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2.5" role="toolbar" aria-label={t('filterAria')}>
+        {(['all', ...LABEL_ORDER] as FindingFilter[]).filter((f) => f === 'all' || filter === f || (counts[f] ?? 0) > 0).map((f) => (
           <button
             key={f}
             type="button"
             aria-pressed={filter === f}
             onClick={() => onFilter(f)}
-            className={cn('inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
-              filter === f ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:bg-surface-2')}
+            className={cn('inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
+              filter === f ? 'bg-surface font-medium text-fg shadow-card ring-1 ring-border-strong' : 'text-fg-muted hover:bg-surface-2 hover:text-fg')}
           >
             {f !== 'all' && <span className={cn('h-1.5 w-1.5 rounded-full', LABEL_META[f].dot)} aria-hidden />}
             {f === 'all' ? t('all') : ts(`labels.${LABEL_META[f].key}`)}
-            <span className="tabular-nums opacity-70">{counts[f] ?? 0}</span>
+            <span className="tabular-nums text-fg-subtle">{counts[f] ?? 0}</span>
           </button>
         ))}
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-2">
-        {!groups.length && <p className="px-2 py-6 text-center text-sm text-fg-muted">{t('noFindings')}</p>}
-        {groups.map((g) => (
-          <div key={g.key} className="mb-3">
-            <div className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{g.title} · {g.items.length}</div>
-            <ul className="space-y-0.5">
-              {g.items.map((f) => (
-                <li key={f.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect(f.id)}
-                    aria-current={selectedId === f.id}
-                    className={cn('flex w-full items-center gap-2 rounded-[var(--radius)] px-2 py-1.5 text-left text-[13px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
-                      selectedId === f.id ? 'bg-accent-soft text-fg' : 'hover:bg-surface-2')}
-                  >
-                    {busy(f) ? <Spinner className="h-3 w-3" />
-                      : <span className={cn('h-2 w-2 shrink-0 rounded-full', f.label ? LABEL_META[f.label].dot : 'bg-negative')} aria-hidden />}
-                    <span className="min-w-0 flex-1 truncate">{f.ruleTitle}</span>
-                    {f.status === 'accepted' && <Check className="h-3.5 w-3.5 shrink-0 text-positive" aria-label={t('accepted')} />}
-                    {f.status === 'rejected' && <X className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-label={t('rejected')} />}
-                    <SeverityTag severity={f.severity} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <div className="min-h-0 flex-1 overflow-auto px-2 py-3">
+        {!groups.length && <p className="px-2 py-8 text-center text-ui text-fg-muted">{t('noFindings')}</p>}
+        {groups.map((g) => {
+          const dot = dotFor(g.key);
+          return (
+            <div key={g.key} className="mb-4 last:mb-0">
+              <div className="flex items-center gap-2 px-2.5 pb-1.5">
+                {dot ? <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden /> : <Spinner className="h-3 w-3" />}
+                <span className="eyebrow flex-1">{g.title}</span>
+                <span className="text-2xs tabular-nums text-fg-subtle">{g.items.length}</span>
+              </div>
+              <ul className="space-y-px">
+                {g.items.map((f) => (
+                  <li key={f.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect(f.id)}
+                      aria-current={selectedId === f.id}
+                      className={cn('flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-ui transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
+                        selectedId === f.id ? 'bg-surface font-medium text-fg shadow-card ring-1 ring-border' : 'text-fg-muted hover:bg-surface-2 hover:text-fg')}
+                    >
+                      {busy(f) && <Spinner className="h-3 w-3 shrink-0" />}
+                      <span className="min-w-0 flex-1 truncate" title={f.ruleTitle}>{f.ruleTitle}</span>
+                      {f.status === 'accepted' && <Check className="h-3.5 w-3.5 shrink-0 text-positive" aria-label={t('accepted')} />}
+                      {f.status === 'rejected' && <X className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-label={t('rejected')} />}
+                      <SeverityTag severity={f.severity} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

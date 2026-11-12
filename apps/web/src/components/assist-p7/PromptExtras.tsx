@@ -42,7 +42,9 @@ export type AssistOptionsState = ReturnType<typeof useAssistOptions>;
 const toolCls = 'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-2 data-[state=open]:text-fg';
 
 // ── A4 Writing style menu ───────────────────────────────
-export function StyleMenu({ o }: { o: AssistOptionsState }) {
+/** Phase 9: `row` renders the trigger as a full-width row (label always visible) for the composer settings popover. */
+const rowCls = 'h-8 w-full justify-between border border-border bg-surface px-2.5 text-ui text-fg hover:border-border-strong hover:bg-surface';
+export function StyleMenu({ o, row }: { o: AssistOptionsState; row?: boolean }) {
   const t = useTranslations('assistP7.styles');
   const [open, setOpen] = useState(false);
   const styles = useWritingStyles(Boolean(o.features?.writing_styles) && (open || Boolean(o.styleId)));
@@ -51,9 +53,9 @@ export function StyleMenu({ o }: { o: AssistOptionsState }) {
   return (
     <Menu open={open} onOpenChange={setOpen}>
       <MenuTrigger asChild>
-        <button type="button" className={cn(toolCls, o.styleId && 'text-accent')} aria-label={t('menu')}>
-          <PenLine className="h-3.5 w-3.5" />
-          <span className="hidden max-w-[120px] truncate @[34rem]:inline">{current?.name ?? t('menu')}</span>
+        <button type="button" className={cn(toolCls, row && rowCls, o.styleId && 'text-accent')} aria-label={t('menu')}>
+          {!row && <PenLine className="h-3.5 w-3.5" />}
+          <span className={cn('truncate', row ? 'min-w-0 flex-1 text-left' : 'hidden max-w-[120px] @[34rem]:inline')}>{current?.name ?? (row ? t('none') : t('menu'))}</span>
           <ChevronDown className="h-3 w-3 opacity-60" />
         </button>
       </MenuTrigger>
@@ -79,16 +81,16 @@ export function StyleMenu({ o }: { o: AssistOptionsState }) {
 }
 
 // ── A5 Model picker ─────────────────────────────────────
-export function ModelMenu({ o }: { o: AssistOptionsState }) {
+export function ModelMenu({ o, row }: { o: AssistOptionsState; row?: boolean }) {
   const t = useTranslations('assistP7.models');
   const models = o.config?.models ?? [];
   const current = models.find((m) => m.id === o.model);
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" className={toolCls} aria-label={t('menu')}>
-          <Cpu className="h-3.5 w-3.5" />
-          <span className="hidden max-w-[140px] truncate @[34rem]:inline">{current ? current.label.split(' · ')[0] : t('auto')}</span>
+        <button type="button" className={cn(toolCls, row && rowCls)} aria-label={t('menu')}>
+          {!row && <Cpu className="h-3.5 w-3.5" />}
+          <span className={cn('truncate', row ? 'min-w-0 flex-1 text-left' : 'hidden max-w-[140px] @[34rem]:inline')}>{current ? current.label.split(' · ')[0] : t('auto')}</span>
           <ChevronDown className="h-3 w-3 opacity-60" />
         </button>
       </MenuTrigger>

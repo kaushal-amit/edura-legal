@@ -4,21 +4,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Check, Copy, ExternalLink, FlaskConical, KeyRound, Plus, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Copy, ExternalLink, FlaskConical, KeyRound, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import {
   IDENTITY_PROVISION_ROLES,
   type IdentityProvisionRole, type ScimTokenCreatedDTO, type ScimTokenDTO, type SsoConfigDTO, type UpsertSsoConfigInput,
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea, Tooltip } from '@/components/ui';
-import { SectionHeading } from './ProfileMemory';
+import { Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, Select, Skeleton, StatusDot, Switch, Textarea, Tooltip } from '@/components/ui';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { SettingsSection } from '@/components/ui';
 import { MfaPolicyPanel, OidcPanel } from '@/components/security-p8/IdentityP8Panels'; // Phase 8 — S
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 const fmtDateTime = (iso: string) => new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const th = 'px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
-const td = 'px-4 py-2.5 align-middle text-[13px]';
 
 async function copy(text: string, what: string, ti: ReturnType<typeof useTranslations>) {
   try {
@@ -34,9 +33,9 @@ function CopyField({ label, value, id, hint }: { label: string; value: string; i
   return (
     <Field label={label} htmlFor={id} hint={hint}>
       <div className="flex gap-2">
-        <Input id={id} readOnly value={value} className="h-9 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+        <Input id={id} readOnly value={value} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
         <Tooltip content={ti('copyLower', { label: label.toLowerCase() })}>
-          <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label={ti('copyLabel', { label })} onClick={() => copy(value, label, ti)}>
+          <Button type="button" variant="secondary" size="icon" className="shrink-0" aria-label={ti('copyLabel', { label })} onClick={() => copy(value, label, ti)}>
             <Copy className="h-4 w-4" />
           </Button>
         </Tooltip>
@@ -88,27 +87,25 @@ function SsoSettings() {
 
   if (config.isLoading || (!form && !config.isError)) return <Skeleton className="h-96 rounded-lg" />;
   if (config.isError || !config.data || !form) {
-    return <EmptyState title={ti('ssoLoadError')} description={errorMessage(config.error)} action={<Button variant="outline" onClick={() => config.refetch()}>{ti('retry')}</Button>} />;
+    return <ErrorState title={ti('ssoLoadError')} description={errorMessage(config.error)} onRetry={() => config.refetch()} />;
   }
   const c = config.data;
   const configured = !!(c.idpEntityId && c.idpSsoUrl && c.idpCertPem);
 
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={ti('samlTitle')}
         description={ti('samlDescription')}
-        actions={c.enabled ? <Badge tone="positive"><ShieldCheck className="h-3 w-3" /> {ti('enabled')}</Badge> : <Badge>{ti('off')}</Badge>}
-      />
+        actions={c.enabled ? <StatusDot tone="positive" label={ti('enabled')} /> : <StatusDot tone="neutral" label={ti('off')} />}>
 
-      <Card className="mb-4 p-4">
-        <h3 className="mb-3 text-sm font-medium">{ti('spTitle')}</h3>
+      <Card className="p-4">
+        <h3 className="mb-3 text-sm font-semibold">{ti('spTitle')}</h3>
         <div className="grid gap-3 lg:grid-cols-2">
           <CopyField id="sp-entity" label={ti('entityIdLabel')} value={c.sp.entityId} />
           <CopyField id="sp-acs" label={ti('acsLabel')} value={c.sp.acsUrl} hint={ti('acsHint')} />
           <CopyField id="sp-metadata" label={ti('metadataLabel')} value={c.sp.metadataUrl} />
           <Field label={ti('nameIdLabel')} hint={ti('nameIdHint')}>
-            <Input readOnly value="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" className="h-9 font-mono text-xs" />
+            <Input readOnly value="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" className="font-mono text-xs" />
           </Field>
         </div>
         <a href={c.sp.metadataUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-accent underline-offset-2 hover:underline">
@@ -122,7 +119,7 @@ function SsoSettings() {
           onSubmit={(e) => { e.preventDefault(); save.mutate(form); }}
           noValidate
         >
-          <h3 className="text-sm font-medium">{ti('idpTitle')}</h3>
+          <h3 className="text-sm font-semibold">{ti('idpTitle')}</h3>
           <div className="grid gap-3 lg:grid-cols-2">
             <Field label={ti('idpEntityLabel')} htmlFor="idp-entity">
               <Input id="idp-entity" value={form.idpEntityId} onChange={(e) => set('idpEntityId', e.target.value)} placeholder="http://www.okta.com/exk…" />
@@ -171,7 +168,7 @@ function SsoSettings() {
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             <Tooltip content={dirty ? ti('testSaveFirst') : configured ? ti('testOpens') : ti('testSaveIdp')}>
               <span>
-                <Button type="button" variant="outline" disabled={!configured || dirty} onClick={() => window.open(c.sp.testUrl, '_blank', 'noopener,noreferrer')}>
+                <Button type="button" variant="secondary" disabled={!configured || dirty} onClick={() => window.open(c.sp.testUrl, '_blank', 'noopener,noreferrer')}>
                   <FlaskConical className="h-4 w-4" /> {ti('testSignIn')}
                 </Button>
               </span>
@@ -181,7 +178,7 @@ function SsoSettings() {
           </div>
         </form>
       </Card>
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -209,49 +206,47 @@ function ScimSettings({ baseUrl }: { baseUrl: string | undefined }) {
   });
 
   return (
-    <section>
-      <SectionHeading
+    <SettingsSection
         title={ti('scimTitle')}
         description={ti('scimDescription')}
-        actions={<Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {ti('newToken')}</Button>}
-      />
+        actions={<Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {ti('newToken')}</Button>}>
       {baseUrl && (
-        <Card className="mb-4 p-4">
+        <Card className="p-4">
           <CopyField id="scim-base" label={ti('scimBaseLabel')} value={baseUrl} hint={ti('scimBaseHint')} />
         </Card>
       )}
 
       {tokens.isLoading && <Skeleton className="h-28 rounded-lg" />}
-      {tokens.isError && <EmptyState title={ti('tokensLoadError')} description={errorMessage(tokens.error)} action={<Button variant="outline" onClick={() => tokens.refetch()}>{ti('retry')}</Button>} />}
+      {tokens.isError && <ErrorState title={ti('tokensLoadError')} description={errorMessage(tokens.error)} onRetry={() => tokens.refetch()} />}
       {tokens.data && tokens.data.length === 0 && (
         <EmptyState icon={<KeyRound className="h-5 w-5" />} title={ti('noTokensTitle')} description={ti('noTokensDescription')} />
       )}
       {tokens.data && tokens.data.length > 0 && (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[620px]">
-            <thead className="border-b border-border bg-surface-2/60">
-              <tr><th className={th}>{ti('colName')}</th><th className={th}>{ti('colCreated')}</th><th className={th}>{ti('colLastUsed')}</th><th className={th}>{ti('colStatus')}</th><th className={th}><span className="sr-only">{ti('colActions')}</span></th></tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+        <TableContainer>
+          <Table className="min-w-[620px]">
+            <TableHeader>
+              <TableRow><TableHead>{ti('colName')}</TableHead><TableHead>{ti('colCreated')}</TableHead><TableHead>{ti('colLastUsed')}</TableHead><TableHead>{ti('colStatus')}</TableHead><TableHead><span className="sr-only">{ti('colActions')}</span></TableHead></TableRow>
+            </TableHeader>
+            <TableBody>
               {tokens.data.map((tk) => (
-                <tr key={tk.id}>
-                  <td className={td}>
+                <TableRow key={tk.id}>
+                  <TableCell>
                     <div className="font-medium">{tk.name}</div>
                     {tk.createdBy && <div className="text-xs text-fg-subtle">{ti('byName', { name: tk.createdBy.name })}</div>}
-                  </td>
-                  <td className={`${td} whitespace-nowrap text-fg-muted`}>{fmtDate(tk.createdAt)}</td>
-                  <td className={`${td} whitespace-nowrap text-fg-muted`}>{tk.lastUsedAt ? fmtDateTime(tk.lastUsedAt) : ti('never')}</td>
-                  <td className={td}>{tk.revokedAt ? <Badge tone="negative">{ti('revokedBadge')}</Badge> : <Badge tone="positive">{ti('active')}</Badge>}</td>
-                  <td className={`${td} text-right`}>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-fg-muted">{fmtDate(tk.createdAt)}</TableCell>
+                  <TableCell className="whitespace-nowrap text-fg-muted">{tk.lastUsedAt ? fmtDateTime(tk.lastUsedAt) : ti('never')}</TableCell>
+                  <TableCell>{tk.revokedAt ? <StatusDot tone="negative" label={ti('revokedBadge')} /> : <StatusDot tone="positive" label={ti('active')} />}</TableCell>
+                  <TableCell className="text-right">
                     {!tk.revokedAt && (
                       <Button variant="ghost" size="sm" onClick={() => setRevoking(tk)}><Trash2 className="h-3.5 w-3.5" /> {ti('revoke')}</Button>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </Card>
+            </TableBody>
+          </Table>
+        </TableContainer>
       )}
 
       {creating && (
@@ -275,8 +270,8 @@ function ScimSettings({ baseUrl }: { baseUrl: string | undefined }) {
           <DialogContent title={ti('copyTokenTitle')} description={ti('copyTokenDescription')} className="w-[min(520px,calc(100vw-32px))]">
             <div className="flex flex-col gap-4">
               <div className="flex gap-2">
-                <Input readOnly value={created.token} aria-label={ti('scimTokenAria')} className="h-9 font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
-                <Button type="button" variant="outline" className="h-9 shrink-0" onClick={async () => { await copy(created.token, ti('tokenWhat'), ti); setCopied(true); }}>
+                <Input readOnly value={created.token} aria-label={ti('scimTokenAria')} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+                <Button type="button" variant="secondary" className="shrink-0" onClick={async () => { await copy(created.token, ti('tokenWhat'), ti); setCopied(true); }}>
                   {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {ti('copy')}
                 </Button>
               </div>
@@ -291,14 +286,14 @@ function ScimSettings({ baseUrl }: { baseUrl: string | undefined }) {
       {revoking && (
         <Dialog open onOpenChange={(o) => !o && setRevoking(null)}>
           <DialogContent title={ti('revokeTitle')} description={ti('revokeDescription', { name: revoking.name })} className="w-[min(440px,calc(100vw-32px))]">
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="ghost" onClick={() => setRevoking(null)}>{ti('cancel')}</Button>
               <Button variant="danger" loading={revoke.isPending} onClick={() => revoke.mutate(revoking.id)}>{ti('revoke')}</Button>
-            </div>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       )}
-    </section>
+    </SettingsSection>
   );
 }
 

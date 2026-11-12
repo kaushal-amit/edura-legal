@@ -170,15 +170,15 @@ export function DmsCard() {
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <HardDrive className="h-4 w-4 text-fg-muted" aria-hidden />
-            <h3 className="font-display text-lg leading-tight">{t('title')}</h3>
+            <h3 className="text-sm font-semibold">{t('title')}</h3>
           </div>
-          <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-fg-muted">
+          <p className="mt-1 max-w-2xl text-ui leading-relaxed text-fg-muted">
             {t('description')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {providers.data?.map((p) => (
-            <Button key={p.provider} size="sm" variant="outline" disabled={!p.configured} loading={connect.isPending && connect.variables === p.provider}
+            <Button key={p.provider} size="sm" variant="secondary" disabled={!p.configured} loading={connect.isPending && connect.variables === p.provider}
               title={p.configured ? undefined : t('notConfiguredServer')} onClick={() => connect.mutate(p.provider)}>
               <Plus className="h-4 w-4" /> {p.label}{!p.configured && ` ${t('notConfiguredSuffix')}`}
             </Button>
@@ -198,12 +198,12 @@ export function DmsCard() {
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-medium">{DMS_PROVIDER_LABELS[c.provider]}</span>
                   <span className="truncate text-fg-muted">{c.accountEmail}</span>
-                  <Badge tone={statusTone(c.status)}>{c.status}</Badge>
+                  <Badge variant="dot" tone={statusTone(c.status)}>{c.status}</Badge>
                 </div>
                 <p className="text-xs text-fg-muted">{c.mine ? t('yours') : t('connectedBy', { name: c.owner.name })} · {t('syncCount', { count: c.syncCount })}{c.error ? ` · ${c.error}` : ''}</p>
               </div>
               <div className="flex gap-2">
-                {c.mine && c.status !== 'active' && <Button size="sm" variant="outline" onClick={() => connect.mutate(c.provider)}>{t('reconnect')}</Button>}
+                {c.mine && c.status !== 'active' && <Button size="sm" variant="secondary" onClick={() => connect.mutate(c.provider)}>{t('reconnect')}</Button>}
                 <Button size="sm" variant="ghost" onClick={() => { if (confirm(t('disconnectConfirm'))) disconnect.mutate(c.id); }}><Unplug className="h-4 w-4" /> {t('disconnect')}</Button>
               </div>
             </li>
@@ -218,7 +218,7 @@ export function DmsCard() {
         </div>
         <LiveSyncNote live={live.data} />
         {syncs.isLoading && <Skeleton className="h-16 rounded-md" />}
-        {syncs.data?.length === 0 && <EmptyState icon={<FolderSync className="h-7 w-7" />} title={t('noSyncsTitle')} description={t('noSyncsDescription')} />}
+        {syncs.data?.length === 0 && <EmptyState compact icon={<FolderSync className="h-7 w-7" />} title={t('noSyncsTitle')} description={t('noSyncsDescription')} />}
         <ul className="flex flex-col gap-2">
           {syncs.data?.map((s) => (
             <li key={s.id} className="rounded-md border border-border px-3 py-2.5">
@@ -232,14 +232,14 @@ export function DmsCard() {
                   {s.error && <p className="mt-1 text-xs text-negative">{s.error}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={statusTone(s.status)}>{s.status}</Badge>
+                  <Badge variant="dot" tone={statusTone(s.status)}>{s.status}</Badge>
                   <LiveSyncBadge sync={s} live={live.data} />
                   {s.mine ? (
                     <Select aria-label={t('schedule')} value={s.schedule} onChange={(e) => setSchedule.mutate({ id: s.id, schedule: e.target.value as DmsSchedule })} className="h-7 w-auto text-xs">
                       {SCHEDULES.map((o) => <option key={o.value} value={o.value}>{t(`schedules.${o.value}`)}</option>)}
                     </Select>
                   ) : <span className="text-xs text-fg-muted">{s.schedule}</span>}
-                  <Button size="sm" variant="outline" onClick={() => runNow.mutate(s.id)} loading={runNow.isPending && runNow.variables === s.id}><RefreshCw className="h-3.5 w-3.5" /> {t('syncNow')}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => runNow.mutate(s.id)} loading={runNow.isPending && runNow.variables === s.id}><RefreshCw className="h-3.5 w-3.5" /> {t('syncNow')}</Button>
                   <Button size="icon" variant="ghost" aria-label={t('removeSync')} onClick={() => {
                     if (!confirm(t('stopConfirm'))) return;
                     removeSync.mutate({ id: s.id, removeFiles: confirm(t('deleteFilesConfirm')) });

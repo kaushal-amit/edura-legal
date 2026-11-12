@@ -83,11 +83,11 @@ export function MfaStep({ challenge, onDone, onRestart }: {
       <Field label={enrolling ? t('enrolCode') : t('mfaCode')} htmlFor="mfa-code" hint={enrolling ? undefined : t('recoveryHint')}>
         <CodeInput id="mfa-code" value={code} onChange={setCode} allowRecovery={!enrolling} autoFocus />
       </Field>
-      {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">{error}</p>}
+      {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-ui text-negative">{error}</p>}
       <Button type="submit" size="lg" loading={loading} disabled={code.trim().length < 6 || (enrolling && !enrol)} className="justify-center">
         {enrolling ? t('enrolConfirm') : t('verify')}
       </Button>
-      <button type="button" onClick={() => onRestart()} className="self-center rounded text-[13px] font-medium text-accent underline-offset-2 hover:underline">
+      <button type="button" onClick={() => onRestart()} className="self-center rounded text-ui font-medium text-accent underline-offset-2 hover:underline">
         {t('back')}
       </button>
     </form>

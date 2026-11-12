@@ -31,13 +31,14 @@ export function MobileTabBar() {
   const { tabs, more } = mobileNav(me.data.role);
 
   const tabClass = (active: boolean) => cn(
-    'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-[11px] font-medium transition-colors',
-    active ? 'text-accent' : 'text-fg-muted hover:text-fg',
+    'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors',
+    // Phase 9: ink for the active tab with a short top indicator; muted otherwise.
+    active ? 'text-fg before:absolute before:inset-x-1/4 before:top-0 before:h-0.5 before:rounded-b before:bg-fg' : 'text-fg-subtle hover:text-fg',
   );
 
   return (
     <>
-      <nav aria-label={t('main')} className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-surface/85 md:hidden">
+      <nav aria-label={t('main')} className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface-raised/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md supports-[backdrop-filter]:bg-surface-raised/80 md:hidden">
         <ul className="flex items-stretch px-1">
           {tabs.map((item) => {
             const Icon = ICONS[item.key];
@@ -45,7 +46,7 @@ export function MobileTabBar() {
             return (
               <li key={item.key} className="flex min-w-0 flex-1">
                 <Link href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
                   <span className="max-w-full truncate">{navLabel(item.key)}</span>
                 </Link>
               </li>
@@ -59,7 +60,7 @@ export function MobileTabBar() {
               onClick={() => setMoreOpen(true)}
               className={tabClass(more.some((m) => isMobileNavActive(m, pathname)))}
             >
-              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+              <MoreHorizontal className="h-[22px] w-[22px]" aria-hidden="true" />
               <span>{t('more')}</span>
             </button>
           </li>
@@ -79,7 +80,7 @@ export function MobileTabBar() {
                     onClick={() => setMoreOpen(false)}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium',
+                      'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium transition-colors',
                       active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
                     )}
                   >

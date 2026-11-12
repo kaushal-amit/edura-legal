@@ -6,7 +6,8 @@ import { Download } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { GRID_INSTRUCTIONS_MAX, type FileDTO, type GridDetailDTO, type GridExportDTO, type GridOverlayDTO, type GridRowDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, DialogFooter, Notice, Textarea, buttonVariants } from '@/components/ui';
+import { ExportMenu } from '@/components/files-p7/ExportMenu';
 import { api } from '@/lib/api';
 import { Check, Field, Select, errMsg } from '@/components/vault/shared';
 
@@ -28,10 +29,10 @@ export function InstructionsDialog({ gridId, initial, canEdit, open, onOpenChang
           <Textarea value={text} readOnly={!canEdit} maxLength={GRID_INSTRUCTIONS_MAX} onChange={(e) => setText(e.target.value)}
             placeholder={t('instructions.placeholder')} className="min-h-36" aria-label={t('instructions.title')} />
           <p className="text-xs text-fg-muted">{t('instructions.rerunHint')}</p>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
             {canEdit && <Button type="submit" loading={save.isPending}>{t('common.save')}</Button>}
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -71,10 +72,10 @@ export function GroupFilesDialog({ grid, row, overlay, open, onOpenChange, onSav
       <DialogContent title={t('group.title')} description={t('group.description', { name: row?.fileName ?? '' })} className="w-[min(560px,calc(100vw-32px))]">
         {grouped.length > 0 && (
           <div className="mb-3">
-            <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('group.inGroup')}</div>
+            <div className="eyebrow mb-2">{t('group.inGroup')}</div>
             <ul className="space-y-1">
               {grouped.map((g) => (
-                <li key={g.fileId} className="flex items-center justify-between rounded border border-border px-2 py-1 text-sm">
+                <li key={g.fileId} className="flex items-center justify-between gap-2 rounded-md border border-border bg-surface-raised py-1 pl-3 pr-1 text-ui">
                   <span className="truncate">{g.fileName}</span>
                   <Button variant="ghost" size="sm" loading={remove.isPending && remove.variables === g.fileId} onClick={() => remove.mutate(g.fileId)}>{t('group.remove')}</Button>
                 </li>
@@ -82,31 +83,31 @@ export function GroupFilesDialog({ grid, row, overlay, open, onOpenChange, onSav
             </ul>
           </div>
         )}
-        <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('group.add')}</div>
-        <ul className="max-h-64 space-y-1 overflow-auto">
+        <div className="eyebrow mb-2">{t('group.add')}</div>
+        <ul className="max-h-64 overflow-auto rounded-md border border-border p-1">
           {candidates.map((f) => (
             <li key={f.id}>
-              <label className="flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-surface-2">
+              <label className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1 text-ui transition-colors hover:bg-surface-2">
                 <Check checked={picked.includes(f.id)} onChange={() => setPicked((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]))} />
                 <span className="truncate">{f.name}</span>
-                {grid.rows.some((r) => r.fileId === f.id) && <span className="ml-auto shrink-0 text-[11px] text-fg-subtle">{t('group.ownRow')}</span>}
+                {grid.rows.some((r) => r.fileId === f.id) && <span className="ml-auto shrink-0 text-2xs text-fg-subtle">{t('group.ownRow')}</span>}
               </label>
             </li>
           ))}
-          {!candidates.length && <li className="text-xs text-fg-subtle">{t('group.none')}</li>}
+          {!candidates.length && <li className="px-2 py-3 text-center text-xs text-fg-subtle">{t('group.none')}</li>}
         </ul>
         <p className="mt-2 text-xs text-fg-muted">{t('group.hint')}</p>
-        <div className="mt-3 flex justify-end gap-2">
+        <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.close')}</Button>
           <Button disabled={!picked.length} loading={add.isPending} onClick={() => add.mutate()}>{t('group.submit', { n: picked.length })}</Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-export function ExportDialog({ grid, cellLimit, open, onOpenChange }: {
-  grid: GridDetailDTO; cellLimit: number; open: boolean; onOpenChange: (o: boolean) => void;
+export function ExportDialog({ grid, projectId, cellLimit, open, onOpenChange }: {
+  grid: GridDetailDTO; projectId?: string; cellLimit: number; open: boolean; onOpenChange: (o: boolean) => void;
 }) {
   const t = useTranslations('gridP7');
   const [format, setFormat] = useState<'csv' | 'xlsx'>('xlsx');
@@ -126,22 +127,26 @@ export function ExportDialog({ grid, cellLimit, open, onOpenChange }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('export.title')} description={t('export.description')} className="w-[min(460px,calc(100vw-32px))]">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <Field label={t('export.format')}>
             <Select value={format} onChange={(e) => setFormat(e.target.value as 'csv' | 'xlsx')}>
               <option value="xlsx">Excel (.xlsx)</option>
               <option value="csv">CSV (.csv)</option>
             </Select>
           </Field>
-          <label className="flex items-start gap-2 text-sm">
-            <Check checked={snippets} onChange={(e) => setSnippets(e.target.checked)} />
-            <span>{t('export.snippets')}<span className="block text-xs text-fg-muted">{t('export.snippetsHint')}</span></span>
+          <label className="flex cursor-pointer items-start gap-2.5 text-ui">
+            <Check checked={snippets} onChange={(e) => setSnippets(e.target.checked)} className="mt-0.5" />
+            <span className="text-fg">{t('export.snippets')}<span className="mt-0.5 block text-xs text-fg-muted">{t('export.snippetsHint')}</span></span>
           </label>
-          {background && <p className="rounded bg-surface-2 px-3 py-2 text-xs text-fg-muted">{t('export.background', { n: cells })}</p>}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={start.isPending}><Download className="h-3.5 w-3.5" />{background ? t('export.prepare') : t('export.download')}</Button>
-          </div>
+          {background && <Notice tone="neutral">{t('export.background', { n: cells })}</Notice>}
+          <DialogFooter className="justify-between">
+            {/* Other formats (Word, PowerPoint, PDF): the shared "Export as…" menu. */}
+            <ExportMenu source={{ kind: 'grid', gridId: grid.id }} projectId={projectId} className="-ml-2" />
+            <div className="ml-auto flex items-center gap-2">
+              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
+              <Button type="submit" loading={start.isPending}><Download className="h-4 w-4" />{background ? t('export.prepare') : t('export.download')}</Button>
+            </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -155,15 +160,22 @@ export function ExportReadyBanner({ gridId, exportId, onDismiss }: { gridId: str
   const e = list.data?.find((x) => x.id === exportId);
   if (!list.data) return null;
   return (
-    <div role="status" className="mx-6 mb-2 flex items-center gap-3 rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2 text-sm">
-      {!e ? <span className="text-fg-muted">{t('export.expired')}</span>
-        : e.status === 'ready' ? <>
-          <span>{t('export.ready', { name: e.fileName })}</span>
-          <a className="font-medium text-accent hover:underline" href={api.url(`/grids/${gridId}/exports/${e.id}/download`)}>{t('export.download')}</a>
-        </>
-          : e.status === 'failed' ? <span className="text-negative">{e.error ?? t('export.failed')}</span>
-            : <span className="text-fg-muted">{t('export.pending')}</span>}
-      <button type="button" className="ml-auto text-xs text-fg-muted hover:text-fg" onClick={onDismiss}>{t('common.close')}</button>
-    </div>
+    <Notice
+      tone={e?.status === 'failed' ? 'critical' : e?.status === 'ready' ? 'success' : 'neutral'}
+      className="mx-4 mb-2 sm:mx-8"
+      onDismiss={onDismiss}
+      action={e?.status === 'ready' && (
+        <a className={buttonVariants({ variant: 'secondary', size: 'sm' })} href={api.url(`/grids/${gridId}/exports/${e.id}/download`)}>
+          <Download className="h-4 w-4" />{t('export.download')}
+        </a>
+      )}
+    >
+      <span className="text-fg">
+        {!e ? t('export.expired')
+          : e.status === 'ready' ? t('export.ready', { name: e.fileName })
+            : e.status === 'failed' ? (e.error ?? t('export.failed'))
+              : t('export.pending')}
+      </span>
+    </Notice>
   );
 }

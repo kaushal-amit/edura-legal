@@ -17,8 +17,8 @@ export function ColumnContextFields({ projectId, columns, selfId, value, onChang
   const others = columns.filter((c) => c.id !== selfId);
   const ready = (filesQ.data ?? []).filter((f) => f.status === 'ready');
   return (
-    <div className="space-y-3 rounded-[var(--radius)] border border-border bg-surface-2 p-3">
-      <div className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('context.title')}</div>
+    <div className="space-y-3 rounded-md border border-border bg-surface-2 p-3">
+      <div className="eyebrow">{t('context.title')}</div>
       {others.length > 0 && (
         <Field label={t('context.dependsOn')} hint={t('context.dependsOnHint')}>
           <div className="flex max-h-32 flex-wrap gap-x-4 gap-y-1.5 overflow-auto">

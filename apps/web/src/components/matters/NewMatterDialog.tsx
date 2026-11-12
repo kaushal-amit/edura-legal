@@ -20,18 +20,18 @@ export function PlanPreview({ definition, className }: { definition: MatterTempl
     <ol className={cn('space-y-3', className)}>
       {definition.phases.map((p, i) => (
         <li key={p.id ?? i}>
-          <div className="text-[12px] font-medium uppercase tracking-wide text-fg-subtle">{i + 1}. {p.title}</div>
+          <div className="eyebrow ">{i + 1}. {p.title}</div>
           <ul className="mt-1 space-y-1">
             {p.tasks.map((t, j) => (
-              <li key={t.id ?? j} className="flex items-start gap-2 text-[13px]">
+              <li key={t.id ?? j} className="flex items-start gap-2 text-ui">
                 {t.assigneeType === 'agent' ? <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" /> : <Square className="mt-0.5 h-3.5 w-3.5 shrink-0 text-fg-subtle" />}
                 <span className="min-w-0 flex-1">
                   {t.title}
-                  {t.workflowName && <span className="ml-1.5 text-[11px] text-accent">· {t.workflowName}</span>}
-                  {t.assigneeType === 'client' && <span className="ml-1.5 text-[11px] text-caution">· {tn('clientTag')}</span>}
-                  {t.reviewGate && <span className="ml-1.5 text-[11px] text-fg-subtle">· {tn('reviewTag')}</span>}
+                  {t.workflowName && <span className="ml-1.5 text-2xs text-accent">· {t.workflowName}</span>}
+                  {t.assigneeType === 'client' && <span className="ml-1.5 text-2xs text-caution">· {tn('clientTag')}</span>}
+                  {t.reviewGate && <span className="ml-1.5 text-2xs text-fg-subtle">· {tn('reviewTag')}</span>}
                 </span>
-                {t.dueOffsetDays !== undefined && <span className="shrink-0 text-[11px] text-fg-subtle">{tn('dayN', { day: t.dueOffsetDays })}</span>}
+                {t.dueOffsetDays !== undefined && <span className="shrink-0 text-2xs text-fg-subtle">{tn('dayN', { day: t.dueOffsetDays })}</span>}
               </li>
             ))}
           </ul>
@@ -105,7 +105,7 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
       aria-checked={source === id}
       onClick={() => setSource(id)}
       className={cn(
-        'flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius)] border px-3 py-2 text-[13px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]',
+        'flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-ui font-medium transition-colors ',
         source === id ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:bg-surface-2',
       )}
     >
@@ -149,23 +149,23 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
                     aria-checked={templateId === t.id}
                     onClick={() => setTemplateId(t.id)}
                     className={cn(
-                      'rounded-lg border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]',
+                      'rounded-lg border p-3 text-left transition-colors ',
                       templateId === t.id ? 'border-accent bg-accent-soft/50' : 'border-border hover:border-border-strong',
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[13px]">{t.name}</span>
+                      <span className="font-medium text-ui">{t.name}</span>
                       <Badge tone={t.system ? 'neutral' : 'accent'}>{t.system ? t.practiceArea : tn('workspace')}</Badge>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[12px] text-fg-muted">{t.description}</p>
-                    <p className="mt-1.5 text-[11px] text-fg-subtle">{tn('templateCounts', { phases: t.phaseCount, tasks: t.taskCount, agents: t.agentTaskCount })}</p>
+                    <p className="mt-1 line-clamp-2 text-xs text-fg-muted">{t.description}</p>
+                    <p className="mt-1.5 text-2xs text-fg-subtle">{tn('templateCounts', { phases: t.phaseCount, tasks: t.taskCount, agents: t.agentTaskCount })}</p>
                   </button>
                 ))}
             </div>
           )}
           {source === 'template' && selected && (
             <details className="rounded-lg border border-border bg-surface-2/50 px-3 py-2">
-              <summary className="cursor-pointer text-[12px] font-medium text-fg-muted">{tn('preview', { name: selected.name })}</summary>
+              <summary className="cursor-pointer text-xs font-medium text-fg-muted">{tn('preview', { name: selected.name })}</summary>
               <PlanPreview definition={selected.definition} className="mt-2" />
             </details>
           )}
@@ -189,7 +189,7 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
               {plan && (
                 <div className="max-h-[260px] overflow-auto rounded-lg border border-border bg-surface-2/50 p-3">
                   <div className="mb-2 flex items-center gap-2"><Badge tone="accent">{plan.practiceArea}</Badge></div>
-                  {plan.summary && <p className="mb-3 text-[12px] text-fg-muted">{plan.summary}</p>}
+                  {plan.summary && <p className="mb-3 text-xs text-fg-muted">{plan.summary}</p>}
                   <PlanPreview definition={plan} />
                 </div>
               )}

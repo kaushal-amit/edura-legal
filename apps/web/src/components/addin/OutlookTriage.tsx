@@ -67,7 +67,7 @@ export function TriageSection() {
       <SectionTitle action={<Button size="sm" variant={result ? 'ghost' : 'secondary'} onClick={() => void run()} loading={busy} disabled={!connectionId}><Inbox className="h-3.5 w-3.5" />{result ? t('again') : t('run')}</Button>}>
         {t('title')}
       </SectionTitle>
-      <p className="mb-2 text-[12px] text-fg-muted">{t('description')}</p>
+      <p className="mb-2 text-xs text-fg-muted">{t('description')}</p>
       {!connections.isLoading && active.length === 0 && <Notice>{t('noMailbox')}</Notice>}
       {active.length > 1 && (
         <Select value={connectionId} onChange={(e) => setConnectionId(e.target.value)} aria-label={t('mailbox')} className="mb-2 h-8 text-xs">
@@ -78,12 +78,12 @@ export function TriageSection() {
       {error && <Notice tone="error">{error}</Notice>}
       {result && !busy && (
         <div className="flex flex-col gap-2">
-          <p className="text-[11.5px] text-fg-subtle">{result.items.length ? t('scanned', { count: result.scanned }) : t('nothing')}</p>
+          <p className="text-2xs text-fg-subtle">{result.items.length ? t('scanned', { count: result.scanned }) : t('nothing')}</p>
           <ul className="flex flex-col gap-2">
             {result.items.map((i) => (
-              <li key={i.id} className="rounded-lg border border-border bg-surface p-2.5 text-[12.5px]">
+              <li key={i.id} className="rounded-lg border border-border bg-surface p-2.5 text-xs">
                 <p className="truncate font-medium">{i.subject || '(no subject)'}</p>
-                <p className="truncate text-[11.5px] text-fg-subtle">{i.from}</p>
+                <p className="truncate text-2xs text-fg-subtle">{i.from}</p>
                 {i.status === 'applied' ? (
                   <p className="mt-1.5 text-positive">
                     {t('applied', { name: i.suggestion.name ?? '' })}{' '}
@@ -96,9 +96,9 @@ export function TriageSection() {
                     <p className="flex flex-wrap items-center gap-1.5">
                       <Sparkles className="h-3.5 w-3.5 text-accent" />
                       {i.suggestion.kind === 'none' ? <span className="text-fg-muted">{t('noMatch')}</span> : <span>{t('suggestionFor', { name: i.suggestion.name ?? '' })}</span>}
-                      {i.suggestion.kind !== 'none' && <Badge tone={CONFIDENCE_TONE[i.confidence]}>{t(`confidence.${i.confidence}`)}</Badge>}
+                      {i.suggestion.kind !== 'none' && <Badge variant="dot" tone={CONFIDENCE_TONE[i.confidence]}>{t(`confidence.${i.confidence}`)}</Badge>}
                     </p>
-                    {i.reason && <p className="text-[11.5px] text-fg-subtle">{i.reason}</p>}
+                    {i.reason && <p className="text-2xs text-fg-subtle">{i.reason}</p>}
                     {i.suggestion.kind === 'none' && (
                       <Select value={override[i.id] ?? ''} onChange={(e) => setOverride((o) => ({ ...o, [i.id]: e.target.value }))} aria-label={t('chooseProject')} className="h-8 text-xs">
                         <option value="">{t('chooseProject')}</option>
@@ -133,7 +133,7 @@ export function ProjectSuggestion({ email, onUse }: { email: AddinEmailInput; on
   }, [email]);
   if (!hit) return null;
   return (
-    <p className="flex items-center gap-1.5 rounded-md bg-accent-soft px-2 py-1.5 text-[12px]">
+    <p className="flex items-center gap-1.5 rounded-md bg-accent-soft px-2 py-1.5 text-xs">
       <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" />
       <span className="min-w-0 flex-1">{t('suggested', { name: hit.name })}</span>
       <button type="button" className="shrink-0 font-medium text-accent hover:underline" onClick={() => onUse(hit.projectId)}>{t('use')}</button>

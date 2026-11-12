@@ -5,7 +5,7 @@ import { AlertTriangle, Check, Pencil, RotateCcw, RotateCw, X } from 'lucide-rea
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { BenchmarkDTO, Citation, ContractFindingDTO } from '@edura/shared';
-import { Badge, Button, Spinner, Textarea } from '@/components/ui';
+import { Badge, Button, Notice, Spinner, Textarea } from '@/components/ui';
 import { Markdown } from '@/components/assist/Markdown';
 import { CitationList } from '@/components/grid/CellPanel';
 import { CommentThread } from '@/components/comments/CommentThread';
@@ -17,8 +17,8 @@ import { errText, LabelChip, SeverityTag } from './shared';
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <section>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{title}</h3>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="eyebrow">{title}</h3>
         {aside}
       </div>
       {children}
@@ -54,41 +54,41 @@ export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, o
   const hasRedline = !!finding.suggestedRedline?.trim();
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-7">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-xl leading-tight">{finding.ruleTitle}</h2>
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <h2 className="font-display text-2xl text-fg">{finding.ruleTitle}</h2>
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <LabelChip label={busy ? null : finding.label} />
             <SeverityTag severity={finding.severity} />
-            {finding.status === 'accepted' && <Badge tone="positive"><Check className="h-3 w-3" />{t('redlineAccepted')}</Badge>}
-            {finding.status === 'rejected' && <Badge><X className="h-3 w-3" />{t('redlineRejected')}</Badge>}
-            {finding.originalRedline && <Badge tone="accent">{t('edited')}</Badge>}
+            {finding.status === 'accepted' && <Badge tone="positive"><Check />{t('redlineAccepted')}</Badge>}
+            {finding.status === 'rejected' && <Badge><X />{t('redlineRejected')}</Badge>}
+            {finding.originalRedline && <Badge variant="outline">{t('edited')}</Badge>}
           </div>
         </div>
         {canEdit && !busy && (
-          <Button variant="ghost" size="sm" onClick={() => onRerun(finding.id)}><RotateCw className="h-3.5 w-3.5" />{t('rerun')}</Button>
+          <Button variant="ghost" size="sm" className="shrink-0" onClick={() => onRerun(finding.id)}><RotateCw className="h-3.5 w-3.5" />{t('rerun')}</Button>
         )}
       </div>
 
       {busy ? (
-        <div className="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-3 text-sm text-fg-muted">
+        <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-raised px-4 py-3 text-ui text-fg-muted">
           <Spinner />{finding.status === 'running' ? t('reviewing') : t('queued')}
         </div>
       ) : finding.status === 'error' ? (
-        <div role="alert" className="rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-sm text-negative">{finding.error || t('couldNotReview')}</div>
+        <Notice tone="critical">{finding.error || t('couldNotReview')}</Notice>
       ) : (
         <>
           <Section title={t('clauseInContract')} aside={finding.clauseText && !finding.clauseExact
-            ? <span className="flex items-center gap-1 text-[11px] text-caution"><AlertTriangle className="h-3 w-3" />{t('notMatched')}</span> : null}>
+            ? <span className="flex items-center gap-1 text-xs text-caution"><AlertTriangle className="h-3.5 w-3.5" />{t('notMatched')}</span> : null}>
             {finding.clauseText
-              ? <blockquote className="whitespace-pre-wrap rounded-[var(--radius)] border-l-2 border-accent bg-surface-2 px-3 py-2.5 font-serif text-[13.5px] leading-relaxed">{finding.clauseText}</blockquote>
-              : <p className="text-sm text-fg-muted">{t('noTopic')}</p>}
+              ? <blockquote className="whitespace-pre-wrap rounded-r-md border-l-2 border-accent bg-surface py-3 pl-5 pr-4 font-serif text-[15px] leading-7 text-fg shadow-card">{finding.clauseText}</blockquote>
+              : <p className="rounded-md border border-dashed border-border-strong px-4 py-3 text-ui text-fg-muted">{t('noTopic')}</p>}
           </Section>
 
           {finding.explanation && (
             <Section title={t('assessment')}>
-              <Markdown content={finding.explanation} citations={finding.citations} onCite={(c) => onCite(c, finding.citations)} className="text-[13px]" />
+              <Markdown content={finding.explanation} citations={finding.citations} onCite={(c) => onCite(c, finding.citations)} className="!text-sm !leading-relaxed [&_p:first-child]:!mt-0" />
             </Section>
           )}
 
@@ -102,7 +102,7 @@ export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, o
             <Section title={finding.clauseText ? t('suggestedRedline') : t('suggestedNewClause')}>
               {editing ? (
                 <div className="space-y-2">
-                  <Textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} className="min-h-36 font-serif text-[13px]" aria-label={t('editRedlineAria')} />
+                  <Textarea autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} className="min-h-36 font-serif text-sm leading-relaxed" aria-label={t('editRedlineAria')} />
                   <div className="flex justify-end gap-2">
                     <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft(finding.suggestedRedline ?? ''); }}>{tc('cancel')}</Button>
                     <Button size="sm" disabled={!draft.trim()} loading={decide.isPending} onClick={() => decide.mutate({ status: 'accepted', suggestedRedline: draft })}>{t('saveAndAccept')}</Button>
@@ -112,23 +112,23 @@ export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, o
                 <RedlineDiff original={finding.clauseText} revised={finding.suggestedRedline!} />
               )}
               {canEdit && !editing && (
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   {decided ? (
                     <Button variant="secondary" size="sm" loading={decide.isPending} onClick={() => decide.mutate({ status: 'done' })}><RotateCcw className="h-3.5 w-3.5" />{t('undoDecision')}</Button>
                   ) : (
                     <>
-                      <Button size="sm" loading={decide.isPending && decide.variables?.status === 'accepted'} onClick={() => decide.mutate({ status: 'accepted' })}><Check className="h-3.5 w-3.5" />{t('accept')}</Button>
-                      <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{t('edit')}</Button>
-                      <Button variant="secondary" size="sm" loading={decide.isPending && decide.variables?.status === 'rejected'} onClick={() => decide.mutate({ status: 'rejected' })}><X className="h-3.5 w-3.5" />{t('reject')}</Button>
+                      <Button variant="secondary" size="sm" loading={decide.isPending && decide.variables?.status === 'accepted'} onClick={() => decide.mutate({ status: 'accepted' })}><Check className="h-3.5 w-3.5" />{t('accept')}</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{t('edit')}</Button>
+                      <Button variant="ghost" size="sm" loading={decide.isPending && decide.variables?.status === 'rejected'} onClick={() => decide.mutate({ status: 'rejected' })}><X className="h-3.5 w-3.5" />{t('reject')}</Button>
                     </>
                   )}
                   {finding.status === 'accepted' && <Button variant="ghost" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{t('edit')}</Button>}
                 </div>
               )}
               {finding.originalRedline && (
-                <details className="mt-2 text-xs text-fg-muted">
-                  <summary className="cursor-pointer">{t('originalSuggestion')}</summary>
-                  <p className="mt-1 whitespace-pre-wrap">{finding.originalRedline}</p>
+                <details className="mt-3 text-xs text-fg-muted">
+                  <summary className="cursor-pointer hover:text-fg">{t('originalSuggestion')}</summary>
+                  <p className="mt-2 whitespace-pre-wrap border-l-2 border-border-strong pl-3 font-serif text-ui leading-relaxed">{finding.originalRedline}</p>
                 </details>
               )}
             </Section>

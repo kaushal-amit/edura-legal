@@ -44,20 +44,20 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
   const canSubmit = !disabled && question.trim().length >= 3 && usable > 0 && !create.isPending;
 
   return (
-    <Card className="space-y-4 p-4 sm:p-5">
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (canSubmit) create.mutate(); }}>
+    <Card className="p-5 sm:p-6">
+      <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (canSubmit) create.mutate(); }}>
         <Field label={t('question')} htmlFor="research-question">
           <Textarea id="research-question" value={question} onChange={(e) => setQuestion(e.target.value.slice(0, 4000))} rows={4} disabled={disabled}
             placeholder={t('questionPlaceholder')} />
         </Field>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-fg-muted">{t('jurisdictions')}</legend>
+          <legend className="eyebrow mb-1">{t('jurisdictions')}</legend>
           <div className="flex flex-wrap gap-2">
             {RESEARCH_JURISDICTIONS.map((j) => (
               <button key={j} type="button" aria-pressed={jurisdictions.includes(j)} disabled={disabled} onClick={() => setJurisdictions((l) => toggle(l, j))}
-                className={cn('rounded-full border px-3 py-1 text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]',
-                  jurisdictions.includes(j) ? 'border-accent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:bg-surface-2')}>
+                className={cn('h-7 rounded-full border px-3 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50',
+                  jurisdictions.includes(j) ? 'border-accent bg-accent-soft text-accent' : 'border-border-strong bg-surface text-fg-muted hover:bg-surface-2 hover:text-fg')}>
                 {j}
               </button>
             ))}
@@ -65,18 +65,18 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
         </fieldset>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-fg-muted">{t('sources')}</legend>
+          <legend className="eyebrow mb-1">{t('sources')}</legend>
           {config.isLoading ? <Skeleton className="h-20 w-full" /> : (
             <ul className="grid gap-2 sm:grid-cols-2">
               {(config.data?.sources ?? []).map((s) => {
                 const blocked = !s.enabled ? t('notEnabled') : !s.configured ? (s.id === 'courtlistener' ? t('needsToken') : t('notConfigured')) : null;
                 const id = `src-${s.id}`;
                 return (
-                  <li key={s.id} className={cn('flex items-start gap-2 rounded-md border border-border p-2', blocked && 'opacity-60')}>
+                  <li key={s.id} className={cn('flex items-start gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5', blocked && 'bg-surface-raised')}>
                     <Checkbox id={id} checked={selected.includes(s.id) && !blocked} disabled={!!blocked || disabled} onCheckedChange={() => setSelected(toggle(selected, s.id))} className="mt-0.5" />
-                    <label htmlFor={id} className="min-w-0 text-sm">
+                    <label htmlFor={id} className={cn('min-w-0 text-ui', blocked && 'text-fg-muted')}>
                       <span className="font-medium">{s.name}</span> <span className="text-xs text-fg-subtle">{s.jurisdiction}</span>
-                      {blocked && <span className="block text-xs text-fg-muted">{blocked}</span>}
+                      {blocked && <span className="block text-xs text-fg-subtle">{blocked}</span>}
                       {!blocked && s.reachable === false && (
                         <span className="block text-xs text-caution" role="note">{t('unavailable', { issue: s.issue ?? t('noAnswer') })}</span>
                       )}
@@ -93,18 +93,18 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
         </fieldset>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-fg-muted">{t('vaultProjects', { max: MAX_PROJECTS })}</legend>
+          <legend className="eyebrow mb-1">{t('vaultProjects', { max: MAX_PROJECTS })}</legend>
           {projects.isLoading ? <Skeleton className="h-10 w-full" /> : !projects.data?.length ? (
             <p className="text-xs text-fg-subtle">{t('noProjects')}</p>
           ) : (
-            <ul className="max-h-40 space-y-1 overflow-auto rounded-md border border-border p-2">
+            <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-border bg-surface px-3 py-2.5">
               {projects.data.map((p) => {
                 const id = `proj-${p.id}`;
                 const on = projectIds.includes(p.id);
                 return (
                   <li key={p.id} className="flex items-center gap-2">
                     <Checkbox id={id} checked={on} disabled={disabled || (!on && projectIds.length >= MAX_PROJECTS)} onCheckedChange={() => setProjectIds((l) => toggle(l, p.id))} />
-                    <label htmlFor={id} className="truncate text-sm">{p.name}</label>
+                    <label htmlFor={id} className="truncate text-ui">{p.name}</label>
                   </li>
                 );
               })}
@@ -112,7 +112,7 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
           )}
         </fieldset>
 
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 border-t border-border pt-5">
           <Field label={t('budget')} htmlFor="research-budget" hint={t('budgetHint', { def: config.data?.defaultBudget.maxSearches ?? 12, max: config.data?.maxBudget.maxSearches ?? 40 })} className="w-44">
             <Input id="research-budget" type="number" inputMode="numeric" min={1} max={config.data?.maxBudget.maxSearches ?? 40} value={maxSearches}
               onChange={(e) => setMaxSearches(e.target.value ? Math.max(1, Math.min(config.data?.maxBudget.maxSearches ?? 40, Number(e.target.value))) : '')}

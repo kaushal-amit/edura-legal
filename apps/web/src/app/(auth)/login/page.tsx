@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { isMfaChallenge, type LoginResultDTO, type LoginMfaChallengeDTO, type MeDTO, type SsoDiscoverDTO } from '@edura/shared';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Notice } from '@/components/ui';
 import { MfaStep } from '@/components/security-p8/MfaStep'; // Phase 8 — S
 
 /** Only same-origin paths are accepted as a post-login destination. */
@@ -101,13 +101,12 @@ export default function LoginPage() {
   const alerts = (
     <>
       {brand && brand.email === email.trim() && (
-        <div role="note" className="rounded-md border border-border bg-surface-2 px-3 py-2 text-[13px] text-fg">
-          {brand.name && <p className="mb-0.5 font-medium">{brand.name}</p>}
-          <p className="whitespace-pre-line">{brand.message}</p>
-        </div>
+        <Notice tone="neutral" role="note" title={brand.name ?? undefined}>
+          <span className="whitespace-pre-line">{brand.message}</span>
+        </Notice>
       )}
-      {notice && <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-[13px] text-fg">{notice}</p>}
-      {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">{error}</p>}
+      {notice && <Notice tone="info">{notice}</Notice>}
+      {error && <Notice tone="critical">{error}</Notice>}
     </>
   );
 
@@ -125,8 +124,8 @@ export default function LoginPage() {
     return (
       <form onSubmit={continueWithSso} className="flex flex-col gap-4" noValidate>
         <div className="mb-2">
-          <h1 className="font-display text-[28px]">Sign in with SSO</h1>
-          <p className="mt-1.5 text-sm text-fg-muted">Enter your work email and we’ll send you to your organisation’s identity provider.</p>
+          <h1 className="font-display text-3xl">Sign in with SSO</h1>
+          <p className="mt-2 text-sm leading-relaxed text-fg-muted">Enter your work email and we’ll send you to your organisation’s identity provider.</p>
         </div>
         {emailField}
         {alerts}
@@ -147,8 +146,8 @@ export default function LoginPage() {
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <div className="mb-2">
-        <h1 className="font-display text-[28px]">Sign in</h1>
-        <p className="mt-1.5 text-sm text-fg-muted">Welcome back. Enter your details to continue.</p>
+        <h1 className="font-display text-3xl">Sign in</h1>
+        <p className="mt-2 text-sm leading-relaxed text-fg-muted">Welcome back. Enter your details to continue.</p>
       </div>
       {emailField}
       <Field label="Password" htmlFor="password">

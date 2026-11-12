@@ -5,7 +5,7 @@ import { Check, Lightbulb, Sparkles, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { PlaybookRecommendationDTO } from '@edura/shared';
-import { Badge, Button, Card } from '@/components/ui';
+import { Badge, Button, Card, Notice } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errText } from './shared';
 
@@ -46,36 +46,35 @@ export function RecommendationsPanel({ playbookId, canEdit, dirty }: { playbookI
   if (q.isLoading || !open.length) return null;
 
   return (
-    <Card className="space-y-3 px-5 py-4" aria-labelledby="playbook-suggestions">
-      <div className="flex items-center gap-2">
-        <Lightbulb className="h-4 w-4 text-caution" aria-hidden />
-        <h2 id="playbook-suggestions" className="font-display text-lg">{t('title')}</h2>
-        <Badge tone="caution">{open.length}</Badge>
+    <Card aria-labelledby="playbook-suggestions">
+      <div className="flex items-start gap-3 border-b border-border px-4 py-3">
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-caution-soft text-caution"><Lightbulb className="h-4 w-4" aria-hidden /></span>
+        <div className="min-w-0 flex-1">
+          <h2 id="playbook-suggestions" className="flex items-center gap-2 text-sm font-semibold text-fg">{t('title')}<Badge tone="caution">{open.length}</Badge></h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-fg-muted">{t('intro')}</p>
+        </div>
       </div>
-      <p className="text-xs text-fg-muted">
-        {t('intro')}
-      </p>
-      {dirty && canEdit && <p className="rounded-[var(--radius)] bg-caution-soft px-3 py-1.5 text-xs text-caution">{t('saveFirst')}</p>}
-      <ul className="space-y-3">
+      {dirty && canEdit && <Notice tone="warning" className="mx-4 mt-3">{t('saveFirst')}</Notice>}
+      <ul className="divide-y divide-border">
         {open.map((r) => (
-          <li key={r.id} className="rounded-[var(--radius)] border border-border px-4 py-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">{r.ruleTitle}</span>
-              <Badge>{t(`kinds.${KIND_KEY[r.kind]}`)}</Badge>
-              <span className="inline-flex items-center gap-1 text-[11px] text-fg-subtle"><Sparkles className="h-3 w-3" aria-hidden />{t('aiAssessed')}</span>
+          <li key={r.id} className="px-4 py-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-sm font-medium text-fg">{r.ruleTitle}</span>
+              <Badge variant="outline">{t(`kinds.${KIND_KEY[r.kind]}`)}</Badge>
+              <span className="inline-flex items-center gap-1 text-2xs text-fg-subtle"><Sparkles className="h-3 w-3" aria-hidden />{t('aiAssessed')}</span>
             </div>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-fg-muted">{r.rationale}</p>
-            <div className="mt-2 grid gap-2 md:grid-cols-2">
-              <div className="rounded-[var(--radius)] bg-surface-2 px-3 py-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">{t('currentStandard')}</div>
-                <p className="mt-0.5 text-[13px]">{r.currentStandard || t('ruleGone')}</p>
+            <p className="mt-1.5 text-ui leading-relaxed text-fg-muted">{r.rationale}</p>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <div className="rounded-md border border-border bg-surface-sunken px-3 py-2.5">
+                <div className="eyebrow">{t('currentStandard')}</div>
+                <p className="mt-1 text-ui text-fg-muted">{r.currentStandard || t('ruleGone')}</p>
               </div>
-              <div className="rounded-[var(--radius)] bg-positive-soft px-3 py-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-positive">{t('proposed')}</div>
-                <p className="mt-0.5 text-[13px]">{r.proposal}</p>
+              <div className="rounded-md border border-positive/25 bg-positive-soft px-3 py-2.5">
+                <div className="eyebrow !text-positive">{t('proposed')}</div>
+                <p className="mt-1 text-ui text-fg">{r.proposal}</p>
               </div>
             </div>
-            <div className="mt-2 text-xs text-fg-muted">
+            <div className="mt-2.5 text-xs text-fg-muted">
               {t('basedOn', { count: r.evidence.count })}
               {r.evidence.examples.length > 0 && (
                 <>
@@ -89,11 +88,11 @@ export function RecommendationsPanel({ playbookId, canEdit, dirty }: { playbookI
             </div>
             {canEdit && r.canDecide && (
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button size="sm" disabled={dirty} loading={decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'accept'}
+                <Button size="sm" variant="secondary" disabled={dirty} loading={decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'accept'}
                   onClick={() => decide.mutate({ id: r.id, action: 'accept' })}>
                   <Check className="h-3.5 w-3.5" />{t('acceptUpdate')}
                 </Button>
-                <Button size="sm" variant="secondary" loading={decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'dismiss'}
+                <Button size="sm" variant="ghost" loading={decide.isPending && decide.variables?.id === r.id && decide.variables?.action === 'dismiss'}
                   onClick={() => decide.mutate({ id: r.id, action: 'dismiss' })}>
                   <X className="h-3.5 w-3.5" />{t('dismiss')}
                 </Button>

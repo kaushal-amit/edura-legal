@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Check, ExternalLink, MailPlus, ShieldOff, Undo2, UserMinus, X } from 'lucide-react';
 import type { SpaceDetailDTO, SpaceMemberRole, SpaceResourceDTO } from '@edura/shared';
-import { Badge, Button, Card, EmptyState, Input, Select, Skeleton, Tooltip } from '@/components/ui';
+import { Avatar, Badge, Button, Card, EmptyState, Input, Select, Skeleton, SkeletonRows, StatusDot, Tooltip } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useSpaceAction, useSpaceActivity } from './api';
 import { RESOURCE_ICONS } from './ShareResourceDialog';
@@ -13,11 +13,11 @@ const fmt = (iso: string) => new Date(iso).toLocaleString(undefined, { month: 's
 
 function StatusBadge({ r }: { r: SpaceResourceDTO }) {
   const t = useTranslations('spaces.tabs');
-  if (r.status === 'approved') return <Badge tone="positive">{t('approved')}</Badge>;
-  if (r.status === 'rejected') return <Badge tone="negative">{t('rejected')}</Badge>;
-  if (r.status === 'revoked') return <Badge>{t('revoked')}</Badge>;
+  if (r.status === 'approved') return <StatusDot tone="positive" label={t('approved')} className="text-xs" />;
+  if (r.status === 'rejected') return <StatusDot tone="negative" label={t('rejected')} className="text-xs" />;
+  if (r.status === 'revoked') return <StatusDot tone="neutral" label={t('revoked')} className="text-xs" />;
   const waiting = !r.hostApprovedBy ? 'host' : r.needsGuestApproval && !r.guestApprovedBy ? 'guest' : null;
-  return <Badge tone="caution">{t('pending')}{waiting ? ` · ${t(waiting === 'host' ? 'hostApproval' : 'guestApproval')}` : ''}</Badge>;
+  return <StatusDot tone="caution" label={`${t('pending')}${waiting ? ` · ${t(waiting === 'host' ? 'hostApproval' : 'guestApproval')}` : ''}`} className="text-xs" />;
 }
 
 function ApprovalSteps({ r }: { r: SpaceResourceDTO }) {
@@ -29,7 +29,7 @@ function ApprovalSteps({ r }: { r: SpaceResourceDTO }) {
     </span>
   );
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px]">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-2xs">
       {step(t('host'), r.hostApprovedBy)}
       {step(t('guest'), r.guestApprovedBy, r.needsGuestApproval)}
     </div>
@@ -56,7 +56,7 @@ export function ResourcesTab({ space, onShare }: { space: SpaceDetailDTO; onShar
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
-        <p className="text-[13px] text-fg-muted">{t('counts', { approved: space.resourceCount, pending: space.pendingCount })}</p>
+        <p className="text-ui text-fg-muted">{t('counts', { approved: space.resourceCount, pending: space.pendingCount })}</p>
         <Select value={filter} onChange={(e) => setFilter(e.target.value as 'active' | 'all')} aria-label={t('filterShared')} className="w-44">
           <option value="active">{t('pendingAndApproved')}</option>
           <option value="all">{t('allInclRevoked')}</option>
@@ -74,18 +74,18 @@ export function ResourcesTab({ space, onShare }: { space: SpaceDetailDTO; onShar
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {r.link ? (
-                    <Link href={r.link} className="truncate text-[14px] font-medium hover:underline">{r.title || t('untitled')}</Link>
+                    <Link href={r.link} className="truncate text-ui font-medium hover:underline">{r.title || t('untitled')}</Link>
                   ) : (
-                    <span className="truncate text-[14px] font-medium">{r.title || t('untitled')}</span>
+                    <span className="truncate text-ui font-medium">{r.title || t('untitled')}</span>
                   )}
-                  <span className="text-[11px] text-fg-subtle">{ts(`resourceType.${r.resourceType}`)} · {t(r.permission === 'edit' ? 'canEdit' : 'canView')}</span>
+                  <span className="text-2xs text-fg-subtle">{ts(`resourceType.${r.resourceType}`)} · {t(r.permission === 'edit' ? 'canEdit' : 'canView')}</span>
                   <StatusBadge r={r} />
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-fg-subtle">
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs text-fg-subtle">
                   <span>{t('sharedBy', { name: r.requestedBy?.name ?? t('unknown'), date: fmt(r.createdAt) })}</span>
                   {r.status === 'pending' && <ApprovalSteps r={r} />}
                 </div>
-                {r.note && <p className="mt-1 text-[12px] italic text-fg-muted">&ldquo;{r.note}&rdquo;</p>}
+                {r.note && <p className="mt-1 border-l-2 border-border-strong pl-2 text-xs italic text-fg-muted">&ldquo;{r.note}&rdquo;</p>}
               </div>
               <div className="flex items-center gap-1.5">
                 {r.canApproveAs && (
@@ -133,14 +133,12 @@ export function MembersTab({ space, meId }: { space: SpaceDetailDTO; meId: strin
 
   const row = (m: SpaceDetailDTO['members'][number]) => (
     <li key={m.userId} className="flex items-center gap-3 px-4 py-2.5">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
-        {m.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase()}
-      </span>
+      <Avatar name={m.name} size="md" />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[13px] font-medium">{m.name}{m.userId === meId && <span className="text-fg-subtle"> {t('you')}</span>}</div>
-        <div className="truncate text-[11px] text-fg-subtle">{m.email}</div>
+        <div className="truncate text-ui font-medium">{m.name}{m.userId === meId && <span className="text-fg-subtle"> {t('you')}</span>}</div>
+        <div className="truncate text-2xs text-fg-subtle">{m.email}</div>
       </div>
-      <Badge tone={m.role === 'guest' ? 'caution' : m.role === 'host' || m.role === 'space_admin' ? 'accent' : 'neutral'}>{t(`role.${m.role}`)}</Badge>
+      <Badge variant={m.role === 'guest' ? 'soft' : 'outline'} tone={m.role === 'guest' ? 'caution' : 'neutral'}>{t(`role.${m.role}`)}</Badge>
       {space.canManage && m.userId !== space.ownerId && (
         <Tooltip content={t('removeFromSpace')}>
           <button type="button" aria-label={t('removeMember', { name: m.name })} onClick={() => remove.mutate(m.userId)}
@@ -175,25 +173,25 @@ export function MembersTab({ space, meId }: { space: SpaceDetailDTO; meId: strin
         </Card>
       )}
       <section>
-        <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('firmCount', { count: internal.length })}</h3>
+        <h3 className="eyebrow mb-2 ">{t('firmCount', { count: internal.length })}</h3>
         <Card><ul className="divide-y divide-border">{internal.map(row)}</ul></Card>
       </section>
       <section>
-        <h3 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">
+        <h3 className="eyebrow mb-2 ">
           {t('guestsCount', { party: space.counterpartyName || t('external'), count: guests.length })}
         </h3>
         <Card>
           {guests.length === 0 && space.pendingGuests.length === 0 ? (
-            <p className="px-4 py-3 text-[13px] text-fg-muted">{t('noGuests')}</p>
+            <p className="px-4 py-3 text-ui text-fg-muted">{t('noGuests')}</p>
           ) : (
             <ul className="divide-y divide-border">
               {guests.map(row)}
               {space.pendingGuests.map((g) => (
                 <li key={g.email} className="flex items-center gap-3 px-4 py-2.5">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-border-strong text-[11px] text-fg-subtle">?</span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-dashed border-border-strong text-2xs text-fg-subtle">?</span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px]">{g.email}</div>
-                    <div className="text-[11px] text-fg-subtle">{t('invitedNotJoined', { date: fmt(g.invitedAt) })}</div>
+                    <div className="truncate text-ui">{g.email}</div>
+                    <div className="text-2xs text-fg-subtle">{t('invitedNotJoined', { date: fmt(g.invitedAt) })}</div>
                   </div>
                   <Badge>{t('pending')}</Badge>
                   <Button size="sm" variant="ghost" onClick={() => cancel.mutate(g.email)}>{t('withdraw')}</Button>
@@ -221,14 +219,14 @@ const ACTION_TEXT: Record<string, (m: Record<string, unknown>, t: Tr) => string>
 export function ActivityTab({ spaceId }: { spaceId: string }) {
   const t = useTranslations('spaces.tabs');
   const activity = useSpaceActivity(spaceId);
-  if (activity.isLoading) return <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-10" />)}</div>;
+  if (activity.isLoading) return <SkeletonRows rows={5} />;
   if (activity.isError || !activity.data?.length) return <EmptyState title={t('noActivity')} />;
   return (
     <Card className="max-w-3xl">
       <ol className="divide-y divide-border">
         {activity.data.map((e) => (
-          <li key={e.id} className="flex items-baseline gap-3 px-4 py-2.5 text-[13px]">
-            <span className="w-32 shrink-0 text-[11px] text-fg-subtle">{fmt(e.createdAt)}</span>
+          <li key={e.id} className="flex items-baseline gap-3 px-4 py-2.5 text-ui">
+            <span className="w-32 shrink-0 text-xs tabular-nums text-fg-subtle">{fmt(e.createdAt)}</span>
             <span>
               <span className="font-medium">{e.user?.name ?? t('system')}</span>{' '}
               <span className="text-fg-muted">{(ACTION_TEXT[e.action] ?? (() => e.action))(e.metadata, t)}</span>

@@ -32,20 +32,35 @@ export function useProjects(enabled = true) {
 
 export type Theme = 'light' | 'dark';
 
-/** Theme stored in localStorage `edura-theme` and applied to <html data-theme>. */
-export function useTheme(): { theme: Theme; setTheme: (t: Theme) => void; toggle: () => void } {
+/** Theme stored in localStorage `edura-theme` and applied to <html data-theme>. No stored value = follow the system. */
+export type ThemePreference = Theme | 'system';
+export function useTheme(): { theme: Theme; setTheme: (t: Theme) => void; toggle: () => void; preference: ThemePreference; setPreference: (p: ThemePreference) => void } {
   const [theme, setThemeState] = useState<Theme>('light');
+  const [preference, setPreferenceState] = useState<ThemePreference>('system');
   useEffect(() => {
     const current = document.documentElement.dataset.theme;
     setThemeState(current === 'dark' ? 'dark' : 'light');
+    try {
+      const stored = localStorage.getItem('edura-theme');
+      setPreferenceState(stored === 'light' || stored === 'dark' ? stored : 'system');
+    } catch { /* storage unavailable */ }
   }, []);
   const setTheme = useCallback((t: Theme) => {
     document.documentElement.dataset.theme = t;
     try { localStorage.setItem('edura-theme', t); } catch { /* storage unavailable */ }
     setThemeState(t);
+    setPreferenceState(t);
   }, []);
+  const setPreference = useCallback((p: ThemePreference) => {
+    if (p !== 'system') { setTheme(p); return; }
+    try { localStorage.removeItem('edura-theme'); } catch { /* storage unavailable */ }
+    const t: Theme = window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    setThemeState(t);
+    setPreferenceState('system');
+  }, [setTheme]);
   const toggle = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme]);
-  return { theme, setTheme, toggle };
+  return { theme, setTheme, toggle, preference, setPreference };
 }
 
 /** Boolean persisted in localStorage (UI conveniences such as the collapsed rail). */

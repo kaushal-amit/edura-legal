@@ -10,7 +10,7 @@ import { usePromptDraft } from '@/lib/assist';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import {
-  Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, Skeleton, Switch, Textarea, Tooltip,
+  Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Select, Input, PageHeader, Skeleton, Switch, Textarea, Tooltip,
 } from '@/components/ui';
 // Phase 8 — G (G15): unified Library (All view, kinds, practice areas, templates).
 import { useTranslations } from 'next-intl';
@@ -98,19 +98,21 @@ export default function LibraryPage() {
       <PageHeader
         title="Library"
         subtitle={tp8('subtitle')}
+        bordered={false}
         actions={canCreate && (
           <>
-            <Button variant="outline" onClick={() => setUploadingTemplate(true)}><FileText className="h-4 w-4" /> {tp8('templates.button')}</Button>
-            <Button variant="outline" onClick={() => setImporting(true)}><FileUp className="h-4 w-4" /> Import CSV</Button>
+            <Button variant="secondary" onClick={() => setUploadingTemplate(true)}><FileText className="h-4 w-4" /> {tp8('templates.button')}</Button>
+            <Button variant="secondary" onClick={() => setImporting(true)}><FileUp className="h-4 w-4" /> Import CSV</Button>
             <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New prompt</Button>
           </>
         )}
-      />
+      >
+        <LibraryTabs value={tab} onChange={setTab} counts={counts?.counts} />
+      </PageHeader>
 
       <div className="flex flex-col gap-3 px-4 pt-5 sm:px-8">
-        <LibraryTabs value={tab} onChange={setTab} counts={counts?.counts} />
         <PracticeAreaFilter value={practiceArea} onChange={setPracticeArea} areas={counts?.practiceAreas ?? []} />
-        <div className="relative max-w-md">
+        <div className="relative w-full max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search prompts" aria-label="Search prompts" className="pl-9 pr-8" />
           {search && (
@@ -128,8 +130,8 @@ export default function LibraryPage() {
                 aria-pressed={tag === t}
                 onClick={() => setTag(t)}
                 className={cn(
-                  'rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors',
-                  tag === t ? 'border-transparent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:border-border-strong hover:text-fg',
+                  'rounded-full border px-2.5 py-0.5 text-xs transition-colors',
+                  tag === t ? 'border-fg bg-fg text-bg' : 'border-border bg-surface text-fg-muted hover:border-border-strong hover:text-fg',
                 )}
               >
                 {t || 'All'}
@@ -152,14 +154,14 @@ export default function LibraryPage() {
           </div>
         )}
         {items.isError && (
-          <EmptyState title="The library could not be loaded" description={errorMessage(items.error)} action={<Button variant="outline" onClick={() => items.refetch()}>Retry</Button>} />
+          <ErrorState title="The library could not be loaded" description={errorMessage(items.error)} onRetry={() => items.refetch()} />
         )}
         {items.data && items.data.length === 0 && (
           filtered ? (
-            <EmptyState icon={<Search className="h-6 w-6" />} title="No prompts match" description="Try a different search or clear the tag filter." action={<Button variant="outline" onClick={() => { setSearch(''); setTag(''); }}>Clear filters</Button>} />
+            <EmptyState icon={<Search />} title="No prompts match" description="Try a different search or clear the tag filter." action={<Button variant="secondary" onClick={() => { setSearch(''); setTag(''); }}>Clear filters</Button>} />
           ) : (
             <EmptyState
-              icon={<BookMarked className="h-7 w-7" />}
+              icon={<BookMarked />}
               title="No saved prompts yet"
               description="Save the prompts that work well, then insert them from the Library button in any prompt box."
               action={canCreate && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New prompt</Button>}
@@ -170,22 +172,22 @@ export default function LibraryPage() {
           <ul className={cn('grid gap-3 md:grid-cols-2 xl:grid-cols-3', items.isPlaceholderData && 'opacity-60')}>
             {items.data.map((item) => (
               <li key={item.id}>
-                <Card className="group flex h-full flex-col transition-colors hover:border-border-strong">
+                <Card interactive className="group flex h-full flex-col">
                   <button type="button" onClick={() => setViewing(item)} className="flex flex-1 flex-col gap-1.5 rounded-t-lg p-4 text-left">
                     <span className="flex items-start justify-between gap-2">
                       <span className="line-clamp-2 text-sm font-medium leading-snug">{item.title}</span>
-                      {item.published ? <Badge tone="accent" className="shrink-0"><Globe2 className="h-3 w-3" /> Workspace</Badge> : <Badge className="shrink-0"><Lock className="h-3 w-3" /> Private</Badge>}
+                      {item.published ? <Badge className="shrink-0"><Globe2 className="h-3 w-3" /> Workspace</Badge> : <Badge className="shrink-0"><Lock className="h-3 w-3" /> Private</Badge>}
                     </span>
-                    <span className="line-clamp-3 text-[13px] leading-relaxed text-fg-muted">{item.body}</span>
+                    <span className="line-clamp-3 text-ui leading-relaxed text-fg-muted">{item.body}</span>
                     {item.tags.length > 0 && (
                       <span className="mt-1 flex flex-wrap gap-1">
-                        {item.tags.slice(0, 4).map((t) => <span key={t} className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-fg-muted">{t}</span>)}
-                        {item.tags.length > 4 && <span className="text-[11px] text-fg-subtle">+{item.tags.length - 4}</span>}
+                        {item.tags.slice(0, 4).map((t) => <span key={t} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-2xs text-fg-muted">{t}</span>)}
+                        {item.tags.length > 4 && <span className="text-2xs text-fg-subtle">+{item.tags.length - 4}</span>}
                       </span>
                     )}
                   </button>
                   <div className="flex items-center gap-1 border-t border-border px-3 py-2">
-                    <span className="min-w-0 flex-1 truncate text-[11px] text-fg-subtle">
+                    <span className="min-w-0 flex-1 truncate text-2xs text-fg-subtle">
                       {item.ownerId === me.data?.user.id ? 'You' : item.ownerName} · used {item.useCount} {item.useCount === 1 ? 'time' : 'times'}
                     </span>
                     {canCreate && (
@@ -217,16 +219,16 @@ export default function LibraryPage() {
       {viewing && (
         <Dialog open onOpenChange={(o) => !o && setViewing(null)}>
           <DialogContent title={viewing.title} description={`${viewing.published ? 'Published to the workspace' : 'Private'} · by ${viewing.ownerId === me.data?.user.id ? 'you' : viewing.ownerName}`} className="w-[min(680px,calc(100vw-32px))]">
-            <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-2 p-4 text-[13px] leading-relaxed">{viewing.body}</div>
+            <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-2 p-4 text-ui leading-relaxed">{viewing.body}</div>
             {viewing.tags.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1">{viewing.tags.map((t) => <Badge key={t}>{t}</Badge>)}</div>
             )}
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="outline" onClick={() => navigator.clipboard.writeText(viewing.body).then(() => toast.success('Copied'), () => toast.error('Could not copy to the clipboard'))}>
+            <DialogFooter className="mt-5">
+              <Button variant="secondary" onClick={() => navigator.clipboard.writeText(viewing.body).then(() => toast.success('Copied'), () => toast.error('Could not copy to the clipboard'))}>
                 <Copy className="h-4 w-4" /> Copy
               </Button>
               {canCreate && <Button onClick={() => sendToAssist(viewing)}><MessageSquarePlus className="h-4 w-4" /> Use in Assist</Button>}
-            </div>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -234,10 +236,10 @@ export default function LibraryPage() {
       {deleting && (
         <Dialog open onOpenChange={(o) => !o && setDeleting(null)}>
           <DialogContent title="Delete prompt?" description={`"${deleting.title}" will be removed${deleting.published ? ' for everyone in the workspace' : ''}. This cannot be undone.`} className="w-[min(440px,calc(100vw-32px))]">
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
               <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(deleting.id)}>Delete</Button>
-            </div>
+            </DialogFooter>
           </DialogContent>
         </Dialog>
       )}
@@ -284,10 +286,10 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
             <Textarea id="lib-body" rows={8} maxLength={20_000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write the instructions exactly as you would type them into Assist." />
           </Field>
           <Field label={tp8('itemKind')} htmlFor="lib-kind">
-            <select id="lib-kind" value={kind} onChange={(e) => setKind(e.target.value as 'prompt' | 'example')} className="h-9 rounded-md border border-border bg-surface px-2 text-sm">
+            <Select className="w-full" id="lib-kind" value={kind} onChange={(e) => setKind(e.target.value as 'prompt' | 'example')}>
               <option value="prompt">{tp8('kinds.prompt')}</option>
               <option value="example">{tp8('kinds.example')}</option>
-            </select>
+            </Select>
           </Field>
           <Field label={tp8('practiceArea')} htmlFor="lib-areas" hint={tp8('practiceAreasHint')}>
             <Input id="lib-areas" value={areaText} onChange={(e) => setAreaText(e.target.value)} list="lib-practice-areas" placeholder={PRACTICE_AREAS[1]} />
@@ -298,15 +300,15 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
           </Field>
           <label className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
             <span>
-              <span className="block text-[13px] font-medium">Publish to workspace</span>
+              <span className="block text-ui font-medium">Publish to workspace</span>
               <span className="block text-xs text-fg-subtle">Everyone in the workspace can find and use this prompt.</span>
             </span>
             <Switch checked={published} onCheckedChange={setPublished} aria-label="Publish to workspace" />
           </label>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
             <Button type="submit" loading={create.isPending} disabled={!valid}>Save prompt</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -353,13 +355,13 @@ function ImportCsvDialog({ onClose }: { onClose: () => void }) {
             className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-4 py-7 text-center transition-colors hover:bg-surface-2"
           >
             <FileUp className="h-5 w-5 text-fg-subtle" />
-            <span className="text-[13px] font-medium">{file ? file.name : 'Choose a CSV file'}</span>
+            <span className="text-ui font-medium">{file ? file.name : 'Choose a CSV file'}</span>
             <span className="text-xs text-fg-subtle">{file ? `${(file.size / 1024).toFixed(1)} KB · click to choose another` : 'Rows beyond 500 are not imported'}</span>
           </button>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
             <Button loading={upload.isPending} disabled={!file} onClick={() => upload.mutate()}>Import</Button>
-          </div>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>

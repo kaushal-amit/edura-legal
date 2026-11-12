@@ -1,5 +1,10 @@
 /* Phase 6 — collaborative editor surface. */
-.collab-doc { font-family: var(--font-serif); font-size: 1rem; line-height: 1.7; min-height: 60vh; }
+.collab-doc { font-family: var(--font-serif); font-size: 1.0625rem; line-height: 1.75; min-height: 60vh; color: var(--fg); font-variant-ligatures: common-ligatures; }
+.collab-doc p { margin: 0.75em 0; }
+.collab-doc h1, .collab-doc h2, .collab-doc h3 { font-family: var(--font-serif); font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; margin: 1.6em 0 0.5em; }
+.collab-doc h1 { font-size: 1.75rem; } .collab-doc h2 { font-size: 1.4rem; } .collab-doc h3 { font-size: 1.15rem; }
+.collab-doc li { margin: 0.3em 0; }
+.collab-doc ::selection { background: var(--accent-soft); }
 .collab-doc > :first-child { margin-top: 0; }
 .collab-doc:focus { outline: none; }
 .collab-doc mark { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
@@ -12,25 +17,25 @@
 }
 
 /* Suggestions */
-.collab-doc ins.sugg-ins { text-decoration: none; background: color-mix(in srgb, var(--positive, #059669) 16%, transparent); border-bottom: 2px solid var(--positive, #059669); }
-.collab-doc del.sugg-del { text-decoration: line-through; text-decoration-color: var(--negative, #dc2626); color: var(--fg-muted); background: color-mix(in srgb, var(--negative, #dc2626) 10%, transparent); }
+.collab-doc ins.sugg-ins { text-decoration: none; background: color-mix(in srgb, var(--positive) 16%, transparent); border-bottom: 2px solid var(--positive); }
+.collab-doc del.sugg-del { text-decoration: line-through; text-decoration-color: var(--negative); color: var(--fg-muted); background: color-mix(in srgb, var(--negative) 10%, transparent); }
 .collab-doc.hide-suggestions del.sugg-del { display: none; }
 .collab-doc.hide-suggestions ins.sugg-ins { background: none; border-bottom: 0; }
 
 /* Citations */
 .collab-doc sup.doc-cite { color: var(--accent); font-family: var(--font-sans); font-size: 0.7em; cursor: help; font-weight: 600; }
-.collab-doc sup.doc-cite[data-verification="unsupported"] { color: var(--negative, #dc2626); }
-.collab-doc sup.doc-cite[data-verification="partial"] { color: var(--caution, #d97706); }
+.collab-doc sup.doc-cite[data-verification="unsupported"] { color: var(--negative); }
+.collab-doc sup.doc-cite[data-verification="partial"] { color: var(--caution); }
 
 /* Comments */
-.collab-doc .doc-comment { background: color-mix(in srgb, #f59e0b 22%, transparent); border-bottom: 2px solid #f59e0b; cursor: pointer; }
-.collab-doc .doc-comment-active { background: color-mix(in srgb, #f59e0b 45%, transparent); }
+.collab-doc .doc-comment { background: color-mix(in srgb, var(--caution) 20%, transparent); border-bottom: 2px solid var(--caution); cursor: pointer; }
+.collab-doc .doc-comment-active { background: color-mix(in srgb, var(--caution) 42%, transparent); }
 .collab-doc .doc-comment-resolved { background: none; border-bottom: 1px dashed var(--border-strong); }
 
 /* Remote cursors (CollaborationCursor) */
 .collaboration-cursor__caret { position: relative; margin-left: -1px; margin-right: -1px; border-left: 1px solid; border-right: 1px solid; word-break: normal; pointer-events: none; }
 .collaboration-cursor__label {
   position: absolute; top: -1.4em; left: -1px; font-family: var(--font-sans); font-size: 11px; font-weight: 600; line-height: normal;
-  white-space: nowrap; color: #fff; padding: 0.1rem 0.3rem; border-radius: 3px 3px 3px 0; user-select: none; pointer-events: none;
+  white-space: nowrap; color: var(--primary-fg); padding: 0.1rem 0.3rem; border-radius: 3px 3px 3px 0; user-select: none; pointer-events: none;
 }
 .collab-doc .ProseMirror-yjs-selection { opacity: 0.35; }

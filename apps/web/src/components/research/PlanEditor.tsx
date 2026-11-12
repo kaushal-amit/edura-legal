@@ -6,7 +6,7 @@ import {
   RESEARCH_MAX_SEARCHES_PER_STEP, RESEARCH_MAX_STEPS,
   type ResearchBudget, type ResearchPlanEdit, type ResearchPlanStep, type ResearchSourceId,
 } from '@edura/shared';
-import { Badge, Button, Card, Input, Select } from '@/components/ui';
+import { Badge, Button, Card, Input, Select, StatusDot } from '@/components/ui';
 import { SEARCH_STATUS, SOURCE_LABEL } from './shared';
 
 interface DraftSearch { id?: string; source: ResearchSourceId; query: string }
@@ -34,19 +34,19 @@ export function PlanEditor({ plan, available, budget, busy, onSave, onApprove, o
   const out = (): ResearchPlanEdit => steps.map((s) => ({ ...s, question: s.question.trim(), searches: s.searches.map((x) => ({ ...x, query: x.query.trim() })) }));
 
   return (
-    <Card className="space-y-4 p-4 sm:p-5">
+    <Card className="space-y-5 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="font-display text-lg">{t('review')}</h2>
-          <p className="text-sm text-fg-muted">{t('reviewHint')}</p>
+          <h2 className="font-display text-xl leading-tight">{t('review')}</h2>
+          <p className="mt-1 text-ui text-fg-muted">{t('reviewHint')}</p>
         </div>
         <Badge tone={total > maxSearches ? 'negative' : 'neutral'}>{t('searchesUsed', { used: total, max: maxSearches })}</Badge>
       </div>
       <ol className="space-y-3">
         {steps.map((s, i) => (
-          <li key={s.id ?? `new-${i}`} className="rounded-md border border-border p-3">
+          <li key={s.id ?? `new-${i}`} className="rounded-lg border border-border bg-surface-raised p-3">
             <div className="flex items-start gap-2">
-              <span className="mt-2 w-5 shrink-0 text-xs font-semibold text-fg-subtle">{i + 1}.</span>
+              <span className="mt-1.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-3 text-2xs font-medium tabular-nums text-fg-muted">{i + 1}</span>
               <Input aria-label={t('subQuestionN', { n: i + 1 })} value={s.question} onChange={(e) => edit(i, (x) => ({ ...x, question: e.target.value.slice(0, 1000) }))} />
               <Button type="button" variant="ghost" size="icon" aria-label={t('removeSubQuestionN', { n: i + 1 })} disabled={steps.length <= 1} onClick={() => setSteps((l) => l.filter((_, j) => j !== i))}>
                 <Trash2 className="h-4 w-4" />
@@ -79,12 +79,12 @@ export function PlanEditor({ plan, available, budget, busy, onSave, onApprove, o
         <Button type="button" variant="ghost" size="sm" disabled={steps.length >= RESEARCH_MAX_STEPS} onClick={() => setSteps((l) => [...l, { question: '', searches: [] }])}>
           <Plus className="h-3.5 w-3.5" />{t('addSubQuestion')}
         </Button>
-        <label className="flex items-center gap-2 text-xs text-fg-muted">
+        <label className="flex items-center gap-2 text-ui text-fg-muted">
           {t('maxSearches')}
           <Input type="number" min={1} max={40} value={maxSearches} className="w-20" onChange={(e) => setMaxSearches(Math.max(1, Math.min(40, Number(e.target.value) || 1)))} />
         </label>
       </div>
-      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
         <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>{t('cancelRun')}</Button>
         <Button type="button" variant="secondary" onClick={() => onSave(out(), { maxSearches })} disabled={busy || !valid}>{t('savePlan')}</Button>
         <Button type="button" onClick={() => onApprove(out(), { maxSearches })} disabled={busy || !valid} loading={busy}>{t('approveRun')}</Button>
@@ -99,16 +99,19 @@ export function PlanProgress({ plan }: { plan: ResearchPlanStep[] }) {
   return (
     <ol className="space-y-3">
       {plan.map((s, i) => (
-        <li key={s.id} className="rounded-md border border-border bg-surface p-3">
-          <p className="text-sm font-medium"><span className="mr-1 text-fg-subtle">{i + 1}.</span>{s.question}</p>
-          <ul className="mt-2 space-y-1">
+        <li key={s.id} className="rounded-lg border border-border bg-surface p-4 shadow-card">
+          <p className="flex items-start gap-2.5 text-ui font-medium leading-snug">
+            <span className="mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-3 text-2xs font-medium tabular-nums text-fg-muted">{i + 1}</span>
+            <span className="min-w-0">{s.question}</span>
+          </p>
+          <ul className="mt-3 space-y-1.5 border-t border-border pt-3 sm:pl-7">
             {s.searches.map((q) => (
-              <li key={q.id} className="flex flex-wrap items-center gap-2 text-xs">
-                <Badge tone={SEARCH_STATUS[q.status].tone}>{t('searchStatus.' + q.status)}</Badge>
-                <span className="font-medium">{SOURCE_LABEL[q.source]}</span>
+              <li key={q.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <StatusDot tone={SEARCH_STATUS[q.status].tone} pulse={q.status === 'running'} label={t('searchStatus.' + q.status)} className="w-20 shrink-0 text-xs" />
+                <span className="font-medium text-fg">{SOURCE_LABEL[q.source]}</span>
                 <span className="min-w-0 truncate text-fg-muted">“{q.query}”</span>
-                {q.resultCount != null && <span className="text-fg-subtle">{t('results', { count: q.resultCount })}</span>}
-                {q.followUp && <Badge tone="accent">{t('followUp')}</Badge>}
+                {q.resultCount != null && <span className="tabular-nums text-fg-subtle">{t('results', { count: q.resultCount })}</span>}
+                {q.followUp && <Badge variant="outline">{t('followUp')}</Badge>}
                 {q.note && <span className="text-fg-subtle">— {q.note}</span>}
               </li>
             ))}

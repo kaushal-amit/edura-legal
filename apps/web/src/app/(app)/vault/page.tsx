@@ -6,11 +6,14 @@ import { useQuery } from '@tanstack/react-query';
 import { FolderClosed, Plus, Search, Trash2 } from 'lucide-react';
 import type { ProjectDTO } from '@edura/shared';
 import { useTranslations } from 'next-intl';
-import { Badge, Button, Card, EmptyState, Input, PageHeader } from '@/components/ui';
+import {
+  Badge, Button, EmptyState, ErrorState, Input, PageHeader, SkeletonRows, StatusDot,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, buttonVariants,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import { CreateProjectDialog } from '@/components/vault/CreateProjectDialog';
-import { ErrorNote, Skeleton, timeAgo } from '@/components/vault/shared';
+import { errMsg, timeAgo } from '@/components/vault/shared';
 
 export default function VaultPage() {
   const tr = useTranslations();
@@ -26,42 +29,58 @@ export default function VaultPage() {
   }, [projects.data, q]);
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex min-h-full flex-1 flex-col">
       <PageHeader
         title={tr('vault.title')}
         subtitle={tr('vault.subtitle')}
         actions={(
-          <div className="flex items-center gap-2">
-            <Link href="/vault/recycle"><Button variant="ghost"><Trash2 className="h-4 w-4" />{tr('vaultP7.recycleBin')}</Button></Link>
+          <>
+            <Link href="/vault/recycle" className={buttonVariants({ variant: 'ghost' })}><Trash2 className="h-4 w-4" />{tr('vaultP7.recycleBin')}</Link>
             <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('vault.newProject')}</Button>
-          </div>
+          </>
         )}
       />
-      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
+      <div className="flex-1 px-4 py-6 sm:px-8">
         {(projects.data?.length ?? 0) > 0 && (
-          <div className="relative mb-5 max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('vault.searchProjects')} className="pl-8" aria-label={tr('vault.searchProjects')} />
+          <div className="mb-4 flex items-center gap-3">
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('vault.searchProjects')} className="pl-8" aria-label={tr('vault.searchProjects')} />
+            </div>
+            <span className="ml-auto hidden text-xs tabular-nums text-fg-subtle sm:inline">
+              {tr('vaultP9.projectCount', { count: filtered.length })}
+            </span>
           </div>
         )}
 
         {projects.isLoading ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-lg" />)}
-          </div>
+          <TableContainer><SkeletonRows rows={6} /></TableContainer>
         ) : projects.isError ? (
-          <ErrorNote error={projects.error} onRetry={() => projects.refetch()} />
+          <ErrorState description={errMsg(projects.error)} onRetry={() => projects.refetch()} />
         ) : filtered.length === 0 ? (
           <EmptyState
-            icon={<FolderClosed className="h-8 w-8" />}
+            icon={<FolderClosed />}
             title={q ? tr('vault.noMatches') : tr('vault.noProjects')}
             description={q ? tr('vault.noMatchesDescription') : tr('vault.noProjectsDescription')}
             action={!q && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('vault.newProject')}</Button>}
           />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
-            {filtered.map((p) => <ProjectCard key={p.id} p={p} />)}
-          </div>
+          <TableContainer>
+            <Table className="table-fixed">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-4">{tr('vaultP9.cols.name')}</TableHead>
+                  <TableHead className="hidden w-40 md:table-cell">{tr('vaultP9.cols.status')}</TableHead>
+                  <TableHead numeric className="hidden w-24 sm:table-cell">{tr('vaultP9.cols.files')}</TableHead>
+                  <TableHead numeric className="hidden w-28 lg:table-cell">{tr('vaultP9.cols.size')}</TableHead>
+                  <TableHead className="w-32 pr-4 text-right sm:w-36">{tr('vaultP9.cols.updated')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((p) => <ProjectRow key={p.id} p={p} onOpen={() => router.push('/vault/' + p.id)} />)}
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
       </div>
       <CreateProjectDialog open={open} onOpenChange={setOpen} onCreated={(p) => router.push('/vault/' + p.id)} />
@@ -69,39 +88,43 @@ export default function VaultPage() {
   );
 }
 
-function ProjectCard({ p }: { p: ProjectDTO }) {
+function ProjectRow({ p, onOpen }: { p: ProjectDTO; onOpen: () => void }) {
   const tr = useTranslations();
   const processing = p.fileCount - p.readyCount;
-  const pct = p.fileCount ? Math.round((p.readyCount / p.fileCount) * 100) : 0;
   return (
-    <Link href={'/vault/' + p.id} className="group rounded-lg focus-visible:outline-2">
-      <Card className="flex h-full flex-col p-4 transition-colors group-hover:border-border-strong">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent">
+    <TableRow interactive onClick={onOpen}>
+      <TableCell className="h-auto py-3 pl-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-raised text-fg-muted">
             <FolderClosed className="h-4 w-4" />
           </div>
-          <div className="flex gap-1.5">
-            {p.isKnowledgeBase && <Badge tone="accent">{tr('vault.knowledgeBase')}</Badge>}
-            {p.permission !== 'owner' && p.permission !== 'admin' && <Badge>Shared · {p.permission}</Badge>}
-          </div>
-        </div>
-        <div className="mt-3 line-clamp-1 font-display text-[17px]">{p.name}</div>
-        <p className="mt-1 line-clamp-2 min-h-[2.5em] text-[13px] text-fg-muted">{p.description || 'No description'}</p>
-        <div className="mt-3">
-          {p.fileCount > 0 && processing > 0 && (
-            <div className="mb-2 h-1 overflow-hidden rounded-full bg-surface-3" aria-label={`${pct}% processed`}>
-              <div className="h-full bg-accent transition-all" style={{ width: pct + '%' }} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <Link
+                href={'/vault/' + p.id}
+                onClick={(e) => e.stopPropagation()}
+                className="truncate text-sm font-medium text-fg hover:underline hover:underline-offset-2"
+                title={p.name}
+              >
+                {p.name}
+              </Link>
+              {p.isKnowledgeBase && <Badge tone="accent" className="shrink-0">{tr('vault.knowledgeBase')}</Badge>}
+              {p.permission !== 'owner' && p.permission !== 'admin' && <Badge variant="outline" className="shrink-0">Shared · {p.permission}</Badge>}
             </div>
-          )}
-          <div className="flex items-center justify-between text-xs text-fg-subtle">
-            <span>
-              {p.fileCount} {p.fileCount === 1 ? 'file' : 'files'} · {formatBytes(p.sizeBytes)}
-              {processing > 0 && <span className="text-accent"> · {processing} processing</span>}
-            </span>
-            <span>{timeAgo(p.updatedAt)}</span>
+            <p className="mt-0.5 truncate text-xs text-fg-subtle" title={p.description || undefined}>{p.description || 'No description'}</p>
           </div>
         </div>
-      </Card>
-    </Link>
+      </TableCell>
+      <TableCell className="hidden md:table-cell">
+        {p.fileCount === 0
+          ? <StatusDot tone="neutral" label={tr('vaultP9.status.empty')} className="text-xs" />
+          : processing > 0
+            ? <StatusDot tone="accent" pulse label={tr('vaultP9.status.processing', { count: processing })} className="text-xs" />
+            : <StatusDot tone="positive" label={tr('vaultP9.status.ready')} className="text-xs" />}
+      </TableCell>
+      <TableCell numeric className="hidden text-fg-muted sm:table-cell">{p.fileCount}</TableCell>
+      <TableCell numeric className="hidden text-fg-muted lg:table-cell">{formatBytes(p.sizeBytes)}</TableCell>
+      <TableCell className="truncate pr-4 text-right text-xs text-fg-subtle">{timeAgo(p.updatedAt)}</TableCell>
+    </TableRow>
   );
 }

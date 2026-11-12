@@ -3,11 +3,10 @@
 // Mount: <AccentTheme /> and <WorkspaceNotice /> inside AppShell; <BrandMark /> in place of the "Edura" wordmark.
 import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Info, OctagonAlert, X } from 'lucide-react';
-import { useTranslations } from 'next-intl';
 import { ACCENT_COLOR_RE, type BrandingDTO, type NoticeDTO } from '@edura/shared';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { Notice } from '@/components/ui';
 
 export const BRANDING_KEY = ['branding'] as const;
 export const NOTICE_KEY = ['notice'] as const;
@@ -72,15 +71,8 @@ export function BrandMark({ className, fallback = 'Edura' }: { className?: strin
   );
 }
 
-const LEVEL_STYLE = {
-  info: { cls: 'border-border bg-accent-soft text-fg', icon: Info },
-  warning: { cls: 'border-border bg-caution-soft text-caution', icon: AlertTriangle },
-  critical: { cls: 'border-border bg-negative/10 text-negative', icon: OctagonAlert },
-} as const;
-
 /** The workspace banner. Each member can dismiss it; a changed notice shows again. */
 export function WorkspaceNotice() {
-  const tr = useTranslations('adminP7');
   const qc = useQueryClient();
   const notice = useQuery<NoticeDTO, ApiError>({ queryKey: NOTICE_KEY, queryFn: () => api.get<NoticeDTO>('/notice'), staleTime: 60_000, refetchInterval: 5 * 60_000, retry: false });
   const dismiss = useMutation({
@@ -89,14 +81,13 @@ export function WorkspaceNotice() {
   });
   const n = notice.data;
   if (!n || !n.active || n.dismissed) return null;
-  const style = LEVEL_STYLE[n.level];
+  const tone = n.level === 'critical' ? 'critical' : n.level === 'warning' ? 'warning' : 'info';
+  // Phase 9: a compact inline notice under the top bar (not a full-bleed banner).
   return (
-    <div role="status" className={cn('flex shrink-0 items-start gap-2 border-b px-4 py-2 text-[13px]', style.cls)}>
-      <style.icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-      <p className="min-w-0 flex-1 whitespace-pre-line break-words">{n.text}</p>
-      <button type="button" onClick={() => dismiss.mutate()} aria-label={tr('notice.dismiss')} className="-mr-1 shrink-0 rounded p-1 opacity-70 hover:opacity-100">
-        <X className="h-4 w-4" />
-      </button>
+    <div className="shrink-0 px-3 pt-3 md:px-6">
+      <Notice tone={tone} onDismiss={() => dismiss.mutate()} className="mx-auto max-w-5xl py-2">
+        <span className="whitespace-pre-line break-words text-fg">{n.text}</span>
+      </Notice>
     </div>
   );
 }

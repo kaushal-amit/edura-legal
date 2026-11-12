@@ -6,7 +6,7 @@ import { CheckCircle2, Sparkles, X, XCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { TableActionPlanDTO } from '@edura/shared';
-import { Button, Textarea } from '@/components/ui';
+import { Button, Notice, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, errMsg } from '@/components/vault/shared';
 
@@ -37,33 +37,33 @@ export function TableActionsPanel({ gridId, onClose, onApplied }: { gridId: stri
   });
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label={t('actions.title')}>
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="flex items-center gap-2 font-display text-[17px]"><Sparkles className="h-4 w-4 text-accent" />{t('actions.title')}</h2>
-        <button type="button" onClick={onClose} aria-label={t('common.close')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
+    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-0 md:w-[400px]" aria-label={t('actions.title')}>
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
+        <h2 className="flex items-center gap-2 font-display text-lg text-fg"><Sparkles className="h-4 w-4 text-fg-subtle" />{t('actions.title')}</h2>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('common.close')} className="-mr-2"><X className="h-4 w-4" /></Button>
       </div>
-      <div className="min-h-0 flex-1 space-y-4 overflow-auto px-4 py-4">
+      <div className="min-h-0 flex-1 space-y-5 overflow-auto px-5 py-5">
         {!plan || plan.status !== 'proposed' ? (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length >= 3) propose.mutate(); }}>
             <Textarea value={instruction} maxLength={2000} onChange={(e) => setInstruction(e.target.value)} className="min-h-24"
               placeholder={t('actions.placeholder')} aria-label={t('actions.title')} />
-            <p className="text-xs text-fg-muted">{t('actions.hint')}</p>
+            <p className="text-xs leading-relaxed text-fg-muted">{t('actions.hint')}</p>
             <div className="flex justify-end"><Button type="submit" size="sm" loading={propose.isPending} disabled={instruction.trim().length < 3}>{t('actions.propose')}</Button></div>
           </form>
         ) : null}
 
         {plan && (
           <section className="space-y-2">
-            <div className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">
+            <div className="eyebrow">
               {plan.status === 'proposed' ? t('actions.review') : t('actions.result')}
             </div>
-            {plan.summary && <p className="text-sm">{plan.summary}</p>}
-            {plan.warnings.map((w, i) => <p key={i} className="text-xs text-caution">{w}</p>)}
+            {plan.summary && <p className="text-sm text-fg">{plan.summary}</p>}
+            {plan.warnings.map((w, i) => <Notice key={i} tone="warning"><span className="text-fg">{w}</span></Notice>)}
             <ol className="space-y-1.5">
               {plan.descriptions.map((d, i) => {
                 const result = plan.results?.find((r) => r.index === i);
                 return (
-                  <li key={i} className="flex items-start gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-2.5 py-2 text-[13px]">
+                  <li key={i} className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-ui text-fg">
                     {plan.status === 'proposed' ? (
                       <Check checked={include.includes(i)} aria-label={d} onChange={() => setInclude((s) => (s.includes(i) ? s.filter((x) => x !== i) : [...s, i]))} className="mt-0.5" />
                     ) : result ? (result.ok ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-positive" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-negative" />) : <span className="w-3.5" />}

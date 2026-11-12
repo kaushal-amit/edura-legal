@@ -6,7 +6,7 @@ import { ExternalLink, FileText, Globe, Pencil, RotateCw, X } from 'lucide-react
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { Citation, GridCellDTO, GridColumnDTO, GridRowDTO, VerificationState } from '@edura/shared';
-import { Badge, Button, Spinner, Textarea } from '@/components/ui';
+import { Badge, Button, Notice, Spinner, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg } from '@/components/vault/shared';
@@ -24,7 +24,7 @@ const VERIFICATION: Record<VerificationState, { tone: 'positive' | 'caution' | '
 /** Compact list of citations; each opens the shared SourcePanel via `onCite`. */
 export function CitationList({ citations, onCite }: { citations: Citation[]; onCite: (c: Citation) => void }) {
   const t = useTranslations('grid.cell');
-  if (!citations.length) return <p className="text-sm text-fg-subtle">{t('noCitations')}</p>;
+  if (!citations.length) return <p className="text-ui text-fg-subtle">{t('noCitations')}</p>;
   return (
     <ul className="space-y-1.5">
       {citations.map((c) => {
@@ -35,9 +35,9 @@ export function CitationList({ citations, onCite }: { citations: Citation[]; onC
             <button
               type="button"
               onClick={() => onCite(c)}
-              className="flex w-full items-start gap-2.5 rounded-[var(--radius)] border border-border bg-surface px-2.5 py-2 text-left transition-colors hover:border-border-strong hover:bg-surface-2"
+              className="flex w-full items-start gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-left transition-colors duration-150 hover:border-border-strong hover:bg-surface-raised"
             >
-              <span className="mt-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded bg-accent-soft px-1 text-[11px] font-semibold text-accent">{c.index}</span>
+              <span className="mt-px flex h-5 min-w-5 items-center justify-center rounded-md bg-accent-soft px-1 text-2xs font-semibold tabular-nums text-accent">{c.index}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-fg">
                   {isFile ? <FileText className="h-3 w-3 shrink-0 text-fg-subtle" /> : <Globe className="h-3 w-3 shrink-0 text-fg-subtle" />}
@@ -50,7 +50,7 @@ export function CitationList({ citations, onCite }: { citations: Citation[]; onC
                   {!isFile && <ExternalLink className="h-3 w-3 shrink-0 text-fg-subtle" />}
                 </span>
                 {c.quote && <span className="mt-0.5 line-clamp-3 block text-xs italic text-fg-muted">“{c.quote}”</span>}
-                <Badge tone={v.tone} className="mt-1.5">{t(`verification.${VERIFICATION[c.verification] ? c.verification : 'unchecked'}`)}</Badge>
+                <Badge variant="dot" tone={v.tone} className="mt-1.5">{t(`verification.${VERIFICATION[c.verification] ? c.verification : 'unchecked'}`)}</Badge>
               </span>
             </button>
           </li>
@@ -87,23 +87,25 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
   const busy = cell.status === 'pending' || cell.status === 'running';
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label={t('details')}>
-      <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
+    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-0 md:w-[400px]" aria-label={t('details')}>
+      <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="truncate font-display text-[17px]">{column?.title ?? t('title')}</h2>
-            {column && <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{tg(`columnType.${column.type}`)}</span>}
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h2 className="truncate font-display text-lg text-fg">{column?.title ?? t('title')}</h2>
+            {column && <span className="shrink-0 text-2xs text-fg-subtle">{tg(`columnType.${column.type}`)}</span>}
           </div>
-          <div className="mt-0.5 truncate text-xs text-fg-muted" title={row?.fileName}>{row?.fileName}</div>
+          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-muted" title={row?.fileName}>
+            <FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" /><span className="truncate">{row?.fileName}</span>
+          </div>
         </div>
-        <button type="button" onClick={onClose} aria-label={t('close')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
+        <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={t('close')} className="-mr-2"><X className="h-4 w-4" /></Button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-auto px-4 py-4">
+      <div className="min-h-0 flex-1 space-y-6 overflow-auto px-5 py-5">
         {column && (
           <section>
             <SectionLabel>{t('question')}</SectionLabel>
-            <p className="text-[13px] text-fg-muted">{column.prompt}</p>
+            <p className="text-ui leading-relaxed text-fg-muted">{column.prompt}</p>
           </section>
         )}
 
@@ -111,12 +113,12 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
           <div className="mb-1.5 flex items-center justify-between">
             <SectionLabel className="mb-0">{t('answer')}</SectionLabel>
             <div className="flex items-center gap-1.5">
-              {cell.status === 'edited' && <Badge>{t('edited')}</Badge>}
+              {cell.status === 'edited' && <Badge variant="outline">{t('edited')}</Badge>}
               {cell.verdict && !busy && <VerdictChip verdict={cell.verdict} />}
             </div>
           </div>
           {busy ? (
-            <div className="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5 text-sm text-fg-muted">
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-raised px-3 py-2.5 text-ui text-fg-muted">
               <Spinner />{cell.status === 'running' ? t('analysing') : t('queued')}
             </div>
           ) : editing ? (
@@ -128,18 +130,18 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
               </div>
             </div>
           ) : cell.status === 'error' ? (
-            <div role="alert" className="rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-sm text-negative">{cell.error || t('analyseError')}</div>
+            <Notice tone="critical"><span className="text-fg">{cell.error || t('analyseError')}</span></Notice>
           ) : (
-            <div className="whitespace-pre-wrap rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5 text-sm leading-relaxed">
+            <div className="whitespace-pre-wrap rounded-lg border border-border bg-surface-raised px-3.5 py-3 text-sm leading-relaxed text-fg">
               {cell.value?.trim() || <span className="text-fg-subtle">{t('notFound')}</span>}
             </div>
           )}
           {canEdit && !editing && !busy && !mark?.locked && (
             <div className="mt-2 flex gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{column?.type === 'manual' ? t('enterValue') : t('edit')}</Button>
+              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" />{column?.type === 'manual' ? t('enterValue') : t('edit')}</Button>
               {column?.type !== 'manual' && !mark?.verified && (
                 <Button variant="secondary" size="sm" loading={rerun.isPending} onClick={() => rerun.mutate()}>
-                  {!rerun.isPending && <RotateCw className="h-3.5 w-3.5" />}{t('rerun')}
+                  {!rerun.isPending && <RotateCw className="h-4 w-4" />}{t('rerun')}
                 </Button>
               )}
             </div>
@@ -151,7 +153,7 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
         {!busy && cell.rationale && (
           <section>
             <SectionLabel>{t('reasoning')}</SectionLabel>
-            <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg-muted">{cell.rationale}</p>
+            <p className="whitespace-pre-wrap text-ui leading-relaxed text-fg-muted">{cell.rationale}</p>
           </section>
         )}
 
@@ -167,5 +169,5 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
 }
 
 function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn('mb-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle', className)}>{children}</div>;
+  return <div className={cn('eyebrow mb-2', className)}>{children}</div>;
 }

@@ -52,7 +52,7 @@ export function WordAgentsTab() {
           <option value="">{t('word.chooseAgent')}</option>
           {(agents.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name} (@{a.handle})</option>)}
         </Select>
-        {agent?.description && <p className="text-[12px] text-fg-muted">{agent.description}</p>}
+        {agent?.description && <p className="text-xs text-fg-muted">{agent.description}</p>}
         <fieldset className="flex gap-1 rounded-md bg-surface-2 p-0.5 text-xs" aria-label={t('word.scope')}>
           {(['selection', 'document'] as const).map((s) => (
             <label key={s} className={cn('flex-1 cursor-pointer rounded px-2 py-1 text-center font-medium', scope === s ? 'bg-surface text-fg shadow-card' : 'text-fg-muted')}>
@@ -79,7 +79,7 @@ export function WordAgentsTab() {
             )}
           </label>
         ))}
-        {agent && <Textarea value={task} onChange={(e) => setTask(e.target.value)} placeholder={t('word.taskPlaceholder')} aria-label={t('word.task')} className="min-h-14 text-[13px]" />}
+        {agent && <Textarea value={task} onChange={(e) => setTask(e.target.value)} placeholder={t('word.taskPlaceholder')} aria-label={t('word.task')} className="min-h-14 text-ui" />}
         <Button type="submit" loading={busy} disabled={!agent}><Bot className="h-4 w-4" />{t('word.runAgent')}</Button>
       </form>
       {error && <Notice tone="error">{error}</Notice>}
@@ -88,11 +88,11 @@ export function WordAgentsTab() {
           <SectionTitle action={<Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(out.markdown.replace(/\s?\[\[p:\d+\]\]/g, '')).then(() => toast.success(t('word.copied'))); }}><Copy className="h-3.5 w-3.5" />{t('word.copy')}</Button>}>
             {out.agentName} · v{out.version}
           </SectionTitle>
-          <div className="rounded-lg border border-border bg-surface p-2.5"><Markdown content={shown} citations={NO_CITES} onCite={() => undefined} className="text-[13px]" /></div>
+          <div className="rounded-lg border border-border bg-surface p-2.5"><Markdown content={shown} citations={NO_CITES} onCite={() => undefined} className="text-ui" /></div>
           {out.passages.length > 0 && (
             <ol className="mt-2 flex flex-col gap-1.5">
               {out.passages.map((p) => (
-                <li key={p.index} className="flex items-start gap-2 rounded border border-border bg-surface-2 px-2 py-1.5 text-[11.5px]">
+                <li key={p.index} className="flex items-start gap-2 rounded border border-border bg-surface-2 px-2 py-1.5 text-2xs">
                   <span className="font-semibold text-fg-subtle">[{p.index}]</span>
                   <span className="line-clamp-2 flex-1">{p.text}</span>
                   <Button size="sm" variant="ghost" aria-label={t('word.find')} onClick={async () => {

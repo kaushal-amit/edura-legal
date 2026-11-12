@@ -9,7 +9,7 @@ import type {
   IntakeRouteKind, IntakeRuleDTO, IntakeTypeDTO, PlaybookDTO, WorkflowDTO,
 } from '@edura/shared';
 import {
-  Badge, Button, Card, Checkbox, Dialog, DialogContent, Field, Input, Label, Select, Skeleton, Switch, Textarea,
+  Badge, Button, Card, Checkbox, Dialog, DialogContent, Field, SettingsSection, Input, Label, Select, Skeleton, Switch, Textarea,
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useIntakeMembers, useIntakePortal, useIntakeRules, useIntakeTypes } from '@/components/intake/hooks';
@@ -23,7 +23,7 @@ const errText = (e: unknown, ti: ReturnType<typeof useTranslations>) => (e insta
 
 export function IntakeSettingsSection() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-10">
       <PortalCard />
       <TypesCard />
       <RulesCard />
@@ -68,12 +68,8 @@ function PortalCard() {
   const link = form ? `${typeof window === 'undefined' ? '' : window.location.origin}/portal/${form.slug.trim()}` : '';
 
   return (
-    <Card className="p-5">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg">{ti('portalTitle')}</h3>
-        {form && <Badge tone={form.enabled ? 'positive' : 'neutral'}>{form.enabled ? ti('on') : ti('off')}</Badge>}
-      </div>
-      <p className="mb-4 text-sm text-fg-muted">{ti('portalDescription')}</p>
+    <SettingsSection title={ti('portalTitle')} description={ti('portalDescription')} actions={<>{form && <Badge variant="dot" tone={form.enabled ? 'positive' : 'neutral'}>{form.enabled ? ti('on') : ti('off')}</Badge>}</>}>
+    <Card className="p-4">
       {!form ? <Skeleton className="h-40 w-full" /> : (
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="flex items-center justify-between gap-3 sm:col-span-2">
@@ -108,6 +104,7 @@ function PortalCard() {
         </form>
       )}
     </Card>
+    </SettingsSection>
   );
 }
 
@@ -187,12 +184,8 @@ function TypesCard() {
   };
 
   return (
-    <Card className="p-5">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg">{ti('typesTitle')}</h3>
-        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />{ti('newType')}</Button>
-      </div>
-      <p className="mb-4 text-sm text-fg-muted">{ti('typesDescription')}</p>
+    <SettingsSection title={ti('typesTitle')} description={ti('typesDescription')} actions={<><Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />{ti('newType')}</Button></>}>
+    <Card className="p-4">
       {types.isLoading ? <Skeleton className="h-32 w-full" /> : (
         <ul className="divide-y divide-border">
           {(types.data ?? []).map((t) => (
@@ -223,6 +216,7 @@ function TypesCard() {
         />
       )}
     </Card>
+    </SettingsSection>
   );
 }
 
@@ -498,12 +492,8 @@ function RulesCard() {
   };
 
   return (
-    <Card className="p-5">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg">{ti('rulesTitle')}</h3>
-        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />{ti('newRule')}</Button>
-      </div>
-      <p className="mb-4 text-sm text-fg-muted">{ti('rulesDescription')}</p>
+    <SettingsSection title={ti('rulesTitle')} description={ti('rulesDescription')} actions={<><Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />{ti('newRule')}</Button></>}>
+    <Card className="p-4">
       {rules.isLoading ? <Skeleton className="h-24 w-full" /> : !rules.data?.length ? (
         <p className="text-sm text-fg-muted">{ti('noRules')}</p>
       ) : (
@@ -537,6 +527,7 @@ function RulesCard() {
         />
       )}
     </Card>
+    </SettingsSection>
   );
 }
 

@@ -57,7 +57,7 @@ export function FlagDetails({ flag }: { flag: PrecedentFlagDTO }) {
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate font-medium" title={flag.label}>{flag.label}</div>
-          <div className={cn('mt-0.5 inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold', STATUS_TONE[flag.status])}>{flag.title}</div>
+          <div className={cn('mt-0.5 inline-flex items-center rounded px-1.5 py-0.5 text-2xs font-semibold', STATUS_TONE[flag.status])}>{flag.title}</div>
         </div>
         <Link href={`/graph/${flag.nodeId}`} className="inline-flex shrink-0 items-center gap-1 text-xs text-accent hover:underline">
           <Network className="h-3 w-3" aria-hidden />Graph
@@ -81,7 +81,7 @@ export function FlagDetails({ flag }: { flag: PrecedentFlagDTO }) {
           ))}
         </ul>
       )}
-      <p className="flex items-start gap-1 text-[11px] text-fg-subtle">
+      <p className="flex items-start gap-1 text-2xs text-fg-subtle">
         <Info className="mt-px h-3 w-3 shrink-0" aria-hidden />
         {flag.aiAssessed ? GRAPH_AI_NOTE : 'From EUR-Lex metadata (Cellar). Check the consolidated text before relying on it.'}
       </p>

@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { MemoryPolicyDTO } from '@edura/shared';
 import { api } from '@/lib/api';
-import { Select, Spinner } from '@/components/ui';
+import { Card, EmptyState, ErrorState, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, StatusDot } from '@/components/ui';
 
 type Rule = 'inherit' | 'on' | 'off';
 
@@ -18,36 +18,33 @@ export function MemoryGroupsPanel() {
     onSuccess: (d) => { qc.setQueryData(['memory-p7', 'policy'], d); toast.success(t('saved')); },
     onError: () => toast.error(t('failed')),
   });
-  if (q.isLoading) return <p className="flex items-center gap-2 text-sm text-fg-muted"><Spinner className="h-4 w-4" /></p>;
-  if (!q.data) return null;
+  if (q.isLoading) return <Skeleton className="h-40 rounded-lg" />;
+  if (q.isError || !q.data) return <ErrorState title={t('title')} onRetry={() => q.refetch()} />;
   const { groups, workspaceEnabled } = q.data;
   return (
-    <section aria-labelledby="mem-groups-h" className="rounded-lg border border-border bg-surface p-4">
-      <h3 id="mem-groups-h" className="text-sm font-semibold">{t('title')}</h3>
-      <p className="mt-1 text-[13px] text-fg-muted">{t('description')}</p>
-      <p className="mt-1 text-[12px] text-fg-subtle">{t('workspaceState', { state: workspaceEnabled ? t('on') : t('off') })}</p>
+    <SettingsSection title={t('title')} description={t('description')} actions={<StatusDot tone={workspaceEnabled ? 'positive' : 'neutral'} label={t('workspaceState', { state: workspaceEnabled ? t('on') : t('off') })} />}>
       {groups.length === 0 ? (
-        <p className="mt-3 text-[13px] text-fg-subtle">{t('empty')}</p>
+        <Card><EmptyState compact title={t('empty')} /></Card>
       ) : (
-        <ul className="mt-3 divide-y divide-border">
+        <SettingsCard>
           {groups.map((g) => (
-            <li key={g.groupId} className="flex items-center justify-between gap-3 py-2">
-              <span className="min-w-0 truncate text-[13px]">{g.groupName}</span>
+            <SettingsRow key={g.groupId} label={g.groupName} htmlFor={`mem-g-${g.groupId}`}>
               <Select
+                id={`mem-g-${g.groupId}`}
                 aria-label={t('groupLabel', { name: g.groupName })}
                 value={g.enabled === null ? 'inherit' : g.enabled ? 'on' : 'off'}
                 onChange={(e) => save.mutate({ groupId: g.groupId, rule: e.target.value as Rule })}
                 disabled={save.isPending}
-                className="h-8 w-44 text-xs"
+                className="w-44"
               >
                 <option value="inherit">{t('inherit')}</option>
                 <option value="on">{t('on')}</option>
                 <option value="off">{t('off')}</option>
               </Select>
-            </li>
+            </SettingsRow>
           ))}
-        </ul>
+        </SettingsCard>
       )}
-    </section>
+    </SettingsSection>
   );
 }

@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Bot, Building2, CalendarClock, Check, ChevronDown, ShieldCheck } from 'lucide-react';
 import type { MatterPersonDTO, MatterStatus, MatterTaskDTO, MatterTaskStatus } from '@edura/shared';
 import { MATTER_TASK_STATUSES } from '@edura/shared';
-import { Badge, Tooltip } from '@/components/ui';
+import { Badge, StatusDot, Tooltip } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 type Tone = 'neutral' | 'accent' | 'positive' | 'caution' | 'negative';
@@ -27,13 +27,13 @@ export const MATTER_STATUS: Record<MatterStatus, { key: string; tone: Tone }> = 
 export function TaskStatusBadge({ status }: { status: MatterTaskStatus }) {
   const t = useTranslations('matters.meta');
   const s = TASK_STATUS[status];
-  return <Badge tone={s.tone}>{t(`taskStatus.${s.key}`)}</Badge>;
+  return <Badge variant="dot" tone={s.tone}>{t(`taskStatus.${s.key}`)}</Badge>;
 }
 
 export function MatterStatusBadge({ status }: { status: MatterStatus }) {
   const t = useTranslations('matters.meta');
   const s = MATTER_STATUS[status];
-  return <Badge tone={s.tone}>{t(`matterStatus.${s.key}`)}</Badge>;
+  return <StatusDot tone={s.tone} label={t(`matterStatus.${s.key}`)} />;
 }
 
 function initials(name: string): string {
@@ -46,7 +46,7 @@ export function Avatar({ person, size = 22, className }: { person: Pick<MatterPe
     <span
       aria-hidden
       style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.42)) }}
-      className={cn('inline-flex shrink-0 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent', className)}
+      className={cn('inline-flex shrink-0 items-center justify-center rounded-full bg-surface-3 font-semibold text-fg-muted ring-1 ring-border', className)}
     >
       {initials(person.name || person.email)}
     </span>
@@ -59,7 +59,7 @@ export function AssigneeChip({ task, showName = false }: { task: Pick<MatterTask
   if (task.assigneeType === 'agent') {
     return (
       <Tooltip content={task.workflowName ? t('agentNamed', { name: task.workflowName }) : t('agentTask')}>
-        <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">
+        <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-fg-muted">
           <Bot className="h-3 w-3" />{showName ? (task.workflowName ?? t('agent')) : t('agent')}
         </span>
       </Tooltip>
@@ -68,7 +68,7 @@ export function AssigneeChip({ task, showName = false }: { task: Pick<MatterTask
   const label = task.assignee ? (task.assigneeType === 'client' ? t('clientNamed', { name: task.assignee.name }) : task.assignee.name) : task.assigneeType === 'client' ? t('clientUnassigned') : t('unassigned');
   if (!task.assignee) {
     return (
-      <span className="inline-flex items-center gap-1 text-[11px] text-fg-subtle">
+      <span className="inline-flex items-center gap-1 text-2xs text-fg-subtle">
         {task.assigneeType === 'client' && <Building2 className="h-3 w-3" />}
         {label}
       </span>
@@ -77,8 +77,8 @@ export function AssigneeChip({ task, showName = false }: { task: Pick<MatterTask
   return (
     <Tooltip content={label}>
       <span className="inline-flex min-w-0 items-center gap-1.5">
-        <Avatar person={task.assignee} className={task.assigneeType === 'client' ? 'bg-caution-soft text-caution' : undefined} />
-        {showName && <span className="truncate text-[13px]">{label}</span>}
+        <Avatar person={task.assignee} className={task.assigneeType === 'client' ? 'bg-surface-2 ring-border-strong' : undefined} />
+        {showName && <span className="truncate text-ui">{label}</span>}
       </span>
     </Tooltip>
   );
@@ -94,7 +94,7 @@ export function DueChip({ task }: { task: Pick<MatterTaskDTO, 'dueDate' | 'overd
   if (!task.dueDate) return null;
   const soon = !task.overdue && task.status !== 'done' && new Date(task.dueDate).getTime() - Date.now() < 2 * 86_400_000;
   return (
-    <span className={cn('inline-flex items-center gap-1 text-[11px]', task.overdue ? 'font-medium text-negative' : soon ? 'text-caution' : 'text-fg-subtle')}>
+    <span className={cn('inline-flex items-center gap-1 text-2xs', task.overdue ? 'font-medium text-negative' : soon ? 'text-caution' : 'text-fg-subtle')}>
       <CalendarClock className="h-3 w-3" />{formatDue(task.dueDate)}{task.overdue && ` · ${t('overdue')}`}
     </span>
   );
@@ -105,7 +105,7 @@ export function ReviewChip({ task }: { task: Pick<MatterTaskDTO, 'reviewGate' | 
   if (!task.reviewGate && !task.reviewStatus) return null;
   const label = task.reviewStatus === 'approved' ? t('approved') : task.reviewStatus === 'changes_requested' ? t('changesRequested') : task.reviewStatus === 'pending' ? t('awaitingReview') : t('reviewGate');
   const tone = task.reviewStatus === 'approved' ? 'text-positive' : task.reviewStatus === 'changes_requested' ? 'text-negative' : task.reviewStatus === 'pending' ? 'text-caution' : 'text-fg-subtle';
-  return <span className={cn('inline-flex items-center gap-1 text-[11px]', tone)}><ShieldCheck className="h-3 w-3" />{label}</span>;
+  return <span className={cn('inline-flex items-center gap-1 text-2xs', tone)}><ShieldCheck className="h-3 w-3" />{label}</span>;
 }
 
 /** Keyboard-accessible status picker (Radix dropdown). */
@@ -124,13 +124,13 @@ export function TaskStatusMenu({ task, onChange, disabled, compact }: {
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => e.stopPropagation()}
           aria-label={t('statusChange', { status: t(`taskStatus.${s.key}`) })}
-          className={cn('inline-flex items-center gap-1.5 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-fg hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]', compact && 'px-1.5')}
+          className={cn('inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-2xs font-medium text-fg-muted hover:bg-surface-2 hover:text-fg ', compact && 'px-1.5')}
         >
           <span className={cn('h-1.5 w-1.5 rounded-full', s.dot)} />{t(`taskStatus.${s.key}`)}<ChevronDown className="h-3 w-3 text-fg-subtle" />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.Content align="start" sideOffset={4} onClick={(e) => e.stopPropagation()} className="z-50 min-w-44 rounded-[var(--radius)] border border-border bg-surface p-1 shadow-pop">
+        <DropdownMenu.Content align="start" sideOffset={4} onClick={(e) => e.stopPropagation()} className="z-50 min-w-44 rounded-lg border border-border bg-surface p-1 shadow-pop">
           {MATTER_TASK_STATUSES.map((st) => (
             <DropdownMenu.Item
               key={st}

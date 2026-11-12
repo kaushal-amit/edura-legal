@@ -36,7 +36,7 @@ function WatchView() {
 
   if (me.data?.role === 'guest') {
     return (
-      <div className="px-4 sm:px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={t('guestTitle')} description={t('guestDesc')} />
       </div>
     );
@@ -54,13 +54,13 @@ function WatchView() {
         subtitle={t('subtitle')}
         actions={isAdmin && (
           <Button variant="secondary" onClick={() => setFeedsOpen(true)}>
-            <Settings2 className="h-4 w-4" />{t('manageFeeds')}
+            <Settings2 className="h-4 w-4" aria-hidden />{t('manageFeeds')}
           </Button>
         )}
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[200px_minmax(0,1fr)] md:grid-rows-none xl:grid-cols-[220px_minmax(0,1fr)_420px]">
-        <aside className="max-h-[32vh] min-h-0 overflow-auto border-b border-border px-3 py-4 md:max-h-none md:border-b-0 md:border-r">
+        <aside className="max-h-[32vh] min-h-0 overflow-auto border-b border-border bg-surface-raised px-3 py-4 md:max-h-none md:border-b-0 md:border-r">
           <ProfilesPane
             profiles={profiles.data}
             feeds={feeds.data ?? []}
@@ -70,7 +70,7 @@ function WatchView() {
           />
         </aside>
 
-        <main className="min-h-0 overflow-auto px-6 py-4">
+        <main className="min-h-0 overflow-auto px-4 py-5 sm:px-6">
           {profiles.data && profiles.data.length === 0 && !profiles.isLoading ? (
             <EmptyState
               title={t('startTitle')}
@@ -89,7 +89,7 @@ function WatchView() {
 
         {selected && (
           <aside
-            className="fixed inset-y-0 right-0 z-30 flex w-[min(440px,100vw)] flex-col overflow-auto border-l border-border bg-surface p-5 shadow-pop xl:static xl:z-auto xl:w-auto xl:shadow-none"
+            className="fixed inset-y-0 right-0 z-30 flex w-[min(440px,100vw)] flex-col overflow-auto border-l border-border bg-surface p-5 shadow-pop anim-sheet-right xl:static xl:z-auto xl:w-auto xl:shadow-none"
             aria-label={t('selectedItem')}
           >
             <ItemDetail key={selected.matchId} row={selected} onClose={() => setSelected(null)} />

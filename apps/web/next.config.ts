@@ -11,6 +11,8 @@ const API = process.env.API_URL ?? 'http://localhost:4000';
 export default function config(phase: string): NextConfig {
   return withNextIntl({
     reactStrictMode: true,
+    // Phase 9: keep the dev-only Next.js indicator clear of the sidebar's user menu (bottom-left).
+    devIndicators: { position: 'bottom-right' },
     // Phase 6 (deploy/docker/Dockerfile.web): a self-contained server bundle, traced from the monorepo root.
     // Opt-in with NEXT_OUTPUT=standalone (the Dockerfile sets it): writing it needs symlinks, which fail on Windows
     // without Developer Mode, so a normal local `next build` skips it.

@@ -7,12 +7,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { FileUp, Trash2 } from 'lucide-react';
+import { FileText, FileUp, Trash2 } from 'lucide-react';
 import {
   DEFAULT_DOCX_FORMATTING, DOCX_ALIGNMENTS, DOCX_FONTS,
   type DocxFormatting, type DocxFormattingPatch, type ExportSettingsDTO, type ExportTemplateDTO,
 } from '@edura/shared';
-import { Badge, Button, Card, Input } from '@/components/ui';
+import {
+  Badge, Button, Card, CardBody, CardFooter, EmptyState, Input, SegmentedControl, SettingsCard, SettingsSection,
+} from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, ErrorNote, Field, Select, Skeleton, errMsg } from '@/components/vault/shared';
 
@@ -22,7 +24,7 @@ export function FormattingFields({ value, onChange }: { value: DocxFormatting; o
   const num = (s: string, d: number) => { const n = Number(s); return Number.isFinite(n) ? n : d; };
   const set = <K extends keyof DocxFormatting>(k: K, v: DocxFormatting[K]) => onChange({ ...value, [k]: v });
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
       <Field label={t('font')}>
         <Select value={value.font} onChange={(e) => set('font', e.target.value)}>
           {[...new Set([value.font, ...DOCX_FONTS])].map((f) => <option key={f} value={f}>{f}</option>)}
@@ -56,7 +58,7 @@ export function FormattingFields({ value, onChange }: { value: DocxFormatting; o
           <option value="a4">A4</option><option value="letter">Letter</option>
         </Select>
       </Field>
-      <label className="flex items-center gap-2 self-end pb-2 text-sm"><Check checked={value.pageNumbers} onChange={(e) => set('pageNumbers', e.target.checked)} />{t('pageNumbers')}</label>
+      <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-ui text-fg"><Check checked={value.pageNumbers} onChange={(e) => set('pageNumbers', e.target.checked)} />{t('pageNumbers')}</label>
     </div>
   );
 }
@@ -126,67 +128,84 @@ export function ExportSettingsPanel() {
     onError: (e) => toast.error(errMsg(e, t('failed'))),
   });
 
-  if (settings.isLoading) return <Skeleton className="h-64 w-full max-w-2xl" />;
+  if (settings.isLoading) return <Skeleton className="h-64 w-full" />;
   if (settings.isError) return <ErrorNote error={settings.error} onRetry={() => settings.refetch()} />;
+  const templateList = templates.data ?? [];
 
   return (
-    <div className="max-w-2xl space-y-6">
-      <div>
-        <h2 className="text-base font-medium">{t('title')}</h2>
-        <p className="text-sm text-fg-muted">{t('intro')}</p>
-      </div>
-      {s?.canEditWorkspace && (
-        <div className="flex gap-2" role="radiogroup" aria-label={t('scope')}>
-          {(['user', 'workspace'] as const).map((sc) => (
-            <Button key={sc} size="sm" variant={scope === sc ? 'primary' : 'secondary'} role="radio" aria-checked={scope === sc} onClick={() => setScope(sc)}>{t(`scopes.${sc}`)}</Button>
-          ))}
-        </div>
-      )}
-      <Card className="space-y-4 p-4">
-        <FormattingFields value={value} onChange={setValue} />
-        <Field label={t('defaultTemplate')} hint={t('templateHint')}>
-          <Select value={templateId ?? ''} onChange={(e) => setTemplateId(e.target.value || null)}>
-            <option value="">{t('noTemplate')}</option>
-            {(templates.data ?? []).filter((tp) => scope === 'user' || tp.shared).map((tp) => <option key={tp.id} value={tp.id}>{tp.name}{tp.store === 'library' ? ` (${t('library')})` : ''}</option>)}
-          </Select>
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setValue(base(scope))}>{t('reset')}</Button>
-          <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>{t('save')}</Button>
-        </div>
-      </Card>
+    <div className="space-y-10">
+      <SettingsSection
+        title={t('title')}
+        description={t('intro')}
+        actions={s?.canEditWorkspace && (
+          <SegmentedControl<'user' | 'workspace'>
+            aria-label={t('scope')}
+            value={scope}
+            onValueChange={setScope}
+            options={(['user', 'workspace'] as const).map((sc) => ({ value: sc, label: t(`scopes.${sc}`) }))}
+          />
+        )}
+      >
+        <Card>
+          <CardBody className="space-y-4">
+            <FormattingFields value={value} onChange={setValue} />
+            <Field label={t('defaultTemplate')} hint={t('templateHint')}>
+              <Select value={templateId ?? ''} onChange={(e) => setTemplateId(e.target.value || null)}>
+                <option value="">{t('noTemplate')}</option>
+                {templateList.filter((tp) => scope === 'user' || tp.shared).map((tp) => <option key={tp.id} value={tp.id}>{tp.name}{tp.store === 'library' ? ` (${t('library')})` : ''}</option>)}
+              </Select>
+            </Field>
+          </CardBody>
+          <CardFooter>
+            <Button variant="ghost" onClick={() => setValue(base(scope))}>{t('reset')}</Button>
+            <Button loading={save.isPending} onClick={() => save.mutate()}>{t('save')}</Button>
+          </CardFooter>
+        </Card>
+      </SettingsSection>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="text-sm font-medium">{t('templates')}</h3>
-          <div className="flex items-center gap-3">
-            {s?.canEditWorkspace && <label className="flex items-center gap-1.5 text-xs text-fg-muted"><Check checked={shareUpload} onChange={(e) => setShareUpload(e.target.checked)} />{t('shareUpload')}</label>}
+      <SettingsSection
+        title={t('templates')}
+        actions={(
+          <>
+            {s?.canEditWorkspace && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-muted">
+                <Check checked={shareUpload} onChange={(e) => setShareUpload(e.target.checked)} />{t('shareUpload')}
+              </label>
+            )}
             <input ref={fileRef} type="file" accept=".docx,.dotx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate(f); e.target.value = ''; }} />
-            <Button size="sm" variant="secondary" loading={upload.isPending} onClick={() => fileRef.current?.click()}>{!upload.isPending && <FileUp className="h-3.5 w-3.5" />}{t('upload')}</Button>
-          </div>
-        </div>
-        {(templates.data ?? []).length === 0 ? <p className="text-sm text-fg-muted">{t('noTemplates')}</p> : (
-          <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
-            {templates.data!.map((tp) => (
-              <li key={tp.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+            <Button variant="secondary" loading={upload.isPending} onClick={() => fileRef.current?.click()}>{!upload.isPending && <FileUp className="h-4 w-4" />}{t('upload')}</Button>
+          </>
+        )}
+      >
+        {templateList.length === 0 ? (
+          <Card><EmptyState compact icon={<FileText />} title={t('noTemplates')} /></Card>
+        ) : (
+          <SettingsCard>
+            {templateList.map((tp) => (
+              <div key={tp.id} className="flex min-h-11 items-center gap-3 px-4 py-2.5 text-ui">
+                <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{tp.name} {tp.shared && <Badge tone="accent" className="ml-1">{t('shared')}</Badge>} {tp.store === 'library' && <Badge className="ml-1">{t('library')}</Badge>}</span>
-                  <span className="block truncate text-xs text-fg-muted">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium text-fg">{tp.name}</span>
+                    {tp.shared && <Badge variant="outline" className="shrink-0">{t('shared')}</Badge>}
+                    {tp.store === 'library' && <Badge variant="outline" className="shrink-0">{t('library')}</Badge>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-xs text-fg-subtle">
                     {[tp.features.styles && t('features.styles'), tp.features.headers && t('features.headers', { count: tp.features.headers }), tp.features.footers && t('features.footers', { count: tp.features.footers }), tp.features.margins && t('features.margins')].filter(Boolean).join(' · ')}
                     {tp.ownerName ? ` · ${tp.ownerName}` : ''}
                   </span>
                 </span>
                 {tp.store === 'office' && (
-                  <button type="button" aria-label={t('delete')} className="rounded p-1 text-fg-muted hover:bg-surface-2 hover:text-negative" disabled={remove.isPending}
+                  <Button variant="ghost" size="icon-sm" aria-label={t('delete')} title={t('delete')} disabled={remove.isPending} className="hover:text-negative"
                     onClick={() => { if (window.confirm(t('deleteConfirm', { name: tp.name }))) remove.mutate(tp.id); }}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 )}
-              </li>
+              </div>
             ))}
-          </ul>
+          </SettingsCard>
         )}
-      </section>
+      </SettingsSection>
     </div>
   );
 }

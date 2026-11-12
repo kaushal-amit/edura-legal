@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { FilePlus2, FileText, FileUp, Search } from 'lucide-react';
 import type { DocumentDetailDTO, DocumentSummaryDTO } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, PageHeader, Select, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useMe, useProjects } from '@/lib/hooks';
 
@@ -43,7 +43,7 @@ function NewDocumentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('matterOptional')} htmlFor="doc-matter">
-              <Select id="doc-matter" value={matterId} onChange={(e) => {
+              <Select className="w-full" id="doc-matter" value={matterId} onChange={(e) => {
                 setMatterId(e.target.value);
                 const m = matterList.find((x) => x.id === e.target.value);
                 if (m?.projectId && !projectId) setProjectId(m.projectId);
@@ -53,16 +53,16 @@ function NewDocumentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
               </Select>
             </Field>
             <Field label={t('projectOptional')} htmlFor="doc-project">
-              <Select id="doc-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              <Select className="w-full" id="doc-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                 <option value="">{t('none')}</option>
                 {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
           </div>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
             <Button type="submit" loading={create.isPending}>{t('create')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -103,56 +103,66 @@ export default function DocumentsPage() {
         title={t('title')}
         subtitle={t('subtitle')}
         actions={canCreate ? (
-          <div className="flex gap-2">
+          <>
             <input ref={fileRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) importDocx.mutate(f); e.target.value = ''; }} />
             <Button variant="secondary" onClick={() => fileRef.current?.click()} loading={importDocx.isPending}><FileUp className="h-4 w-4" /><span className="hidden sm:inline">{t('importDocx')}</span></Button>
             <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" /><span className="hidden sm:inline">{t('newDocument')}</span><span className="sm:hidden">{t('newShort')}</span></Button>
-          </div>
+          </>
         ) : undefined}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         {(list.data?.length ?? 0) > 0 && (
           <div className="relative mb-4 w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchAria')} />
           </div>
         )}
         {list.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36 w-full" />)}</div>
+          <SkeletonRows rows={6} />
         ) : list.isError ? (
-          <EmptyState title={t('loadError')} description={list.error instanceof Error ? list.error.message : undefined} action={<Button variant="secondary" onClick={() => list.refetch()}>{t('retry')}</Button>} />
+          <ErrorState title={t('loadError')} description={list.error instanceof Error ? list.error.message : undefined} onRetry={() => list.refetch()} />
         ) : !rows.length ? (
           <EmptyState
-            icon={<FileText className="h-8 w-8" />}
+            icon={<FileText />}
             title={list.data?.length ? t('noMatches') : t('noDocuments')}
             description={list.data?.length ? t('tryDifferentSearch') : t('emptyDescription')}
             action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" />{t('newDocument')}</Button> : undefined}
           />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {rows.map((d) => (
-              <li key={d.id}>
-                <Link href={`/documents/${d.id}`} className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-                  <Card className="flex h-full flex-col gap-2 p-4 transition-colors hover:bg-surface-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="min-w-0 truncate font-display text-lg leading-snug">{d.title}</h2>
-                      {d.permission === 'view' && <Badge>{t('viewOnly')}</Badge>}
-                    </div>
-                    <p className="line-clamp-2 text-xs text-fg-muted">{d.excerpt || t('emptyDocument')}</p>
-                    <div className="space-y-0.5 text-xs text-fg-muted">
-                      {d.matterName && <div className="truncate">{t('matterLabel')} <span className="text-fg">{d.matterName}</span></div>}
-                      {d.projectName && <div className="truncate">{t('projectLabel')} <span className="text-fg">{d.projectName}</span></div>}
-                    </div>
-                    <div className="mt-auto flex items-center justify-between text-xs text-fg-muted">
-                      <span>{d.ownerName}</span>
-                      <span>{t('updated', { date: when(d.updatedAt) })}</span>
-                    </div>
-                  </Card>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <TableContainer>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('colTitle')}</TableHead>
+                  <TableHead className="hidden md:table-cell">{t('colMatter')}</TableHead>
+                  <TableHead className="hidden lg:table-cell">{t('colProject')}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t('colOwner')}</TableHead>
+                  <TableHead numeric>{t('colUpdated')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((d) => (
+                  <TableRow key={d.id} interactive onClick={() => router.push(`/documents/${d.id}`)}>
+                    <TableCell className="max-w-[420px]">
+                      <Link href={`/documents/${d.id}`} className="flex min-w-0 items-center gap-2.5 focus:outline-none focus-visible:underline" onClick={(e) => e.stopPropagation()}>
+                        <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-fg" title={d.title}>{d.title}</span>
+                          <span className="block truncate text-xs text-fg-subtle">{d.excerpt || t('emptyDocument')}</span>
+                        </span>
+                        {d.permission === 'view' && <Badge className="shrink-0">{t('viewOnly')}</Badge>}
+                      </Link>
+                    </TableCell>
+                    <TableCell truncate title={d.matterName ?? undefined} className="hidden max-w-[200px] md:table-cell">{d.matterName ?? '—'}</TableCell>
+                    <TableCell truncate title={d.projectName ?? undefined} className="hidden max-w-[200px] lg:table-cell">{d.projectName ?? '—'}</TableCell>
+                    <TableCell className="hidden text-fg-muted sm:table-cell">{d.ownerName}</TableCell>
+                    <TableCell numeric className="whitespace-nowrap text-fg-muted">{when(d.updatedAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
       </div>
       <NewDocumentDialog open={open} onOpenChange={setOpen} />

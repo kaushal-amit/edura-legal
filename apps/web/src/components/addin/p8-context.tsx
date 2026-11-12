@@ -108,14 +108,14 @@ export function ContextPicker({ value, onChange, className, hideProjects = false
   ].filter(Boolean).join(' · ');
 
   return (
-    <details className={cn('rounded-md border border-border bg-surface-2/50 text-[12.5px]', className)}>
+    <details className={cn('rounded-md border border-border bg-surface-2/50 text-xs', className)}>
       <summary className="flex cursor-pointer select-none items-center gap-1.5 px-2.5 py-1.5 font-medium text-fg-muted">
         <Layers className="h-3.5 w-3.5" aria-hidden />{t('context.title')}
         {summary && <span className="min-w-0 truncate font-normal text-fg-subtle">{summary}</span>}
       </summary>
       <div className="flex flex-col gap-2.5 border-t border-border px-2.5 py-2">
         {!hideProjects && <fieldset>
-          <legend className="mb-1 text-[11.5px] font-medium text-fg-muted">{t('context.projectsLegend', { max: MAX_PROJECTS_PER_QUERY })}</legend>
+          <legend className="mb-1 text-2xs font-medium text-fg-muted">{t('context.projectsLegend', { max: MAX_PROJECTS_PER_QUERY })}</legend>
           {projects.isLoading && <p className="text-xs text-fg-subtle">{t('context.loading')}</p>}
           {projects.data?.length === 0 && <p className="text-xs text-fg-subtle">{t('context.noProjects')}</p>}
           <div className="flex max-h-24 flex-col gap-0.5 overflow-y-auto">
@@ -130,7 +130,7 @@ export function ContextPicker({ value, onChange, className, hideProjects = false
         </fieldset>}
         {enabledSources.length > 0 && (
           <fieldset>
-            <legend className="mb-1 text-[11.5px] font-medium text-fg-muted">{t('context.sourcesLegend')}</legend>
+            <legend className="mb-1 text-2xs font-medium text-fg-muted">{t('context.sourcesLegend')}</legend>
             <div className="flex flex-wrap gap-x-3 gap-y-0.5">
               {enabledSources.map((s) => (
                 <label key={s} className="flex items-center gap-1.5">
@@ -143,7 +143,7 @@ export function ContextPicker({ value, onChange, className, hideProjects = false
           </fieldset>
         )}
         {styleOn && (
-          <label className="flex flex-col gap-1 text-[11.5px] font-medium text-fg-muted">
+          <label className="flex flex-col gap-1 text-2xs font-medium text-fg-muted">
             {t('context.style')}
             <Select value={value.styleId ?? ''} onChange={(e) => onChange({ styleId: e.target.value || null })} className="h-8 text-xs font-normal">
               <option value="">{t('context.noStyle')}</option>
@@ -152,7 +152,7 @@ export function ContextPicker({ value, onChange, className, hideProjects = false
           </label>
         )}
         {modelOn && models.length > 0 && (
-          <label className="flex flex-col gap-1 text-[11.5px] font-medium text-fg-muted">
+          <label className="flex flex-col gap-1 text-2xs font-medium text-fg-muted">
             {t('context.model')}
             <Select value={value.model ?? ''} onChange={(e) => onChange({ model: e.target.value || null })} className="h-8 text-xs font-normal">
               <option value="">{t('context.auto')}</option>
@@ -160,7 +160,7 @@ export function ContextPicker({ value, onChange, className, hideProjects = false
             </Select>
           </label>
         )}
-        <p className="text-[11.5px] text-fg-subtle">{t('context.hint')}</p>
+        <p className="text-2xs text-fg-subtle">{t('context.hint')}</p>
       </div>
     </details>
   );
@@ -180,7 +180,7 @@ export function AppliedLine({ applied }: { applied: AddinAppliedContextDTO | nul
   ].filter(Boolean);
   if (!parts.length) return null;
   return (
-    <p className="text-[11.5px] text-fg-subtle" title={applied.passages.length ? applied.passages.join('\n') : undefined}>
+    <p className="text-2xs text-fg-subtle" title={applied.passages.length ? applied.passages.join('\n') : undefined}>
       {t('applied.prefix')} {parts.join(' · ')}
     </p>
   );

@@ -8,8 +8,8 @@ import { Globe2 } from 'lucide-react';
 import type { SecurityRegion, SecurityRegionDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Badge, Button, Card, EmptyState, Field, Select, Skeleton } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Select, Skeleton } from '@/components/ui';
+import { SettingsSection } from '@/components/ui';
 
 export function RegionPanel() {
   const t = useTranslations('securityL.region');
@@ -24,16 +24,15 @@ export function RegionPanel() {
   });
 
   if (q.isLoading) return <Skeleton className="h-48 rounded-lg" />;
-  if (q.isError || !q.data) return <EmptyState title={t('loadError')} description={errorMessage(q.error)} action={<Button variant="outline" onClick={() => q.refetch()}>{t('retry')}</Button>} />;
+  if (q.isError || !q.data) return <ErrorState title={t('loadError')} description={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   const d = q.data;
   const target = (choice || d.region) as SecurityRegion;
   const preview = d.options.find((o) => o.region === target) ?? d.current;
 
   return (
-    <section>
-      <SectionHeading title={t('title')} description={t('description')} actions={<Badge tone="accent"><Globe2 className="h-3 w-3" /> {d.region.toUpperCase()}</Badge>} />
+    <SettingsSection title={t('title')} description={t('description')} actions={<Badge tone="accent"><Globe2 className="h-3 w-3" /> {d.region.toUpperCase()}</Badge>}>
       <Card className="p-4">
-        <dl className="grid gap-3 text-[13px] sm:grid-cols-2">
+        <dl className="grid gap-3 text-ui sm:grid-cols-2">
           <div><dt className="text-xs text-fg-subtle">{t('filesStoredIn')}</dt><dd className="mt-0.5 break-all font-mono text-xs">{d.current.storageLocation}</dd>
             {!d.current.storageRegional && <dd className="mt-1 text-xs text-caution">{t('noRegionalStorage', { region: d.region.toUpperCase() })}</dd>}</div>
           <div><dt className="text-xs text-fg-subtle">{t('modelCallsGoTo')}</dt><dd className="mt-0.5 break-all font-mono text-xs">{d.current.modelEndpoint}</dd>
@@ -51,6 +50,6 @@ export function RegionPanel() {
           <p className="mt-3 text-xs text-fg-muted">{t.rich('preview', { name: NAMES(target), storage: preview.storageLocation, model: preview.modelEndpoint, mono: (c) => <span className="font-mono">{c}</span> })}</p>
         )}
       </Card>
-    </section>
+    </SettingsSection>
   );
 }

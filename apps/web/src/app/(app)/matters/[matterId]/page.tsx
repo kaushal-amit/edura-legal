@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronLeft, Columns3, FileSignature, FolderClosed, KanbanSquare, LayoutTemplate, MoreHorizontal, Pencil, Plus, Trash2,
+  Columns3, FileSignature, FolderClosed, KanbanSquare, LayoutTemplate, Pencil, Plus, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -16,11 +16,13 @@ import { MatterBoard, type BoardView } from '@/components/matters/MatterBoard';
 import { MATTER_STATUS, MatterStatusBadge } from '@/components/matters/meta';
 import { TaskDrawer } from '@/components/matters/TaskDrawer';
 import { MatterFactsTab } from '@/components/matters/MatterFactsTab'; // Phase 8 - H
-import { Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
-import { ErrorNote, Menu, MenuItem, MenuSeparator, TabBar, errMsg, timeAgo } from '@/components/vault/shared';
+import {
+  Badge, Button, buttonVariants, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, PageHeader, SegmentedControl, Select, Skeleton, SkeletonRows, StatusDot,
+  Table, TableBody, TableCell, TableContainer, Tabs, TabsList, TabsTrigger, TableRow, Textarea,
+} from '@/components/ui';
+import { errMsg, timeAgo } from '@/components/vault/shared';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
+import { errorMessage, useMe } from '@/lib/hooks';
 import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 type Tab = 'board' | 'contracts' | 'facts' | 'discussion'; // Phase 8 - H: facts
@@ -117,29 +119,28 @@ export default function MatterPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="border-b border-border px-4 sm:px-8 pb-4 pt-5">
-        <Link href="/matters" className="mb-2 inline-flex items-center gap-1 rounded text-[12px] text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{tn('matters')}</Link>
-        {!m ? (
-          <div className="space-y-2"><Skeleton className="h-8 w-80" /><Skeleton className="h-4 w-60" /></div>
-        ) : (
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="font-display text-[28px] leading-tight">{m.name}</h1>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-muted">
-                <MatterStatusBadge status={m.status} />
-                <span>{m.clientName || tn('noClient')}</span>
-                {m.matterNumber && <span>#{m.matterNumber}</span>}
-                {m.projectId ? (
-                  isGuest ? <span className="flex items-center gap-1"><FolderClosed className="h-3.5 w-3.5" />{m.projectName}</span>
-                    : <Link href={`/vault/${m.projectId}`} className="flex items-center gap-1 text-accent hover:underline"><FolderClosed className="h-3.5 w-3.5" />{m.projectName ?? tn('project')}</Link>
-                ) : <span className="text-fg-subtle">{tn('noLinkedProject')}</span>}
-                <span>{tn('doneCount', { done: m.counts.done, total: m.counts.total })}</span>
-                {m.counts.overdue > 0 && <Badge tone="negative">{tn('overdueCount', { count: m.counts.overdue })}</Badge>}
-                <span className="text-fg-subtle">{tn('updated', { time: timeAgo(m.updatedAt) })}</span>
-              </div>
-              {m.description && <p className="mt-2 max-w-3xl text-[13px] text-fg-muted">{m.description}</p>}
-            </div>
-            <div className="flex items-center gap-2">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <PageHeader
+          breadcrumb={[{ label: tn('matters'), href: '/matters' }]}
+          title={m ? m.name : <Skeleton className="h-8 w-80" />}
+          subtitle={m?.description || undefined}
+          bordered={false}
+          meta={m ? (
+            <>
+              <MatterStatusBadge status={m.status} />
+              <span>{m.clientName || tn('noClient')}</span>
+              {m.matterNumber && <span className="tabular-nums">#{m.matterNumber}</span>}
+              {m.projectId ? (
+                isGuest ? <span className="flex items-center gap-1"><FolderClosed className="h-3.5 w-3.5" />{m.projectName}</span>
+                  : <Link href={`/vault/${m.projectId}`} className="flex items-center gap-1 text-accent hover:underline"><FolderClosed className="h-3.5 w-3.5" />{m.projectName ?? tn('project')}</Link>
+              ) : <span>{tn('noLinkedProject')}</span>}
+              <span className="tabular-nums">{tn('doneCount', { done: m.counts.done, total: m.counts.total })}</span>
+              {m.counts.overdue > 0 && <StatusDot tone="negative" label={tn('overdueCount', { count: m.counts.overdue })} className="text-xs" />}
+              <span>{tn('updated', { time: timeAgo(m.updatedAt) })}</span>
+            </>
+          ) : undefined}
+          actions={m ? (
+            <>
               {m.canEdit && (
                 <Select value={m.status} onChange={(e) => setStatus.mutate(e.target.value as MatterStatus)} aria-label={tn('matterStatus')} className="w-32">
                   <option value="open">{tm('matterStatus.open')}</option>
@@ -148,42 +149,38 @@ export default function MatterPage() {
                 </Select>
               )}
               {canManage && <ShareButtonP8 resourceType="matter" resourceId={m.id} title={m.name} />}
-              {m.canEdit && <Button variant="secondary" onClick={() => setPhaseOpen(true)}><Plus className="h-4 w-4" />{tn('phase')}</Button>}
-              {(m.canEdit || !isGuest) && (
-                <Menu trigger={<Button variant="ghost" size="icon" aria-label={tn('matterActions')}><MoreHorizontal className="h-4 w-4" /></Button>}>
-                  {m.canEdit && <MenuItem icon={<Pencil />} onSelect={() => setEditOpen(true)}>{tn('editDetails')}</MenuItem>}
-                  {!isGuest && me.data?.role !== 'viewer' && <MenuItem icon={<LayoutTemplate />} onSelect={() => setTemplateOpen(true)}>{tn('saveAsTemplate')}</MenuItem>}
-                  {canManage && (
-                    <>
-                      <MenuSeparator />
-                      <MenuItem danger icon={<Trash2 />} onSelect={() => { if (confirm(tn('confirmDelete', { name: m.name }))) remove.mutate(); }}>{tn('deleteMatter')}</MenuItem>
-                    </>
-                  )}
-                </Menu>
-              )}
-            </div>
+              {m.canEdit && <Button onClick={() => setPhaseOpen(true)}><Plus className="h-4 w-4" />{tn('phase')}</Button>}
+            </>
+          ) : undefined}
+          overflow={m ? [
+            { id: 'edit', label: tn('editDetails'), icon: <Pencil className="h-4 w-4" />, hidden: !m.canEdit, onSelect: () => setEditOpen(true) },
+            { id: 'tpl', label: tn('saveAsTemplate'), icon: <LayoutTemplate className="h-4 w-4" />, hidden: isGuest || me.data?.role === 'viewer', onSelect: () => setTemplateOpen(true) },
+            { id: 'del', label: tn('deleteMatter'), icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !canManage, separatorBefore: true, onSelect: () => { if (confirm(tn('confirmDelete', { name: m.name }))) remove.mutate(); } },
+          ] : undefined}
+        >
+          <div className="flex items-end justify-between gap-4 border-b border-border">
+            <TabsList className="overflow-x-auto border-b-0">
+              <TabsTrigger value="board">{tn('tabBoard')}{m && <span className="text-xs tabular-nums text-fg-subtle">{m.tasks.length}</span>}</TabsTrigger>
+              <TabsTrigger value="contracts">{tn('tabContracts')}</TabsTrigger>
+              {!isGuest && <TabsTrigger value="facts">{tn('tabFacts')}</TabsTrigger>}
+              <TabsTrigger value="discussion">{tn('tabDiscussion')}</TabsTrigger>
+            </TabsList>
+            {tab === 'board' && (
+              <SegmentedControl
+                value={view}
+                onValueChange={(v) => setView(v as BoardView)}
+                aria-label={tn('boardColumns')}
+                size="sm"
+                className="mb-2 hidden sm:inline-flex"
+                options={[
+                  { value: 'phase', label: tn('byPhase'), icon: <Columns3 /> },
+                  { value: 'status', label: tn('byStatus'), icon: <KanbanSquare /> },
+                ]}
+              />
+            )}
           </div>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between border-b border-border pr-8">
-        <TabBar
-          className="border-b-0"
-          tabs={[{ id: 'board', label: tn('tabBoard'), count: m?.tasks.length }, { id: 'contracts', label: tn('tabContracts') }, ...(isGuest ? [] : [{ id: 'facts' as const, label: tn('tabFacts') }]), { id: 'discussion', label: tn('tabDiscussion') }]}
-          value={tab}
-          onChange={setTab}
-        />
-        {tab === 'board' && (
-          <div role="radiogroup" aria-label={tn('boardColumns')} className="flex rounded-[var(--radius)] border border-border p-0.5">
-            {([['phase', tn('byPhase'), Columns3], ['status', tn('byStatus'), KanbanSquare]] as const).map(([id, label, Icon]) => (
-              <button key={id} type="button" role="radio" aria-checked={view === id} onClick={() => setView(id)}
-                className={cn('flex items-center gap-1.5 rounded px-2.5 py-1 text-[12px] font-medium', view === id ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:text-fg')}>
-                <Icon className="h-3.5 w-3.5" />{label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+        </PageHeader>
+      </Tabs>
 
       {tab === 'board' && (
         !m ? (
@@ -219,32 +216,36 @@ export default function MatterPage() {
 
 function ContractsTab({ matterId, isGuest }: { matterId: string; isGuest: boolean }) {
   const tn = useTranslations('matters.detail');
+  const router = useRouter();
   const q = useQuery({ queryKey: ['matter-contracts', matterId], queryFn: () => api.get<MatterContractDTO[]>(`/matters/${matterId}/contracts`) });
   return (
-    <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
-      {q.isLoading ? <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
-        : q.isError ? <ErrorNote error={q.error} onRetry={() => q.refetch()} />
-          : !q.data!.length ? (
-            <EmptyState icon={<FileSignature className="h-8 w-8" />} title={tn('noContracts')}
-              description={tn('noContractsDescription')}
-              action={!isGuest ? <Link href="/contracts"><Button variant="secondary">{tn('goToContracts')}</Button></Link> : undefined} />
-          ) : (
-            <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-              {q.data!.map((c) => (
-                <li key={c.id}>
-                  <Link href={`/contracts/${c.id}`} className="flex items-center gap-4 px-4 py-3 hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
-                    <FileSignature className="h-4 w-4 shrink-0 text-fg-subtle" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium">{c.title}</span>
-                      <span className="block truncate text-[12px] text-fg-muted">{[c.counterparty, c.contractType].filter(Boolean).join(' · ') || tn('noCounterparty')}</span>
-                    </span>
-                    <Badge>{c.status.replace(/_/g, ' ')}</Badge>
-                    <span className="text-[12px] text-fg-subtle">{timeAgo(c.updatedAt)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+    <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
+      <div className="mx-auto w-full max-w-[1200px]">
+        {q.isLoading ? <SkeletonRows rows={3} />
+          : q.isError ? <ErrorState description={errorMessage(q.error)} onRetry={() => q.refetch()} />
+            : !q.data!.length ? (
+              <EmptyState icon={<FileSignature />} title={tn('noContracts')}
+                description={tn('noContractsDescription')}
+                action={!isGuest ? <Link href="/contracts" className={buttonVariants({ variant: 'secondary' })}>{tn('goToContracts')}</Link> : undefined} />
+            ) : (
+              <TableContainer>
+                <Table>
+                  <TableBody>
+                    {q.data!.map((c) => (
+                      <TableRow key={c.id} interactive onClick={() => router.push(`/contracts/${c.id}`)}>
+                        <TableCell>
+                          <Link href={`/contracts/${c.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium hover:underline" title={c.title}>{c.title}</Link>
+                          <span className="block truncate text-xs text-fg-subtle">{[c.counterparty, c.contractType].filter(Boolean).join(' · ') || tn('noCounterparty')}</span>
+                        </TableCell>
+                        <TableCell><Badge variant="dot">{c.status.replace(/_/g, ' ')}</Badge></TableCell>
+                        <TableCell numeric className="text-fg-subtle">{timeAgo(c.updatedAt)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+      </div>
     </div>
   );
 }

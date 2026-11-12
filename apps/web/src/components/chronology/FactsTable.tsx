@@ -77,7 +77,7 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
       className="relative min-h-0 flex-1 overflow-auto bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
     >
       <div style={{ minWidth: MIN_W }}>
-        <div role="row" className="sticky top-0 z-10 grid items-center border-b border-border bg-surface-2 text-xs font-medium text-fg-muted" style={{ gridTemplateColumns: COLS, height: HEAD_H }}>
+        <div role="row" className="sticky top-0 z-10 grid items-center border-b border-border bg-surface-raised text-2xs font-medium uppercase tracking-[0.04em] text-fg-subtle" style={{ gridTemplateColumns: COLS, height: HEAD_H }}>
           <div role="columnheader" className="flex justify-center">
             <Checkbox
               aria-label={allOn ? t('clearSelection') : t('selectAll')}
@@ -110,8 +110,8 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
                 aria-selected={selected}
                 onClick={() => onSelect(f.id)}
                 className={cn(
-                  'absolute left-0 grid w-full cursor-pointer items-center border-b border-border text-[13px] transition-colors hover:bg-surface-2',
-                  selected && 'bg-accent-soft hover:bg-accent-soft',
+                  'absolute left-0 grid w-full cursor-pointer items-center border-b border-border text-ui transition-colors hover:bg-surface-raised',
+                  selected && 'bg-accent-soft/60 hover:bg-accent-soft/60',
                   f.status === 'rejected' && 'text-fg-subtle',
                 )}
                 style={{ gridTemplateColumns: COLS, height: ROW_H, transform: `translateY(${v.start}px)` }}
@@ -121,11 +121,11 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
                 </div>
                 <div role="gridcell" className="px-2">
                   <div className={cn('font-medium tabular-nums', f.significance === 'key' && f.status !== 'rejected' && 'text-fg')}>{formatChronologyDate(f.dateIso, f.datePrecision)}</div>
-                  {f.dateText && f.dateText !== formatChronologyDate(f.dateIso, f.datePrecision) && <div className="truncate text-[11px] text-fg-subtle" title={f.dateText}>“{f.dateText}”</div>}
+                  {f.dateText && f.dateText !== formatChronologyDate(f.dateIso, f.datePrecision) && <div className="truncate text-2xs text-fg-subtle" title={f.dateText}>“{f.dateText}”</div>}
                 </div>
                 <div role="gridcell" className={cn('min-w-0 px-2', f.status === 'rejected' && 'line-through')}>
                   <div className="line-clamp-2 leading-snug" title={text}>{text}</div>
-                  {mock && <span className="text-[10px] uppercase tracking-wide text-fg-subtle">{t('mock')}</span>}
+                  {mock && <span className="text-2xs uppercase tracking-wide text-fg-subtle">{t("mock")}</span>}
                 </div>
                 <div role="gridcell" className="px-2"><SignificanceBadge value={f.significance} /></div>
                 <div role="gridcell" className="min-w-0 px-2 text-xs text-fg-muted"><div className="line-clamp-2">{people.join(', ') || '—'}</div></div>
@@ -136,7 +136,7 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
                       <FileText className="h-3.5 w-3.5 shrink-0" />
                       <span className="truncate">{f.sourceFileName}</span>
                       {page ? <span className="shrink-0">p.{page}</span> : null}
-                      {f.citations.length > 1 && <span className="shrink-0 rounded bg-surface-3 px-1">+{f.citations.length - 1}</span>}
+                      {f.citations.length > 1 && <span className="shrink-0 rounded bg-surface-2 px-1">+{f.citations.length - 1}</span>}
                     </div>
                   ) : <span className="italic">{f.origin === 'manual' ? t('manual') : t('noSource')}</span>}
                 </div>

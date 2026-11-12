@@ -31,7 +31,7 @@ export function AcceptRerunDialog({ contractId, findings, open, onOpenChange, on
           <ul className="max-h-[50vh] space-y-1.5 overflow-auto">
             {candidates.map((f) => (
               <li key={f.id}>
-                <label className="flex cursor-pointer items-start gap-2 rounded-[var(--radius)] border border-border px-3 py-2 text-sm hover:bg-surface-2">
+                <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border px-3 py-2 text-sm hover:bg-surface-2">
                   <Checkbox checked={selected.has(f.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); if (v) n.add(f.id); else n.delete(f.id); return n; })} aria-label={f.ruleTitle} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2 font-medium">{f.ruleTitle}<LabelChip label={f.label} /></span>
@@ -43,7 +43,7 @@ export function AcceptRerunDialog({ contractId, findings, open, onOpenChange, on
           </ul>
         )}
         <p className="mt-3 text-xs text-fg-muted">{t('accept.rest', { n: rest })}</p>
-        <div className="mt-3 flex justify-end gap-2">
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button onClick={() => go.mutate()} loading={go.isPending} disabled={!selected.size && !rest}>{t('accept.go')}</Button>
         </div>

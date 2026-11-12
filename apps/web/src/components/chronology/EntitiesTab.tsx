@@ -8,7 +8,7 @@ import {
   CHRONOLOGY_ENTITY_KINDS,
   type ChronologyEntityDTO, type ChronologyEntityKind, type ChronologyIssueDTO,
 } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, OverflowActions, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errText, stripMock } from './shared';
 
@@ -103,7 +103,7 @@ export function EntitiesTab({ chronologyId, entities, canEdit, onFilter }: {
   return (
     <div className="px-4 py-5 sm:px-6 lg:px-8">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Select aria-label={t('filterByKind')} value={kind} onChange={(e) => setKind(e.target.value as ChronologyEntityKind | '')} className="h-9 w-44">
+        <Select aria-label={t('filterByKind')} value={kind} onChange={(e) => setKind(e.target.value as ChronologyEntityKind | '')} className="w-44">
           <option value="">{t('allKinds')}</option>
           {CHRONOLOGY_ENTITY_KINDS.map((k) => <option key={k} value={k}>{t(`kinds.${KIND_KEYS[k]}`)}</option>)}
         </Select>
@@ -118,21 +118,26 @@ export function EntitiesTab({ chronologyId, entities, canEdit, onFilter }: {
             <li key={e.id}>
               <Card className="flex h-full flex-col gap-2 p-4">
                 <div className="flex items-start gap-2">
-                  <span className="mt-0.5 text-fg-subtle" aria-hidden>{KIND_ICON[e.kind]}</span>
+                  <span className="mt-0.5 text-fg-subtle" aria-hidden title="">{KIND_ICON[e.kind]}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{e.name}</div>
                     <div className="text-xs text-fg-muted">{t(`kinds.${KIND_KEYS[e.kind]}`)}{e.description ? ` · ${stripMock(e.description).text}` : ''}</div>
                   </div>
-                  <Badge tone="accent">{e.factCount}</Badge>
+                  <span className="text-xs tabular-nums text-fg-subtle">{e.factCount}</span>
                 </div>
                 {e.aliases.length > 0 && <div className="text-xs text-fg-subtle">{t('also', { aliases: e.aliases.join(', ') })}</div>}
-                <div className="mt-auto flex flex-wrap gap-1 pt-1">
-                  <Button size="sm" variant="ghost" onClick={() => onFilter(e.id)}>{t('showFacts')}</Button>
-                  {canEdit && <>
-                    <Button size="sm" variant="ghost" onClick={() => setEdit(e)}><Pencil className="h-3.5 w-3.5" />{t('edit')}</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setMerging(e)} disabled={entities.length < 2}><GitMerge className="h-3.5 w-3.5" />{t('merge')}</Button>
-                    <Button size="sm" variant="ghost" aria-label={t('deleteNamed', { name: e.name })} onClick={() => { if (confirm(t('confirmDeleteEntity', { name: e.name }))) remove.mutate(e.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
-                  </>}
+                <div className="mt-auto flex items-center justify-between gap-1 pt-1">
+                  <Button size="sm" variant="ghost" className="-ml-2" onClick={() => onFilter(e.id)}>{t('showFacts')}</Button>
+                  {canEdit && (
+                    <OverflowActions
+                      size="icon-sm"
+                      actions={[
+                        { id: 'edit', label: t('edit'), icon: <Pencil className="h-4 w-4" />, onSelect: () => setEdit(e) },
+                        { id: 'merge', label: t('merge'), icon: <GitMerge className="h-4 w-4" />, disabled: entities.length < 2, onSelect: () => setMerging(e) },
+                        { id: 'del', label: t('deleteNamed', { name: e.name }), icon: <Trash2 className="h-4 w-4" />, danger: true, separatorBefore: true, onSelect: () => { if (confirm(t('confirmDeleteEntity', { name: e.name }))) remove.mutate(e.id); } },
+                      ]}
+                    />
+                  )}
                 </div>
               </Card>
             </li>
@@ -178,9 +183,9 @@ export function IssuesTab({ chronologyId, issues, canEdit, onFilter }: {
         <ul className="space-y-2">
           {issues.map((i) => (
             <li key={i.id}>
-              <Card className="flex flex-wrap items-start gap-3 p-4">
+              <Card className="flex flex-wrap items-start gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{i.origin === 'ai' && <Badge>{t('suggested')}</Badge>}</div>
+                  <div className="flex items-center gap-2"><span className="font-medium">{i.name}</span>{i.origin === 'ai' && <Badge variant="outline">{t('suggested')}</Badge>}</div>
                   {i.description && <p className="mt-0.5 text-sm text-fg-muted">{stripMock(i.description).text}</p>}
                 </div>
                 <div className="flex items-center gap-1">

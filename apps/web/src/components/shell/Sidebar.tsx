@@ -1,155 +1,185 @@
 'use client';
-import { useState } from 'react';
+// Phase 9: grouped, collapsible primary navigation (248px / 56px rail). Top: brand, search, New thread. Middle (scrolls):
+// nav groups with remembered open/closed state, then Recents. Bottom: the user menu (Settings, Theme, Language, Help,
+// Sign out). Role, guest and feature-flag rules live in nav-config.ts.
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
-  BookMarked, Bot, Briefcase, CalendarRange, FilePen, FileSignature, FolderLock, Handshake, Gauge, Inbox, LineChart, Network, ScanLine, Telescope, LogOut, Radar, MessagesSquare, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen,
-  Bell, CircleHelp, Landmark, Languages, Pencil, Table2, Settings, SquarePen, Sun, Trash2, Users, Workflow,
+  ChevronDown, ChevronsUpDown, CircleHelp, Globe, LogOut, Monitor, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Search,
+  Settings, SquarePen, Sun, Trash2, Users,
 } from 'lucide-react';
-import type { MeDTO, ThreadSummaryDTO } from '@edura/shared';
+import { FEATURE_DEFINITIONS, LOCALES, LOCALE_NATIVE_NAMES, resolveLocale, type Locale, type MeDTO, type ThreadSummaryDTO } from '@edura/shared';
 import { api } from '@/lib/api';
-import { errorMessage, useTheme, useThreads } from '@/lib/hooks';
+import { errorMessage, useTheme, useThreads, type ThemePreference } from '@/lib/hooks';
 import { useThreadStreams } from '@/lib/thread-stream';
+import { useFeatureFlags } from '@/lib/features';
+import { useAssistFeature } from '@/lib/assist-p7';
+import { writeLocaleCookie } from '@/i18n/cookie';
 import { cn } from '@/lib/utils';
 import {
-  Button, Dialog, DialogContent, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Skeleton, Spinner, Tooltip,
+  Avatar, Button, Dialog, DialogContent, Input, Kbd, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator,
+  MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Skeleton, Spinner, Tooltip,
 } from '@/components/ui';
-import { NotificationsBell } from './NotificationsBell';
 import { BrandMark } from './WorkspaceExperience';
-import { useFeatureFlags } from '@/lib/features';
-import { FEATURE_DEFINITIONS, type FeatureKey } from '@edura/shared';
+import { visibleNav, type NavGroupId } from './nav-config';
 
-type NavItem = { href: string; label: string; icon: typeof Bot; match: (p: string) => boolean; guest?: boolean; admin?: boolean; editor?: boolean; feature?: FeatureKey };
-const NAV: NavItem[] = [
-  { href: '/', label: 'nav.assist', icon: MessagesSquare, match: (p: string) => p === '/' || p.startsWith('/t/') },
-  { href: '/grids', label: 'gridP7.nav', icon: Table2, match: (p: string) => p.startsWith('/grids') },
-  { href: '/vault', label: 'nav.vault', icon: FolderLock, match: (p: string) => p.startsWith('/vault') },
-  { href: '/workflows', label: 'nav.workflows', icon: Workflow, match: (p: string) => p.startsWith('/workflows') },
-  { href: '/agents', label: 'nav.agents', icon: Bot, match: (p: string) => p.startsWith('/agents') },
-  { href: '/library', label: 'nav.library', icon: BookMarked, match: (p: string) => p.startsWith('/library') },
-  { href: '/research', label: 'nav.research', icon: Telescope, match: (p: string) => p.startsWith('/research') },
-  { href: '/graph', label: 'nav.graph', icon: Network, match: (p: string) => p.startsWith('/graph') },
-  // Phase 2
-  { href: '/matters', label: 'nav.matters', icon: Briefcase, match: (p: string) => p.startsWith('/matters'), guest: true },
-  { href: '/documents', label: 'nav.documents', icon: FilePen, match: (p: string) => p.startsWith('/documents'), feature: 'documents' },
-  { href: '/contracts', label: 'nav.contracts', icon: FileSignature, match: (p: string) => p.startsWith('/contracts') },
-  { href: '/chronologies', label: 'nav.chronologies', icon: CalendarRange, match: (p: string) => p.startsWith('/chronologies') },
-  { href: '/intake', label: 'nav.intake', icon: Inbox, match: (p: string) => p.startsWith('/intake') },
-  { href: '/scan', label: 'nav.scan', icon: ScanLine, match: (p: string) => p.startsWith('/scan'), editor: true },
-  { href: '/spaces', label: 'nav.spaces', icon: Handshake, match: (p: string) => p.startsWith('/spaces'), guest: true },
-  { href: '/notifications', label: 'adminP7.nav.notifications', icon: Bell, match: (p: string) => p.startsWith('/notifications'), guest: true },
-  { href: '/watch', label: 'nav.watch', icon: Radar, match: (p: string) => p.startsWith('/watch') },
-  { href: '/insights', label: 'nav.insights', icon: LineChart, match: (p: string) => p.startsWith('/insights'), admin: true },
-  { href: '/quality', label: 'nav.quality', icon: Gauge, match: (p: string) => p.startsWith('/quality'), admin: true },
-  { href: '/translate', label: 'assistP7.nav.translate', icon: Languages, match: (p: string) => p.startsWith('/translate'), feature: 'translate' },
-  { href: '/help', label: 'assistP7.nav.help', icon: CircleHelp, match: (p: string) => p.startsWith('/help'), guest: true },
-  { href: '/governance', label: 'vaultP7.nav.governance', icon: Landmark, match: (p: string) => p.startsWith('/governance'), admin: true },
-];
+const GROUPS_KEY = 'edura-nav-groups';
 
-function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase() ?? '').join('') || '?';
+/** Which nav groups the person has closed (remembered in localStorage). */
+function useClosedGroups(): [Set<NavGroupId>, (id: NavGroupId) => void] {
+  const [closed, setClosed] = useState<Set<NavGroupId>>(() => new Set());
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(GROUPS_KEY);
+      if (raw) setClosed(new Set(JSON.parse(raw) as NavGroupId[]));
+    } catch { /* storage unavailable or corrupt */ }
+  }, []);
+  const toggle = useCallback((id: NavGroupId) => {
+    setClosed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      try { localStorage.setItem(GROUPS_KEY, JSON.stringify([...next])); } catch { /* storage unavailable */ }
+      return next;
+    });
+  }, []);
+  return [closed, toggle];
 }
 
 export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; collapsed: boolean; onToggle?: () => void; onNavigate?: () => void }) {
   const pathname = usePathname();
   const tr = useTranslations();
-  const { theme, toggle } = useTheme();
   const canCreate = me.role !== 'viewer' && me.role !== 'guest';
-  const isAdmin = me.role === 'owner' || me.role === 'admin';
-  // Guests (external collaborators) only see the guest-enabled areas.
   const flags = useFeatureFlags().data?.flags;
-  const nav = NAV.filter((n) => (me.role === 'guest' ? n.guest : true) && (!n.admin || isAdmin) && (!n.editor || canCreate)
-    && (!n.feature || (flags?.[n.feature] ?? FEATURE_DEFINITIONS[n.feature].defaultEnabled)));
-
-  const item = (active: boolean) =>
-    cn(
-      'flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] font-medium transition-colors',
-      active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
-      collapsed && 'justify-center px-0',
-    );
+  const searchOn = useAssistFeature('global_search');
+  const groups = visibleNav(me, flags, (k) => FEATURE_DEFINITIONS[k].defaultEnabled);
+  const [closed, toggleGroup] = useClosedGroups();
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
 
   const wrap = (label: string, node: React.ReactElement) => (collapsed ? <Tooltip content={label} side="right">{node}</Tooltip> : node);
+  const itemCls = (active: boolean) =>
+    cn(
+      'group/item relative flex h-8 items-center gap-2.5 rounded-md text-ui font-medium transition-colors duration-150',
+      collapsed ? 'w-10 justify-center' : 'px-2.5',
+      active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
+    );
 
   return (
-    <nav aria-label="Primary" className={cn('flex h-full shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-150 max-w-[85vw]', collapsed ? 'w-14' : 'w-60')}>
-      <div className={cn('flex h-14 items-center', collapsed ? 'justify-center' : 'justify-between pl-4 pr-2')}>
+    <nav
+      aria-label={tr('shell.navigation')}
+      className={cn(
+        'flex h-full shrink-0 flex-col border-r border-border bg-surface-raised transition-[width] duration-150 ease-out',
+        collapsed ? 'w-[var(--sidebar-w-collapsed)]' : 'w-[var(--sidebar-w)] max-w-[85vw]',
+      )}
+    >
+      {/* Brand + collapse */}
+      <div className={cn('flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'justify-between pl-4 pr-2')}>
         {!collapsed && (
-          <Link href="/" onClick={onNavigate} className="rounded font-display text-[21px]">
+          <Link href="/" onClick={onNavigate} className="min-w-0 rounded font-display text-[19px] font-semibold tracking-[-0.02em] text-fg">
             <BrandMark />
           </Link>
         )}
-        {!collapsed && <NotificationsBell />}
         {onToggle && (
           <Tooltip content={collapsed ? tr('shell.expandSidebar') : tr('shell.collapseSidebar')} side="right">
-            <Button variant="ghost" size="icon" onClick={onToggle} aria-label={collapsed ? tr('shell.expandSidebar') : tr('shell.collapseSidebar')}>
+            <Button variant="ghost" size="icon-sm" onClick={onToggle} aria-label={collapsed ? tr('shell.expandSidebar') : tr('shell.collapseSidebar')}>
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </Button>
           </Tooltip>
         )}
       </div>
 
-      <div className="px-2">
+      {/* Search + New thread */}
+      <div className={cn('flex shrink-0 flex-col gap-1.5 pb-3', collapsed ? 'items-center px-2' : 'px-3')}>
+        {searchOn &&
+          wrap(
+            tr('shell.search'),
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('edura:open-search'))}
+              aria-label={tr('shell.search')}
+              aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+              className={cn(
+                'flex h-8 items-center gap-2 rounded-md border border-border bg-surface text-ui text-fg-subtle shadow-card transition-colors hover:border-border-strong hover:text-fg-muted',
+                collapsed ? 'w-10 justify-center border-transparent bg-transparent shadow-none hover:bg-surface-2' : 'px-2.5',
+              )}
+            >
+              <Search className="h-4 w-4 shrink-0" />
+              {!collapsed && (
+                <>
+                  <span className="flex-1 truncate text-left">{tr('shell.search')}</span>
+                  <Kbd>{mac ? '⌘K' : 'Ctrl K'}</Kbd>
+                </>
+              )}
+            </button>,
+          )}
         {canCreate &&
           wrap(
             tr('shell.newThread'),
             <Link
               href="/"
               onClick={onNavigate}
+              aria-label={collapsed ? tr('shell.newThread') : undefined}
               className={cn(
-                'mb-2 flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface text-[13px] font-medium text-fg shadow-card transition-colors hover:bg-surface-2',
-                collapsed ? 'justify-center' : 'px-2.5',
+                'flex h-8 items-center gap-2 rounded-md bg-primary text-ui font-medium text-primary-fg shadow-card transition-colors hover:bg-primary-hover',
+                collapsed ? 'w-10 justify-center' : 'px-2.5',
               )}
             >
-              <SquarePen className="h-4 w-4" />
+              <SquarePen className="h-4 w-4 shrink-0" />
               {!collapsed && tr('shell.newThread')}
             </Link>,
           )}
-        <ul className="flex flex-col gap-0.5">
-          {nav.map(({ href, label, icon: Icon, match }) => {
-            const active = match(pathname);
-            return (
-              <li key={href}>
-                {wrap(
-                  tr(label),
-                  <Link href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined} className={item(active)}>
-                    <Icon className="h-4 w-4 shrink-0" />
-                    {!collapsed && tr(label)}
-                  </Link>,
-                )}
-              </li>
-            );
-          })}
-        </ul>
       </div>
 
-      <div className="mt-4 flex min-h-0 flex-1 flex-col">
-        {!collapsed && <Recents pathname={pathname} onNavigate={onNavigate} />}
+      {/* Scrolling middle: groups + recents */}
+      <div className={cn('min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-3', collapsed ? 'px-2' : 'px-3')}>
+        {groups.map((g, gi) => {
+          const hasActive = g.items.some((i) => i.match(pathname));
+          const open = collapsed || !closed.has(g.id) || hasActive;
+          const listId = `nav-group-${g.id}`;
+          return (
+            <div key={g.id} className={cn(gi > 0 && (collapsed ? 'mt-2 border-t border-border pt-2' : 'mt-3'))}>
+              {!collapsed && (
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(g.id)}
+                  aria-expanded={open}
+                  aria-controls={listId}
+                  className="group/hdr flex h-6 w-full items-center justify-between rounded px-2.5 text-left"
+                >
+                  <span className="eyebrow transition-colors group-hover/hdr:text-fg-muted">{tr(g.label)}</span>
+                  <ChevronDown className={cn('h-3.5 w-3.5 text-fg-subtle opacity-0 transition-[opacity,transform] duration-150 group-hover/hdr:opacity-100 group-focus-visible/hdr:opacity-100', !open && '-rotate-90 opacity-100')} />
+                </button>
+              )}
+              {open && (
+                <ul id={listId} className={cn('flex flex-col gap-px', !collapsed && 'mt-0.5', collapsed && 'items-center')}>
+                  {g.items.map(({ href, label, icon: Icon, match }) => {
+                    const active = match(pathname);
+                    return (
+                      <li key={href}>
+                        {wrap(
+                          tr(label),
+                          <Link href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined} aria-label={collapsed ? tr(label) : undefined} className={itemCls(active)}>
+                            <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-fg' : 'text-fg-subtle group-hover/item:text-fg-muted')} />
+                            {!collapsed && <span className="truncate">{tr(label)}</span>}
+                          </Link>,
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+        {!collapsed && me.role !== 'guest' && <Recents pathname={pathname} onNavigate={onNavigate} />}
       </div>
 
-      <div className="border-t border-border p-2">
-        <ul className="flex flex-col gap-0.5">
-          <li>
-            {wrap(
-              tr('shell.settings'),
-              <Link href="/settings" onClick={onNavigate} aria-current={pathname.startsWith('/settings') ? 'page' : undefined} className={item(pathname.startsWith('/settings'))}>
-                <Settings className="h-4 w-4 shrink-0" />
-                {!collapsed && tr('shell.settings')}
-              </Link>,
-            )}
-          </li>
-          <li>
-            {wrap(
-              theme === 'dark' ? tr('shell.lightTheme') : tr('shell.darkTheme'),
-              <button type="button" onClick={toggle} className={cn(item(false), 'w-full')}>
-                {theme === 'dark' ? <Sun className="h-4 w-4 shrink-0" /> : <Moon className="h-4 w-4 shrink-0" />}
-                {!collapsed && (theme === 'dark' ? tr('shell.lightTheme') : tr('shell.darkTheme'))}
-              </button>,
-            )}
-          </li>
-        </ul>
+      {/* User menu */}
+      <div className={cn('shrink-0 border-t border-border p-2', collapsed && 'flex justify-center')}>
         <UserMenu me={me} collapsed={collapsed} onNavigate={onNavigate} />
       </div>
     </nav>
@@ -159,7 +189,19 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
 function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean; onNavigate?: () => void }) {
   const router = useRouter();
   const tr = useTranslations();
+  const qc = useQueryClient();
+  const { preference, setPreference } = useTheme();
   const admin = me.role === 'admin' || me.role === 'owner';
+  const userLocale = ((me.user as { locale?: string | null }).locale ?? null) as Locale | null;
+  const setLocale = useMutation({
+    mutationFn: (locale: Locale | null) => api.patch<void>('/auth/me/locale', { locale }),
+    onSuccess: (_d, locale) => {
+      writeLocaleCookie(resolveLocale({ userLocale: locale, workspaceDefault: me.settings.defaultLocale }));
+      qc.invalidateQueries({ queryKey: ['me'] });
+      router.refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   async function logout() {
     try {
       await api.post('/auth/logout');
@@ -168,39 +210,72 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
     }
     window.location.assign('/login');
   }
+  const go = (href: string) => { onNavigate?.(); router.push(href); };
+  const themeIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;
+  const ThemeIcon = themeIcon;
   return (
     <Menu>
       <MenuTrigger asChild>
         <button
           type="button"
-          className={cn('mt-1 flex w-full items-center gap-2.5 rounded-md p-1.5 text-left transition-colors hover:bg-surface-2', collapsed && 'justify-center')}
+          className={cn(
+            'flex items-center gap-2.5 rounded-md text-left transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2',
+            collapsed ? 'h-10 w-10 justify-center' : 'w-full p-1.5',
+          )}
           aria-label={tr('shell.accountMenu')}
         >
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent">
-            {initials(me.user.name)}
-          </span>
+          <Avatar name={me.user.name} size="md" className="bg-accent-soft text-accent ring-0" />
           {!collapsed && (
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-medium leading-tight">{me.user.name}</span>
-              <span className="block truncate text-[11px] leading-tight text-fg-subtle">{me.workspace.name}</span>
-            </span>
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-ui font-medium leading-tight text-fg">{me.user.name}</span>
+                <span className="block truncate text-2xs leading-tight text-fg-subtle">{me.workspace.name}</span>
+              </span>
+              <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
+            </>
           )}
         </button>
       </MenuTrigger>
-      <MenuContent side="top" align="start" className="w-56">
-        <MenuLabel className="normal-case tracking-normal">
-          <span className="block truncate text-[13px] font-medium text-fg">{me.user.email}</span>
-          <span className="block text-[11px] capitalize text-fg-subtle">{me.role} · {me.workspace.region}</span>
-        </MenuLabel>
+      <MenuContent side="top" align="start" sideOffset={8} className="w-60">
+        <div className="px-2 pb-2 pt-1.5">
+          <span className="block truncate text-ui font-medium text-fg">{me.user.email}</span>
+          <span className="block text-2xs text-fg-subtle"><span className="capitalize">{me.role}</span> · {me.workspace.region.toUpperCase()}</span>
+        </div>
         <MenuSeparator />
-        <MenuItem onSelect={() => { onNavigate?.(); router.push('/settings'); }}>
+        <MenuItem onSelect={() => go('/settings')}>
           <Settings className="h-4 w-4 text-fg-subtle" /> {tr('shell.settings')}
         </MenuItem>
         {admin && (
-          <MenuItem onSelect={() => { onNavigate?.(); router.push('/settings?tab=members'); }}>
+          <MenuItem onSelect={() => go('/settings?tab=members')}>
             <Users className="h-4 w-4 text-fg-subtle" /> {tr('shell.members')}
           </MenuItem>
         )}
+        <MenuSub>
+          <MenuSubTrigger>
+            <ThemeIcon className="h-4 w-4 text-fg-subtle" /> {tr('shell.theme')}
+          </MenuSubTrigger>
+          <MenuSubContent className="min-w-40">
+            <MenuRadioGroup value={preference} onValueChange={(v) => setPreference(v as ThemePreference)}>
+              <MenuRadioItem value="light"><Sun className="h-4 w-4 text-fg-subtle" /> {tr('shell.themeLight')}</MenuRadioItem>
+              <MenuRadioItem value="dark"><Moon className="h-4 w-4 text-fg-subtle" /> {tr('shell.themeDark')}</MenuRadioItem>
+              <MenuRadioItem value="system"><Monitor className="h-4 w-4 text-fg-subtle" /> {tr('shell.themeSystem')}</MenuRadioItem>
+            </MenuRadioGroup>
+          </MenuSubContent>
+        </MenuSub>
+        <MenuSub>
+          <MenuSubTrigger>
+            <Globe className="h-4 w-4 text-fg-subtle" /> {tr('settings.tabs.language')}
+          </MenuSubTrigger>
+          <MenuSubContent className="min-w-48">
+            <MenuRadioGroup value={userLocale ?? ''} onValueChange={(v) => setLocale.mutate(v ? (v as Locale) : null)}>
+              <MenuRadioItem value="">{tr('shell.languageDefault')}</MenuRadioItem>
+              {LOCALES.map((l) => <MenuRadioItem key={l} value={l}>{LOCALE_NATIVE_NAMES[l]}</MenuRadioItem>)}
+            </MenuRadioGroup>
+          </MenuSubContent>
+        </MenuSub>
+        <MenuItem onSelect={() => go('/help')}>
+          <CircleHelp className="h-4 w-4 text-fg-subtle" /> {tr('assistP7.nav.help')}
+        </MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={logout}>
           <LogOut className="h-4 w-4 text-fg-subtle" /> {tr('shell.signOut')}
@@ -210,6 +285,8 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
   );
 }
 
+const RECENTS_CAP = 30;
+
 function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
   const tr = useTranslations();
   const threads = useThreads();
@@ -218,18 +295,18 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
   const [deleting, setDeleting] = useState<ThreadSummaryDTO | null>(null);
 
   return (
-    <>
-      <div className="px-4 pb-1.5 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{tr('shell.recents')}</div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+    <div className="mt-4">
+      <div className="eyebrow flex h-6 items-center px-2.5">{tr('shell.recents')}</div>
+      <div className="mt-0.5">
         {threads.isLoading && (
-          <div className="space-y-2 px-2 pt-1">
-            {[72, 88, 60, 80].map((w) => <Skeleton key={w} className="h-3.5" style={{ width: `${w}%` }} />)}
+          <div className="space-y-2.5 px-2.5 pt-1.5">
+            {[72, 88, 60, 80].map((w) => <Skeleton key={w} className="h-3" style={{ width: `${w}%` }} />)}
           </div>
         )}
-        {threads.isError && <p className="px-2 text-xs text-fg-subtle">{tr('shell.threadsError')}</p>}
-        {threads.data?.length === 0 && <p className="px-2 text-xs leading-relaxed text-fg-subtle">{tr('shell.threadsEmpty')}</p>}
+        {threads.isError && <p className="px-2.5 text-xs text-fg-subtle">{tr('shell.threadsError')}</p>}
+        {threads.data?.length === 0 && <p className="px-2.5 text-xs leading-relaxed text-fg-subtle">{tr('shell.threadsEmpty')}</p>}
         <ul className="flex flex-col gap-px">
-          {threads.data?.slice(0, 50).map((t) => {
+          {threads.data?.slice(0, RECENTS_CAP).map((t) => {
             const active = pathname === `/t/${t.id}`;
             return (
               <li key={t.id} className="group relative">
@@ -239,7 +316,7 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
                   aria-current={active ? 'page' : undefined}
                   title={t.title}
                   className={cn(
-                    'flex h-[30px] items-center gap-1.5 rounded-md pl-2 pr-7 text-[13px] transition-colors',
+                    'flex h-7 items-center gap-1.5 rounded-md pl-2.5 pr-7 text-ui transition-colors',
                     active ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:bg-surface-2 hover:text-fg',
                   )}
                 >
@@ -269,7 +346,7 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
       </div>
       {renaming && <RenameThreadDialog thread={renaming} onClose={() => setRenaming(null)} />}
       {deleting && <DeleteThreadDialog thread={deleting} active={pathname === `/t/${deleting.id}`} onClose={() => setDeleting(null)} />}
-    </>
+    </div>
   );
 }
 

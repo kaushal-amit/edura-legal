@@ -119,8 +119,8 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
           {/* Review actions */}
           {t.canReview && (
             <div className="rounded-lg border border-caution/40 bg-caution-soft/50 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-[13px] font-medium"><ShieldCheck className="h-4 w-4 text-caution" />{tn('reviewRequested')}</div>
-              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={tn('noteForAssignee')} aria-label={tn('reviewNote')} className="min-h-14 text-[13px]" maxLength={4000} />
+              <div className="mb-2 flex items-center gap-1.5 text-ui font-medium"><ShieldCheck className="h-4 w-4 text-caution" />{tn('reviewRequested')}</div>
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={tn('noteForAssignee')} aria-label={tn('reviewNote')} className="min-h-14 text-ui" maxLength={4000} />
               <div className="mt-2 flex justify-end gap-2">
                 <Button size="sm" variant="secondary" onClick={() => review.mutate('changes')} loading={review.isPending && review.variables === 'changes'}>{tn('requestChanges')}</Button>
                 <Button size="sm" onClick={() => review.mutate('approve')} loading={review.isPending && review.variables === 'approve'}>{tn('approve')}</Button>
@@ -128,12 +128,12 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
             </div>
           )}
           {!t.canReview && t.status === 'in_review' && (
-            <p className="rounded-lg border border-border bg-surface-2 p-3 text-[13px] text-fg-muted">
+            <p className="rounded-lg border border-border bg-surface-2 p-3 text-ui text-fg-muted">
               {tn('waitingReview', { name: t.reviewer?.name ?? tn('matterOwner') })}
             </p>
           )}
           {t.reviewNote && t.reviewStatus !== 'pending' && (
-            <p className="rounded-lg border border-border bg-surface-2 p-3 text-[13px]">
+            <p className="rounded-lg border border-border bg-surface-2 p-3 text-ui">
               <span className="font-medium">{t.reviewStatus === 'approved' ? tn('approved') : tn('changesRequested')}:</span> {t.reviewNote}
             </p>
           )}
@@ -142,7 +142,7 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
           {t.assigneeType === 'agent' && (
             <div className="rounded-lg border border-border p-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2 text-[13px]">
+                <div className="flex min-w-0 items-center gap-2 text-ui">
                   <Bot className="h-4 w-4 shrink-0 text-accent" />
                   <span className="truncate font-medium">{t.workflowName ?? tn('agentTask')}</span>
                   {t.agentRunStatus && <RunStatusBadge status={t.agentRunStatus} />}
@@ -155,13 +155,13 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
                 )}
               </div>
               {t.agentRunId && (
-                <Link href={`/agents/${t.agentRunId}`} className="mt-2 inline-flex items-center gap-1 text-[12px] text-accent hover:underline">
+                <Link href={`/agents/${t.agentRunId}`} className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline">
                   {tn('openRun')}<ExternalLink className="h-3 w-3" />
                 </Link>
               )}
-              {!t.agentRunId && <p className="mt-2 text-[12px] text-fg-muted">{matter.projectName ? tn('agentContextProject', { name: matter.projectName }) : tn('agentContextMatter')}</p>}
-              {t.agentRunStatus === 'awaiting_approval' && <p className="mt-2 text-[12px] text-caution">{tn('planReady')}</p>}
-              {t.agentRunStatus === 'awaiting_input' && <p className="mt-2 text-[12px] text-caution">{tn('agentQuestion')}</p>}
+              {!t.agentRunId && <p className="mt-2 text-xs text-fg-muted">{matter.projectName ? tn('agentContextProject', { name: matter.projectName }) : tn('agentContextMatter')}</p>}
+              {t.agentRunStatus === 'awaiting_approval' && <p className="mt-2 text-xs text-caution">{tn('planReady')}</p>}
+              {t.agentRunStatus === 'awaiting_input' && <p className="mt-2 text-xs text-caution">{tn('agentQuestion')}</p>}
             </div>
           )}
 
@@ -213,10 +213,10 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
                   </Field>
                 </div>
                 <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-                  <label className="flex items-center justify-between gap-3 text-[13px]">
+                  <label className="flex items-center justify-between gap-3 text-ui">
                     <span>
                       <span className="font-medium">{tn('reviewGate')}</span>
-                      <span className="block text-[12px] text-fg-muted">{tn('reviewGateHint')}</span>
+                      <span className="block text-xs text-fg-muted">{tn('reviewGateHint')}</span>
                     </span>
                     <Switch checked={t.reviewGate} onCheckedChange={(v) => patch.mutate({ reviewGate: v, ...(v && !t.reviewer && me.data ? { reviewerId: me.data.user.id } : {}) })} aria-label={tn('reviewGate')} />
                   </label>
@@ -232,9 +232,9 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
               </>
             ) : (
               <>
-                {t.description ? <p className="whitespace-pre-wrap text-[13px] text-fg">{t.description}</p> : <p className="text-[13px] text-fg-subtle">{tn('noDescription')}</p>}
-                {t.reviewGate && <p className="text-[12px] text-fg-muted">{tn('reviewerNamed', { name: t.reviewer?.name ?? tn('ownerLower') })}</p>}
-                {t.canUpdateStatus && <p className="text-[12px] text-fg-muted">{tn('assignedToYou')}</p>}
+                {t.description ? <p className="whitespace-pre-wrap text-ui text-fg">{t.description}</p> : <p className="text-ui text-fg-subtle">{tn('noDescription')}</p>}
+                {t.reviewGate && <p className="text-xs text-fg-muted">{tn('reviewerNamed', { name: t.reviewer?.name ?? tn('ownerLower') })}</p>}
+                {t.canUpdateStatus && <p className="text-xs text-fg-muted">{tn('assignedToYou')}</p>}
               </>
             )}
           </div>

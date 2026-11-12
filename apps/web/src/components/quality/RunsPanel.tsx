@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { EvalRunDTO } from '@edura/shared';
 import { EVAL_FEATURE_LABELS, evalMetricLabel } from '@edura/shared';
-import { Badge, Button, Card, EmptyState, Skeleton } from '@/components/ui';
+import { Button, EmptyState, ErrorState, Skeleton, StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { pct, usd } from './LineChart';
@@ -49,66 +49,65 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
   }
 
   if (runs.isLoading) return <Skeleton className="h-64" />;
-  if (runs.isError) return <EmptyState title={t('loadError')} description={errorMessage(runs.error)} />;
+  if (runs.isError) return <ErrorState title={t('loadError')} description={errorMessage(runs.error)} onRetry={() => runs.refetch()} />;
   if (!runs.data?.length) {
     return <EmptyState title={t('noRuns')} description={t('noRunsDescription')} />;
   }
 
   return (
     <div className="space-y-4">
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+      <TableContainer>
+          <Table className="min-w-[720px]">
             <caption className="sr-only">{t('caption')}</caption>
-            <thead className="bg-surface-2 text-left text-xs text-fg-muted">
-              <tr>
-                <th scope="col" className="px-3 py-2 font-medium">{t('colSet')}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('colMode')}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('colStatus')}</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colProgress')}</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colHeadline')}</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colPassRate')}</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colCost')}</th>
-                <th scope="col" className="px-3 py-2 font-medium">{t('colStarted')}</th>
-                <th scope="col" className="px-3 py-2"><span className="sr-only">{t('actions')}</span></th>
-              </tr>
-            </thead>
-            <tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead scope="col">{t('colSet')}</TableHead>
+                <TableHead scope="col">{t('colMode')}</TableHead>
+                <TableHead scope="col">{t('colStatus')}</TableHead>
+                <TableHead scope="col" numeric>{t('colProgress')}</TableHead>
+                <TableHead scope="col" numeric>{t('colHeadline')}</TableHead>
+                <TableHead scope="col" numeric>{t('colPassRate')}</TableHead>
+                <TableHead scope="col" numeric>{t('colCost')}</TableHead>
+                <TableHead scope="col">{t('colStarted')}</TableHead>
+                <TableHead scope="col"><span className="sr-only">{t('actions')}</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {runs.data.map((r) => {
                 const primary = r.totals.primaryMetric ?? null;
                 const selected = r.id === selectedId;
                 return (
-                  <tr
+                  <TableRow
                     key={r.id}
                     tabIndex={0}
+                    interactive
+                    selected={selected}
                     aria-selected={selected}
                     onClick={() => onSelect(selected ? null : r.id)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(selected ? null : r.id); } }}
-                    className={`cursor-pointer border-t border-border outline-none focus-visible:bg-surface-2 ${selected ? 'bg-surface-2' : 'hover:bg-surface-2/60'}`}
                   >
-                    <td className="px-3 py-2">
-                      <div className="font-medium">{r.setName}</div>
+                    <TableCell>
+                      <div className="truncate font-medium" title={r.setName}>{r.setName}</div>
                       <div className="text-xs text-fg-subtle">{EVAL_FEATURE_LABELS[r.feature]}</div>
-                    </td>
-                    <td className="px-3 py-2 capitalize">{r.mode}{r.mockMode ? <span className="ml-1 text-xs text-fg-subtle">{t('mock')}</span> : null}</td>
-                    <td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{r.status.replace('_', ' ')}</Badge></td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.progress.done}/{r.progress.total}</td>
-                    <td className="px-3 py-2 text-right tabular-nums" title={primary ? evalMetricLabel(primary) : undefined}>{pct(r.totals.primaryValue)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{pct(r.totals.metrics?.pass_rate)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{usd(r.costUsd ?? r.estimateUsd)}</td>
-                    <td className="px-3 py-2 text-xs text-fg-muted">{new Date(r.createdAt).toLocaleString()}</td>
-                    <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                    </TableCell>
+                    <TableCell className="capitalize">{r.mode}{r.mockMode ? <span className="ml-1 text-xs text-fg-subtle normal-case">{t('mock')}</span> : null}</TableCell>
+                    <TableCell><StatusDot tone={STATUS_TONE[r.status] ?? 'neutral'} pulse={r.status === 'running'} label={r.status.replace('_', ' ')} className="capitalize" /></TableCell>
+                    <TableCell numeric>{r.progress.done}/{r.progress.total}</TableCell>
+                    <TableCell numeric title={primary ? evalMetricLabel(primary) : undefined}>{pct(r.totals.primaryValue)}</TableCell>
+                    <TableCell numeric>{pct(r.totals.metrics?.pass_rate)}</TableCell>
+                    <TableCell numeric className="text-fg-muted">{usd(r.costUsd ?? r.estimateUsd)}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-fg-muted">{new Date(r.createdAt).toLocaleString()}</TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       {ACTIVE.includes(r.status) && (
-                        <Button size="sm" variant="outline" onClick={() => void cancel(r.id)}>{t('cancel')}</Button>
+                        <Button size="sm" variant="secondary" onClick={() => void cancel(r.id)}>{t('cancel')}</Button>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+            </TableBody>
+          </Table>
+      </TableContainer>
       {selectedId && <RunDetail runId={selectedId} onClose={() => onSelect(null)} />}
     </div>
   );

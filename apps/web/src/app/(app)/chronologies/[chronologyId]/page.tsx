@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, Download, MoreHorizontal, Plus, Search, Share2, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, Download, Plus, Search, Share2, Sparkles, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
@@ -12,7 +12,7 @@ import {
   type ChronologyInconsistencyDTO, type ChronologyIssueDTO, type ChronologySignificance, type ChronologySourceDTO, type Citation,
 } from '@edura/shared';
 import {
-  Button, EmptyState, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Select, Skeleton, Spinner, Tabs, TabsContent, TabsList,
+  Button, EmptyState, Input, Menu, MenuContent, MenuItem, MenuTrigger, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList,
   TabsTrigger,
 } from '@/components/ui';
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
@@ -160,90 +160,82 @@ export default function ChronologyPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <div className="border-b border-border px-4 pb-3 pt-5 sm:px-6 lg:px-8">
-        <Link href="/chronologies" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('chronologies')}</Link>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="truncate font-display text-[24px] leading-tight sm:text-[26px]">{c.name}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-fg-muted">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
+        <PageHeader
+          breadcrumb={[{ label: t('chronologies'), href: '/chronologies' }]}
+          title={c.name}
+          subtitle={c.perspective ? t('perspective', { text: c.perspective }) : undefined}
+          bordered={false}
+          className="sm:px-6 lg:px-8"
+          meta={(
+            <>
               <ChronologyStatusBadge status={c.status} />
               {busy && c.progress.total > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs"><Spinner className="h-3 w-3" />
+                <span className="inline-flex items-center gap-1"><Spinner className="h-3 w-3" />
                   {c.status === 'extracting' ? t('documentsRead', { done: c.progress.done + c.progress.failed, total: c.progress.total }) : t('linking')}
                 </span>
               )}
-              {c.matterName && <span>{t('matter')} <span className="text-fg">{c.matterName}</span></span>}
-              {c.projectName && <span>{t('project')} <span className="text-fg">{c.projectName}</span></span>}
+              {c.matterName && <span>{t('matter')} <span className="text-fg-muted">{c.matterName}</span></span>}
+              {c.projectName && <span>{t('project')} <span className="text-fg-muted">{c.projectName}</span></span>}
               <span>{t('summary', { facts: c.factCount, accepted: c.byStatus.accepted, proposed: c.byStatus.proposed })}</span>
-            </div>
-            {c.perspective && <p className="mt-1 line-clamp-2 max-w-3xl text-xs text-fg-subtle">{t('perspective', { text: c.perspective })}</p>}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {canEdit && (
-              <Button variant="secondary" onClick={() => analyze.mutate()} loading={analyze.isPending} disabled={busy || !c.factCount} title={t('analyseTitle')}>
-                {!analyze.isPending && <Sparkles className="h-4 w-4" />}{t('analyse')}
-              </Button>
-            )}
-            <Menu>
-              <MenuTrigger asChild><Button variant="secondary" disabled={exporting}>{exporting ? <Spinner className="h-4 w-4" /> : <Download className="h-4 w-4" />}{t('export')}</Button></MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem onSelect={() => void exportAs('docx')}>{t('exportWord')}</MenuItem>
-                <MenuItem onSelect={() => void exportAs('csv')}>{t('exportCsv')}</MenuItem>
-              </MenuContent>
-            </Menu>
-            {isOwner && (
+            </>
+          )}
+          actions={(
+            <>
               <Menu>
-                <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t('moreActions')}><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
+                <MenuTrigger asChild><Button variant="secondary" disabled={exporting}>{exporting ? <Spinner className="h-4 w-4" /> : <Download className="h-4 w-4" />}{t('export')}</Button></MenuTrigger>
                 <MenuContent align="end">
-                  <MenuItem onSelect={() => setShareOpen(true)}><Share2 className="h-4 w-4" />{t('share')}</MenuItem>
-                  <MenuSeparator />
-                  <MenuItem danger onSelect={() => { if (confirm(t('confirmDelete'))) remove.mutate(); }}>
-                    <Trash2 className="h-4 w-4" />{t('deleteChronology')}
-                  </MenuItem>
+                  <MenuItem onSelect={() => void exportAs('docx')}>{t('exportWord')}</MenuItem>
+                  <MenuItem onSelect={() => void exportAs('csv')}>{t('exportCsv')}</MenuItem>
                 </MenuContent>
               </Menu>
-            )}
-          </div>
-        </div>
-        {c.error && <p role="alert" className="mt-2 rounded-[var(--radius)] bg-negative-soft px-3 py-1.5 text-sm text-negative">{c.error}</p>}
-      </div>
-
-      <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
-        <div className="overflow-x-auto border-b border-border px-4 sm:px-6 lg:px-8">
-          <TabsList>
+              {canEdit && (
+                <Button onClick={() => analyze.mutate()} loading={analyze.isPending} disabled={busy || !c.factCount} title={t('analyseTitle')}>
+                  {!analyze.isPending && <Sparkles className="h-4 w-4" />}{t('analyse')}
+                </Button>
+              )}
+            </>
+          )}
+          overflow={[
+            { id: 'share', label: t('share'), icon: <Share2 className="h-4 w-4" />, hidden: !isOwner, onSelect: () => setShareOpen(true) },
+            { id: 'del', label: t('deleteChronology'), icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !isOwner, separatorBefore: true, onSelect: () => { if (confirm(t('confirmDelete'))) remove.mutate(); } },
+          ]}
+        >
+          {c.error && <Notice tone="critical" className="mb-3">{c.error}</Notice>}
+          <TabsList className="overflow-x-auto">
             <TabsTrigger value="facts">{t('tabFacts')}</TabsTrigger>
             <TabsTrigger value="timeline">{t('tabTimeline')}</TabsTrigger>
             <TabsTrigger value="entities">{t('tabEntities')}</TabsTrigger>
             <TabsTrigger value="issues">{t('tabIssues')}</TabsTrigger>
-            <TabsTrigger value="inconsistencies">{t('tabInconsistencies')}{openInc ? ` (${openInc})` : ''}</TabsTrigger>
+            <TabsTrigger value="inconsistencies">{t('tabInconsistencies')}{openInc ? <span className="text-xs tabular-nums text-caution">{openInc}</span> : null}</TabsTrigger>
             <TabsTrigger value="sources">{t('tabSources')}</TabsTrigger>
             <TabsTrigger value="drafts">{t('tabDrafts')}</TabsTrigger>
           </TabsList>
-        </div>
+        </PageHeader>
 
         <TabsContent value="facts" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center gap-2 border-y border-border bg-surface-raised px-4 py-2 sm:px-6 lg:px-8">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-              <Input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder={t('searchFacts')} className="h-9 pl-8" aria-label={t('searchFacts')} />
+              <Input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder={t('searchFacts')} className="pl-8" aria-label={t('searchFacts')} />
             </div>
-            <Select aria-label={t('status')} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as Filters['status'] })} className="h-9 w-[calc(50%-4px)] sm:w-36">
+            <Select aria-label={t('status')} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as Filters['status'] })} className="w-[calc(50%-4px)] sm:w-36">
               <option value="">{t('allStatuses')}</option>
               {CHRONOLOGY_FACT_STATUSES.map((s) => <option key={s} value={s}>{ts(`factStatus.${FACT_STATUS_META[s].key}`)}</option>)}
             </Select>
-            <Select aria-label={t('significance')} value={filters.significance} onChange={(e) => setFilters({ ...filters, significance: e.target.value as Filters['significance'] })} className="h-9 w-[calc(50%-4px)] sm:w-36">
+            <Select aria-label={t('significance')} value={filters.significance} onChange={(e) => setFilters({ ...filters, significance: e.target.value as Filters['significance'] })} className="w-[calc(50%-4px)] sm:w-36">
               <option value="">{t('anySignificance')}</option>
               {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{ts(`significance.${SIGNIFICANCE_META[s].key}`)}</option>)}
             </Select>
-            <Select aria-label={t('personOrEntity')} value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} className="h-9 w-[calc(50%-4px)] sm:w-44">
+            <Select aria-label={t('personOrEntity')} value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} className="w-[calc(50%-4px)] sm:w-44">
               <option value="">{t('anyone')}</option>
               {entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
             </Select>
-            <Select aria-label={t('issue')} value={filters.issueId} onChange={(e) => setFilters({ ...filters, issueId: e.target.value })} className="h-9 w-[calc(50%-4px)] sm:w-40">
+            <Select aria-label={t('issue')} value={filters.issueId} onChange={(e) => setFilters({ ...filters, issueId: e.target.value })} className="w-[calc(50%-4px)] sm:w-40">
               <option value="">{t('anyIssue')}</option>
               {issues.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </Select>
-            <Select aria-label={t('source')} value={filters.sourceFileId} onChange={(e) => setFilters({ ...filters, sourceFileId: e.target.value })} className="h-9 w-full sm:w-44">
+            <Select aria-label={t('source')} value={filters.sourceFileId} onChange={(e) => setFilters({ ...filters, sourceFileId: e.target.value })} className="w-full sm:w-44">
               <option value="">{t('anySource')}</option>
               {(sourcesQ.data ?? []).map((s) => <option key={s.fileId} value={s.fileId}>{s.name}</option>)}
             </Select>
@@ -252,7 +244,7 @@ export default function ChronologyPage() {
             {canEdit && <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}><Plus className="h-3.5 w-3.5" />{t('addFact')}</Button>}
           </div>
           {canEdit && checked.size > 0 && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm sm:px-6 lg:px-8" role="toolbar" aria-label={t('bulkActions')}>
+            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-ui sm:px-6 lg:px-8" role="toolbar" aria-label={t('bulkActions')}>
               <span className="font-medium">{t('selected', { count: checked.size })}</span>
               <Button size="sm" onClick={() => bulk.mutate('accepted')} loading={bulk.isPending}><Check className="h-3.5 w-3.5" />{t('accept')}</Button>
               <Button size="sm" variant="secondary" onClick={() => bulk.mutate('rejected')}><X className="h-3.5 w-3.5" />{t('reject')}</Button>
@@ -260,7 +252,7 @@ export default function ChronologyPage() {
               <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>{t('clearSelection')}</Button>
             </div>
           )}
-          {factsQ.isLoading ? <div className="p-6"><Skeleton className="h-64 w-full" /></div> : !facts.length ? (
+          {factsQ.isLoading ? <div className="p-6"><SkeletonRows rows={6} /></div> : !facts.length ? (
             <EmptyState
               title={busy ? t('reading') : t('noFacts')}
               description={busy ? t('readingDescription') : c.progress.total ? t('extractPendingDescription') : t('addSourcesDescription')}
@@ -278,7 +270,7 @@ export default function ChronologyPage() {
                     canEdit={canEdit} onStatus={(fid, status) => setStatus.mutate({ id: fid, status })}
                   />
                 ) : <EmptyState title={t('noMatch')} description={t('noMatchDescription')} />}
-                <p className="hidden border-t border-border px-4 py-1.5 text-[11px] text-fg-subtle lg:block">
+                <p className="hidden border-t border-border px-4 py-1.5 text-2xs text-fg-subtle lg:block">
                   {t('keyboard')}
                 </p>
               </div>

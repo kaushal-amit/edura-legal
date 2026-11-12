@@ -3,14 +3,17 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Briefcase, FolderClosed, Plus, Search } from 'lucide-react';
+import { Briefcase, Plus, Search } from 'lucide-react';
 import type { MatterStatus, MatterSummaryDTO } from '@edura/shared';
 import { useTranslations } from 'next-intl';
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
+import {
+  Button, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, StatusDot,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Tabs, TabsList, TabsTrigger,
+} from '@/components/ui';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
-import { ErrorNote, TabBar, timeAgo } from '@/components/vault/shared';
-import { MatterStatusBadge } from '@/components/matters/meta';
+import { errorMessage, useMe } from '@/lib/hooks';
+import { timeAgo } from '@/components/vault/shared';
+import { MATTER_STATUS } from '@/components/matters/meta';
 import { MyTasks } from '@/components/matters/MyTasks';
 import { NewMatterDialog } from '@/components/matters/NewMatterDialog';
 
@@ -47,17 +50,25 @@ export default function MattersPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
+        eyebrow={tr('shell.groups.practice')}
         title={tr('matters.title')}
         subtitle={tr('matters.subtitle')}
+        bordered={false}
         actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('matters.newMatter')}</Button> : undefined}
-      />
-      <TabBar tabs={[{ id: 'matters', label: 'Matters' }, { id: 'tasks', label: 'My tasks' }]} value={tab} onChange={setTab} />
-      <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
+      >
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+          <TabsList>
+            <TabsTrigger value="matters">{tr('matters.title')}</TabsTrigger>
+            <TabsTrigger value="tasks">{tr('matters.list.tabTasks')}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </PageHeader>
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         {tab === 'tasks' ? <MyTasks /> : (
           <>
-            <div className="mb-5 flex flex-wrap items-center gap-2">
-              <div className="relative w-full max-w-xs">
-                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('matters.searchMatters')} className="pl-8" aria-label={tr('matters.searchMatters')} />
               </div>
               <Select value={status} onChange={(e) => setStatus(e.target.value as MatterStatus | '')} aria-label={tr('matters.status')} className="w-36">
@@ -72,14 +83,12 @@ export default function MattersPage() {
               </Select>
             </div>
             {matters.isLoading ? (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
-                {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-lg" />)}
-              </div>
+              <SkeletonRows rows={6} />
             ) : matters.isError ? (
-              <ErrorNote error={matters.error} onRetry={() => matters.refetch()} />
+              <ErrorState description={errorMessage(matters.error)} onRetry={() => matters.refetch()} />
             ) : filtered.length === 0 ? (
               <EmptyState
-                icon={<Briefcase className="h-8 w-8" />}
+                icon={<Briefcase />}
                 title={(matters.data?.length ?? 0) > 0 ? tr('matters.noMatches') : status === 'open' ? tr('matters.noOpen') : tr('matters.none')}
                 description={(matters.data?.length ?? 0) > 0 ? tr('matters.tryDifferent') : canCreate
                   ? tr('matters.createHint')
@@ -87,9 +96,22 @@ export default function MattersPage() {
                 action={canCreate && !(matters.data?.length) ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('matters.newMatter')}</Button> : undefined}
               />
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
-                {filtered.map((m) => <MatterCard key={m.id} m={m} />)}
-              </div>
+              <TableContainer>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tr('matters.cols.matter')}</TableHead>
+                      <TableHead className="hidden md:table-cell">{tr('matters.client')}</TableHead>
+                      <TableHead>{tr('matters.status')}</TableHead>
+                      <TableHead className="hidden sm:table-cell">{tr('matters.cols.progress')}</TableHead>
+                      <TableHead numeric className="hidden lg:table-cell">{tr('matters.cols.updated')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filtered.map((m) => <MatterRow key={m.id} m={m} onOpen={() => router.push('/matters/' + m.id)} />)}
+                  </TableBody>
+                </Table>
+              </TableContainer>
             )}
           </>
         )}
@@ -99,37 +121,33 @@ export default function MattersPage() {
   );
 }
 
-function MatterCard({ m }: { m: MatterSummaryDTO }) {
+function MatterRow({ m, onOpen }: { m: MatterSummaryDTO; onOpen: () => void }) {
+  const tr = useTranslations();
   const pct = m.counts.total ? Math.round((m.counts.done / m.counts.total) * 100) : 0;
+  const s = MATTER_STATUS[m.status];
   return (
-    <Link href={'/matters/' + m.id} className="group rounded-lg focus-visible:outline-2">
-      <Card className="flex h-full flex-col p-4 transition-colors group-hover:border-border-strong">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="truncate text-[12px] text-fg-muted">{m.clientName || 'No client'}{m.matterNumber ? ` · ${m.matterNumber}` : ''}</div>
-            <div className="mt-0.5 line-clamp-2 font-display text-[17px] leading-snug">{m.name}</div>
-          </div>
-          <MatterStatusBadge status={m.status} />
+    <TableRow interactive onClick={onOpen}>
+      <TableCell>
+        <Link href={'/matters/' + m.id} onClick={(e) => e.stopPropagation()} className="block max-w-[420px] truncate font-medium text-fg hover:underline" title={m.name}>{m.name}</Link>
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-subtle">
+          {m.matterNumber && <span className="shrink-0 tabular-nums">{m.matterNumber}</span>}
+          {m.templateName && <span className="truncate">{m.matterNumber ? '· ' : ''}{m.templateName}</span>}
+          {m.permission !== 'owner' && m.permission !== 'admin' && <span className="shrink-0">· {m.permission}</span>}
         </div>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {m.templateName && <Badge>{m.templateName}</Badge>}
-          {m.counts.inReview > 0 && <Badge tone="caution">{m.counts.inReview} in review</Badge>}
-          {m.counts.overdue > 0 && <Badge tone="negative"><AlertTriangle className="h-3 w-3" />{m.counts.overdue} overdue</Badge>}
-          {m.permission !== 'owner' && m.permission !== 'admin' && <Badge>Shared · {m.permission}</Badge>}
-        </div>
-        <div className="mt-auto pt-4">
-          <div className="mb-1.5 h-1 overflow-hidden rounded-full bg-surface-3" aria-label={`${pct}% of tasks done`}>
-            <div className="h-full bg-positive transition-all" style={{ width: pct + '%' }} />
+      </TableCell>
+      <TableCell truncate title={m.clientName} className="hidden max-w-[200px] text-fg-muted md:table-cell">{m.clientName || tr('matters.list.noClient')}</TableCell>
+      <TableCell><StatusDot tone={s.tone} label={tr(`matters.meta.matterStatus.${s.key}`)} /></TableCell>
+      <TableCell className="hidden sm:table-cell">
+        <div className="flex items-center gap-3">
+          <div className="h-1 w-20 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-accent" style={{ width: pct + '%' }} />
           </div>
-          <div className="flex items-center justify-between text-xs text-fg-subtle">
-            <span>{m.counts.done}/{m.counts.total} tasks done</span>
-            <span className="flex items-center gap-2">
-              {m.projectName && <span className="flex items-center gap-1"><FolderClosed className="h-3 w-3" />{m.projectName.length > 18 ? m.projectName.slice(0, 17) + '…' : m.projectName}</span>}
-              {timeAgo(m.updatedAt)}
-            </span>
-          </div>
+          <span className="text-xs tabular-nums text-fg-muted">{tr('matters.list.tasksDone', { done: m.counts.done, total: m.counts.total })}</span>
+          {m.counts.overdue > 0 && <StatusDot tone="negative" label={tr('matters.list.overdueN', { n: m.counts.overdue })} className="text-xs" />}
+          {m.counts.inReview > 0 && <StatusDot tone="caution" label={tr('matters.list.inReviewN', { n: m.counts.inReview })} className="text-xs" />}
         </div>
-      </Card>
-    </Link>
+      </TableCell>
+      <TableCell numeric className="hidden text-fg-subtle lg:table-cell">{timeAgo(m.updatedAt)}</TableCell>
+    </TableRow>
   );
 }

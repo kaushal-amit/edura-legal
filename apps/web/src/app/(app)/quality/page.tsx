@@ -15,37 +15,36 @@ export default function QualityPage() {
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
 
   if (me.isLoading) {
-    return <div className="px-8 py-8"><Skeleton className="h-8 w-56" /></div>;
+    return <div className="px-4 py-8 sm:px-8"><Skeleton className="h-8 w-56" /></div>;
   }
   if (!admin) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={t('adminOnly')} description={t('adminOnlyDescription')} />
       </div>
     );
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
-      <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="mb-6">
-            <TabsTrigger value="sets">{t('tabSets')}</TabsTrigger>
-            <TabsTrigger value="runs">{t('tabRuns')}</TabsTrigger>
-            <TabsTrigger value="dashboard">{t('tabDashboard')}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="sets">
-            <SetsPanel onStarted={(id) => { setSelectedRun(id); setTab('runs'); }} />
-          </TabsContent>
-          <TabsContent value="runs">
-            <RunsPanel selectedId={selectedRun} onSelect={setSelectedRun} />
-          </TabsContent>
-          <TabsContent value="dashboard">
-            <DashboardPanel />
-          </TabsContent>
-        </Tabs>
+    <Tabs value={tab} onValueChange={setTab} className="flex h-full min-h-0 flex-1 flex-col">
+      <PageHeader title={t('title')} subtitle={t('subtitle')} bordered={false}>
+        <TabsList>
+          <TabsTrigger value="sets">{t('tabSets')}</TabsTrigger>
+          <TabsTrigger value="runs">{t('tabRuns')}</TabsTrigger>
+          <TabsTrigger value="dashboard">{t('tabDashboard')}</TabsTrigger>
+        </TabsList>
+      </PageHeader>
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-8">
+        <TabsContent value="sets">
+          <SetsPanel onStarted={(id) => { setSelectedRun(id); setTab('runs'); }} />
+        </TabsContent>
+        <TabsContent value="runs">
+          <RunsPanel selectedId={selectedRun} onSelect={setSelectedRun} />
+        </TabsContent>
+        <TabsContent value="dashboard">
+          <DashboardPanel />
+        </TabsContent>
       </div>
-    </div>
+    </Tabs>
   );
 }

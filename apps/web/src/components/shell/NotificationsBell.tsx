@@ -1,6 +1,7 @@
 'use client';
 // Phase 2 — owned by the Matters agent. Bell + unread count in the sidebar header; popover with live updates.
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -116,21 +117,21 @@ export function NotificationsBell({ collapsed }: { collapsed?: boolean }) {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <Tooltip content={unread ? t('unreadCount', { count: unread }) : t('title')} side={collapsed ? 'right' : 'bottom'}>
+      <Tooltip content={unread ? t('unreadCount', { count: unread }) : t('title')} side={collapsed ? 'right' : 'bottom'} align="end">
         <PopoverTrigger asChild>
           <Button variant="ghost" size="icon" aria-label={unread ? t('titleUnread', { count: unread }) : t('title')} className="relative">
             <Bell className="h-4 w-4" />
             {unread > 0 && (
-              <span className="absolute right-0.5 top-0.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold leading-4 text-accent-fg">
+              <span className="absolute right-0.5 top-0.5 inline-flex min-w-[15px] items-center justify-center rounded-full bg-negative px-1 text-[10px] font-semibold leading-[15px] text-negative-fg ring-2 ring-bg">
                 {unread > 99 ? '99+' : unread}
               </span>
             )}
           </Button>
         </PopoverTrigger>
       </Tooltip>
-      <PopoverContent align="start" className="w-[360px] p-0">
-        <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
-          <span className="font-display text-[15px]">{t('title')}</span>
+      <PopoverContent align="end" className="w-[380px] max-w-[calc(100vw-24px)] p-0">
+        <div className="flex items-center justify-between border-b border-border py-2 pl-4 pr-2">
+          <span className="font-display text-base">{t('title')}</span>
           <Button variant="ghost" size="sm" onClick={() => readAll.mutate()} disabled={!unread}>
             <CheckCheck className="h-3.5 w-3.5" />{t('markAllRead')}
           </Button>
@@ -142,7 +143,7 @@ export function NotificationsBell({ collapsed }: { collapsed?: boolean }) {
             <p className="p-4 text-[13px] text-fg-muted">{t('loadError')}</p>
           ) : items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-              <Bell className="h-6 w-6 text-fg-subtle" />
+              <span className="mb-1 flex h-10 w-10 items-center justify-center rounded-full bg-surface-2 text-fg-muted ring-1 ring-border"><Bell className="h-5 w-5" /></span>
               <p className="text-[13px] text-fg-muted">{t('caughtUp')}</p>
               <p className="text-[12px] text-fg-subtle">{t('emptyHint')}</p>
             </div>
@@ -153,7 +154,7 @@ export function NotificationsBell({ collapsed }: { collapsed?: boolean }) {
                   <button
                     type="button"
                     onClick={() => openItem(n)}
-                    className={cn('flex w-full gap-2.5 px-3 py-2.5 pr-9 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none', !n.readAt && 'bg-accent-soft/40')}
+                    className={cn('flex w-full gap-2.5 px-4 py-3 pr-10 text-left transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none', !n.readAt && 'bg-accent-soft/40')}
                   >
                     <span className="mt-1.5 shrink-0">
                       <Circle className={cn('h-2 w-2', n.readAt ? 'text-transparent' : 'fill-accent text-accent')} aria-label={n.readAt ? undefined : t('unread')} />
@@ -170,7 +171,7 @@ export function NotificationsBell({ collapsed }: { collapsed?: boolean }) {
                         type="button"
                         onClick={() => markRead.mutate(n.id)}
                         aria-label={t('markItemRead', { title: n.title })}
-                        className="absolute right-2 top-2.5 rounded p-1 text-fg-subtle opacity-0 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100"
+                        className="absolute right-2.5 top-3 rounded p-1 text-fg-subtle opacity-0 hover:bg-surface-3 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100"
                       >
                         <CheckCheck className="h-3.5 w-3.5" />
                       </button>
@@ -180,6 +181,11 @@ export function NotificationsBell({ collapsed }: { collapsed?: boolean }) {
               ))}
             </ul>
           )}
+        </div>
+        <div className="border-t border-border px-2 py-1.5">
+          <Link href="/notifications" onClick={() => setOpen(false)} className="flex h-8 items-center justify-center rounded-md text-ui font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg">
+            {t('viewAll')}
+          </Link>
         </div>
       </PopoverContent>
     </Popover>

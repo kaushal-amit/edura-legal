@@ -6,9 +6,10 @@ import { useQuery } from '@tanstack/react-query';
 import { SECURITY_EVENT_CATEGORIES, type SecurityDashboardDTO, type SecurityEventCategory, type SecurityEventDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Card, EmptyState, Select, Skeleton } from '@/components/ui';
-import { SectionHeading } from '@/components/settings/ProfileMemory';
-import { ToneBadge, fmtDateTime, td, th } from './shared';
+import { Button, Card, EmptyState, ErrorState, Select, Skeleton } from '@/components/ui';
+import { ToneBadge, fmtDateTime } from './shared';
+import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { SettingsSection } from '@/components/ui';
 
 function describe(e: SecurityEventDTO, t: ReturnType<typeof useTranslations>): string {
   const m = e.metadata as Record<string, unknown>;
@@ -34,7 +35,7 @@ export function SecurityOverview() {
 
   if (q.isLoading) return <Skeleton className="h-96 rounded-lg" />;
   if (q.isError || !q.data) {
-    return <EmptyState title={t('loadError')} description={errorMessage(q.error)} action={<Button variant="outline" onClick={() => q.refetch()}>{t('retry')}</Button>} />;
+    return <ErrorState title={t('loadError')} description={errorMessage(q.error)} onRetry={() => q.refetch()} />;
   }
   const d = q.data;
   const max = Math.max(1, ...d.daily.map((x) => x.total));
@@ -42,8 +43,7 @@ export function SecurityOverview() {
 
   return (
     <div className="flex flex-col gap-6">
-      <section>
-        <SectionHeading title={t('postureTitle')} description={t('postureDescription')} />
+      <SettingsSection title={t('postureTitle')} description={t('postureDescription')}>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {d.status.map((s) => (
             <Card key={s.id} className="flex flex-col gap-1.5 p-3.5">
@@ -52,14 +52,13 @@ export function SecurityOverview() {
                 <ToneBadge tone={s.tone}>{s.tone === 'ok' ? t('toneOn') : s.tone === 'off' ? t('toneOff') : s.tone === 'warn' ? t('toneCheck') : t('toneProblem')}</ToneBadge>
               </div>
               <span className="text-sm font-medium">{s.value}</span>
-              {s.detail && <span className="line-clamp-2 break-words text-[11px] text-fg-subtle" title={s.detail}>{s.detail}</span>}
+              {s.detail && <span className="line-clamp-2 break-words text-2xs text-fg-subtle" title={s.detail}>{s.detail}</span>}
             </Card>
           ))}
         </div>
-      </section>
+      </SettingsSection>
 
-      <section>
-        <SectionHeading title={t('last30Title')} description={t('last30Description')} />
+      <SettingsSection title={t('last30Title')} description={t('last30Description')}>
         <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {SECURITY_EVENT_CATEGORIES.map((c) => (
             <button
@@ -69,7 +68,7 @@ export function SecurityOverview() {
               aria-pressed={cat === c}
               className={`rounded-lg border p-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${cat === c ? 'border-accent bg-accent-soft' : 'border-border bg-surface hover:bg-surface-2'}`}
             >
-              <div className="text-[11px] text-fg-muted">{t(`categories.${c}`)}</div>
+              <div className="text-2xs text-fg-muted">{t(`categories.${c}`)}</div>
               <div className="font-display text-xl">{d.counts[c] ?? '—'}</div>
               {d.counts[c] === null && <div className="text-[10px] text-fg-subtle">{t('notRecorded')}</div>}
             </button>
@@ -87,7 +86,7 @@ export function SecurityOverview() {
         </Card>
 
         <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-medium">{cat ? t(`categories.${cat}`) : t('recentEvents')}</h3>
+          <h3 className="text-sm font-semibold">{cat ? t(`categories.${cat}`) : t('recentEvents')}</h3>
           <Select aria-label={t('filterEvents')} value={cat} onChange={(e) => setCat(e.target.value as SecurityEventCategory | '')} className="w-48">
             <option value="">{t('recentAll')}</option>
             {SECURITY_EVENT_CATEGORIES.map((c) => <option key={c} value={c}>{t(`categories.${c}`)}</option>)}
@@ -96,23 +95,23 @@ export function SecurityOverview() {
         {cat && events.isLoading ? <Skeleton className="h-40 rounded-lg" /> : rows.length === 0 ? (
           <EmptyState title={t('noEvents')} description={t('noEventsDescription')} />
         ) : (
-          <Card className="overflow-x-auto">
-            <table className="w-full min-w-[560px]">
-              <thead className="border-b border-border"><tr><th className={th}>{t('colWhen')}</th><th className={th}>{t('colEvent')}</th><th className={th}>{t('colWho')}</th><th className={th}>{t('colDetail')}</th></tr></thead>
-              <tbody>
+          <TableContainer>
+            <Table className="min-w-[560px]">
+              <TableHeader><TableRow><TableHead>{t('colWhen')}</TableHead><TableHead>{t('colEvent')}</TableHead><TableHead>{t('colWho')}</TableHead><TableHead>{t('colDetail')}</TableHead></TableRow></TableHeader>
+              <TableBody>
                 {rows.map((e) => (
-                  <tr key={e.id} className="border-b border-border last:border-0">
-                    <td className={`${td} whitespace-nowrap text-fg-muted`}>{fmtDateTime(e.createdAt)}</td>
-                    <td className={`${td} font-mono text-xs`}>{e.action}</td>
-                    <td className={td}>{e.userName ?? <span className="text-fg-subtle">{t('system')}</span>}</td>
-                    <td className={`${td} text-fg-muted`}>{describe(e, t)}</td>
-                  </tr>
+                  <TableRow key={e.id}>
+                    <TableCell className="whitespace-nowrap text-fg-muted">{fmtDateTime(e.createdAt)}</TableCell>
+                    <TableCell className="font-mono text-xs">{e.action}</TableCell>
+                    <TableCell>{e.userName ?? <span className="text-fg-subtle">{t('system')}</span>}</TableCell>
+                    <TableCell className="text-fg-muted">{describe(e, t)}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </Card>
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
-      </section>
+      </SettingsSection>
     </div>
   );
 }

@@ -40,10 +40,10 @@ export function FilePicker({ projectId, selected, onChange, accept, maxHeight = 
 
   if (files.isLoading) return <div className="space-y-1.5">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-7 w-full" />)}</div>;
   if (files.isError) return <ErrorNote error={files.error} onRetry={() => files.refetch()} />;
-  if (!files.data?.length) return <p className="rounded-[var(--radius)] border border-dashed border-border px-3 py-4 text-center text-sm text-fg-muted">{t('noFiles')}</p>;
+  if (!files.data?.length) return <p className="rounded-md border border-dashed border-border px-3 py-4 text-center text-sm text-fg-muted">{t('noFiles')}</p>;
 
   return (
-    <div className="rounded-[var(--radius)] border border-border">
+    <div className="rounded-md border border-border">
       <div className="flex items-center gap-3 border-b border-border bg-surface-2 px-3 py-1.5">
         <label className="flex items-center gap-2 text-xs font-medium text-fg-muted">
           <Check checked={allOn} onChange={() => onChange(allOn ? [] : selectable.map((f) => f.id))} disabled={!selectable.length} />

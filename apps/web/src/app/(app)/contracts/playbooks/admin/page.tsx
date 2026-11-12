@@ -4,14 +4,17 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { ChevronLeft, ShieldCheck } from 'lucide-react';
+import { BookOpenCheck, Search, ShieldCheck } from 'lucide-react';
 import type { PlaybookAdminDTO } from '@edura/shared';
-import { Badge, EmptyState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
+import {
+  EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 
 export default function PlaybooksAdminPage() {
   const t = useTranslations('playbookP7');
+  const tr = useTranslations();
   const me = useMe();
   const isAdmin = me.data?.role === 'owner' || me.data?.role === 'admin';
   const [q, setQ] = useState('');
@@ -32,14 +35,19 @@ export default function PlaybooksAdminPage() {
     enabled: isAdmin, placeholderData: (prev) => prev,
   });
 
-  if (me.data && !isAdmin) return <EmptyState icon={<ShieldCheck className="h-8 w-8" />} title={t('admin.forbidden')} />;
+  if (me.data && !isAdmin) return <EmptyState icon={<ShieldCheck />} title={t('admin.forbidden')} />;
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader title={t('admin.title')} subtitle={t('admin.subtitle')} />
-      <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
-        <Link href="/contracts/playbooks" className="mb-4 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('common.playbooks')}</Link>
+      <PageHeader
+        breadcrumb={[{ label: tr('contracts.title'), href: '/contracts' }, { label: t('common.playbooks'), href: '/contracts/playbooks' }, { label: t('admin.link') }]}
+        title={t('admin.title')} subtitle={t('admin.subtitle')}
+      />
+      <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         <div className="mb-4 flex flex-wrap gap-2">
-          <Input aria-label={t('admin.search')} placeholder={t('admin.search')} value={q} onChange={(e) => setQ(e.target.value)} className="w-64" />
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
+            <Input aria-label={t('admin.search')} placeholder={t('admin.search')} value={q} onChange={(e) => setQ(e.target.value)} className="pl-8" />
+          </div>
           <Select aria-label={t('admin.owner')} value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="w-48">
             <option value="">{t('admin.anyOwner')}</option>
             {(data.data?.owners ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
@@ -54,45 +62,49 @@ export default function PlaybooksAdminPage() {
             <option value="draft">{t('admin.draft')}</option>
           </Select>
         </div>
-        {data.isLoading ? <Skeleton className="h-64 w-full" />
-          : data.error ? <p role="alert" className="text-sm text-negative">{data.error instanceof ApiError ? data.error.message : String(data.error)}</p>
-          : !data.data?.playbooks.length ? <EmptyState title={t('admin.empty')} />
+        {data.isLoading ? <SkeletonRows rows={6} />
+          : data.error ? <ErrorState description={data.error instanceof ApiError ? data.error.message : String(data.error)} onRetry={() => void data.refetch()} />
+          : !data.data?.playbooks.length ? <EmptyState icon={<BookOpenCheck />} title={t('admin.empty')} />
           : (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-sm">
-                <thead className="bg-surface-2 text-left text-xs text-fg-muted">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">{t('admin.colName')}</th>
-                    <th className="px-3 py-2 font-medium">{t('admin.colOwner')}</th>
-                    <th className="px-3 py-2 font-medium">{t('roles.editor')}</th>
-                    <th className="px-3 py-2 font-medium">{t('roles.viewer')}</th>
-                    <th className="px-3 py-2 font-medium">{t('admin.colRules')}</th>
-                    <th className="px-3 py-2 font-medium">{t('admin.colContracts')}</th>
-                    <th className="px-3 py-2 font-medium">{t('admin.colUpdated')}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
+            <TableContainer className="max-h-[70vh]">
+              <Table className="min-w-[900px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('admin.colName')}</TableHead>
+                    <TableHead>{t('admin.colOwner')}</TableHead>
+                    <TableHead>{t('roles.editor')}</TableHead>
+                    <TableHead>{t('roles.viewer')}</TableHead>
+                    <TableHead numeric>{t('admin.colRules')}</TableHead>
+                    <TableHead numeric>{t('admin.colContracts')}</TableHead>
+                    <TableHead numeric>{t('admin.colUpdated')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {data.data.playbooks.map((p) => (
-                    <tr key={p.id} className="align-top">
-                      <td className="px-3 py-2">
-                        <Link href={`/contracts/playbooks/${p.id}`} className="font-medium hover:underline">{p.name}</Link>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          <Badge tone="accent">{p.contractType}</Badge>
-                          {!p.published && <Badge>{t('admin.draft')}</Badge>}
-                          {p.template && <Badge>{t('admin.template')}</Badge>}
+                    <TableRow key={p.id}>
+                      <TableCell className="max-w-[300px] py-2.5">
+                        <Link href={`/contracts/playbooks/${p.id}`} className="block truncate font-medium text-fg hover:text-accent hover:underline" title={p.name}>{p.name}</Link>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-fg-subtle">
+                          <span>{p.contractType}</span>
+                          {p.template && <span>· {t('admin.template')}</span>}
                         </div>
-                      </td>
-                      <td className="px-3 py-2">{p.ownerName}<div className="text-xs text-fg-subtle">{p.ownerEmail}</div></td>
-                      <td className="px-3 py-2 text-xs">{p.editors.map((e) => e.name).join(', ') || '—'}</td>
-                      <td className="px-3 py-2 text-xs">{p.viewers.map((e) => e.name).join(', ') || (p.published ? t('admin.everyone') : '—')}</td>
-                      <td className="px-3 py-2 tabular-nums">{p.ruleCount}</td>
-                      <td className="px-3 py-2 tabular-nums">{p.contractCount}</td>
-                      <td className="px-3 py-2 text-xs text-fg-muted">{new Date(p.updatedAt).toLocaleDateString()}</td>
-                    </tr>
+                      </TableCell>
+                      <TableCell className="max-w-[220px] py-2.5">
+                        <div className="truncate" title={p.ownerName}>{p.ownerName}</div>
+                        <div className="truncate text-xs text-fg-subtle" title={p.ownerEmail}>{p.ownerEmail}</div>
+                      </TableCell>
+                      <TableCell truncate title={p.editors.map((e) => e.name).join(', ')} className="max-w-[200px] text-fg-muted">{p.editors.map((e) => e.name).join(', ') || '—'}</TableCell>
+                      <TableCell truncate className="max-w-[200px] text-fg-muted" title={p.viewers.map((e) => e.name).join(', ')}>
+                        {p.viewers.map((e) => e.name).join(', ') || (p.published ? t('admin.everyone') : <StatusDot tone="neutral" label={t('admin.draft')} />)}
+                      </TableCell>
+                      <TableCell numeric>{p.ruleCount}</TableCell>
+                      <TableCell numeric>{p.contractCount}</TableCell>
+                      <TableCell numeric className="whitespace-nowrap text-fg-muted">{new Date(p.updatedAt).toLocaleDateString()}</TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
+            </TableContainer>
           )}
       </div>
     </div>

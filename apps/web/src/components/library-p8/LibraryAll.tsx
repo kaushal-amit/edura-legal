@@ -11,7 +11,7 @@ import { PRACTICE_AREAS, type LibraryAllDTO, type LibraryEntryDTO, type LibraryK
 import { api, ApiError } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Skeleton, Switch, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, Skeleton, Switch, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
 
 export type LibraryTab = 'all' | LibraryKind;
 export const LIBRARY_TABS: LibraryTab[] = ['all', 'prompt', 'example', 'workflow', 'agent', 'playbook', 'template'];
@@ -37,15 +37,15 @@ export function LibraryTabs({ value, onChange, counts }: { value: LibraryTab; on
   const t = useTranslations('libraryP8');
   const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
   return (
-    <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('tabsLabel')}>
-      {LIBRARY_TABS.map((k) => (
-        <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-          className={cn('rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-            value === k ? 'border-transparent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:border-border-strong hover:text-fg')}>
-          {t(`kinds.${k}`)}{counts && <span className="ml-1 tabular-nums text-fg-subtle">{k === 'all' ? total : counts[k]}</span>}
-        </button>
-      ))}
-    </div>
+    <Tabs value={value} onValueChange={(v) => onChange(v as LibraryTab)}>
+      <TabsList aria-label={t('tabsLabel')} className="overflow-x-auto">
+        {LIBRARY_TABS.map((k) => (
+          <TabsTrigger key={k} value={k}>
+            {t(`kinds.${k}`)}{counts && <span className="text-2xs tabular-nums text-fg-subtle">{k === 'all' ? total : counts[k]}</span>}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
   );
 }
 
@@ -54,11 +54,11 @@ export function PracticeAreaFilter({ value, onChange, areas }: { value: string; 
   if (!areas.length) return null;
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('practiceArea')}>
-      <Tags className="h-3.5 w-3.5 text-fg-subtle" aria-hidden />
+      <Tags className="mr-0.5 h-3.5 w-3.5 text-fg-subtle" aria-hidden />
       {['', ...areas].map((a) => (
         <button key={a || '__any'} type="button" aria-pressed={value === a} onClick={() => onChange(a)}
-          className={cn('rounded-full border px-2 py-0.5 text-[11px] transition-colors',
-            value === a ? 'border-transparent bg-accent-soft text-accent' : 'border-border text-fg-muted hover:text-fg')}>
+          className={cn('rounded-full border px-2.5 py-0.5 text-xs transition-colors',
+            value === a ? 'border-fg bg-fg text-bg' : 'border-border bg-surface text-fg-muted hover:border-border-strong hover:text-fg')}>
           {a || t('anyArea')}
         </button>
       ))}
@@ -72,8 +72,8 @@ export function LibraryAllView({ data, loading, error, onRetry, onUsePrompt }: {
   const t = useTranslations('libraryP8');
   const [tagging, setTagging] = useState<LibraryEntryDTO | null>(null);
   if (loading && !data) return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-[130px] rounded-lg" />)}</div>;
-  if (error && !data) return <EmptyState title={t('loadFailed')} description={errorMessage(error)} action={<Button variant="outline" onClick={onRetry}>{t('retry')}</Button>} />;
-  if (!data?.entries.length) return <EmptyState icon={<BookMarked className="h-7 w-7" />} title={t('empty')} description={t('emptyHint')} />;
+  if (error && !data) return <ErrorState title={t('loadFailed')} description={errorMessage(error)} onRetry={onRetry} />;
+  if (!data?.entries.length) return <EmptyState icon={<BookMarked />} title={t('empty')} description={t('emptyHint')} />;
   return (
     <>
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -82,25 +82,25 @@ export function LibraryAllView({ data, loading, error, onRetry, onUsePrompt }: {
           const open = e.kind === 'template' ? undefined : e.href;
           return (
             <li key={`${e.kind}:${e.id}`}>
-              <Card className="flex h-full flex-col">
+              <Card className="flex h-full flex-col transition-colors hover:border-border-strong">
                 <div className="flex flex-1 flex-col gap-1.5 p-4">
                   <span className="flex items-start gap-2">
-                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" aria-hidden />
                     {open && e.kind !== 'prompt' && e.kind !== 'example'
                       ? <Link href={open} className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug hover:underline">{e.title}</Link>
                       : <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium leading-snug">{e.title}</span>}
                     <Badge className="shrink-0">{t(`kinds.${e.kind}`)}</Badge>
                   </span>
-                  {e.description && <span className="line-clamp-3 text-[13px] leading-relaxed text-fg-muted">{e.description}</span>}
+                  {e.description && <span className="line-clamp-3 text-ui leading-relaxed text-fg-muted">{e.description}</span>}
                   <span className="mt-1 flex flex-wrap gap-1">
-                    {e.practiceAreas.map((a) => <span key={a} className="rounded bg-accent-soft px-1.5 py-0.5 text-[11px] text-accent">{a}</span>)}
-                    {e.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-fg-muted">{tag}</span>)}
+                    {e.practiceAreas.map((a) => <span key={a} className="rounded-md bg-accent-soft px-1.5 py-0.5 text-2xs text-accent">{a}</span>)}
+                    {e.tags.slice(0, 3).map((tag) => <span key={tag} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-2xs text-fg-muted">{tag}</span>)}
                   </span>
                 </div>
                 <div className="flex items-center gap-1 border-t border-border px-3 py-2">
-                  <span className="min-w-0 flex-1 truncate text-[11px] text-fg-subtle">{e.ownerName ?? ''}{e.shared ? ` · ${t('shared')}` : ''}</span>
+                  <span className="min-w-0 flex-1 truncate text-2xs text-fg-subtle">{[e.ownerName, e.shared ? t('shared') : null].filter(Boolean).join(' · ')}</span>
                   {(e.kind === 'prompt' || e.kind === 'example') && e.body && <Button variant="ghost" size="sm" onClick={() => onUsePrompt(e.body!, e.id)}>{t('use')}</Button>}
-                  {e.kind === 'template' && <a href={api.url(`/library/templates/${e.id}/download`)} className="rounded px-2 py-1 text-xs font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">{t('download')}</a>}
+                  {e.kind === 'template' && <a href={api.url(`/library/templates/${e.id}/download`)} className="rounded-md px-2 py-1 text-xs font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">{t('download')}</a>}
                   {e.canEdit && <Button variant="ghost" size="sm" onClick={() => setTagging(e)}><Tags className="h-3.5 w-3.5" />{t('tag')}</Button>}
                 </div>
               </Card>
@@ -135,14 +135,14 @@ function TagDialog({ entry, onClose }: { entry: LibraryEntryDTO; onClose: () => 
           <datalist id="practice-areas">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
           <div className="flex flex-wrap gap-1">
             {PRACTICE_AREAS.map((a) => (
-              <button key={a} type="button" className="rounded-full border border-border px-2 py-0.5 text-[11px] text-fg-muted hover:text-fg"
+              <button key={a} type="button" className="rounded-full border border-border px-2 py-0.5 text-2xs text-fg-muted hover:text-fg"
                 onClick={() => setText((cur) => parseAreas(`${cur},${a}`).join(', '))}>{a}</button>
             ))}
           </div>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
             <Button type="submit" loading={save.isPending}>{t('save')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -186,7 +186,7 @@ export function UploadTemplateDialog({ onClose }: { onClose: () => void }) {
           <button type="button" onClick={() => input.current?.click()}
             className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-4 py-6 text-center transition-colors hover:bg-surface-2">
             <FileUp className="h-5 w-5 text-fg-subtle" />
-            <span className="text-[13px] font-medium">{file ? file.name : t('choose')}</span>
+            <span className="text-ui font-medium">{file ? file.name : t('choose')}</span>
             <span className="text-xs text-fg-subtle">{t('formats')}</span>
           </button>
           <Field label={t('name')} htmlFor="tpl-name"><Input id="tpl-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
@@ -194,13 +194,13 @@ export function UploadTemplateDialog({ onClose }: { onClose: () => void }) {
           <Field label={t('practiceAreas')} htmlFor="tpl-areas" hint={t('practiceAreasHint')}><Input id="tpl-areas" value={areas} onChange={(e) => setAreas(e.target.value)} list="practice-areas-tpl" /></Field>
           <datalist id="practice-areas-tpl">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
           <label className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
-            <span className="text-[13px] font-medium">{t('publish')}</span>
+            <span className="text-ui font-medium">{t('publish')}</span>
             <Switch checked={published} onCheckedChange={setPublished} aria-label={t('publish')} />
           </label>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
             <Button type="submit" loading={upload.isPending} disabled={!file}>{t('upload')}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

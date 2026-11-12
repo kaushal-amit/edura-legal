@@ -10,7 +10,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Download, History, RotateCcw, Sparkles, Wand2 } from 'lucide-react';
 import { isOfficeEditFormat, type FileDTO, type FileVersionDTO, type OfficeEditDTO } from '@edura/shared';
-import { Badge, Button, Card, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Textarea, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useFeature } from '@/lib/features';
 import { cn, formatBytes } from '@/lib/utils';
@@ -63,8 +63,10 @@ export function OfficeEditPanel({ file, canEdit }: { file: FileDTO; canEdit: boo
     <div className="space-y-5">
       {enabled && canEdit && canEditInPlace(file.ext) && (
         <Card className="space-y-3 p-4">
-          <div className="flex items-center gap-2 text-sm font-medium"><Wand2 className="h-4 w-4 text-accent" />{t('title')}</div>
-          <p className="text-xs text-fg-muted">{t('intro')}</p>
+          <div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-fg"><Wand2 className="h-4 w-4 text-fg-subtle" />{t('title')}</div>
+            <p className="mt-1 text-xs leading-relaxed text-fg-muted">{t('intro')}</p>
+          </div>
           {!proposal ? (
             <>
               <Textarea
@@ -77,25 +79,25 @@ export function OfficeEditPanel({ file, canEdit }: { file: FileDTO; canEdit: boo
               />
               <div className="flex justify-end">
                 <Button size="sm" loading={propose.isPending} disabled={instructions.trim().length < 3} onClick={() => propose.mutate()}>
-                  {!propose.isPending && <Sparkles className="h-3.5 w-3.5" />}{t('propose')}
+                  {!propose.isPending && <Sparkles className="h-4 w-4" />}{t('propose')}
                 </Button>
               </div>
             </>
           ) : (
             <div className="space-y-3">
-              <div className="rounded-[var(--radius)] bg-surface-2 px-3 py-2 text-sm">{proposal.summary}</div>
+              <div className="rounded-md bg-surface-sunken px-3 py-2 text-ui text-fg">{proposal.summary}</div>
               {proposal.changes.length > 0 && (
                 <ol className="max-h-[420px] space-y-2 overflow-auto pr-1">
                   {proposal.changes.map((c, i) => (
-                    <li key={`${c.target}-${c.op}`} className={cn('rounded-[var(--radius)] border border-border p-2.5 text-xs', excluded.has(i) && 'opacity-50')}>
-                      <label className="mb-1.5 flex cursor-pointer items-center gap-2">
+                    <li key={`${c.target}-${c.op}`} className={cn('rounded-lg border border-border bg-surface p-3 text-xs transition-opacity duration-150', excluded.has(i) && 'opacity-50')}>
+                      <label className="mb-2 flex min-w-0 cursor-pointer items-center gap-2">
                         <Check checked={!excluded.has(i)} onChange={() => toggle(i)} aria-label={t('include')} />
-                        <Badge>{t(`op.${c.op}`)}</Badge>
-                        <span className="font-mono text-[11px] text-fg-subtle">{c.target}</span>
+                        <Badge variant="outline" className="shrink-0">{t(`op.${c.op}`)}</Badge>
+                        <span className="shrink-0 font-mono text-2xs text-fg-subtle">{c.target}</span>
                         {c.reason && <span className="truncate text-fg-muted">· {c.reason}</span>}
                       </label>
-                      {c.op !== 'insert_after' && c.before && <div className="whitespace-pre-wrap rounded bg-negative/10 px-2 py-1 text-fg line-through decoration-negative/60">{c.before}</div>}
-                      {c.op !== 'delete' && c.after && <div className="mt-1 whitespace-pre-wrap rounded bg-positive/10 px-2 py-1 text-fg">{c.after}</div>}
+                      {c.op !== 'insert_after' && c.before && <div className="whitespace-pre-wrap rounded-md bg-negative-soft px-2 py-1 text-fg line-through decoration-negative/60">{c.before}</div>}
+                      {c.op !== 'delete' && c.after && <div className="mt-1 whitespace-pre-wrap rounded-md bg-positive-soft px-2 py-1 text-fg">{c.after}</div>}
                     </li>
                   ))}
                 </ol>
@@ -103,7 +105,7 @@ export function OfficeEditPanel({ file, canEdit }: { file: FileDTO; canEdit: boo
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-fg-subtle">{t('newVersionNote')}</span>
                 <div className="flex gap-2">
-                  <Button variant="secondary" size="sm" loading={discard.isPending} disabled={apply.isPending} onClick={() => discard.mutate()}>{t('discard')}</Button>
+                  <Button variant="ghost" size="sm" loading={discard.isPending} disabled={apply.isPending} onClick={() => discard.mutate()}>{t('discard')}</Button>
                   <Button size="sm" loading={apply.isPending} disabled={!chosen || discard.isPending} onClick={() => apply.mutate()}>{t('apply', { count: chosen })}</Button>
                 </div>
               </div>
@@ -113,26 +115,29 @@ export function OfficeEditPanel({ file, canEdit }: { file: FileDTO; canEdit: boo
       )}
 
       <section>
-        <h3 className="mb-2 flex items-center gap-2 text-sm font-medium"><History className="h-4 w-4 text-fg-muted" />{t('versions')}</h3>
+        <h3 className="eyebrow mb-2 flex items-center gap-1.5"><History className="h-3.5 w-3.5" />{t('versions')}</h3>
         {versions.isLoading ? <Skeleton className="h-16 w-full" /> : versions.isError ? <ErrorNote error={versions.error} onRetry={() => versions.refetch()} /> : (
-          (versions.data ?? []).length <= 1 ? <p className="text-sm text-fg-muted">{t('noVersions')}</p> : (
-            <ol className="divide-y divide-border rounded-[var(--radius)] border border-border">
+          (versions.data ?? []).length <= 1 ? <p className="text-ui text-fg-muted">{t('noVersions')}</p> : (
+            <ol className="divide-y divide-border rounded-lg border border-border bg-surface">
               {versions.data!.map((v) => (
-                <li key={v.fileId} className="flex items-center gap-3 px-3 py-2 text-sm">
-                  <span className="w-8 shrink-0 font-medium">v{v.version}</span>
+                <li key={v.fileId} className="flex min-h-11 items-center gap-3 px-3 py-2 text-ui">
+                  <span className="w-8 shrink-0 font-medium tabular-nums text-fg">v{v.version}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">{v.name}{v.current && <Badge tone="accent" className="ml-2">{t('thisFile')}</Badge>}{v.latest && <Badge tone="positive" className="ml-2">{t('latest')}</Badge>}</span>
-                    <span className="block truncate text-xs text-fg-muted">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-fg">{v.name}</span>
+                      {v.current && <Badge variant="outline" className="shrink-0">{t('thisFile')}</Badge>}
+                      {v.latest && <Badge variant="dot" tone="positive" className="shrink-0">{t('latest')}</Badge>}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-fg-subtle">
                       {t(`operation.${v.operation}`)}{v.summary ? ` · ${v.summary}` : ''} · {v.createdByName ?? ''} · {timeAgo(v.createdAt)} · {formatBytes(v.sizeBytes)}
                     </span>
                   </span>
-                  <a href={api.url(`/files/${v.fileId}/content`)} download={v.name} aria-label={t('download')} className="rounded p-1 text-fg-muted hover:bg-surface-2 hover:text-fg"><Download className="h-3.5 w-3.5" /></a>
+                  <a href={api.url(`/files/${v.fileId}/content`)} download={v.name} aria-label={t('download')} title={t('download')} className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}><Download className="h-4 w-4" /></a>
                   {canEdit && !v.latest && (
-                    <button type="button" aria-label={t('restore')} title={t('restore')} disabled={restore.isPending}
-                      onClick={() => { if (window.confirm(t('restoreConfirm', { version: v.version }))) restore.mutate(v.fileId); }}
-                      className="rounded p-1 text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-50">
-                      <RotateCcw className="h-3.5 w-3.5" />
-                    </button>
+                    <Button variant="ghost" size="icon-sm" aria-label={t('restore')} title={t('restore')} disabled={restore.isPending}
+                      onClick={() => { if (window.confirm(t('restoreConfirm', { version: v.version }))) restore.mutate(v.fileId); }}>
+                      <RotateCcw className="h-4 w-4" />
+                    </Button>
                   )}
                 </li>
               ))}

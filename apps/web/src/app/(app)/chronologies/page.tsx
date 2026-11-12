@@ -1,18 +1,23 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { AlertTriangle, CalendarRange, FileText, ListChecks, Plus, Search } from 'lucide-react';
+import { CalendarRange, Plus, Search } from 'lucide-react';
 import type { ChronologySummaryDTO } from '@edura/shared';
-import { Button, Card, EmptyState, Input, PageHeader, Skeleton } from '@/components/ui';
+import {
+  Button, EmptyState, ErrorState, Input, PageHeader, SkeletonRows, StatusDot,
+  Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
+} from '@/components/ui';
 import { ChronologyStatusBadge, when } from '@/components/chronology/shared';
 import { NewChronologyDialog } from '@/components/chronology/NewChronologyDialog';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
+import { errorMessage, useMe } from '@/lib/hooks';
 
 export default function ChronologiesPage() {
   const t = useTranslations('chronologies.list');
+  const router = useRouter();
   const me = useMe();
   const canCreate = !!me.data && me.data.role !== 'viewer' && me.data.role !== 'guest';
   const [open, setOpen] = useState(false);
@@ -36,50 +41,56 @@ export default function ChronologiesPage() {
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         {(list.data?.length ?? 0) > 0 && (
-          <div className="relative mb-4 w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
+          <div className="relative mb-4 w-full sm:w-72">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchLabel')} />
           </div>
         )}
         {list.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36 w-full" />)}</div>
+          <SkeletonRows rows={5} />
         ) : list.isError ? (
-          <EmptyState title={t('loadError')} description={list.error instanceof Error ? list.error.message : undefined} action={<Button variant="secondary" onClick={() => list.refetch()}>{t('retry')}</Button>} />
+          <ErrorState title={t('loadError')} description={errorMessage(list.error)} onRetry={() => list.refetch()} />
         ) : !rows.length ? (
           <EmptyState
-            icon={<CalendarRange className="h-8 w-8" />}
+            icon={<CalendarRange />}
             title={list.data?.length ? t('noMatches') : t('noChronologies')}
             description={list.data?.length ? t('tryDifferent') : t('emptyDescription')}
             action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newChronology')}</Button> : undefined}
           />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {rows.map((c) => (
-              <li key={c.id}>
-                <Link href={`/chronologies/${c.id}`} className="block h-full rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-                  <Card className="flex h-full flex-col gap-3 p-4 transition-colors hover:bg-surface-2">
-                    <div className="flex items-start justify-between gap-2">
-                      <h2 className="min-w-0 truncate font-display text-lg leading-snug">{c.name}</h2>
-                      <ChronologyStatusBadge status={c.status} />
-                    </div>
-                    <div className="space-y-0.5 text-xs text-fg-muted">
-                      {c.matterName && <div className="truncate">{t('matter')} <span className="text-fg">{c.matterName}</span></div>}
-                      {c.projectName && <div className="truncate">{t('project')} <span className="text-fg">{c.projectName}</span></div>}
-                      {!c.matterName && !c.projectName && <div>{c.ownerName ? t('owner', { name: c.ownerName }) : ' '}</div>}
-                    </div>
-                    <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
-                      <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5" />{t('sourcesCount', { count: c.sourceCount })}</span>
-                      <span className="inline-flex items-center gap-1"><ListChecks className="h-3.5 w-3.5" />{t('factsCount', { count: c.factCount })}</span>
-                      {c.openInconsistencies > 0 && (
-                        <span className="inline-flex items-center gap-1 text-caution"><AlertTriangle className="h-3.5 w-3.5" />{t('openCount', { count: c.openInconsistencies })}</span>
-                      )}
-                      <span className="ml-auto">{t('updated', { date: when(c.updatedAt) })}</span>
-                    </div>
-                  </Card>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <TableContainer>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('cols.name')}</TableHead>
+                  <TableHead>{t('cols.status')}</TableHead>
+                  <TableHead numeric className="hidden sm:table-cell">{t('cols.sources')}</TableHead>
+                  <TableHead numeric className="hidden sm:table-cell">{t('cols.facts')}</TableHead>
+                  <TableHead className="hidden md:table-cell">{t('cols.attention')}</TableHead>
+                  <TableHead numeric className="hidden lg:table-cell">{t('cols.updated')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((c) => (
+                  <TableRow key={c.id} interactive onClick={() => router.push(`/chronologies/${c.id}`)}>
+                    <TableCell>
+                      <Link href={`/chronologies/${c.id}`} onClick={(e) => e.stopPropagation()} className="block max-w-[420px] truncate font-medium hover:underline" title={c.name}>{c.name}</Link>
+                      <div className="mt-0.5 max-w-[420px] truncate text-xs text-fg-subtle">
+                        {c.matterName ? `${t('matter')} ${c.matterName}` : c.projectName ? `${t('project')} ${c.projectName}` : c.ownerName ? t('owner', { name: c.ownerName }) : ''}
+                      </div>
+                    </TableCell>
+                    <TableCell><ChronologyStatusBadge status={c.status} /></TableCell>
+                    <TableCell numeric className="hidden text-fg-muted sm:table-cell">{c.sourceCount}</TableCell>
+                    <TableCell numeric className="hidden text-fg-muted sm:table-cell">{c.factCount}</TableCell>
+                    <TableCell className="hidden md:table-cell">
+                      {c.openInconsistencies > 0 ? <StatusDot tone="caution" label={t('openCount', { count: c.openInconsistencies })} className="text-xs" /> : <span className="text-fg-subtle">–</span>}
+                    </TableCell>
+                    <TableCell numeric className="hidden text-fg-subtle lg:table-cell">{when(c.updatedAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
         )}
       </div>
       <NewChronologyDialog open={open} onOpenChange={setOpen} />

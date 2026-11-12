@@ -60,22 +60,22 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('title')} description={t('description')} className="max-w-[640px]">
         {/* Phase 8 - H: one-click catalogue of public feeds */}
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-border bg-surface-2/50 px-3 py-2">
-          <p className="text-[12.5px] text-fg-muted">{t('catalogueHint')}</p>
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-raised px-3 py-2.5">
+          <p className="text-ui text-fg-muted">{t('catalogueHint')}</p>
           <Button size="sm" variant="secondary" onClick={() => setCatalogueOpen(true)}>{t('browseCatalogue')}</Button>
         </div>
         <CatalogueDialog open={catalogueOpen} onOpenChange={setCatalogueOpen} />
-        <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
+        <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border">
           {feeds.map((f) => (
             <li key={f.id} className="flex items-start gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="truncate text-[13px] font-medium">{f.name}</span>
-                  {f.system ? <Badge>{t('builtIn')}</Badge> : <Badge tone="accent">{t('workspace')}</Badge>}
-                  {f.jurisdiction && <Badge>{f.jurisdiction}</Badge>}
-                  <Badge>{KIND_LABEL[f.kind]}</Badge>
+                  <span className="truncate text-ui font-medium">{f.name}</span>
+                  {f.system ? <Badge variant="outline">{t('builtIn')}</Badge> : <Badge variant="dot" tone="accent">{t('workspace')}</Badge>}
+                  {f.jurisdiction && <Badge variant="outline">{f.jurisdiction}</Badge>}
+                  <Badge variant="outline">{KIND_LABEL[f.kind]}</Badge>
                 </div>
-                <p className={cn('mt-0.5 truncate text-[11.5px]', f.lastError ? 'text-negative' : 'text-fg-subtle')} title={f.lastError ?? f.url}>
+                <p className={cn('mt-0.5 truncate text-xs', f.lastError ? 'text-negative' : 'text-fg-subtle')} title={f.lastError ?? f.url}>
                   {f.lastError
                     ? t('lastFailed', { error: f.lastError })
                     : t('itemsFetched', { count: f.itemCount, when: timeAgo(f.lastFetchedAt) })}
@@ -109,7 +109,7 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
           className="mt-5 flex flex-col gap-3 border-t border-border pt-4"
           onSubmit={(e) => { e.preventDefault(); if (canAdd && !add.isPending) add.mutate(); }}
         >
-          <h3 className="text-[13px] font-medium">{t('addFeed')}</h3>
+          <h3 className="text-ui font-medium">{t('addFeed')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('name')} htmlFor="watch-feed-name">
               <Input id="watch-feed-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} maxLength={120} />
@@ -127,7 +127,7 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
             </Select>
           </Field>
           <div className="flex justify-end">
-            <Button type="submit" disabled={!canAdd} loading={add.isPending}>{t('addFeedButton')}</Button>
+            <Button type="submit" variant="secondary" disabled={!canAdd} loading={add.isPending}>{t('addFeedButton')}</Button>
           </div>
         </form>
       </DialogContent>

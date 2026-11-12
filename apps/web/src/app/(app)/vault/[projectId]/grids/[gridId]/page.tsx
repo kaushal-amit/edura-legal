@@ -7,32 +7,45 @@ import { Download, MessagesSquare, Plus, RefreshCw, RotateCw, ScrollText, Sparkl
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { Citation, GridCellDTO, GridColumnDTO, GridDetailDTO, ProjectDTO } from '@edura/shared';
-import { SourceOverlay } from '@/components/grid/SourceOverlay';
+import dynamic from 'next/dynamic';
 import { ActionBar, Badge, Breadcrumbs, Button, EmptyState, ErrorState, SkeletonRows, Spinner, StatusDot, buttonVariants, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
-import { AskGridPanel } from '@/components/grid/AskGridPanel';
-import { CellPanel } from '@/components/grid/CellPanel';
-import { ColumnDialog } from '@/components/grid/ColumnDialog';
-import { PublishWorkflowDialog } from '@/components/grid/PublishWorkflowDialog';
 import { ReviewGrid } from '@/components/grid/ReviewGrid';
 import { GridShimmerStyle, cellKey } from '@/components/grid/cells';
-import { FileDrawer } from '@/components/vault/FileDrawer';
 import { Select, Skeleton, errMsg } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 // Phase 7 — B
 import { BulkBar, RowFilterBar } from '@/components/grid-p7/BulkBar';
-import { ExportDialog, ExportReadyBanner, GroupFilesDialog, InstructionsDialog } from '@/components/grid-p7/GridDialogs';
-import { TableActionsPanel } from '@/components/grid-p7/TableActionsPanel';
 import { EMPTY_FILTER, useGridOverlay, type RowFilter } from '@/components/grid-p7/overlay';
 import type { GridRowDTO } from '@edura/shared';
 // Phase 8 — G
 import { FolderTree } from 'lucide-react';
-import { ColumnLanguageDialog, GroupFolderDialog, useColumnLanguages } from '@/components/grid-p8/GridP8Dialogs';
-import { RowPreviewer } from '@/components/grid-p8/RowPreviewer';
-import { fetchGridDetail, useGridPaging } from '@/components/grid-p8/paging';
-import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { fetchGridDetail, useColumnLanguages, useGridPaging } from '@/components/grid-p8/paging';
+
+// Phase 10: panels, dialogs and drawers open on a click, so their code loads on demand and they mount only while open.
+const SidePanelSkeleton = () => (
+  <aside className="flex shrink-0 flex-col border-l border-t border-border bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-[min(440px,100vw)] lg:w-[400px]" aria-busy="true">
+    <div className="flex h-12 items-center border-b border-border px-4"><Skeleton className="h-4 w-36" /></div>
+    <div className='space-y-3 p-4'>{['w-11/12', 'w-full', 'w-3/4', 'w-5/6'].map((w) => <Skeleton key={w} className={`h-3.5 ${w}`} />)}</div>
+  </aside>
+);
+const CellPanel = dynamic(() => import('@/components/grid/CellPanel').then((m) => m.CellPanel), { loading: SidePanelSkeleton });
+const AskGridPanel = dynamic(() => import('@/components/grid/AskGridPanel').then((m) => m.AskGridPanel), { loading: SidePanelSkeleton });
+const TableActionsPanel = dynamic(() => import('@/components/grid-p7/TableActionsPanel').then((m) => m.TableActionsPanel), { loading: SidePanelSkeleton });
+const ColumnDialog = dynamic(() => import('@/components/grid/ColumnDialog').then((m) => m.ColumnDialog));
+const PublishWorkflowDialog = dynamic(() => import('@/components/grid/PublishWorkflowDialog').then((m) => m.PublishWorkflowDialog));
+const InstructionsDialog = dynamic(() => import('@/components/grid-p7/GridDialogs').then((m) => m.InstructionsDialog));
+const ExportDialog = dynamic(() => import('@/components/grid-p7/GridDialogs').then((m) => m.ExportDialog));
+const GroupFilesDialog = dynamic(() => import('@/components/grid-p7/GridDialogs').then((m) => m.GroupFilesDialog));
+const ExportReadyBanner = dynamic(() => import('@/components/grid-p7/GridDialogs').then((m) => m.ExportReadyBanner));
+const ColumnLanguageDialog = dynamic(() => import('@/components/grid-p8/GridP8Dialogs').then((m) => m.ColumnLanguageDialog));
+const GroupFolderDialog = dynamic(() => import('@/components/grid-p8/GridP8Dialogs').then((m) => m.GroupFolderDialog));
+const RowPreviewer = dynamic(() => import('@/components/grid-p8/RowPreviewer').then((m) => m.RowPreviewer));
+const ShareDialogP8 = dynamic(() => import('@/components/sharing-p8/SharePanel').then((m) => m.ShareDialogP8)); // Phase 8 — P
+const FileDrawer = dynamic(() => import('@/components/vault/FileDrawer').then((m) => m.FileDrawer));
+const SourceOverlay = dynamic(() => import('@/components/grid/SourceOverlay').then((m) => m.SourceOverlay));
 
 type CellEvent = { rowId: string; columnId: string } & Partial<Pick<GridCellDTO, 'status' | 'value' | 'verdict' | 'citations'>>;
 
@@ -443,20 +456,26 @@ export default function GridPage() {
 
       {grid && (
         <>
-          <ColumnDialog
-            grid={grid}
-            column={columnDialog.column}
-            open={columnDialog.open}
-            onOpenChange={(open) => setColumnDialog((s) => ({ ...s, open }))}
-            onSaved={setGrid}
-          />
-          <PublishWorkflowDialog grid={grid} open={publishOpen} onOpenChange={setPublishOpen} />
-          <InstructionsDialog gridId={gridId} initial={overlay?.instructions ?? ''} canEdit={canEdit} open={instructionsOpen}
-            onOpenChange={setInstructionsOpen} onSaved={(instructions) => { if (overlay) p7.set({ ...overlay, instructions }); }} />
-          <ExportDialog grid={grid} projectId={projectId} cellLimit={overlay?.exportSyncCellLimit ?? 5000} open={exportOpen} onOpenChange={setExportOpen} />
-          {isManager && <ShareDialogP8 resourceType="grid" resourceId={gridId} title={grid.name} open={shareOpen} onOpenChange={setShareOpen} />}
-          <GroupFilesDialog grid={grid} row={groupRow} overlay={overlay} open={!!groupRow} onOpenChange={(o) => { if (!o) setGroupRow(null); }}
-            onSaved={(o) => { p7.set(o); qc.invalidateQueries({ queryKey: key }); }} />
+          {columnDialog.open && (
+            <ColumnDialog
+              grid={grid}
+              column={columnDialog.column}
+              open
+              onOpenChange={(open) => setColumnDialog((s) => ({ ...s, open }))}
+              onSaved={setGrid}
+            />
+          )}
+          {publishOpen && <PublishWorkflowDialog grid={grid} open onOpenChange={setPublishOpen} />}
+          {instructionsOpen && (
+            <InstructionsDialog gridId={gridId} initial={overlay?.instructions ?? ''} canEdit={canEdit} open
+              onOpenChange={setInstructionsOpen} onSaved={(instructions) => { if (overlay) p7.set({ ...overlay, instructions }); }} />
+          )}
+          {exportOpen && <ExportDialog grid={grid} projectId={projectId} cellLimit={overlay?.exportSyncCellLimit ?? 5000} open onOpenChange={setExportOpen} />}
+          {isManager && shareOpen && <ShareDialogP8 resourceType="grid" resourceId={gridId} title={grid.name} open onOpenChange={setShareOpen} />}
+          {groupRow && (
+            <GroupFilesDialog grid={grid} row={groupRow} overlay={overlay} open onOpenChange={(o) => { if (!o) setGroupRow(null); }}
+              onSaved={(o) => { p7.set(o); qc.invalidateQueries({ queryKey: key }); }} />
+          )}
         </>
       )}
       {/* Phase 8 — G: row previewer, column language, folder → file groups, paging status */}
@@ -465,13 +484,15 @@ export default function GridPage() {
           <Spinner className="h-3.5 w-3.5" />{tp8('paging.loading')}
         </div>
       )}
-      <RowPreviewer gridId={gridId} rowId={previewRowId} onClose={() => setPreviewRowId(null)} onNavigate={setPreviewRowId} />
-      <ColumnLanguageDialog gridId={gridId} column={languageColumn} onOpenChange={(o) => { if (!o) setLanguageColumn(null); }}
-        onSaved={() => { qc.invalidateQueries({ queryKey: key }); columnLangs.refetch(); }} />
-      {projectId && <GroupFolderDialog gridId={gridId} projectId={projectId} open={groupFolderOpen} onOpenChange={setGroupFolderOpen}
+      {previewRowId && <RowPreviewer gridId={gridId} rowId={previewRowId} onClose={() => setPreviewRowId(null)} onNavigate={setPreviewRowId} />}
+      {languageColumn && (
+        <ColumnLanguageDialog gridId={gridId} column={languageColumn} onOpenChange={(o) => { if (!o) setLanguageColumn(null); }}
+          onSaved={() => { qc.invalidateQueries({ queryKey: key }); columnLangs.refetch(); }} />
+      )}
+      {projectId && groupFolderOpen && <GroupFolderDialog gridId={gridId} projectId={projectId} open onOpenChange={setGroupFolderOpen}
         onDone={() => { qc.invalidateQueries({ queryKey: key }); p7.refresh(); }} />}
-      <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />
-      <SourceOverlay cite={cite} onClose={closeCite} />
+      {openFile && <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />}
+      {cite && <SourceOverlay cite={cite} onClose={closeCite} />}
     </div>
   );
 }

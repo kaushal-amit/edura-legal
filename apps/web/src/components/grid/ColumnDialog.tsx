@@ -4,13 +4,37 @@ import { useMutation } from '@tanstack/react-query';
 import { Plus, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import type { GridColumnDTO, GridColumnInput, GridDetailDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, DialogFooter } from '@/components/ui';
+import { z } from 'zod';
+import { GRID_COLUMN_TYPES, type GridColumnDTO, type GridColumnInput, type GridDetailDTO } from '@edura/shared';
+import { Button, Dialog, DialogContent, DialogFooter, Input, Select, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errMsg } from '@/components/vault/shared';
-import { ColumnFields, cleanColumn, emptyColumn, isColumnValid } from './ColumnEditor';
+import { cleanColumn, emptyColumn } from './ColumnEditor';
+import { ManualColumnHint, SuggestTypeButton } from '@/components/grid-p7/SuggestType';
+import { ImproveQuestionButton } from '@/components/grid-p8/ImproveQuestion';
 import { ColumnContextFields, type ColumnContextValue } from '@/components/grid-p7/ColumnContext';
 import { useGridOverlay } from '@/components/grid-p7/overlay';
+
+/** A "Required" issue that goes through the translated zod error map (a custom message would be shown untranslated). */
+const required = (field: string): z.IssueData => ({ code: z.ZodIssueCode.too_small, minimum: 1, type: 'string', inclusive: true, path: [field] });
+
+// Mirrors GridColumnInputSchema: a question is required unless the column is filled in by hand.
+const columnSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  type: z.enum(GRID_COLUMN_TYPES),
+  prompt: z.string().trim().max(4000),
+  options: z.string(),
+}).superRefine((v, ctx) => {
+  if (v.type !== 'manual' && !v.prompt) ctx.addIssue(required('prompt'));
+});
+type ColumnForm = z.input<typeof columnSchema>;
+
+const toForm = (c: GridColumnInput): ColumnForm => ({ title: c.title, type: c.type, prompt: c.prompt, options: (c.options ?? []).join(', ') });
+const fromForm = (v: ColumnForm): GridColumnInput => ({
+  title: v.title, prompt: v.prompt, type: v.type,
+  options: v.options.split(',').map((o) => o.trim()).filter(Boolean),
+});
 
 /** Add a column (with AI suggestions) or edit an existing one. Both return the refreshed grid. */
 export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
@@ -19,8 +43,16 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
   const t = useTranslations('grid.columnDialog');
   const tc = useTranslations('common');
   const tg = useTranslations('grid');
+  const tcol = useTranslations('grid.columns');
   const editing = !!column;
-  const [value, setValue] = useState<GridColumnInput>(emptyColumn());
+  const form = useZodForm(columnSchema, { defaultValues: toForm(emptyColumn()) });
+  const watched = form.watch();
+  const value = fromForm(watched);
+  /** Applies a whole column definition (suggestion, improved question, suggested type). */
+  const setValue = (c: GridColumnInput) => {
+    const next = toForm(c);
+    (Object.keys(next) as (keyof ColumnForm)[]).forEach((k) => form.setValue(k, next[k], { shouldDirty: true, shouldValidate: form.formState.isSubmitted }));
+  };
   const [suggestions, setSuggestions] = useState<GridColumnInput[]>([]);
   // Phase 7 — B: conditional-column dependencies and reference file.
   const p7 = useGridOverlay(grid.id);
@@ -32,7 +64,7 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
 
   useEffect(() => {
     if (!open) return;
-    setValue(column ? { title: column.title, prompt: column.prompt, type: column.type, options: column.options ?? undefined } : emptyColumn());
+    form.reset(toForm(column ? { title: column.title, prompt: column.prompt, type: column.type, options: column.options ?? undefined } : emptyColumn()));
     setSuggestions([]);
     setContext(initialContext());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,7 +89,7 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
       editing
         ? api.patch<GridDetailDTO>(`/grids/${grid.id}/columns/${column!.id}`, cleanColumn(c))
         : api.post<GridDetailDTO>(`/grids/${grid.id}/columns`, cleanColumn(c)),
-    onError: (e) => toast.error(errMsg(e, editing ? t('updateError') : t('addError'))),
+    onError: (e) => form.setError('root', { message: errMsg(e, editing ? t('updateError') : t('addError')) }),
   });
 
   const suggest = useMutation({
@@ -76,10 +108,10 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
     onError: (e) => toast.error(errMsg(e, t('suggestError'))),
   });
 
-  const submit = () => save.mutate(value, {
+  const submit = (v: z.output<typeof columnSchema>) => save.mutate(fromForm(v), {
     onSuccess: async (g) => {
       const colId = column?.id ?? [...g.columns].sort((a, b) => b.ordinal - a.ordinal)[0]?.id;
-      const reran = !column || value.prompt !== column.prompt || value.type !== column.type;
+      const reran = !column || v.prompt !== column.prompt || v.type !== column.type;
       await saveContext(g, colId, !reran || !column);
       onSaved(g);
       onOpenChange(false);
@@ -92,6 +124,7 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
         setSuggestions((list) => list.filter((x) => x !== s));
         toast.success(t('added', { title: s.title }));
       },
+      onError: (e) => toast.error(errMsg(e, t('addError'))),
     });
 
   return (
@@ -101,8 +134,33 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
         description={editing ? t('editDescription') : t('addDescription')}
         className="w-[min(600px,calc(100vw-32px))]"
       >
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (isColumnValid(value)) submit(); }}>
-          <ColumnFields value={value} onChange={setValue} autoFocus />
+        <Form form={form} onSubmit={submit} className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
+            <FormField form={form} name="title" label={tcol('columnTitle')} required>
+              {(f) => <Input autoFocus maxLength={120} placeholder={tcol('titlePlaceholder')} {...f} />}
+            </FormField>
+            <FormField form={form} name="type" label={tcol('answerType')}>
+              {(f) => <Select {...f}>{GRID_COLUMN_TYPES.map((k) => <option key={k} value={k}>{tg(`columnType.${k}`)}</option>)}</Select>}
+            </FormField>
+          </div>
+          {value.type === 'manual' ? (
+            <ManualColumnHint />
+          ) : (
+            <>
+              <FormField form={form} name="prompt" label={tcol('questionLabel')} required>
+                {(f) => <Textarea maxLength={4000} placeholder={tcol('questionPlaceholder')} className="min-h-16" {...f} />}
+              </FormField>
+              <div className="flex justify-end gap-1">
+                <ImproveQuestionButton value={value} onChange={setValue} />
+                <SuggestTypeButton value={value} onChange={setValue} />
+              </div>
+            </>
+          )}
+          {value.type === 'classification' && (
+            <FormField form={form} name="options" label={tcol('allowedValues')} hint={tcol('allowedValuesHint')}>
+              {(f) => <Input placeholder={tcol('optionsPlaceholder')} {...f} />}
+            </FormField>
+          )}
           {value.type !== 'manual' && (
             <ColumnContextFields projectId={grid.projectId} columns={grid.columns} selfId={column?.id ?? null} value={context} onChange={setContext} />
           )}
@@ -136,11 +194,12 @@ export function ColumnDialog({ grid, column, open, onOpenChange, onSaved }: {
             </div>
           )}
 
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{editing ? tc('cancel') : t('done')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!isColumnValid(value)}>{editing ? t('saveAndRerun') : t('addTitle')}</Button>
+            <SubmitButton form={form} loading={save.isPending}>{editing ? t('saveAndRerun') : t('addTitle')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

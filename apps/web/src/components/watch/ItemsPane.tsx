@@ -1,7 +1,7 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Inbox, Search } from 'lucide-react';
 import type { Paginated, WatchItemDTO, WatchMatchStatus, WatchRelevance } from '@edura/shared';
 import { Button, EmptyState, ErrorState, Input, Select, Skeleton } from '@/components/ui';
@@ -30,6 +30,13 @@ export function ItemsPane({
   const t = useTranslations('watchL.items');
   const tsh = useTranslations('watchL.shared');
   const [searchDraft, setSearchDraft] = useState(filters.q);
+  // Search as you type (debounced); Enter applies at once.
+  useEffect(() => {
+    const q = searchDraft.trim();
+    if (q === filters.q) return;
+    const id = setTimeout(() => onFiltersChange({ ...filters, q }), 250);
+    return () => clearTimeout(id);
+  }, [searchDraft]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const items = useInfiniteQuery({
     queryKey: ['watch', 'items', { profileId, ...filters }],
@@ -44,6 +51,8 @@ export function ItemsPane({
       return api.get<Paginated<WatchItemDTO>>(`/watch/items?${p.toString()}`);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // Keep the current rows while a new filter or search loads.
+    placeholderData: keepPreviousData,
   });
   const rows = items.data?.pages.flatMap((pg) => pg.items) ?? [];
 
@@ -56,6 +65,7 @@ export function ItemsPane({
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" aria-hidden />
           <Input
+            type="search"
             aria-label={t('searchItems')}
             value={searchDraft}
             onChange={(e) => setSearchDraft(e.target.value)}
@@ -96,7 +106,7 @@ export function ItemsPane({
         />
       )}
 
-      <ul className="flex flex-col gap-2.5" aria-label={t('matchedItems')}>
+      <ul className={cn('flex flex-col gap-2.5 transition-opacity', items.isPlaceholderData && 'opacity-60')} aria-label={t('matchedItems')} aria-busy={items.isPlaceholderData || undefined}>
         {rows.map((r) => {
           const selected = r.matchId === selectedMatchId;
           const unread = r.status === 'new';

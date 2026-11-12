@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { toast } from 'sonner';
 import type { CiteCheckDTO, CiteCheckResult } from '@edura/shared';
-import { buttonVariants, Card, EmptyState, Notice, PageHeader, Skeleton, Spinner } from '@/components/ui';
+import { buttonVariants, Card, EmptyState, Notice, PageHeader, PageSkeleton, Skeleton, Spinner } from '@/components/ui';
 import { CiteCheckResults } from '@/components/citator/CiteCheckResults';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { FlagBadge } from '@/components/citator/shared';
@@ -37,7 +37,7 @@ export default function CiteCheckPage() {
     }
   }, pending);
 
-  if (q.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
+  if (q.isLoading) return <PageSkeleton variant="detail" />;
   if (q.isError || !c) {
     return <EmptyState title={t('notFound')} description={q.error instanceof Error ? q.error.message : undefined} action={<Link href="/research?tab=cite-check" className={buttonVariants({ variant: 'secondary' })}>{t('back')}</Link>} />;
   }

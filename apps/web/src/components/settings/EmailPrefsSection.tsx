@@ -58,10 +58,23 @@ export function EmailPrefsSection() {
   const prefs = useQuery({ queryKey: ['email', 'prefs'], queryFn: () => api.get<EmailPreferencesDTO>('/email/preferences') });
   const status = useQuery({ queryKey: ['email', 'status'], queryFn: () => api.get<EmailStatusDTO>('/email/status'), enabled: admin });
 
+  // Toggles apply at once and roll back if the save fails.
   const save = useMutation({
     mutationFn: (body: UpdateEmailPreferencesInput) => api.put<EmailPreferencesDTO>('/email/preferences', body),
+    onMutate: async (body) => {
+      await qc.cancelQueries({ queryKey: ['email', 'prefs'] });
+      const prev = qc.getQueryData<EmailPreferencesDTO>(['email', 'prefs']);
+      if (prev) {
+        qc.setQueryData<EmailPreferencesDTO>(['email', 'prefs'], {
+          ...prev,
+          digest: body.digest ?? prev.digest,
+          types: prev.types.map((ty) => (body.types && ty.type in body.types ? { ...ty, enabled: Boolean((body.types as Record<string, boolean>)[ty.type]) } : ty)),
+        });
+      }
+      return { prev };
+    },
     onSuccess: (data) => { qc.setQueryData(['email', 'prefs'], data); toast.success(tr('saved')); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(['email', 'prefs'], ctx.prev); toast.error(errorMessage(e)); },
   });
   const test = useMutation({
     mutationFn: () => api.post<{ queued: true; transport: string }>('/email/test', {}),
@@ -89,11 +102,11 @@ export function EmailPrefsSection() {
           {!p.delivering && <Notice tone="warning">{tr('notDelivering')}</Notice>}
           <SettingsCard>
             <SettingsRow label={tr('digest')} description={tr('digestHelp')}>
-              <Switch aria-label={tr('digest')} checked={p.digest} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ digest: v })} />
+              <Switch aria-label={tr('digest')} checked={p.digest} onCheckedChange={(v) => save.mutate({ digest: v })} />
             </SettingsRow>
             {p.types.map((t) => (
               <SettingsRow key={t.type} label={t.label} description={t.description}>
-                <Switch aria-label={t.label} checked={t.enabled} disabled={save.isPending} onCheckedChange={(v) => save.mutate({ types: { [t.type]: v } })} />
+                <Switch aria-label={t.label} checked={t.enabled} onCheckedChange={(v) => save.mutate({ types: { [t.type]: v } })} />
               </SettingsRow>
             ))}
           </SettingsCard>

@@ -1,10 +1,15 @@
 'use client';
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { EmptyState, PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
-import { DashboardPanel } from '@/components/quality/DashboardPanel';
-import { RunsPanel } from '@/components/quality/RunsPanel';
+import { EmptyState, PageHeader, PageSkeleton, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
 import { SetsPanel } from '@/components/quality/SetsPanel';
+
+// The runs and dashboard tabs load their code when first opened.
+const RunsPanel = dynamic(() => import('@/components/quality/RunsPanel').then((m) => m.RunsPanel), { loading: () => <Skeleton className="h-64 rounded-lg" /> });
+const DashboardPanel = dynamic(() => import('@/components/quality/DashboardPanel').then((m) => m.DashboardPanel), {
+  loading: () => <div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-48 rounded-lg" /><Skeleton className="h-48 rounded-lg" /></div>,
+});
 import { isAdminRole, useMe } from '@/lib/hooks';
 
 export default function QualityPage() {
@@ -14,9 +19,7 @@ export default function QualityPage() {
   const [tab, setTab] = useState('sets');
   const [selectedRun, setSelectedRun] = useState<string | null>(null);
 
-  if (me.isLoading) {
-    return <div className="px-4 py-8 sm:px-8"><Skeleton className="h-8 w-56" /></div>;
-  }
+  if (me.isLoading) return <PageSkeleton variant="cards" />;
   if (!admin) {
     return (
       <div className="px-4 py-10 sm:px-8">

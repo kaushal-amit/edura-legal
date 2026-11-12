@@ -28,7 +28,7 @@ export function ColumnFields({ value, onChange, autoFocus }: { value: GridColumn
   const tg = useTranslations('grid');
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-[1fr_160px] gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
         <Field label={t('columnTitle')}>
           <Input autoFocus={autoFocus} value={value.title} maxLength={120} onChange={(e) => onChange({ ...value, title: e.target.value })} placeholder={t('titlePlaceholder')} />
         </Field>

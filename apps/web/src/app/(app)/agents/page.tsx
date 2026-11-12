@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Blocks, Bot, CalendarClock, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import type { AgentRunDTO, SendMessageInput } from '@edura/shared';
+import type { AgentRunDetailDTO, AgentRunDTO, SendMessageInput } from '@edura/shared';
 import { PromptBox } from '@/components/assist/PromptBox';
 import { EmptyState, ErrorState, PageHeader, SkeletonRows, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -39,6 +39,9 @@ export default function AgentsPage() {
       setStarting(false);
     }
   }
+
+  // The run page is the obvious next step: warm its query on hover or focus.
+  const prefetch = (id: string) => void qc.prefetchQuery({ queryKey: ['agent-run', id], queryFn: () => api.get<AgentRunDetailDTO>('/agents/runs/' + id), staleTime: 15_000 });
 
   const needsYou = (runs.data ?? []).filter((r) => r.status === 'awaiting_approval' || r.status === 'awaiting_input').length;
 
@@ -85,7 +88,7 @@ export default function AgentsPage() {
                   const done = r.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
                   return (
                     <li key={r.id}>
-                      <Link href={'/agents/' + r.id} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2">
+                      <Link href={'/agents/' + r.id} onMouseEnter={() => prefetch(r.id)} onFocus={() => prefetch(r.id)} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2">
                         <div className="min-w-0 flex-1">
                           <div className="line-clamp-1 text-ui font-medium">{r.task}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-subtle">

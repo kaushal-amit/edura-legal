@@ -4,9 +4,23 @@ import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, ListChecks, Plus, SkipForward, Trash2 } from 'lucide-react';
 import type { PlanStep } from '@edura/shared';
 import { Button, Card, Input, Select } from '@/components/ui';
-import { IconBtn } from '@/components/grid/ColumnEditor';
 import { uid } from '@/components/vault/shared';
 import { PLAN_KINDS, StepStatusIcon, planKindLabel } from './status';
+
+/** Small icon-only button for the plan rows (kept local so the run page does not pull in the grid column editor). */
+function IconBtn({ label, children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-40"
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
 
 type Draft = Pick<PlanStep, 'id' | 'title' | 'detail' | 'kind' | 'optional'> & { skip?: boolean }; // Phase 8 — F: optional / skip
 

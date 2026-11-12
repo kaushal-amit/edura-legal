@@ -3,8 +3,8 @@
 // (no `paged` field) and behave exactly as before. For large grids the first page arrives with `paged.nextCursor`;
 // loadMore() appends the next page to the cached grid, and a refetch reloads as many pages as were already loaded.
 import { useCallback, useRef, useState } from 'react';
-import { useQueryClient, type QueryKey } from '@tanstack/react-query';
-import type { GridDetailDTO, GridRowsPageDTO } from '@edura/shared';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import type { GridColumnLanguagesDTO, GridDetailDTO, GridRowsPageDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 
 export function mergeGridPage(g: GridDetailDTO, page: GridRowsPageDTO): GridDetailDTO {
@@ -51,4 +51,14 @@ export function useGridPaging(gridId: string, key: QueryKey) {
     }
   }, [qc, key, gridId]);
   return { loadMore, loadingMore };
+}
+
+/** Per-column answer languages (here rather than in GridP8Dialogs so the grid page need not load the dialogs). */
+export function useColumnLanguages(gridId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['grid-column-languages', gridId],
+    queryFn: () => api.get<GridColumnLanguagesDTO>(`/grids/${gridId}/columns/languages`),
+    enabled,
+    staleTime: 30_000,
+  });
 }

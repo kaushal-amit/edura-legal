@@ -119,13 +119,19 @@ function PriorityCell({ r }: { r: IntakeRequestSummaryDTO }) {
 function useUpdate(id: string) {
   const t = useTranslations('intake.queue');
   const qc = useQueryClient();
-  return async (body: Record<string, unknown>, done: string) => {
+  // Optimistic: the row shows the change at once; the snapshot is restored if the API refuses it.
+  return async (body: Record<string, unknown>, done: string, local?: Partial<IntakeRequestSummaryDTO>) => {
+    const key = ['intake', 'requests'];
+    await qc.cancelQueries({ queryKey: key });
+    const prev = qc.getQueriesData<IntakeRequestSummaryDTO[]>({ queryKey: key });
+    if (local) qc.setQueriesData<IntakeRequestSummaryDTO[]>({ queryKey: key }, (rows) => rows?.map((r) => (r.id === id ? { ...r, ...local } : r)));
     try {
       await api.patch(`/intake/requests/${id}`, body);
       toast.success(done);
-      await qc.invalidateQueries({ queryKey: ['intake'] });
     } catch (e) {
+      prev.forEach(([k, d]) => qc.setQueryData(k, d));
       toast.error(e instanceof ApiError ? e.message : t('updateFailed'));
+    } finally {
       await qc.invalidateQueries({ queryKey: ['intake'] });
     }
   };
@@ -139,7 +145,7 @@ function QuickAssign({ row, members }: { row: IntakeRequestSummaryDTO; members: 
       aria-label={t('assigneeFor', { ref: row.reference })}
       className="h-7 w-40 border-transparent bg-transparent text-xs hover:border-border"
       value={row.assigneeId ?? ''}
-      onChange={(e) => void update({ assigneeId: e.target.value || null }, t('assigneeUpdated'))}
+      onChange={(e) => void update({ assigneeId: e.target.value || null }, t('assigneeUpdated'), { assigneeId: e.target.value || null, assigneeName: members.find((m) => m.id === e.target.value)?.name ?? null })}
     >
       <option value="">{t('unassigned')}</option>
       {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
@@ -157,7 +163,7 @@ function QuickStatus({ row }: { row: IntakeRequestSummaryDTO }) {
       aria-label={t('statusFor', { ref: row.reference })}
       className="h-7 w-44 border-transparent bg-transparent text-xs hover:border-border"
       value={row.status}
-      onChange={(e) => void update({ status: e.target.value }, t('statusUpdated'))}
+      onChange={(e) => void update({ status: e.target.value }, t('statusUpdated'), { status: e.target.value as IntakeRequestStatus })}
     >
       {options.map((s) => <option key={s} value={s}>{ti('status.' + s)}</option>)}
     </Select>

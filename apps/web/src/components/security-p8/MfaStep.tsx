@@ -7,16 +7,18 @@ import { ShieldCheck } from 'lucide-react';
 import type { LoginMfaChallengeDTO, MeDTO, MfaEnrolConfirmDTO, MfaEnrolStartDTO } from '@edura/shared';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Field, Skeleton } from '@/components/ui';
+import { z } from 'zod';
+import { Button, Skeleton } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { CodeInput, EnrolSecret, RecoveryCodes } from './MfaParts';
+
+const schema = z.object({ code: z.string().trim().min(6) });
 
 export function MfaStep({ challenge, onDone, onRestart }: {
   challenge: LoginMfaChallengeDTO; onDone: (me: MeDTO) => void; onRestart: (message?: string) => void;
 }) {
   const t = useTranslations('securityP8.login');
-  const [code, setCode] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const form = useZodForm(schema, { defaultValues: { code: '' } });
   const [enrol, setEnrol] = useState<MfaEnrolStartDTO | null>(null);
   const [done, setDone] = useState<{ codes: string[]; me: MeDTO } | null>(null);
   const restart = useRef(onRestart);
@@ -38,24 +40,19 @@ export function MfaStep({ challenge, onDone, onRestart }: {
       .catch((e) => restart.current(errorMessage(e)));
   }, [challenge]);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
+  async function submit(v: z.output<typeof schema>) {
     try {
       if (challenge.mode === 'verify') {
-        onDone(await api.post<MeDTO>('/auth/mfa/challenge/verify', { challenge: challenge.challenge, code: code.trim() }));
+        onDone(await api.post<MeDTO>('/auth/mfa/challenge/verify', { challenge: challenge.challenge, code: v.code }));
         return;
       }
-      const r = await api.post<MfaEnrolConfirmDTO>('/auth/mfa/challenge/enrol/confirm', { challenge: challenge.challenge, code: code.trim() });
+      const r = await api.post<MfaEnrolConfirmDTO>('/auth/mfa/challenge/enrol/confirm', { challenge: challenge.challenge, code: v.code });
       setDone({ codes: r.recoveryCodes, me: r.me! });
     } catch (err) {
       // A burnt or expired challenge cannot be retried: start again from the password.
       if (err instanceof ApiError && err.status === 401 && /expired|Sign in again/i.test(err.message)) onRestart(err.message);
-      else setError(errorMessage(err));
-      setCode('');
-    } finally {
-      setLoading(false);
+      else form.setError('root', { message: errorMessage(err) });
+      form.resetField('code');
     }
   }
 
@@ -74,22 +71,23 @@ export function MfaStep({ challenge, onDone, onRestart }: {
 
   const enrolling = challenge.mode === 'enrol';
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+    <Form form={form} onSubmit={submit} className="flex flex-col gap-4">
       <div className="mb-1">
         <h1 className="flex items-center gap-2 font-display text-[28px]"><ShieldCheck className="h-6 w-6 text-accent" /> {enrolling ? t('enrolTitle') : t('mfaTitle')}</h1>
         <p className="mt-1.5 text-sm text-fg-muted">{enrolling ? t('enrolBody') : t('mfaBody')}</p>
       </div>
       {enrolling && (enrol ? <EnrolSecret enrol={enrol} /> : <Skeleton className="h-44 w-full" />)}
-      <Field label={enrolling ? t('enrolCode') : t('mfaCode')} htmlFor="mfa-code" hint={enrolling ? undefined : t('recoveryHint')}>
-        <CodeInput id="mfa-code" value={code} onChange={setCode} allowRecovery={!enrolling} autoFocus />
-      </Field>
-      {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-ui text-negative">{error}</p>}
-      <Button type="submit" size="lg" loading={loading} disabled={code.trim().length < 6 || (enrolling && !enrol)} className="justify-center">
+      <FormField form={form} name="code" label={enrolling ? t('enrolCode') : t('mfaCode')} hint={enrolling ? undefined : t('recoveryHint')} required
+        render={({ value, setValue, invalid, id }) => (
+          <CodeInput id={id} value={value} onChange={setValue} allowRecovery={!enrolling} autoFocus invalid={invalid} />
+        )} />
+      <FormRootError form={form} />
+      <SubmitButton form={form} size="lg" disabled={enrolling && !enrol} className="justify-center">
         {enrolling ? t('enrolConfirm') : t('verify')}
-      </Button>
+      </SubmitButton>
       <button type="button" onClick={() => onRestart()} className="self-center rounded text-ui font-medium text-accent underline-offset-2 hover:underline">
         {t('back')}
       </button>
-    </form>
+    </Form>
   );
 }

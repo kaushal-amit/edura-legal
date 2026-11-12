@@ -1,10 +1,12 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { EvalEstimateDTO, EvalRunDetailDTO, EvalSetDTO } from '@edura/shared';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Skeleton, StatusDot } from '@/components/ui';
+import { Form, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { usd, useEvalLabels } from './LineChart';
@@ -51,10 +53,15 @@ export function SetsPanel({ onStarted }: { onStarted: (runId: string) => void })
           </Card>
         ))}
       </div>
-      <StartRunDialog set={active} onOpenChange={(o) => { if (!o) setActive(null); }} onStarted={(id) => { setActive(null); onStarted(id); }} />
+      {active && <StartRunDialog set={active} onOpenChange={(o) => { if (!o) setActive(null); }} onStarted={(id) => { setActive(null); onStarted(id); }} />}
     </div>
   );
 }
+
+const startSchema = z.object({
+  mode: z.enum(['live', 'batch']),
+  confirmed: z.boolean().refine((v) => v, { message: 'validation.confirmRequired' }),
+});
 
 /** Estimate, mode and explicit confirmation. The server re-checks the confirmed figure before it starts. */
 export function StartRunDialog({ set, onOpenChange, onStarted }: {
@@ -63,21 +70,20 @@ export function StartRunDialog({ set, onOpenChange, onStarted }: {
   const t = useTranslations('quality.sets');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [mode, setMode] = useState<'live' | 'batch'>('live');
-  const [confirmed, setConfirmed] = useState(false);
-  const [starting, setStarting] = useState(false);
+  const form = useZodForm(startSchema, { defaultValues: { mode: 'live', confirmed: false } });
+  useEffect(() => { if (set) form.reset({ mode: 'live', confirmed: false }); }, [set?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mode = form.watch('mode');
   const estimate = useQuery({
     queryKey: ['evals', 'estimate', set?.id, mode],
     queryFn: () => api.get<EvalEstimateDTO>(`/evals/sets/${set!.id}/estimate?mode=${mode}`),
     enabled: !!set,
   });
 
-  async function start() {
+  async function start(v: z.output<typeof startSchema>) {
     if (!set || !estimate.data) return;
-    setStarting(true);
     try {
       const run = await api.post<EvalRunDetailDTO>('/evals/runs', {
-        setId: set.id, mode, confirmEstimateUsd: estimate.data.estimateUsd, confirm: true,
+        setId: set.id, mode: v.mode, confirmEstimateUsd: estimate.data.estimateUsd, confirm: true,
       });
       toast.success(t('queued'));
       qc.invalidateQueries({ queryKey: ['evals'] });
@@ -85,30 +91,29 @@ export function StartRunDialog({ set, onOpenChange, onStarted }: {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         const details = err.details as { details?: { estimateUsd?: number } } | undefined;
-        toast.error(err.message);
-        setConfirmed(false);
+        form.setValue('confirmed', false);
+        form.setError('root', { message: err.message });
         if (details?.details?.estimateUsd !== undefined) void estimate.refetch();
       } else {
-        toast.error(errorMessage(err));
+        form.setError('root', { message: errorMessage(err) });
       }
-    } finally {
-      setStarting(false);
     }
   }
 
   const e = estimate.data;
+  const confirmed = form.watch('confirmed');
   return (
-    <Dialog open={!!set} onOpenChange={(o) => { setConfirmed(false); onOpenChange(o); }}>
+    <Dialog open={!!set} onOpenChange={onOpenChange}>
       <DialogContent title={set ? t('runNamed', { name: set.name }) : t('run')} description={t('startDescription')}>
-        <div className="space-y-4">
+        <Form form={form} onSubmit={start} className="space-y-4">
           <fieldset className="space-y-2">
             <legend className="text-ui font-medium">{t('mode')}</legend>
             <label className="flex items-start gap-2 text-ui">
-              <input type="radio" name="eval-mode" checked={mode === 'live'} onChange={() => { setMode('live'); setConfirmed(false); }} className="mt-1" />
+              <input type="radio" value="live" {...form.register('mode', { onChange: () => form.setValue('confirmed', false) })} className="mt-1" />
               <span><span className="font-medium">{t('live')}</span> <span className="text-fg-muted">{t('liveDescription')}</span></span>
             </label>
             <label className="flex items-start gap-2 text-ui">
-              <input type="radio" name="eval-mode" checked={mode === 'batch'} onChange={() => { setMode('batch'); setConfirmed(false); }} className="mt-1" />
+              <input type="radio" value="batch" {...form.register('mode', { onChange: () => form.setValue('confirmed', false) })} className="mt-1" />
               <span><span className="font-medium">{t('batch')}</span> <span className="text-fg-muted">{t('batchDescription')}</span></span>
             </label>
           </fieldset>
@@ -132,17 +137,22 @@ export function StartRunDialog({ set, onOpenChange, onStarted }: {
                 {t('models')} {Object.entries(e.models).map(([k, v]) => `${k} ${v}`).join(' · ')}
               </div>
               <label className="flex items-start gap-2 text-ui">
-                <Checkbox checked={confirmed} onCheckedChange={(v) => setConfirmed(v === true)} aria-label={t('confirmAria')} />
+                <Checkbox
+                  checked={confirmed} onCheckedChange={(v) => form.setValue('confirmed', v === true, { shouldValidate: form.formState.isSubmitted })}
+                  aria-label={t('confirmAria')} aria-invalid={!!form.formState.errors.confirmed || undefined}
+                />
                 <span>{t('confirmText', { value: usd(e.estimateUsd) })}</span>
               </label>
+              {form.formState.errors.confirmed?.message && <p role="alert" className="text-xs text-negative">{form.formState.errors.confirmed.message}</p>}
             </div>
           )}
 
+          <FormRootError form={form} />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button variant="primary" disabled={!e || !confirmed} loading={starting} onClick={start}>{t('startRun')}</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <SubmitButton form={form} disabled={!e}>{t('startRun')}</SubmitButton>
           </DialogFooter>
-        </div>
+        </Form>
       </DialogContent>
     </Dialog>
   );

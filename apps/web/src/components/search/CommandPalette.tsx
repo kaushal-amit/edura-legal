@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useUiStore } from '@/lib/stores/ui';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -41,25 +42,13 @@ export function CommandPalette() {
   // Phase 9: Scan left the primary nav, so it is a quick action here (editors only, as before).
   const role = useMe().data?.role;
   const scanOn = !!role && role !== 'viewer' && role !== 'guest';
-  const [open, setOpen] = useState(false);
+  // Open state lives in the UI store: the shell handles Ctrl/Cmd+K and mounts this component on first open.
+  const open = useUiStore((s) => s.commandOpen);
+  const setOpen = useUiStore((s) => s.setCommandOpen);
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const term = useDebounced(q.trim(), 180);
-
-  useEffect(() => {
-    if (!enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setOpen((o) => !o);
-      }
-    };
-    const onOpen = () => setOpen(true);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('edura:open-search', onOpen);
-    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('edura:open-search', onOpen); };
-  }, [enabled]);
 
   useEffect(() => { if (!open) { setQ(''); setActive(0); } }, [open]);
 

@@ -1,21 +1,38 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, ArrowDown, ArrowUp, ChevronDown, ChevronRight, GitBranch, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { MODEL_TIERS, SUPPORTED_EXTENSIONS, type ModelTier, type WorkflowDTO, type WorkflowDefinition, type WorkflowStep } from '@edura/shared';
 import { Button, Card, Input, PageHeader, Select, Skeleton, StatusDot, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { IconBtn, cleanColumn } from '@/components/grid/ColumnEditor';
 import { Field, Menu, MenuItem, errMsg, useModelTierLabels } from '@/components/vault/shared';
-import { StepEditor } from './StepEditor';
-import { RetryPolicyFields, WorkflowAssistant } from './WorkflowAssistant'; // Phase 8 — F
+import { RetryPolicyFields } from './WorkflowAssistant'; // Phase 8 — F
 import { STEP_META, STEP_TYPES, newStep, normalizeDefinition, stepProblem, stepSummary, type StepType } from './meta';
 
 const DEFAULT_CATEGORIES = ['General', 'Transactional', 'Litigation', 'Regulatory', 'Due diligence', 'Drafting'];
+
+// Step editors load when a step is first expanded; the AI assistant loads with an existing workflow.
+const StepEditor = dynamic(() => import('./StepEditor').then((m) => m.StepEditor), {
+  loading: () => <div className="space-y-3"><Skeleton className="h-9 w-full" /><Skeleton className="h-20 w-full" /></div>,
+});
+const WorkflowAssistant = dynamic(() => import('./WorkflowAssistant').then((m) => m.WorkflowAssistant), {
+  loading: () => <Skeleton className="h-28 w-full rounded-lg" />,
+});
+
+// Mirrors CreateWorkflowSchema (name, description, category).
+const metaSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000),
+  category: z.string().trim().max(80),
+});
 
 export interface BuilderSeed { name: string; description: string; category: string; definition: WorkflowDefinition }
 
@@ -37,13 +54,14 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
   const router = useRouter();
   const qc = useQueryClient();
   const init = workflow ?? seed;
-  const [name, setName] = useState(init?.name ?? '');
-  const [description, setDescription] = useState(init?.description ?? '');
-  const [category, setCategory] = useState(init?.category ?? 'General');
+  // Name, description and category are a react-hook-form + zod form (limits from CreateWorkflowSchema); the steps
+  // and run settings stay in local state with their own per-step checks.
+  const meta = useZodForm(metaSchema, { defaultValues: { name: init?.name ?? '', description: init?.description ?? '', category: init?.category ?? 'General' } });
   const [def, setDef] = useState<WorkflowDefinition>(() => normalizeDefinition(init?.definition));
   const [brief, setBrief] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [dirty, setDirty] = useState(false);
+  const [stepsDirty, setDirty] = useState(false);
+  const dirty = stepsDirty || meta.formState.isDirty;
 
   const all = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
   const categories = useMemo(
@@ -73,7 +91,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
       const next = normalizeDefinition(d);
       setDef(next);
       setExpanded(new Set());
-      if (!description.trim()) setDescription(brief.trim().slice(0, 2000));
+      if (!meta.getValues('description').trim()) meta.setValue('description', brief.trim().slice(0, 2000), { shouldDirty: true });
       touch();
       toast.success(t('drafted', { count: next.steps.length }));
     },
@@ -81,34 +99,36 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
   });
 
   const problems = def.steps.map((st) => stepProblem(st, tw));
-  const firstProblem = !name.trim() ? t('nameIt') : def.steps.length === 0 ? t('addOneStep') : problems.some(Boolean) ? t('someIncomplete') : null;
+  const firstProblem = def.steps.length === 0 ? t('addOneStep') : problems.some(Boolean) ? t('someIncomplete') : null;
 
   const save = useMutation({
-    mutationFn: async (publish: boolean) => {
-      const body = { name: name.trim(), description: description.trim(), category: category.trim() || 'General', definition: cleanDefinition(def) };
+    mutationFn: async ({ publish, v }: { publish: boolean; v: z.output<typeof metaSchema> }) => {
+      const body = { name: v.name, description: v.description, category: v.category || 'General', definition: cleanDefinition(def) };
       let w = workflow ? await api.patch<WorkflowDTO>('/workflows/' + workflow.id, body) : await api.post<WorkflowDTO>('/workflows', body);
       if (publish && !w.published) w = await api.post<WorkflowDTO>(`/workflows/${w.id}/publish`);
       return w;
     },
-    onSuccess: (w, publish) => {
+    onSuccess: (w, { publish, v }) => {
       qc.invalidateQueries({ queryKey: ['workflows'] });
       qc.setQueryData(['workflow', w.id], w);
       setDirty(false);
+      meta.reset(v);
       toast.success(publish ? t('published') : t('saved'));
       router.push('/workflows/' + w.id);
     },
-    onError: (e) => toast.error(errMsg(e, t('saveFailed'))),
+    onError: (e) => meta.setError('root', { message: errMsg(e, t('saveFailed')) }),
   });
 
-  const submit = (publish: boolean) => {
+  // Validates the details form first (focus moves to the first invalid field), then the steps.
+  const submit = (publish: boolean) => void meta.handleSubmit((v) => {
     if (firstProblem) {
       toast.error(firstProblem);
       const bad = def.steps.filter((_, i) => problems[i]).map((s) => s.id);
       if (bad.length) setExpanded((e) => new Set([...e, ...bad]));
       return;
     }
-    save.mutate(publish);
-  };
+    save.mutate({ publish, v });
+  }, () => toast.error(t('nameIt')))();
 
   const backHref = workflow ? '/workflows/' + workflow.id : '/workflows';
 
@@ -125,11 +145,11 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
           meta={workflow && (workflow.published ? <StatusDot tone="positive" label={t('publishedVersion', { version: workflow.version })} /> : <StatusDot tone="caution" label={t('draft')} />)}
           actions={
             <>
-              <Button variant="secondary" loading={save.isPending && save.variables === false} disabled={save.isPending} onClick={() => submit(false)}>
+              <Button variant="secondary" loading={save.isPending && save.variables?.publish === false} disabled={save.isPending} onClick={() => submit(false)}>
                 {workflow?.published ? t('saveChanges') : t('saveDraft')}
               </Button>
               {!workflow?.published && (
-                <Button loading={save.isPending && save.variables === true} disabled={save.isPending} onClick={() => submit(true)}>{t('saveAndPublish')}</Button>
+                <Button loading={save.isPending && save.variables?.publish === true} disabled={save.isPending} onClick={() => submit(true)}>{t('saveAndPublish')}</Button>
               )}
             </>
           }
@@ -263,12 +283,19 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
             )}
             <Card className="space-y-4 p-4">
               <h2 className="eyebrow">{t('details')}</h2>
-              <Field label={t('name')}><Input value={name} maxLength={200} onChange={(e) => { setName(e.target.value); touch(); }} placeholder={t('namePlaceholder')} /></Field>
-              <Field label={t('description')}><Textarea value={description} maxLength={2000} onChange={(e) => { setDescription(e.target.value); touch(); }} placeholder={t('descriptionPlaceholder')} className="min-h-20" /></Field>
-              <Field label={t('category')}>
-                <Input list="workflow-categories" value={category} maxLength={80} onChange={(e) => { setCategory(e.target.value); touch(); }} />
+              <Form form={meta} onSubmit={() => submit(false)} className="space-y-4">
+                <FormField form={meta} name="name" label={t('name')} required>
+                  {(f) => <Input {...f} maxLength={200} placeholder={t('namePlaceholder')} />}
+                </FormField>
+                <FormField form={meta} name="description" label={t('description')}>
+                  {(f) => <Textarea {...f} maxLength={2000} placeholder={t('descriptionPlaceholder')} className="min-h-20" />}
+                </FormField>
+                <FormField form={meta} name="category" label={t('category')}>
+                  {(f) => <Input {...f} list="workflow-categories" maxLength={80} />}
+                </FormField>
                 <datalist id="workflow-categories">{categories.map((c) => <option key={c} value={c} />)}</datalist>
-              </Field>
+                <FormRootError form={meta} />
+              </Form>
             </Card>
 
             <Card className="space-y-4 p-4">

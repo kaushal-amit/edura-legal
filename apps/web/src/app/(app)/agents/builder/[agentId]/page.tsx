@@ -2,22 +2,28 @@
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, ArrowLeft, Copy, Download, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CustomAgentDTO } from '@edura/shared';
-import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, PageHeader, Skeleton, StatusDot, Tabs, TabsList, TabsTrigger, buttonVariants, type ActionItem } from '@/components/ui';
+import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, PageHeader, PageSkeleton, Skeleton, StatusDot, Tabs, TabsList, TabsTrigger, buttonVariants, type ActionItem } from '@/components/ui';
 import { errMsg } from '@/components/vault/shared';
 import { AgentEditor, type AgentSavePayload } from '@/components/agent-builder/AgentEditor';
-import { RunPanel } from '@/components/agent-builder/RunPanel';
-import { RunsPanel, SharingPanel, VersionsPanel } from '@/components/agent-builder/Panels';
-import { AgentAssistant } from '@/components/agent-builder/AgentAssistant'; // Phase 8 — F
 import { agentKeys, useAgent } from '@/components/agent-builder/hooks';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 
 type Tab = 'build' | 'improve' | 'run' | 'sharing' | 'versions' | 'runs';
+
+// Tabs other than the definition load their code when first opened.
+const panelSkeleton = () => <div className="space-y-3"><Skeleton className="h-9 w-full max-w-md" /><Skeleton className="h-40 w-full rounded-lg" /><Skeleton className="h-24 w-full rounded-lg" /></div>;
+const RunPanel = dynamic(() => import('@/components/agent-builder/RunPanel').then((m) => m.RunPanel), { loading: panelSkeleton });
+const RunsPanel = dynamic(() => import('@/components/agent-builder/Panels').then((m) => m.RunsPanel), { loading: panelSkeleton });
+const SharingPanel = dynamic(() => import('@/components/agent-builder/Panels').then((m) => m.SharingPanel), { loading: panelSkeleton });
+const VersionsPanel = dynamic(() => import('@/components/agent-builder/Panels').then((m) => m.VersionsPanel), { loading: panelSkeleton });
+const AgentAssistant = dynamic(() => import('@/components/agent-builder/AgentAssistant').then((m) => m.AgentAssistant), { loading: panelSkeleton }); // Phase 8 — F
 
 export default function AgentDetailPage() {
   const t = useTranslations('agentBuilder.detail');
@@ -31,9 +37,9 @@ export default function AgentDetailPage() {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  if (agent.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-10 w-1/3" /><Skeleton className="h-64 w-full" /></div>;
+  if (agent.isLoading) return <PageSkeleton variant="detail" />;
   if (agent.isError || !agent.data) {
-    return <div className="p-8"><ErrorState description={errMsg(agent.error)} onRetry={() => agent.refetch()} /></div>;
+    return <div className="px-4 py-8 sm:px-8"><ErrorState description={errMsg(agent.error)} onRetry={() => agent.refetch()} /></div>;
   }
   const a = agent.data;
   const canView = !!a.config;

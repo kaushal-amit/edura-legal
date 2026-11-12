@@ -11,9 +11,13 @@ import {
 import { api } from '@/lib/api';
 import { useModelTierLabels } from '@/components/vault/shared';
 import { errorMessage, useSources } from '@/lib/hooks';
-import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, ErrorState, Field, Input, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, SkeletonRows, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea } from '@/components/ui';
+import { z } from 'zod';
+import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, ErrorState, Input, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, SkeletonRows, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+const inviteSchema = z.object({ email: z.string().trim().min(1).email(), role: z.enum(WORKSPACE_ROLES) });
 
 export interface MembersResponse { members: MemberDTO[]; invitations: InvitationDTO[] }
 export const useMembers = () => useQuery({ queryKey: ['admin', 'members'], queryFn: () => api.get<MembersResponse>('/admin/members') });
@@ -26,16 +30,14 @@ export function MembersSection({ me }: { me: MeDTO }) {
   const data = useMembers();
   const refresh = () => qc.invalidateQueries({ queryKey: ['admin', 'members'] });
   const [removing, setRemoving] = useState<MemberDTO | null>(null);
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<WorkspaceRole>('member');
-  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const inviteForm = useZodForm(inviteSchema, { defaultValues: { email: '', role: 'member' as WorkspaceRole } });
   // Only an owner can grant the owner role.
   const grantable = WORKSPACE_ROLES.filter((r) => r !== 'owner' || me.role === 'owner');
 
   const invite = useMutation({
-    mutationFn: () => api.post<InvitationDTO>('/admin/invitations', { email: email.trim(), role }),
-    onSuccess: () => { toast.success(t('invitationCreated', { email: email.trim() })); setEmail(''); refresh(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    mutationFn: (v: z.output<typeof inviteSchema>) => api.post<InvitationDTO>('/admin/invitations', v),
+    onSuccess: (_d, v) => { toast.success(t('invitationCreated', { email: v.email })); inviteForm.reset({ email: '', role: v.role }); refresh(); },
+    onError: (e) => inviteForm.setError('root', { message: errorMessage(e) }),
   });
   const revoke = useMutation({
     mutationFn: (id: string) => api.del(`/admin/invitations/${id}`),
@@ -57,17 +59,20 @@ export function MembersSection({ me }: { me: MeDTO }) {
     <div className="flex flex-col gap-10">
       <SettingsSection title={t('membersTitle')} description={t('membersDescription')}>
         <Card className="p-4">
-          <form onSubmit={(e) => { e.preventDefault(); if (validEmail) invite.mutate(); }} className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[220px] flex-1">
-              <Field label={t('inviteByEmail')} htmlFor="invite-email">
-                <Input id="invite-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('inviteEmailPlaceholder')} />
-              </Field>
-            </div>
-            <Select value={role} onChange={(e) => setRole(e.target.value as WorkspaceRole)} aria-label={t('inviteRoleAria')} className="w-32">
-              {grantable.map((r) => <option key={r} value={r} className="capitalize">{t(`roles.${r}`)}</option>)}
-            </Select>
-            <Button type="submit" loading={invite.isPending} disabled={!validEmail}><MailPlus className="h-4 w-4" /> {t('invite')}</Button>
-          </form>
+          <Form form={inviteForm} onSubmit={(v) => invite.mutateAsync(v).catch(() => undefined)} className="flex flex-wrap items-start gap-2">
+            <FormField form={inviteForm} name="email" label={t('inviteByEmail')} className="min-w-[220px] flex-1">
+              {(f) => <Input type="email" autoComplete="off" inputMode="email" placeholder={t('inviteEmailPlaceholder')} {...f} />}
+            </FormField>
+            <FormField form={inviteForm} name="role" label={t('inviteRoleAria')} className="w-32">
+              {(f) => (
+                <Select className="w-full" {...f}>
+                  {grantable.map((r) => <option key={r} value={r} className="capitalize">{t(`roles.${r}`)}</option>)}
+                </Select>
+              )}
+            </FormField>
+            <SubmitButton form={inviteForm} className="mt-[22px]"><MailPlus className="h-4 w-4" /> {t('invite')}</SubmitButton>
+            <FormRootError form={inviteForm} className="w-full" />
+          </Form>
           <p className="mt-2 text-xs text-fg-subtle">{t('inviteHint')}</p>
         </Card>
 
@@ -152,46 +157,63 @@ function SettingRow({ title, description, children }: { title: string; descripti
 const parseIps = (raw: string) => raw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
 const IP_RE = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-f:]+(\/\d{1,3})?)$/i;
 
+const settingsSchema = z.object({
+  sharingEnabled: z.boolean(),
+  allowedModelTiers: z.array(z.enum(MODEL_TIERS)).min(1),
+  enabledSources: z.array(z.enum(KNOWLEDGE_SOURCE_IDS)),
+  retentionDays: z.coerce.number().int().min(0).max(3650),
+  blockDownloadsForViewers: z.boolean(),
+  memoryEnabled: z.boolean(),
+  ipText: z.string().refine((v) => parseIps(v).every((ip) => IP_RE.test(ip)), { message: 'validation.invalid' }),
+});
+type SettingsValues = z.input<typeof settingsSchema>;
+const toValues = (s: WorkspaceSettings): SettingsValues => ({
+  sharingEnabled: s.sharingEnabled, allowedModelTiers: s.allowedModelTiers, enabledSources: s.enabledSources,
+  retentionDays: s.retentionDays, blockDownloadsForViewers: s.blockDownloadsForViewers, memoryEnabled: s.memoryEnabled,
+  ipText: s.ipAllowlist.join('\n'),
+});
+
 export function WorkspaceSettingsSection() {
+  const saved = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get<WorkspaceSettings>('/admin/settings') });
+  const t = useTranslations('settingsL.admin');
+  if (saved.isError) return <ErrorState title={t('settingsLoadError')} description={errorMessage(saved.error)} onRetry={() => saved.refetch()} />;
+  if (!saved.data) return <div className="space-y-3"><Skeleton className="h-7 w-56" /><Skeleton className="h-80 rounded-lg" /></div>;
+  return <WorkspaceSettingsForm saved={saved.data} />;
+}
+
+function WorkspaceSettingsForm({ saved }: { saved: WorkspaceSettings }) {
   const t = useTranslations('settingsL.admin');
   const tierLabels = useModelTierLabels();
   const qc = useQueryClient();
-  const saved = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get<WorkspaceSettings>('/admin/settings') });
   const sources = useSources();
-  const [form, setForm] = useState<WorkspaceSettings | null>(null);
-  const [ipText, setIpText] = useState('');
-  const [retentionText, setRetentionText] = useState('0');
+  const form = useZodForm(settingsSchema, { defaultValues: toValues(saved) });
+  // A refetch after someone else saves updates the form, unless the person is mid-edit.
+  useEffect(() => { if (!form.formState.isDirty) form.reset(toValues(saved)); }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!saved.data) return;
-    setForm(saved.data);
-    setIpText(saved.data.ipAllowlist.join('\n'));
-    setRetentionText(String(saved.data.retentionDays));
-  }, [saved.data]);
-
-  const ips = useMemo(() => parseIps(ipText), [ipText]);
+  const v = form.watch();
+  const ips = useMemo(() => parseIps(v.ipText ?? ''), [v.ipText]);
   const badIps = ips.filter((ip) => !IP_RE.test(ip));
-  const retention = Number(retentionText);
-  const retentionValid = /^\d+$/.test(retentionText.trim()) && retention >= 0 && retention <= 3650;
-  const next: WorkspaceSettings | null = form && { ...form, ipAllowlist: ips, retentionDays: retentionValid ? retention : form.retentionDays };
-  const dirty = Boolean(next && saved.data && JSON.stringify(next) !== JSON.stringify({ ...saved.data, ipAllowlist: saved.data.ipAllowlist }));
-  const valid = Boolean(next && next.allowedModelTiers.length > 0 && retentionValid && badIps.length === 0);
+  const retention = Number(v.retentionDays);
+  const retentionOk = !form.formState.errors.retentionDays;
+  const dirty = form.formState.isDirty;
 
   const save = useMutation({
-    mutationFn: () => api.put<WorkspaceSettings>('/admin/settings', next),
+    mutationFn: (body: WorkspaceSettings) => api.put<WorkspaceSettings>('/admin/settings', body),
     onSuccess: (data) => {
       toast.success(t('settingsSaved'));
       qc.setQueryData(['admin', 'settings'], data);
+      form.reset(toValues(data));
       qc.invalidateQueries({ queryKey: ['me'] });
       qc.invalidateQueries({ queryKey: ['sources'] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
+  const submit = (x: z.output<typeof settingsSchema>) => {
+    const { ipText, ...rest } = x;
+    return save.mutateAsync({ ...saved, ...rest, ipAllowlist: parseIps(ipText) }).catch(() => undefined);
+  };
 
-  if (saved.isLoading || (!form && !saved.isError)) return <div className="space-y-3"><Skeleton className="h-7 w-56" /><Skeleton className="h-80 rounded-lg" /></div>;
-  if (saved.isError || !form) return <ErrorState title={t('settingsLoadError')} description={errorMessage(saved.error)} onRetry={() => saved.refetch()} />;
-
-  const set = <K extends keyof WorkspaceSettings>(k: K, v: WorkspaceSettings[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
+  const set = <K extends keyof SettingsValues>(k: K, val: SettingsValues[K]) => form.setValue(k, val as never, { shouldDirty: true, shouldValidate: true });
   const toggle = <T extends string>(list: T[], item: T, order: readonly T[]) => {
     const s = new Set(list);
     if (s.has(item)) s.delete(item); else s.add(item);
@@ -199,87 +221,83 @@ export function WorkspaceSettingsSection() {
   };
 
   return (
-    <SettingsSection title={t('settingsTitle')} description={t('settingsDescription')}>
-      <Card>
-        <div className="divide-y divide-border">
-          <SettingRow title={t('sharingTitle')} description={t('sharingDescription')}>
-            <Switch checked={form.sharingEnabled} onCheckedChange={(v) => set('sharingEnabled', v)} aria-label={t('sharingTitle')} />
-          </SettingRow>
+    <Form form={form} onSubmit={submit}>
+      <SettingsSection title={t('settingsTitle')} description={t('settingsDescription')}>
+        <Card>
+          <div className="divide-y divide-border">
+            <SettingRow title={t('sharingTitle')} description={t('sharingDescription')}>
+              <Switch checked={v.sharingEnabled} onCheckedChange={(x) => set('sharingEnabled', x)} aria-label={t('sharingTitle')} />
+            </SettingRow>
 
-          <SettingRow title={t('tiersTitle')} description={t('tiersDescription')}>
-            <div className="flex flex-col gap-2">
-              {MODEL_TIERS.map((tier: ModelTier) => (
-                <label key={tier} className="flex items-center gap-2.5 text-ui">
-                  <Checkbox checked={form.allowedModelTiers.includes(tier)} onCheckedChange={() => set('allowedModelTiers', toggle(form.allowedModelTiers, tier, MODEL_TIERS))} />
-                  <span className="font-medium">{tierLabels[tier].label}</span>
-                  <span className="text-xs text-fg-subtle">{tierLabels[tier].assistHint}</span>
-                </label>
-              ))}
-              {form.allowedModelTiers.length === 0 && <p className="text-xs text-negative">{t('tiersMin')}</p>}
-            </div>
-          </SettingRow>
-
-          <SettingRow title={t('sourcesTitle')} description={t('sourcesDescription')}>
-            <div className="flex flex-col gap-2">
-              {KNOWLEDGE_SOURCE_IDS.map((id: KnowledgeSourceId) => {
-                const info = sources.data?.find((s) => s.id === id);
-                return (
-                  <label key={id} className="flex items-center gap-2.5 text-ui">
-                    <Checkbox checked={form.enabledSources.includes(id)} onCheckedChange={() => set('enabledSources', toggle(form.enabledSources, id, KNOWLEDGE_SOURCE_IDS))} />
-                    <span className="font-medium">{info?.name ?? id}</span>
-                    {info && <span className="text-xs text-fg-subtle">{info.jurisdiction}</span>}
-                    {info && !info.configured && <Badge variant="dot" tone="caution">{t('notConfigured')}</Badge>}
+            <SettingRow title={t('tiersTitle')} description={t('tiersDescription')}>
+              <div className="flex flex-col gap-2">
+                {MODEL_TIERS.map((tier: ModelTier) => (
+                  <label key={tier} className="flex items-center gap-2.5 text-ui">
+                    <Checkbox checked={v.allowedModelTiers.includes(tier)} onCheckedChange={() => set('allowedModelTiers', toggle(v.allowedModelTiers, tier, MODEL_TIERS))} />
+                    <span className="font-medium">{tierLabels[tier].label}</span>
+                    <span className="text-xs text-fg-subtle">{tierLabels[tier].assistHint}</span>
                   </label>
-                );
-              })}
-            </div>
-          </SettingRow>
-
-          <SettingRow title={t('retentionTitle')} description={t('retentionDescription')}>
-            <div className="flex flex-col items-start gap-1 sm:items-end">
-              <div className="flex items-center gap-2">
-                <Input value={retentionText} onChange={(e) => setRetentionText(e.target.value)} inputMode="numeric" aria-label={t('retentionAria')} aria-invalid={!retentionValid} className="w-24 text-right tabular-nums" />
-                <span className="text-ui text-fg-muted">{t('days')}</span>
+                ))}
+                {v.allowedModelTiers.length === 0 && <p role="alert" className="text-xs text-negative">{t('tiersMin')}</p>}
               </div>
-              {!retentionValid ? <p className="text-xs text-negative">{t('retentionInvalid')}</p> : <p className="text-xs text-fg-subtle">{retention === 0 ? t('keptIndefinitely') : t('deletedAfter', { count: retention })}</p>}
-            </div>
-          </SettingRow>
+            </SettingRow>
 
-          <SettingRow title={t('viewerTitle')} description={t('viewerDescription')}>
-            <Switch checked={form.blockDownloadsForViewers} onCheckedChange={(v) => set('blockDownloadsForViewers', v)} aria-label={t('viewerAria')} />
-          </SettingRow>
+            <SettingRow title={t('sourcesTitle')} description={t('sourcesDescription')}>
+              <div className="flex flex-col gap-2">
+                {KNOWLEDGE_SOURCE_IDS.map((id: KnowledgeSourceId) => {
+                  const info = sources.data?.find((s) => s.id === id);
+                  return (
+                    <label key={id} className="flex items-center gap-2.5 text-ui">
+                      <Checkbox checked={v.enabledSources.includes(id)} onCheckedChange={() => set('enabledSources', toggle(v.enabledSources, id, KNOWLEDGE_SOURCE_IDS))} />
+                      <span className="font-medium">{info?.name ?? id}</span>
+                      {info && <span className="text-xs text-fg-subtle">{info.jurisdiction}</span>}
+                      {info && !info.configured && <Badge variant="dot" tone="caution">{t('notConfigured')}</Badge>}
+                    </label>
+                  );
+                })}
+              </div>
+            </SettingRow>
 
-          <SettingRow title={t('memoryTitle')} description={t('memoryDescription')}>
-            <Switch checked={form.memoryEnabled} onCheckedChange={(v) => set('memoryEnabled', v)} aria-label={t('memoryTitle')} />
-          </SettingRow>
+            <SettingRow title={t('retentionTitle')} description={t('retentionDescription')}>
+              <div className="flex flex-col items-start gap-1 sm:items-end">
+                <div className="flex items-center gap-2">
+                  <Input inputMode="numeric" aria-label={t('retentionAria')} aria-invalid={!retentionOk} className="w-24 text-right tabular-nums" {...form.register('retentionDays')} />
+                  <span className="text-ui text-fg-muted">{t('days')}</span>
+                </div>
+                {!retentionOk
+                  ? <p role="alert" className="text-xs text-negative">{t('retentionInvalid')}</p>
+                  : <p className="text-xs text-fg-subtle">{retention === 0 ? t('keptIndefinitely') : t('deletedAfter', { count: retention })}</p>}
+              </div>
+            </SettingRow>
 
-          <SettingRow
-            title={t('ipTitle')}
-            description={t('ipDescription')}
-          >
-            <div className="w-full sm:w-[280px]">
-              <Textarea rows={4} value={ipText} onChange={(e) => setIpText(e.target.value)} aria-label={t('ipTitle')} aria-invalid={badIps.length > 0} placeholder={'203.0.113.0/24\n198.51.100.7'} className="font-mono text-xs" />
-              {badIps.length > 0 && <p className="mt-1 text-xs text-negative">{t('ipInvalid', { list: badIps.slice(0, 3).join(', ') })}</p>}
-              {ips.length > 0 && badIps.length === 0 && (
-                <p className="mt-1 flex items-start gap-1.5 text-xs text-caution">
-                  <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" /> {t('ipWarning')}
-                </p>
-              )}
-            </div>
-          </SettingRow>
-        </div>
-        <div className="flex items-center justify-end gap-2 rounded-b-lg border-t border-border bg-surface-raised px-4 py-3">
-          {dirty && <span className="mr-auto text-xs text-fg-muted">{t('unsaved')}</span>}
-          <Button
-            variant="ghost"
-            disabled={!dirty || save.isPending}
-            onClick={() => { if (saved.data) { setForm(saved.data); setIpText(saved.data.ipAllowlist.join('\n')); setRetentionText(String(saved.data.retentionDays)); } }}
-          >
-            {t('discard')}
-          </Button>
-          <Button loading={save.isPending} disabled={!dirty || !valid} onClick={() => save.mutate()}>{t('saveChanges')}</Button>
-        </div>
-      </Card>
-    </SettingsSection>
+            <SettingRow title={t('viewerTitle')} description={t('viewerDescription')}>
+              <Switch checked={v.blockDownloadsForViewers} onCheckedChange={(x) => set('blockDownloadsForViewers', x)} aria-label={t('viewerAria')} />
+            </SettingRow>
+
+            <SettingRow title={t('memoryTitle')} description={t('memoryDescription')}>
+              <Switch checked={v.memoryEnabled} onCheckedChange={(x) => set('memoryEnabled', x)} aria-label={t('memoryTitle')} />
+            </SettingRow>
+
+            <SettingRow title={t('ipTitle')} description={t('ipDescription')}>
+              <div className="w-full sm:w-[280px]">
+                <Textarea rows={4} aria-label={t('ipTitle')} aria-invalid={badIps.length > 0} placeholder={'203.0.113.0/24\n198.51.100.7'} className="font-mono text-xs" {...form.register('ipText')} />
+                {badIps.length > 0 && <p role="alert" className="mt-1 text-xs text-negative">{t('ipInvalid', { list: badIps.slice(0, 3).join(', ') })}</p>}
+                {ips.length > 0 && badIps.length === 0 && (
+                  <p className="mt-1 flex items-start gap-1.5 text-xs text-caution">
+                    <ShieldAlert className="mt-px h-3.5 w-3.5 shrink-0" /> {t('ipWarning')}
+                  </p>
+                )}
+              </div>
+            </SettingRow>
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 rounded-b-lg border-t border-border bg-surface-raised px-4 py-3">
+            {dirty && <span className="mr-auto text-xs text-fg-muted">{t('unsaved')}</span>}
+            <FormRootError form={form} className="mr-auto" />
+            <Button type="button" variant="ghost" disabled={!dirty || save.isPending} onClick={() => form.reset(toValues(saved))}>{t('discard')}</Button>
+            <SubmitButton form={form} loading={save.isPending} disabled={!dirty}>{t('saveChanges')}</SubmitButton>
+          </div>
+        </Card>
+      </SettingsSection>
+    </Form>
   );
 }

@@ -1,12 +1,14 @@
 'use client';
-import { useState } from 'react';
+import { useMemo } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import {
   CHRONOLOGY_SIGNIFICANCE, type ChronologyFactDTO, type ChronologySignificance, type ChronologySourceDTO,
 } from '@edura/shared';
-import { Button, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, Input, Select, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 
 import { errText, SIGNIFICANCE_META } from './shared';
@@ -19,59 +21,64 @@ export function AddFactDialog({ chronologyId, open, onOpenChange, onCreated }: {
   const t = useTranslations('chronologies.dialogs');
   const tc = useTranslations('common');
   const ts = useTranslations('chronologies.shared');
-  const [description, setDescription] = useState('');
-  const [dateIso, setDateIso] = useState('');
-  const [dateText, setDateText] = useState('');
-  const [significance, setSignificance] = useState<ChronologySignificance>('relevant');
-  const [sourceFileId, setSourceFileId] = useState('');
-  const [quote, setQuote] = useState('');
+  // Same limits as the API (CreateChronologyFactSchema).
+  const schema = useMemo(() => z.object({
+    description: z.string().trim().min(1).max(4000),
+    dateIso: z.string().trim().regex(/^(\d{4}(-\d{2}(-\d{2})?)?)?$/, t('dateInvalid')),
+    dateText: z.string().trim().max(200),
+    significance: z.enum(CHRONOLOGY_SIGNIFICANCE),
+    sourceFileId: z.string(),
+    quote: z.string().trim().max(4000),
+  }), [t]);
+  const defaults = { description: '', dateIso: '', dateText: '', significance: 'relevant' as ChronologySignificance, sourceFileId: '', quote: '' };
+  const form = useZodForm(schema, { defaultValues: defaults });
+  const sourceFileId = form.watch('sourceFileId');
   const sources = useQuery({
     queryKey: ['chronology-sources', chronologyId],
     queryFn: () => api.get<ChronologySourceDTO[]>(`/chronologies/${chronologyId}/sources`),
     enabled: open,
   });
-  const dateOk = !dateIso || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(dateIso);
-  const reset = () => { setDescription(''); setDateIso(''); setDateText(''); setSignificance('relevant'); setSourceFileId(''); setQuote(''); };
   const create = useMutation({
-    mutationFn: () => api.post<ChronologyFactDTO>(`/chronologies/${chronologyId}/facts`, {
-      description: description.trim(), dateIso: dateIso || null, ...(dateText.trim() ? { dateText: dateText.trim() } : {}), significance,
-      ...(sourceFileId ? { sourceFileId } : {}), ...(sourceFileId && quote.trim() ? { quote: quote.trim() } : {}),
+    mutationFn: (v: z.output<typeof schema>) => api.post<ChronologyFactDTO>(`/chronologies/${chronologyId}/facts`, {
+      description: v.description, dateIso: v.dateIso || null, ...(v.dateText ? { dateText: v.dateText } : {}), significance: v.significance,
+      ...(v.sourceFileId ? { sourceFileId: v.sourceFileId } : {}), ...(v.sourceFileId && v.quote ? { quote: v.quote } : {}),
     }),
-    onSuccess: (f) => { onCreated(f); toast.success(t('added')); onOpenChange(false); reset(); },
-    onError: (e) => toast.error(errText(e, t('addError'))),
+    onSuccess: (f) => { onCreated(f); toast.success(t('added')); onOpenChange(false); form.reset(defaults); },
+    onError: (e) => form.setError('root', { message: errText(e, t('addError')) }),
   });
   return (
-    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
+    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) form.reset(defaults); }}>
       <DialogContent title={t('title')} description={t('description')}>
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (description.trim() && dateOk) create.mutate(); }}>
-          <Field label={t('fact')} htmlFor="nf-desc"><Textarea id="nf-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} required /></Field>
+        <Form form={form} className="space-y-3" onSubmit={(v) => create.mutateAsync(v).catch(() => undefined)}>
+          <FormField form={form} name="description" label={t('fact')} required>{(f) => <Textarea rows={3} maxLength={4000} autoFocus {...f} />}</FormField>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('dateLabel')} htmlFor="nf-date" hint={dateOk ? t('dateHint') : <span className="text-negative">{t('dateInvalid')}</span>}>
-              <Input id="nf-date" value={dateIso} onChange={(e) => setDateIso(e.target.value.trim())} placeholder="2024-03-12" />
-            </Field>
-            <Field label={t('dateAsStated')} htmlFor="nf-dtext"><Input id="nf-dtext" value={dateText} onChange={(e) => setDateText(e.target.value)} maxLength={200} placeholder={t('dateAsStatedPlaceholder')} /></Field>
+            <FormField form={form} name="dateIso" label={t('dateLabel')} hint={t('dateHint')}>{(f) => <Input placeholder="2024-03-12" {...f} />}</FormField>
+            <FormField form={form} name="dateText" label={t('dateAsStated')}>{(f) => <Input maxLength={200} placeholder={t('dateAsStatedPlaceholder')} {...f} />}</FormField>
           </div>
-          <Field label={t('significance')} htmlFor="nf-sig">
-            <Select id="nf-sig" value={significance} onChange={(e) => setSignificance(e.target.value as ChronologySignificance)}>
-              {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{ts(`significance.${SIGNIFICANCE_META[s].key}`)}</option>)}
-            </Select>
-          </Field>
-          <Field label={t('source')} htmlFor="nf-src">
-            <Select id="nf-src" value={sourceFileId} onChange={(e) => setSourceFileId(e.target.value)}>
-              <option value="">{t('noSource')}</option>
-              {(sources.data ?? []).map((s) => <option key={s.fileId} value={s.fileId}>{s.name}</option>)}
-            </Select>
-          </Field>
+          <FormField form={form} name="significance" label={t('significance')}>
+            {(f) => (
+              <Select {...f}>
+                {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{ts(`significance.${SIGNIFICANCE_META[s].key}`)}</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormField form={form} name="sourceFileId" label={t('source')}>
+            {(f) => (
+              <Select {...f}>
+                <option value="">{t('noSource')}</option>
+                {(sources.data ?? []).map((s) => <option key={s.fileId} value={s.fileId}>{s.name}</option>)}
+              </Select>
+            )}
+          </FormField>
           {sourceFileId && (
-            <Field label={t('exactPassage')} htmlFor="nf-quote" hint={t('exactPassageHint')}>
-              <Textarea id="nf-quote" value={quote} onChange={(e) => setQuote(e.target.value)} rows={2} maxLength={4000} />
-            </Field>
+            <FormField form={form} name="quote" label={t('exactPassage')} hint={t('exactPassageHint')}>{(f) => <Textarea rows={2} maxLength={4000} {...f} />}</FormField>
           )}
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={create.isPending} disabled={!description.trim() || !dateOk}>{t('addFact')}</Button>
+            <SubmitButton form={form} loading={create.isPending}>{t('addFact')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

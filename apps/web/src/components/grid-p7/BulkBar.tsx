@@ -70,25 +70,25 @@ export function RowFilterBar({ value, onChange, members, meId, shown, total }: {
     <div className="flex items-center gap-2 overflow-x-auto px-4 pb-3 sm:px-8">
       <Filter className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden />
       <Select aria-label={t('filters.reviewer')} value={value.assignee} onChange={(e) => onChange({ ...value, assignee: e.target.value })}
-        className={cn('h-7 w-auto min-w-28 max-w-56 shrink-0 text-xs', on(value.assignee))}>
+        className={cn('h-9 w-auto min-w-28 max-w-56 shrink-0 text-base sm:h-7 sm:text-xs', on(value.assignee))}>
         <option value="">{t('filters.anyReviewer')}</option>
         {meId && <option value="me">{t('filters.assignedToMe')}</option>}
         <option value="none">{t('filters.unassigned')}</option>
         {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
       </Select>
       <Select aria-label={t('filters.flag')} value={value.flag} onChange={(e) => onChange({ ...value, flag: e.target.value as GridCellFlag | '' })}
-        className={cn('h-7 w-auto min-w-28 max-w-56 shrink-0 text-xs', on(value.flag))}>
+        className={cn('h-9 w-auto min-w-28 max-w-56 shrink-0 text-base sm:h-7 sm:text-xs', on(value.flag))}>
         <option value="">{t('filters.anyFlag')}</option>
         {GRID_CELL_FLAGS.map((f) => <option key={f} value={f}>{t(`flags.${f}`)}</option>)}
       </Select>
       <Select aria-label={t('filters.verified')} value={value.verified} onChange={(e) => onChange({ ...value, verified: e.target.value as RowFilter['verified'] })}
-        className={cn('h-7 w-auto min-w-28 max-w-56 shrink-0 text-xs', on(value.verified))}>
+        className={cn('h-9 w-auto min-w-28 max-w-56 shrink-0 text-base sm:h-7 sm:text-xs', on(value.verified))}>
         <option value="">{t('filters.anyVerification')}</option>
         <option value="verified">{t('filters.fullyVerified')}</option>
         <option value="unverified">{t('filters.needsReview')}</option>
       </Select>
       <button type="button" aria-pressed={value.starred} onClick={() => onChange({ ...value, starred: !value.starred })}
-        className={cn('flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-xs transition-colors duration-150 hover:border-border-strong', on(value.starred))}>
+        className={cn('flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-ui sm:h-7 sm:px-2 sm:text-xs transition-colors duration-150 hover:border-border-strong', on(value.starred))}>
         <Star className={cn('h-3.5 w-3.5', value.starred ? 'fill-current text-caution' : 'text-fg-subtle')} />{t('filters.starred')}
       </button>
       {active && (

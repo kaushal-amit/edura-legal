@@ -1,26 +1,31 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { z } from 'zod';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Link2, Network, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  KG_EDGE_KINDS, type GraphEdgeDTO, type GraphNeighbourGroup, type GraphNodeDetailDTO, type GraphNodeDTO, type KgEdgeKindValue,
+  KG_EDGE_KINDS, type GraphEdgeDTO, type GraphNeighbourGroup, type GraphNodeDetailDTO, type GraphNodeDTO,
 } from '@edura/shared';
-import {
-  Badge, Button, buttonVariants, Card, Dialog, DialogContent, DialogFooter, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea,
-} from '@/components/ui';
+import { Badge, Button, buttonVariants, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, PageHeader, PageSkeleton, Select, Skeleton, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { FlagDetails } from '@/components/graph/PrecedentFlagChip';
-import { NeighbourhoodSvg } from '@/components/graph/NeighbourhoodSvg';
 import { EvidenceBlock, GraphTimeline } from '@/components/graph/Timeline';
 import { externalHref, isExternal, KIND_ICON, TREATMENT_TONE, treatmentText, useEdgeLabel, useKindLabel, useParts } from '@/components/graph/shared';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 const GROUP_PAGE = 12;
+
+// The radial neighbourhood drawing loads after the page; a block with the same aspect ratio holds its place.
+const NeighbourhoodSvg = dynamic(() => import('@/components/graph/NeighbourhoodSvg').then((m) => m.NeighbourhoodSvg), {
+  ssr: false, loading: () => <Skeleton className="aspect-[720/440] w-full rounded-md" />,
+});
 
 function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGroup; canEdit: boolean; onDelete(e: GraphEdgeDTO): void }) {
   const t = useTranslations('graph.node');
@@ -71,6 +76,18 @@ function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGrou
   );
 }
 
+const linkSchema = z.object({
+  kind: z.enum(KG_EDGE_KINDS),
+  toId: z.string().min(1),
+  note: z.string().trim().max(1000),
+});
+
+function useDebounced<T>(value: T, ms = 220): T {
+  const [v, setV] = useState(value);
+  useEffect(() => { const id = setTimeout(() => setV(value), ms); return () => clearTimeout(id); }, [value, ms]);
+  return v;
+}
+
 function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: boolean; onOpenChange(v: boolean): void }) {
   const t = useTranslations('graph.node');
   const kindLabel = useKindLabel();
@@ -78,39 +95,49 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<GraphNodeDTO | null>(null);
-  const [kind, setKind] = useState<KgEdgeKindValue>('about');
-  const [note, setNote] = useState('');
+  const dq = useDebounced(q.trim());
+  const form = useZodForm(linkSchema, { defaultValues: { kind: 'about', toId: '', note: '' } });
   const found = useQuery({
-    queryKey: ['graph-search', 'link', q],
-    queryFn: () => api.get<GraphNodeDTO[]>(`/graph/search?${new URLSearchParams({ q, limit: '10' })}`),
-    enabled: open && q.trim().length >= 2,
+    queryKey: ['graph-search', 'link', dq],
+    queryFn: () => api.get<GraphNodeDTO[]>(`/graph/search?${new URLSearchParams({ q: dq, limit: '10' })}`),
+    enabled: open && dq.length >= 2,
+    placeholderData: keepPreviousData,
   });
+  const pick = (n: GraphNodeDTO | null) => {
+    setTarget(n);
+    form.setValue('toId', n?.id ?? '', { shouldValidate: form.formState.isSubmitted });
+  };
   const create = useMutation({
-    mutationFn: () => api.post<GraphEdgeDTO>('/graph/edges', { fromId: node.id, toId: target!.id, kind, note }),
+    mutationFn: (v: z.output<typeof linkSchema>) => api.post<GraphEdgeDTO>('/graph/edges', { fromId: node.id, ...v }),
     onSuccess: () => {
       toast.success(t('linkAdded'));
       void qc.invalidateQueries({ queryKey: ['graph-node', node.id] });
-      onOpenChange(false); setTarget(null); setQ(''); setNote('');
+      onOpenChange(false);
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('linkTitle')} description={t('linkDesc')}>
-        <div className="space-y-3">
-          <Field label={t('relation')} htmlFor="kg-kind">
-            <Select id="kg-kind" value={kind} onChange={(e) => setKind(e.target.value as KgEdgeKindValue)}>
-              {KG_EDGE_KINDS.map((k) => <option key={k} value={k}>{edgeLabel(k, 'out')}</option>)}
-            </Select>
-          </Field>
-          <Field label={t('target')} htmlFor="kg-target">
-            <Input id="kg-target" value={target ? target.label : q} onChange={(e) => { setTarget(null); setQ(e.target.value); }} placeholder={t('searchNodes')} />
-          </Field>
-          {!target && q.trim().length >= 2 && (
+        <Form form={form} onSubmit={(v) => create.mutate(v)} className="space-y-3">
+          <FormField form={form} name="kind" label={t('relation')} required>
+            {(f) => (
+              <Select className="w-full" {...f}>
+                {KG_EDGE_KINDS.map((k) => <option key={k} value={k}>{edgeLabel(k, 'out')}</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormField form={form} name="toId" label={t('target')} required render={({ id, invalid }) => (
+            <Input
+              id={id} aria-invalid={invalid || undefined} value={target ? target.label : q} placeholder={t('searchNodes')} autoComplete="off"
+              onChange={(e) => { pick(null); setQ(e.target.value); }}
+            />
+          )} />
+          {!target && dq.length >= 2 && (
             <ul className="max-h-48 space-y-1 overflow-auto">
               {(found.data ?? []).filter((n) => n.id !== node.id).map((n) => (
                 <li key={n.id}>
-                  <button type="button" onClick={() => setTarget(n)} className="w-full rounded-md px-2 py-1.5 text-left text-ui hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+                  <button type="button" onClick={() => pick(n)} className="w-full rounded-md px-2 py-1.5 text-left text-ui hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                     <span className="line-clamp-1">{n.label}</span><span className="text-xs text-fg-muted">{kindLabel(n)}</span>
                   </button>
                 </li>
@@ -118,14 +145,15 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
               {found.data?.length === 0 && <li className="px-2 text-ui text-fg-muted">{t('noMatches')}</li>}
             </ul>
           )}
-          <Field label={t('note')} htmlFor="kg-note">
-            <Textarea id="kg-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} />
-          </Field>
+          <FormField form={form} name="note" label={t('note')}>
+            {(f) => <Textarea rows={2} maxLength={1000} {...f} />}
+          </FormField>
+          <FormRootError form={form} />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
-            <Button disabled={!target} loading={create.isPending} onClick={() => create.mutate()}>{t('addLink')}</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
+            <SubmitButton form={form} loading={create.isPending}>{t('addLink')}</SubmitButton>
           </DialogFooter>
-        </div>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -151,8 +179,9 @@ export default function GraphNodePage() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
-  if (q.isLoading) {
-    return <div className="space-y-4 px-4 py-8 sm:px-8"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-72 w-full" /></div>;
+  if (q.isLoading) return <PageSkeleton variant="detail" />;
+  if (q.isError && !(q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403))) {
+    return <div className="px-4 sm:px-8"><ErrorState description={errorMessage(q.error)} onRetry={() => void q.refetch()} /></div>;
   }
   if (q.isError || !q.data) {
     return (
@@ -227,7 +256,7 @@ export default function GraphNodePage() {
           </aside>
         </div>
       </div>
-      {canEdit && <LinkDialog node={node} open={linking} onOpenChange={setLinking} />}
+      {canEdit && linking && <LinkDialog node={node} open={linking} onOpenChange={setLinking} />}
     </div>
   );
 }

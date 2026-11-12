@@ -16,70 +16,83 @@ import { api } from '@/lib/api';
 import { errorMessage, useProjects } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { SettingsSection } from '@/components/ui';
-import {
-  Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch,
-} from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { z } from 'zod';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const tone = (s: string) => (s === 'active' ? 'positive' : s === 'expired' ? 'caution' : 'negative') as 'positive' | 'caution' | 'negative';
 const enc = (id: string) => encodeURIComponent(id);
 
+const fileSchema = z.object({
+  target: z.enum(['matter', 'project']),
+  matterId: z.string(),
+  projectId: z.string(),
+  includeAttachments: z.boolean(),
+}).superRefine((v, ctx) => {
+  if (v.target === 'matter' && !v.matterId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['matterId'], message: 'validation.choose' });
+  if (v.target === 'project' && !v.projectId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['projectId'], message: 'validation.choose' });
+});
+
 function FileDialog({ open, onOpenChange, connection, thread }: { open: boolean; onOpenChange: (o: boolean) => void; connection: MailboxConnectionDTO; thread: MailThreadDTO }) {
   const tm = useTranslations('settingsL.mailboxes');
   const qc = useQueryClient();
-  const [target, setTarget] = useState<'matter' | 'project'>('matter');
-  const [matterId, setMatterId] = useState('');
-  const [projectId, setProjectId] = useState('');
-  const [includeAttachments, setIncludeAttachments] = useState(true);
+  const form = useZodForm(fileSchema, { defaultValues: { target: 'matter' as const, matterId: '', projectId: '', includeAttachments: true } });
+  const target = form.watch('target');
   const matters = useQuery({ queryKey: ['matters', 'open'], enabled: open, queryFn: () => api.get<MatterSummaryDTO[]>('/matters?status=open') });
   const projects = useProjects(open);
   const withProject = (matters.data ?? []).filter((m) => m.projectId);
   const attachments = thread.messages.reduce((n, m) => n + m.attachments.length, 0);
 
   const file = useMutation({
-    mutationFn: () => api.post<MailFilingDTO>(`/mail/connections/${connection.id}/threads/${enc(thread.id)}/file`, {
-      ...(target === 'matter' ? { matterId } : { projectId }), includeAttachments,
+    mutationFn: (v: z.output<typeof fileSchema>) => api.post<MailFilingDTO>(`/mail/connections/${connection.id}/threads/${enc(thread.id)}/file`, {
+      ...(v.target === 'matter' ? { matterId: v.matterId } : { projectId: v.projectId }), includeAttachments: v.includeAttachments,
     }),
     onSuccess: (f) => {
       toast.success(tm('filingTo', { name: f.matter?.name ?? f.project?.name ?? 'Vault' }));
       qc.invalidateQueries({ queryKey: ['mail', 'thread', connection.id, thread.id] });
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={tm('fileTitle')} description={tm('fileDescription')}>
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); file.mutate(); }}>
+      <DialogContent title={tm('fileTitle')} description={tm('fileDescription')} className="w-[min(480px,calc(100vw-32px))]">
+        <Form form={form} className="flex flex-col gap-4" onSubmit={(v) => file.mutateAsync(v).catch(() => undefined)}>
           <div className="flex gap-4 text-sm" role="radiogroup" aria-label={tm('destination')}>
-            <label className="flex items-center gap-2"><input type="radio" name="target" checked={target === 'matter'} onChange={() => setTarget('matter')} /> {tm('aMatter')}</label>
-            <label className="flex items-center gap-2"><input type="radio" name="target" checked={target === 'project'} onChange={() => setTarget('project')} /> {tm('aVaultProject')}</label>
+            <label className="flex items-center gap-2"><input type="radio" value="matter" {...form.register('target')} /> {tm('aMatter')}</label>
+            <label className="flex items-center gap-2"><input type="radio" value="project" {...form.register('target')} /> {tm('aVaultProject')}</label>
           </div>
           {target === 'matter' ? (
-            <Field label={tm('matterLabel')} htmlFor="file-matter" hint={matters.data && !withProject.length ? tm('noMatterProject') : tm('filesGoInto')}>
-              <Select id="file-matter" value={matterId} onChange={(e) => setMatterId(e.target.value)} required>
-                <option value="">{tm('chooseMatter')}</option>
-                {withProject.map((m) => <option key={m.id} value={m.id}>{m.matterNumber ? `${m.matterNumber} · ` : ''}{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
-              </Select>
-            </Field>
+            <FormField form={form} name="matterId" label={tm('matterLabel')} hint={matters.data && !withProject.length ? tm('noMatterProject') : tm('filesGoInto')} required>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{tm('chooseMatter')}</option>
+                  {withProject.map((m) => <option key={m.id} value={m.id}>{m.matterNumber ? `${m.matterNumber} · ` : ''}{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
+                </Select>
+              )}
+            </FormField>
           ) : (
-            <Field label={tm('vaultProjectLabel')} htmlFor="file-project">
-              <Select id="file-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} required>
-                <option value="">{tm('chooseProject')}</option>
-                {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
-            </Field>
+            <FormField form={form} name="projectId" label={tm('vaultProjectLabel')} required>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{tm('chooseProject')}</option>
+                  {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              )}
+            </FormField>
           )}
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={includeAttachments} onCheckedChange={(v) => setIncludeAttachments(v === true)} aria-label={tm('includeAttachments')} />
+            <Checkbox checked={form.watch('includeAttachments')} onCheckedChange={(v) => form.setValue('includeAttachments', v === true, { shouldDirty: true })} aria-label={tm('includeAttachments')} />
             {tm('includeAttachmentsCount', { count: attachments })}
           </label>
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tm('cancel')}</Button>
-            <Button type="submit" loading={file.isPending} disabled={target === 'matter' ? !matterId : !projectId}><Archive className="h-4 w-4" /> {tm('fileThread')}</Button>
+            <SubmitButton form={form}><Archive className="h-4 w-4" /> {tm('fileThread')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -158,7 +171,7 @@ function ThreadView({ connection, threadId }: { connection: MailboxConnectionDTO
           </li>
         ))}
       </ol>
-      <FileDialog open={filing} onOpenChange={setFiling} connection={connection} thread={t} />
+      {filing && <FileDialog open={filing} onOpenChange={setFiling} connection={connection} thread={t} />}
     </div>
   );
 }

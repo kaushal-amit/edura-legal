@@ -1,17 +1,16 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ExportMenu } from '@/components/files-p7/ExportMenu';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ban, Download, FileCheck2 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AgentRunDetailDTO, AgentRunStatus, Citation, PlanStep, StreamEvent } from '@edura/shared';
-import { Markdown } from '@/components/assist/Markdown';
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton, Spinner, buttonVariants } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { PlanCard } from '@/components/agents/PlanCard';
 import { QuestionCard } from '@/components/agents/QuestionCard';
 import { RunSidePanel } from '@/components/agents/RunSidePanel';
@@ -20,6 +19,14 @@ import { RunStatusBadge, isTerminal } from '@/components/agents/status';
 import { errMsg, timeAgo } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { RunFilesP8 } from '@/components/agents/RunFilesP8'; // Phase 8 — F
+
+// Loaded after the page frame: the markdown renderer (only when there is a result) and the export menu.
+const Markdown = dynamic(() => import('@/components/assist/Markdown').then((m) => m.Markdown), {
+  loading: () => <div className="space-y-2.5">{[92, 100, 84, 96, 70].map((w, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${w}%` }} />)}</div>,
+});
+const ExportMenu = dynamic(() => import('@/components/files-p7/ExportMenu').then((m) => m.ExportMenu), {
+  ssr: false, loading: () => <Skeleton className="h-8 w-24" />,
+});
 
 export default function AgentRunPage() {
   const t = useTranslations('agentsL.run');
@@ -144,9 +151,12 @@ export default function AgentRunPage() {
     onError: (e) => toast.error(errMsg(e, t('answerFailed'))),
   });
 
+  if (runQ.isError && !(runQ.error instanceof ApiError && (runQ.error.status === 404 || runQ.error.status === 403))) {
+    return <div className="px-4 py-10 sm:px-8"><ErrorState description={errMsg(runQ.error, t('loadFailed'))} onRetry={() => void runQ.refetch()} /></div>;
+  }
   if (runQ.isError) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={t('unavailable')} description={errMsg(runQ.error, t('loadFailed'))} action={<Link href="/agents" className={buttonVariants({ variant: 'secondary' })}>{t('backToAgents')}</Link>} />
       </div>
     );
@@ -266,7 +276,7 @@ export default function AgentRunPage() {
         <aside className="w-full shrink-0 space-y-3 border-t border-border bg-surface-raised p-4 lg:w-[320px] lg:border-l lg:border-t-0"><Skeleton className="h-4 w-24" /><Skeleton className="h-24 w-full" /><Skeleton className="h-4 w-24" /><Skeleton className="h-16 w-full" /></aside>
       )}
 
-      <SourceOverlay cite={cite} onClose={closeCite} />
+      {cite && <SourceOverlay cite={cite} onClose={closeCite} />}
     </div>
   );
 }

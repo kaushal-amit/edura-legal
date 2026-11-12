@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Layers, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Citation, GridRowPreviewDTO } from '@edura/shared';
-import { Badge, Spinner } from '@/components/ui';
+import { Badge, ErrorState, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg } from '@/components/vault/shared';
@@ -75,11 +75,16 @@ export function RowPreviewer({ gridId, rowId, onClose, onNavigate, onCite }: {
         </button>
         <button type="button" className="rounded-md p-2 hover:bg-surface-2" onClick={onClose} aria-label={t('close')}><X className="h-4 w-4" /></button>
       </header>
-      {q.isLoading && <div className="flex flex-1 items-center justify-center"><Spinner className="h-5 w-5" /></div>}
-      {q.isError && <p className="p-6 text-sm text-negative">{errMsg(q.error, t('failed'))}</p>}
+      {q.isLoading && (
+        <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_420px]" aria-busy="true">
+          <div className="space-y-2.5 px-4 py-5 sm:px-6">{['w-full', 'w-11/12', 'w-full', 'w-4/5', 'w-full', 'w-2/3'].map((w, i) => <Skeleton key={i} className={`h-3.5 ${w}`} />)}</div>
+          <div className="hidden space-y-4 border-l border-border px-5 py-5 md:block">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}</div>
+        </div>
+      )}
+      {q.isError && <ErrorState description={errMsg(q.error, t('failed'))} onRetry={() => q.refetch()} />}
       {p && (
         <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[minmax(0,1fr)_420px]">
-          <section className="min-h-0 overflow-y-auto border-r border-border px-6 py-5" aria-label={t('document')}>
+          <section className="min-h-0 overflow-y-auto border-border px-4 py-5 sm:px-6 md:border-r" aria-label={t('document')}>
             {p.text ? (
               <pre className="whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-fg">
                 {parts ? <>{parts[0]}<mark ref={markRef} className="rounded bg-accent-soft px-0.5 text-fg">{parts[1]}</mark>{parts[2]}</> : p.text}

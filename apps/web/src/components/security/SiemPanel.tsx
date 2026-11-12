@@ -1,6 +1,7 @@
 'use client';
 // Phase 5 — SIEM export: destinations, status and last error, "Send test event", ship now.
 import { useState } from 'react';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -11,47 +12,75 @@ import {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, ErrorState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, ErrorState, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { fmtDateTime, fmtNumber } from './shared';
 import { SettingsSection } from '@/components/ui';
 
 const WEBHOOK_PAYLOAD = '{events:[…]}';
 const WEBHOOK_SIGNATURE = 't=<unix>,v1=HMAC-SHA256(secret, "<t>.<body>")';
 
+const destSchema = z.object({
+  kind: z.enum(SIEM_KINDS),
+  name: z.string().trim().min(1).max(120),
+  endpoint: z.string().trim().min(1).url(),
+  secret: z.string().trim().min(1),
+  backfillDays: z.coerce.number().int().min(0).max(30),
+  options: z.record(z.string()),
+});
+
 function NewDestination({ onDone }: { onDone: () => void }) {
   const t = useTranslations('securityL.siem');
   const qc = useQueryClient();
-  const [f, setF] = useState<CreateSiemDestinationInput>({ kind: 'webhook', name: '', endpoint: '', secret: '', options: {}, backfillDays: 0 });
-  const set = <K extends keyof CreateSiemDestinationInput>(k: K, v: CreateSiemDestinationInput[K]) => setF((x) => ({ ...x, [k]: v }));
-  const opt = (k: string, v: string) => setF((x) => ({ ...x, options: { ...x.options, [k]: v } }));
+  const form = useZodForm(destSchema, { defaultValues: { kind: 'webhook' as SiemKind, name: '', endpoint: '', secret: '', backfillDays: 0, options: {} as Record<string, string> } });
+  const kind = form.watch('kind');
   const create = useMutation({
-    mutationFn: () => api.post<SiemDestinationDTO>('/security/siem', f),
+    mutationFn: (v: z.output<typeof destSchema>) => {
+      const options = Object.fromEntries(Object.entries(v.options).filter(([, x]) => x));
+      return api.post<SiemDestinationDTO>('/security/siem', { ...v, options } satisfies CreateSiemDestinationInput);
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['security', 'siem'] }); qc.invalidateQueries({ queryKey: ['security', 'overview'] }); toast.success(t('added')); onDone(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
-  const o = f.options as Record<string, string | undefined>;
+  const opt = (name: string, label: string, placeholder?: string, wide?: boolean) => (
+    <FormField key={name} form={form} name={`options.${name}`} label={label} className={wide ? 'sm:col-span-2' : undefined}>
+      {(f) => <Input placeholder={placeholder} {...f} />}
+    </FormField>
+  );
   return (
-    <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+    <Form form={form} className="flex flex-col gap-3" onSubmit={(v) => create.mutateAsync(v).catch(() => undefined)}>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('type')} htmlFor="sk"><Select id="sk" value={f.kind} onChange={(e) => set('kind', e.target.value as SiemKind)}>{SIEM_KINDS.map((k) => <option key={k} value={k}>{SIEM_KIND_LABELS[k]}</option>)}</Select></Field>
-        <Field label={t('name')} htmlFor="sn"><Input id="sn" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={t('namePlaceholder')} /></Field>
-        <Field label={t('endpoint')} htmlFor="se" hint={f.kind === 'webhook' ? t('endpointHint.webhook', { payload: WEBHOOK_PAYLOAD, signature: WEBHOOK_SIGNATURE }) : t(`endpointHint.${f.kind}`)} className="sm:col-span-2"><Input id="se" type="url" value={f.endpoint} onChange={(e) => set('endpoint', e.target.value)} /></Field>
-        <Field label={t(`secretLabel.${f.kind}`)} htmlFor="ss" hint={t('storedEncrypted')}><Input id="ss" type="password" autoComplete="off" value={f.secret} onChange={(e) => set('secret', e.target.value)} /></Field>
-        <Field label={t('backfill')} htmlFor="sb" hint={t('backfillHint')}><Input id="sb" type="number" min={0} max={30} value={f.backfillDays} onChange={(e) => set('backfillDays', Math.max(0, Math.min(30, Number(e.target.value) || 0)))} /></Field>
-        {f.kind === 'sentinel' && (<>
-          <Field label={t('tenantId')} htmlFor="st"><Input id="st" value={o.tenantId ?? ''} onChange={(e) => opt('tenantId', e.target.value)} /></Field>
-          <Field label={t('appId')} htmlFor="sc"><Input id="sc" value={o.clientId ?? ''} onChange={(e) => opt('clientId', e.target.value)} /></Field>
-          <Field label={t('dcrId')} htmlFor="sd"><Input id="sd" value={o.dcrImmutableId ?? ''} onChange={(e) => opt('dcrImmutableId', e.target.value)} placeholder="dcr-…" /></Field>
-          <Field label={t('streamName')} htmlFor="sstr"><Input id="sstr" value={o.streamName ?? ''} onChange={(e) => opt('streamName', e.target.value)} placeholder="Custom-EduraAudit_CL" /></Field>
+        <FormField form={form} name="kind" label={t('type')}>
+          {(f) => <Select {...f}>{SIEM_KINDS.map((k) => <option key={k} value={k}>{SIEM_KIND_LABELS[k]}</option>)}</Select>}
+        </FormField>
+        <FormField form={form} name="name" label={t('name')} required>
+          {(f) => <Input placeholder={t('namePlaceholder')} {...f} />}
+        </FormField>
+        <FormField form={form} name="endpoint" label={t('endpoint')} required className="sm:col-span-2"
+          hint={kind === 'webhook' ? t('endpointHint.webhook', { payload: WEBHOOK_PAYLOAD, signature: WEBHOOK_SIGNATURE }) : t(`endpointHint.${kind}`)}>
+          {(f) => <Input type="url" inputMode="url" {...f} />}
+        </FormField>
+        <FormField form={form} name="secret" label={t(`secretLabel.${kind}`)} hint={t('storedEncrypted')} required>
+          {(f) => <Input type="password" autoComplete="off" {...f} />}
+        </FormField>
+        <FormField form={form} name="backfillDays" label={t('backfill')} hint={t('backfillHint')}>
+          {(f) => <Input type="number" inputMode="numeric" min={0} max={30} {...f} />}
+        </FormField>
+        {kind === 'sentinel' && (<>
+          {opt('tenantId', t('tenantId'))}
+          {opt('clientId', t('appId'))}
+          {opt('dcrImmutableId', t('dcrId'), 'dcr-…')}
+          {opt('streamName', t('streamName'), 'Custom-EduraAudit_CL')}
         </>)}
-        {f.kind === 'splunk_hec' && (<>
-          <Field label={t('indexOptional')} htmlFor="si"><Input id="si" value={o.index ?? ''} onChange={(e) => opt('index', e.target.value)} /></Field>
-          <Field label={t('sourcetypeOptional')} htmlFor="sst"><Input id="sst" value={o.sourcetype ?? ''} onChange={(e) => opt('sourcetype', e.target.value)} placeholder="edura:audit" /></Field>
+        {kind === 'splunk_hec' && (<>
+          {opt('index', t('indexOptional'))}
+          {opt('sourcetype', t('sourcetypeOptional'), 'edura:audit')}
         </>)}
-        {f.kind === 'datadog' && <Field label={t('tagsOptional')} htmlFor="stg" className="sm:col-span-2"><Input id="stg" value={o.tags ?? ''} onChange={(e) => opt('tags', e.target.value)} placeholder="env:prod,team:security" /></Field>}
+        {kind === 'datadog' && opt('tags', t('tagsOptional'), 'env:prod,team:security', true)}
       </div>
-      <div className="flex justify-end"><Button type="submit" loading={create.isPending} disabled={!f.name.trim() || !f.endpoint.trim() || !f.secret.trim()}>{t('addDestination')}</Button></div>
-    </form>
+      <FormRootError form={form} />
+      <div className="flex justify-end"><SubmitButton form={form}>{t('addDestination')}</SubmitButton></div>
+    </Form>
   );
 }
 

@@ -2,11 +2,13 @@
 import { useTranslations } from 'next-intl';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
 import { Network, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { KG_NODE_KINDS, type GraphNodeDTO, type GraphStatsDTO, type KgNodeKindValue } from '@edura/shared';
-import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, PageHeader, PageSkeleton, Select, Skeleton } from '@/components/ui';
+import { Form, FormField, SubmitButton, useZodForm } from '@/components/ui/form';
 import { NodeRow } from '@/components/graph/NodeRow';
 import { useKindName } from '@/components/graph/shared';
 import { api } from '@/lib/api';
@@ -18,6 +20,9 @@ function useDebounced<T>(value: T, ms = 250): T {
   return v;
 }
 
+// A CELEX number, e.g. 32016R0679 (the API checks it exists on EUR-Lex).
+const actSchema = z.object({ celex: z.string().trim().min(1).max(40).regex(/^[0-9A-Za-z()_.\-]+$/, { message: 'validation.invalid' }) });
+
 function GraphHome() {
   const t = useTranslations('graph.home');
   const kindName = useKindName();
@@ -27,7 +32,6 @@ function GraphHome() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [kind, setKind] = useState<KgNodeKindValue | ''>((params.get('kind') as KgNodeKindValue) || '');
   const [scope, setScope] = useState<'all' | 'public' | 'workspace'>('all');
-  const [celex, setCelex] = useState('');
   const dq = useDebounced(q);
   const canEdit = !!me.data && me.data.role !== 'viewer' && me.data.role !== 'guest';
   const admin = isAdminRole(me.data?.role);
@@ -43,15 +47,17 @@ function GraphHome() {
   const results = useQuery({
     queryKey: ['graph-search', dq, kind, scope],
     queryFn: () => api.get<GraphNodeDTO[]>(`/graph/search?${new URLSearchParams({ q: dq, scope, limit: '50', ...(kind ? { kind } : {}) })}`),
+    placeholderData: keepPreviousData,
   });
+  const actForm = useZodForm(actSchema, { defaultValues: { celex: '' } });
   const ingest = useMutation({
     mutationFn: (body: { source: string; id?: string }) => api.post<{ queued: boolean }>('/graph/ingest', body),
     onSuccess: (_r, v) => {
       toast.success(v.source === 'celex' ? t('fetching') : t('indexing'));
-      setCelex('');
+      if (v.source === 'celex') actForm.reset({ celex: '' });
       setTimeout(() => { void results.refetch(); void stats.refetch(); }, 4000);
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e, v) => { if (v.source === 'celex') actForm.setError('celex', { message: errorMessage(e) }); else toast.error(errorMessage(e)); },
   });
 
   const s = stats.data;
@@ -67,12 +73,12 @@ function GraphHome() {
         ) : undefined}
       />
       <div className="px-4 py-6 sm:px-8">
-        <div className="mx-auto grid w-full max-w-[1200px] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
-          <section aria-label={t('searchGraph')} className="space-y-4">
+        <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,19rem)]">
+          <section aria-label={t('searchGraph')} className="min-w-0 space-y-4">
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" aria-hidden />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchNodes')} />
+                <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchNodes')} />
               </div>
               <Select value={kind} onChange={(e) => setKind(e.target.value as KgNodeKindValue | '')} aria-label={t('kind')} className="sm:w-40">
                 <option value="">{t('allKinds')}</option>
@@ -95,12 +101,12 @@ function GraphHome() {
                 description={dq ? t('noMatchDesc') : t('emptyDesc')}
               />
             ) : (
-              <Card className="overflow-hidden">
+              <Card className={results.isPlaceholderData ? 'overflow-hidden opacity-60 transition-opacity' : 'overflow-hidden transition-opacity'}>
                 <ul className="divide-y divide-border">{results.data.map((n) => <li key={n.id}><NodeRow n={n} /></li>)}</ul>
               </Card>
             )}
           </section>
-          <aside className="space-y-4">
+          <aside className="min-w-0 space-y-4">
             <Card>
               <CardHeader title={t('inGraph')} />
               <div className="px-4 pb-4">
@@ -123,10 +129,12 @@ function GraphHome() {
             {canEdit && (
               <Card>
                 <CardHeader title={t('addAct')} description={t('addActDesc')} />
-                <form className="flex gap-2 px-4 pb-4" onSubmit={(e) => { e.preventDefault(); if (celex.trim()) ingest.mutate({ source: 'celex', id: celex.trim() }); }}>
-                  <Input value={celex} onChange={(e) => setCelex(e.target.value)} placeholder={t('celexPlaceholder')} aria-label={t('celexNumber')} />
-                  <Button type="submit" variant="secondary" loading={ingest.isPending && ingest.variables?.source === 'celex'} disabled={!celex.trim()}>{t('add')}</Button>
-                </form>
+                <Form form={actForm} onSubmit={(v) => ingest.mutate({ source: 'celex', id: v.celex })} className="flex items-start gap-2 px-4 pb-4">
+                  <FormField form={actForm} name="celex" label={t('celexNumber')} className="min-w-0 flex-1 [&>label]:sr-only">
+                    {(f) => <Input {...f} placeholder={t('celexPlaceholder')} autoComplete="off" spellCheck={false} />}
+                  </FormField>
+                  <SubmitButton form={actForm} variant="secondary" loading={ingest.isPending && ingest.variables?.source === 'celex'}>{t('add')}</SubmitButton>
+                </Form>
               </Card>
             )}
             <p className="text-xs text-fg-subtle">
@@ -140,5 +148,5 @@ function GraphHome() {
 }
 
 export default function GraphPage() {
-  return <Suspense fallback={null}><GraphHome /></Suspense>;
+  return <Suspense fallback={<PageSkeleton variant="detail" />}><GraphHome /></Suspense>;
 }

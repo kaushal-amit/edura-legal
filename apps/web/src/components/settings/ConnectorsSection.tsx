@@ -9,7 +9,9 @@ import type { ConnectorDTO, ConnectorTestResultDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Menu, MenuContent, MenuItem, MenuTrigger, Notice, Skeleton, StatusDot } from '@/components/ui';
-import { ConnectorDialog } from '@/components/connectors/ConnectorDialog';
+import dynamic from 'next/dynamic';
+// Mounted (and downloaded) only while the dialog is open.
+const ConnectorDialog = dynamic(() => import('@/components/connectors/ConnectorDialog').then((m) => m.ConnectorDialog), { ssr: false });
 import { ConnectorToolTable } from '@/components/connectors/ConnectorToolTable';
 import { SettingsSection } from '@/components/ui';
 
@@ -116,7 +118,7 @@ export function ConnectorsSection() {
         })}
       </div>
 
-      <ConnectorDialog open={dialogOpen} onOpenChange={setDialogOpen} connector={editing} onSaved={(c) => { if (!editing) test.mutate(c.id); }} />
+      {dialogOpen && <ConnectorDialog open={dialogOpen} onOpenChange={setDialogOpen} connector={editing} onSaved={(c) => { if (!editing) test.mutate(c.id); }} />}
 
       <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
         <DialogContent title={t('removeTitle', { name: removing?.name ?? t('connectorFallback') })} description={t('removeDescription')}>

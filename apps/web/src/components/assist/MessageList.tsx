@@ -9,13 +9,17 @@ import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import type { LiveTurn } from '@/lib/thread-stream';
 import { Menu, MenuContent, MenuItem, MenuTrigger, Notice, Tooltip } from '@/components/ui';
-import { ExportMenuItems } from '@/components/files-p7/ExportMenu';
-import { MessageMemory } from '@/components/files-p7/MessageMemory';
+import dynamic from 'next/dynamic';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { Markdown } from './Markdown';
 import { WorkSteps } from './WorkSteps';
 import { DraftCard, PlanCard } from './cards';
-import { ConnectorConfirmCard } from '@/components/security-p8/ConnectorConfirmCard'; // Phase 8 — S
+
+// Phase 10: off the first paint. The export items only render inside an open menu; memory and connector cards
+// appear after the answer.
+const ExportMenuItems = dynamic(() => import('@/components/files-p7/ExportMenu').then((m) => m.ExportMenuItems));
+const MessageMemory = dynamic(() => import('@/components/files-p7/MessageMemory').then((m) => m.MessageMemory));
+const ConnectorConfirmCard = dynamic(() => import('@/components/security-p8/ConnectorConfirmCard').then((m) => m.ConnectorConfirmCard)); // Phase 8 — S
 
 export const LIVE_DRAFT_ID = 'live';
 
@@ -52,7 +56,7 @@ function contextSummary(c: QueryContext | null, t: (key: string, values?: Record
   return parts.length ? parts.join(' · ') : null;
 }
 
-export function MessageList({ threadId, messages, live, activeDraftId, canSave, onCite, onShowSources, onOpenDraft }: MessageListProps) {
+export const MessageList = memo(function MessageList({ threadId, messages, live, activeDraftId, canSave, onCite, onShowSources, onOpenDraft }: MessageListProps) {
   const shown = live ? messages.slice(0, live.baseCount) : messages;
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-4 pb-8 pt-6 sm:px-6 sm:pt-10">
@@ -80,7 +84,7 @@ export function MessageList({ threadId, messages, live, activeDraftId, canSave, 
       )}
     </div>
   );
-}
+});
 
 const UserMessage = memo(function UserMessage({ content, context, canSave }: { content: string; context: QueryContext | null; canSave: boolean }) {
   const t = useTranslations('assist');

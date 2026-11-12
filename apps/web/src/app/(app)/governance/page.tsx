@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { EmptyState, PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
+import { EmptyState, PageHeader, PageSkeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { ClientMattersPanel, ExportsPanel, RetentionPanel } from '@/components/vault-p7/GovernancePanels';
 
@@ -12,8 +12,8 @@ export default function GovernancePage() {
   const t = useTranslations('vaultP7.governance');
   const me = useMe();
   const [tab, setTab] = useState<Tab>('retention');
-  if (me.isLoading) return <div className="px-4 py-8 sm:px-8"><Skeleton className="h-10 w-64" /></div>;
-  if (!isAdminRole(me.data?.role)) return <div className="px-4 py-10 sm:px-8"><EmptyState title="Only workspace admins can open this page." /></div>;
+  if (me.isLoading) return <PageSkeleton variant="table" />;
+  if (!isAdminRole(me.data?.role)) return <div className="px-4 py-10 sm:px-8"><EmptyState title={t('adminOnly')} /></div>;
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader title={t('title')} subtitle={t('subtitle')} bordered={false}>

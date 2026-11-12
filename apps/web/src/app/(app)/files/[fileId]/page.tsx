@@ -6,8 +6,10 @@ import { useTranslations } from 'next-intl';
 import type { FileDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { EmptyState, Spinner } from '@/components/ui';
-import { FileDrawer } from '@/components/vault/FileDrawer';
+import dynamic from 'next/dynamic';
+import { EmptyState, PageSkeleton } from '@/components/ui';
+
+const FileDrawer = dynamic(() => import('@/components/vault/FileDrawer').then((m) => m.FileDrawer));
 
 /**
  * A stable link to one file, used where only the file id is known (citations in the add-ins, notifications).
@@ -24,7 +26,7 @@ export default function FileLinkPage() {
   }, [file.data, router]);
 
   if (file.isLoading || file.data?.projectId) {
-    return <div className="flex flex-1 items-center justify-center"><Spinner /></div>;
+    return <PageSkeleton variant="detail" />;
   }
   if (file.error || !file.data) {
     return <EmptyState title={t('fileNotAvailable')} description={file.error ? errorMessage(file.error) : t('fileNoAccess')} />;

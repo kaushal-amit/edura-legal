@@ -7,12 +7,17 @@ import { toast } from 'sonner';
 import { Building2, Search, Trash2, User, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ShareEntryDTO, ShareListDTO, SharePrincipalKind, SharePrincipalOptionDTO, ShareableResourceType } from '@edura/shared';
+import { z } from 'zod';
 import { Badge, Button, Dialog, DialogContent, Input, SegmentedControl, Select, Skeleton } from '@/components/ui';
+import { Form, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 const ICON: Record<SharePrincipalKind, typeof User> = { user: User, group: Users, workspace: Building2 };
+
+/** The invite form: the search text (or a typed email) and the access level. The picked person or group is checked on submit. */
+const inviteSchema = z.object({ q: z.string().trim().max(320), access: z.string().min(1) });
 
 export const shareKeys = {
   list: (type: ShareableResourceType, id: string) => ['sharing-p8', type, id] as const,
@@ -32,12 +37,14 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
   const t = useTranslations('sharingP8');
   const qc = useQueryClient();
   const list = useQuery({ queryKey: shareKeys.list(resourceType, resourceId), queryFn: () => api.get<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`) });
+  const tv = useTranslations('validation');
   const [kind, setKind] = useState<SharePrincipalKind>('user');
-  const [q, setQ] = useState('');
   const [picked, setPicked] = useState<SharePrincipalOptionDTO | null>(null);
   const choices = list.data?.choices ?? ['view', 'edit'];
-  const [access, setAccess] = useState<string>(choices[0] ?? 'view');
-  useEffect(() => { if (!choices.includes(access)) setAccess(choices[0] ?? 'view'); }, [choices, access]);
+  const form = useZodForm(inviteSchema, { defaultValues: { q: '', access: choices[0] ?? 'view' } });
+  const [q, access] = form.watch(['q', 'access']);
+  const setQ = (v: string) => form.setValue('q', v, { shouldDirty: true });
+  useEffect(() => { if (!choices.includes(access)) form.setValue('access', choices[0] ?? 'view'); }, [choices, access, form]);
   const needle = useDebounced(q.trim());
   const principals = useQuery({
     queryKey: shareKeys.principals(needle, resourceType),
@@ -54,13 +61,13 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
     onChanged?.();
   };
   const grant = useMutation({
-    mutationFn: () => api.post<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`, {
+    mutationFn: (_v: z.output<typeof inviteSchema>) => api.post<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`, {
       principalType: kind,
       ...(kind === 'workspace' ? {} : picked ? { principalId: picked.principalId } : { email: typedEmail }),
       ...(isAgent ? { level: access } : { permission: access }),
     }),
-    onSuccess: (data) => { done(data, t('shared')); setPicked(null); setQ(''); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onSuccess: (data) => { done(data, t('shared')); setPicked(null); form.reset({ q: '', access: form.getValues('access') }); },
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   const change = useMutation({
     mutationFn: (v: { e: ShareEntryDTO; access: string }) => api.post<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`, {
@@ -81,12 +88,21 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
   if (!list.data!.sharingEnabled) return <p className="text-sm text-fg-muted">{t('disabled')}</p>;
   const entries = list.data!.entries;
   const hasWorkspace = entries.some((e) => e.principalType === 'workspace');
-  const canSubmit = kind === 'workspace' ? !hasWorkspace : !!picked || !!typedEmail;
   const accessLabel = (a: string) => t(`access.${a}` as 'access.view');
 
   return (
     <div className="flex flex-col gap-4">
-      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (canSubmit) grant.mutate(); }}>
+      <Form
+        form={form}
+        className="flex flex-col gap-3"
+        onSubmit={(v) => {
+          if (kind !== 'workspace' && !picked && !typedEmail) {
+            form.setError('q', { message: kind === 'user' && v.q ? tv('email') : tv('choose') }, { shouldFocus: true });
+            return;
+          }
+          grant.mutate(v);
+        }}
+      >
         <SegmentedControl
           value={kind}
           onValueChange={(k) => { setKind(k as typeof kind); setPicked(null); setQ(''); }}
@@ -99,16 +115,19 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
           <div className="flex flex-col gap-1.5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
-              <Input value={picked ? picked.name : q} onChange={(e) => { setPicked(null); setQ(e.target.value); }}
-                placeholder={kind === 'user' ? t('searchPeople') : t('searchGroups')} className="pl-8" aria-label={kind === 'user' ? t('searchPeople') : t('searchGroups')} />
+              <Input value={picked ? picked.name : q} onChange={(e) => { setPicked(null); setQ(e.target.value); form.clearErrors('q'); }}
+                placeholder={kind === 'user' ? t('searchPeople') : t('searchGroups')} className="pl-8" aria-label={kind === 'user' ? t('searchPeople') : t('searchGroups')}
+                name="q" ref={(el) => form.register('q').ref(el)}
+                aria-invalid={form.formState.errors.q ? true : undefined} aria-describedby={form.formState.errors.q ? 'share-q-error' : undefined} />
             </div>
+            {form.formState.errors.q && <p id="share-q-error" role="alert" className="text-xs text-negative">{form.formState.errors.q.message}</p>}
             {!picked && (
               <ul className="max-h-40 overflow-y-auto rounded-md border border-border" role="listbox" aria-label={t('results')}>
                 {options.length === 0 ? (
                   <li className="px-3 py-2 text-xs text-fg-subtle">{principals.isLoading ? t('searching') : kind === 'group' ? t('noGroups') : typedEmail ? t('useEmail', { email: typedEmail }) : t('noPeople')}</li>
                 ) : options.map((o) => (
                   <li key={o.principalId}>
-                    <button type="button" role="option" aria-selected={false} onClick={() => setPicked(o)}
+                    <button type="button" role="option" aria-selected={false} onClick={() => { setPicked(o); form.clearErrors('q'); }}
                       className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-ui hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none">
                       <span className="truncate">{o.name}</span><span className="truncate text-2xs text-fg-subtle">{o.detail}</span>
                     </button>
@@ -120,13 +139,14 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
         ) : (
           <p className="text-xs text-fg-muted">{hasWorkspace ? t('workspaceAlready') : t('workspaceHint')}</p>
         )}
+        <FormRootError form={form} />
         <div className="flex items-center justify-end gap-2">
-          <Select value={access} onChange={(e) => setAccess(e.target.value)} aria-label={t('accessLabel')} className="w-40">
+          <Select {...form.register('access')} aria-label={t('accessLabel')} className="w-40 min-w-0">
             {choices.map((c) => <option key={c} value={c}>{accessLabel(c)}</option>)}
           </Select>
-          <Button type="submit" loading={grant.isPending} disabled={!canSubmit}>{t('share')}</Button>
+          <SubmitButton form={form} loading={grant.isPending} disabled={kind === 'workspace' && hasWorkspace}>{t('share')}</SubmitButton>
         </div>
-      </form>
+      </Form>
 
       <div>
         <h3 className="mb-1.5 text-xs font-medium text-fg-muted">{t('whoHasAccess')}</h3>

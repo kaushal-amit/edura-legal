@@ -1,5 +1,5 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
   CustomAgentDTO, CustomAgentLevel, CustomAgentOversightDTO, CustomAgentRunSummaryDTO, CustomAgentShareDTO,
   CustomAgentSummaryDTO, CustomAgentVersionDTO, PlaybookDTO,
@@ -22,6 +22,7 @@ export function useAgents(scope: 'visible' | 'runnable' | 'all' = 'visible', arc
     queryFn: () => api.get<CustomAgentSummaryDTO[]>(`/agent-builder/agents?scope=${scope}${archived ? '&archived=1' : ''}`),
     enabled,
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { EvalDashboardDTO } from '@edura/shared';
 import {
@@ -21,9 +21,10 @@ export function DashboardPanel() {
   const dash = useQuery({
     queryKey: ['evals', 'dashboard', days],
     queryFn: () => api.get<EvalDashboardDTO>(`/evals/dashboard?days=${days}`),
+    placeholderData: keepPreviousData,
   });
 
-  if (dash.isLoading) return <Skeleton className="h-96" />;
+  if (dash.isLoading) return <div className="grid gap-3 md:grid-cols-2"><Skeleton className="h-48 rounded-lg" /><Skeleton className="h-48 rounded-lg" /></div>;
   if (dash.isError) return <ErrorState title={t('loadError')} description={errorMessage(dash.error)} onRetry={() => dash.refetch()} />;
   const d = dash.data!;
 

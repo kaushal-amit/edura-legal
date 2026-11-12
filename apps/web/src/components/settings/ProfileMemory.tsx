@@ -8,7 +8,9 @@ import type { MeDTO, MemoryDTO, ModelTier } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useModelTierLabels } from '@/components/vault/shared';
 import { errorMessage, useTheme } from '@/lib/hooks';
+import { z } from 'zod';
 import { Badge, Button, Card, EmptyState, ErrorState, Notice, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, StatusDot, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 
 /** Sub-section heading inside a settings pane: same typography as SettingsSection's header, without the card stack. */
 export function SectionHeading({ title, description, actions }: { title: string; description?: string; actions?: React.ReactNode }) {
@@ -136,31 +138,33 @@ export function MemorySection({ me }: { me: MeDTO }) {
   );
 }
 
+const memorySchema = z.object({ content: z.string().trim().min(1).max(2000), category: z.string().min(1) });
+
 function MemoryForm({ memory, onDone, onCancel }: { memory?: MemoryDTO; onDone: () => void; onCancel: () => void }) {
-  const t = useTranslations('settingsL.profile');
-  const [content, setContent] = useState(memory?.content ?? '');
-  const [category, setCategory] = useState(memory?.category ?? 'drafting');
+  const t = useTranslations("settingsL.profile");
+  const form = useZodForm(memorySchema, { defaultValues: { content: memory?.content ?? "", category: memory?.category ?? "drafting" } });
+  const content = form.watch("content");
   const save = useMutation({
-    mutationFn: () => {
-      const body = { content: content.trim(), category };
-      return memory ? api.patch<MemoryDTO>(`/memories/${memory.id}`, body) : api.post<MemoryDTO>('/memories', body);
-    },
-    onSuccess: () => { toast.success(memory ? t('memoryUpdated') : t('memoryAdded')); onDone(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    mutationFn: (body: z.output<typeof memorySchema>) => (memory ? api.patch<MemoryDTO>(`/memories/${memory.id}`, body) : api.post<MemoryDTO>("/memories", body)),
+    onSuccess: () => { toast.success(memory ? t("memoryUpdated") : t("memoryAdded")); onDone(); },
+    onError: (e) => form.setError("root", { message: errorMessage(e) }),
   });
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (content.trim()) save.mutate(); }} className="flex flex-col gap-3">
-      <Textarea autoFocus rows={3} maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} aria-label={t('memoryTitle')} placeholder={t('memoryPlaceholder')} />
+    <Form form={form} onSubmit={(v) => save.mutateAsync(v).catch(() => undefined)} className="flex flex-col gap-3">
+      <FormField form={form} name="content" label={t("memoryTitle")}>
+        {(f) => <Textarea autoFocus rows={3} maxLength={2000} placeholder={t("memoryPlaceholder")} {...f} />}
+      </FormField>
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t('category')} className="w-44">
+        <Select aria-label={t("category")} className="w-44" {...form.register("category")}>
           {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{t(`categories.${c.id}`)}</option>)}
         </Select>
         <span className="text-xs text-fg-subtle">{content.length} / 2,000</span>
         <div className="ml-auto flex gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}><X className="h-3.5 w-3.5" /> {t('cancel')}</Button>
-          <Button type="submit" size="sm" loading={save.isPending} disabled={!content.trim()}><Check className="h-3.5 w-3.5" /> {t('save')}</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}><X className="h-3.5 w-3.5" /> {t("cancel")}</Button>
+          <SubmitButton form={form} size="sm"><Check className="h-3.5 w-3.5" /> {t("save")}</SubmitButton>
         </div>
       </div>
-    </form>
+      <FormRootError form={form} />
+    </Form>
   );
 }

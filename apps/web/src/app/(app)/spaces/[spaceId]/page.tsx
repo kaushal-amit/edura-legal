@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -8,16 +9,25 @@ import { Archive, LayoutTemplate, Pencil, Share2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { SpaceDetailDTO } from '@edura/shared';
 import {
-  Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, buttonVariants,
-  Skeleton, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
+  Badge, Button, Dialog, DialogContent, EmptyState, PageHeader, buttonVariants,
+  Skeleton, Tabs, TabsContent, TabsList, TabsTrigger,
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { useSpace, useSpaceAction } from '@/components/spaces/api';
-import { ShareResourceDialog } from '@/components/spaces/ShareResourceDialog';
-import { ActivityTab, MembersTab, ResourcesTab } from '@/components/spaces/SpaceTabs';
-import { PlaceholdersCard, SaveTemplateDialog, SpaceAccessTab } from '@/components/spaces/SpaceP7'; // Phase 7 — G5-G7
-import { SpaceAnalyticsTab, SpaceGuestGroupsCard } from '@/components/spaces/SpaceP8'; // Phase 8 — P
+import { ResourcesTab } from '@/components/spaces/SpaceTabs';
+
+// Phase 10: the default Resources tab loads with the page; other tabs and every dialog load on demand.
+const tabFallback = () => <div className="space-y-3"><Skeleton className="h-16 rounded-lg" /><Skeleton className="h-16 rounded-lg" /></div>;
+const MembersTab = dynamic(() => import('@/components/spaces/SpaceTabs').then((m) => m.MembersTab), { loading: tabFallback });
+const ActivityTab = dynamic(() => import('@/components/spaces/SpaceTabs').then((m) => m.ActivityTab), { loading: tabFallback });
+const PlaceholdersCard = dynamic(() => import('@/components/spaces/SpaceP7').then((m) => m.PlaceholdersCard));
+const SpaceAccessTab = dynamic(() => import('@/components/spaces/SpaceP7').then((m) => m.SpaceAccessTab), { loading: tabFallback });
+const SaveTemplateDialog = dynamic(() => import('@/components/spaces/SpaceP7').then((m) => m.SaveTemplateDialog));
+const SpaceAnalyticsTab = dynamic(() => import('@/components/spaces/SpaceP8').then((m) => m.SpaceAnalyticsTab), { loading: tabFallback });
+const SpaceGuestGroupsCard = dynamic(() => import('@/components/spaces/SpaceP8').then((m) => m.SpaceGuestGroupsCard));
+const ShareResourceDialog = dynamic(() => import('@/components/spaces/ShareResourceDialog').then((m) => m.ShareResourceDialog));
+const EditSpaceDialog = dynamic(() => import('@/components/spaces/EditSpaceDialog').then((m) => m.EditSpaceDialog));
 
 export default function SpacePage() {
   const { spaceId } = useParams<{ spaceId: string }>();
@@ -48,7 +58,7 @@ export default function SpacePage() {
 
   if (space.isError) {
     return (
-      <div className="px-4 sm:px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={ts('detail.unavailable')} description={errorMessage(space.error)}
           action={<Link href="/spaces" className={buttonVariants({ variant: 'secondary' })}>{ts('detail.back')}</Link>} />
       </div>
@@ -104,7 +114,7 @@ export default function SpacePage() {
           </>
         )}
       </div>
-      {s && <ShareResourceDialog space={s} open={shareOpen} onOpenChange={setShareOpen} />}
+      {s && shareOpen && <ShareResourceDialog space={s} open={shareOpen} onOpenChange={setShareOpen} />}
       {s && templateOpen && <SaveTemplateDialog space={s} onClose={() => setTemplateOpen(false)} />}
       {s && editOpen && <EditSpaceDialog space={s} onClose={() => setEditOpen(false)} />}
       {s && (
@@ -121,33 +131,3 @@ export default function SpacePage() {
   );
 }
 
-function EditSpaceDialog({ space, onClose }: { space: SpaceDetailDTO; onClose: () => void }) {
-  const ts = useTranslations('spaces');
-  const tc = useTranslations('common');
-  const [name, setName] = useState(space.name);
-  const [counterparty, setCounterparty] = useState(space.counterpartyName);
-  const [description, setDescription] = useState(space.description);
-  const [twoSided, setTwoSided] = useState(space.requireGuestApproval);
-  const save = useSpaceAction(space.id, () => api.patch<SpaceDetailDTO>(`/spaces/${space.id}`, {
-    name: name.trim(), counterpartyName: counterparty.trim(), description, requireGuestApproval: twoSided,
-  }), ts('detail.updated'));
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={ts('detail.editTitle')}>
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(undefined, { onSuccess: onClose }); }}>
-          <Field label={ts('create.name')} htmlFor="es-name"><Input id="es-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label={ts('create.externalParty')} htmlFor="es-cp"><Input id="es-cp" value={counterparty} maxLength={200} onChange={(e) => setCounterparty(e.target.value)} /></Field>
-          <Field label={ts('create.descriptionLabel')} htmlFor="es-desc"><Textarea id="es-desc" value={description} maxLength={4000} onChange={(e) => setDescription(e.target.value)} /></Field>
-          <label className="flex items-center gap-3 text-ui">
-            <Switch checked={twoSided} onCheckedChange={setTwoSided} aria-label={ts('create.requireGuestApproval')} />
-            {ts('detail.requireGuestApprovalLong')}
-          </label>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tc('save')}</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}

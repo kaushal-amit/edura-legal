@@ -5,12 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, ExternalLink, Play, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import type {
   MatterAssigneeType, MatterDetailDTO, MatterTaskDTO, MatterTaskStatus, WorkflowDTO,
 } from '@edura/shared';
 import { RunStatusBadge, isTerminal } from '@/components/agents/status';
 import { CommentThread } from '@/components/comments/CommentThread';
 import { Button, Field, Input, Select, Skeleton, Switch, Textarea } from '@/components/ui';
+import { FormField, useZodForm } from '@/components/ui/form';
 import { Drawer, errMsg } from '@/components/vault/shared';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
@@ -20,6 +22,9 @@ type TaskPatch = Partial<{
   title: string; description: string; status: MatterTaskStatus; phaseId: string | null; assigneeType: MatterAssigneeType;
   assigneeUserId: string | null; workflowId: string | null; reviewGate: boolean; reviewerId: string | null; dueDate: string | null;
 }>;
+
+// Same limits as the API (UpdateMatterTaskSchema). The two text fields save when you leave them.
+const taskTextSchema = z.object({ title: z.string().trim().min(1).max(300), description: z.string().max(8000) });
 
 const toDateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
@@ -46,10 +51,9 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
     staleTime: 5 * 60_000,
   });
 
-  const [title, setTitle] = React.useState('');
-  const [description, setDescription] = React.useState('');
+  const textForm = useZodForm(taskTextSchema, { defaultValues: { title: '', description: '' } });
   const [note, setNote] = React.useState('');
-  React.useEffect(() => { if (t) { setTitle(t.title); setDescription(t.description); } }, [t?.id, t?.title, t?.description]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => { if (t) textForm.reset({ title: t.title, description: t.description }); }, [t?.id, t?.title, t?.description]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => setNote(''), [taskId]);
 
   const refresh = (updated?: MatterTaskDTO) => {
@@ -169,15 +173,19 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
           <div className="flex flex-col gap-3">
             {t.canEdit ? (
               <>
-                <Field label={tn('titleLabel')} htmlFor="t-title">
-                  <Input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300}
-                    onBlur={() => { if (title.trim() && title.trim() !== t.title) patch.mutate({ title: title.trim() }); }} />
-                </Field>
-                <Field label={tn('descriptionLabel')} htmlFor="t-desc">
-                  <Textarea id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={8000}
-                    onBlur={() => { if (description !== t.description) patch.mutate({ description }); }} placeholder={tn('descriptionPlaceholder')} />
-                </Field>
-                <div className="grid grid-cols-2 gap-3">
+                <FormField form={textForm} name="title" label={tn('titleLabel')} required>
+                  {(f) => (
+                    <Input maxLength={300} {...f}
+                      onBlur={(e) => { void f.onBlur(e); void textForm.handleSubmit((v) => { if (v.title !== t.title) patch.mutate({ title: v.title }); })(); }} />
+                  )}
+                </FormField>
+                <FormField form={textForm} name="description" label={tn('descriptionLabel')}>
+                  {(f) => (
+                    <Textarea rows={3} maxLength={8000} placeholder={tn('descriptionPlaceholder')} {...f}
+                      onBlur={(e) => { void f.onBlur(e); void textForm.handleSubmit((v) => { if (v.description !== t.description) patch.mutate({ description: v.description }); })(); }} />
+                  )}
+                </FormField>
+                <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
                   <Field label={tn('assigneeType')} htmlFor="t-atype">
                     <Select id="t-atype" value={t.assigneeType} onChange={(e) => patch.mutate({ assigneeType: e.target.value as MatterAssigneeType, assigneeUserId: null })}>
                       <option value="user">{tn('teamMember')}</option>

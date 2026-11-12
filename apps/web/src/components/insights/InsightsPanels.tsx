@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bar, BarChart, Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Send, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -9,14 +9,14 @@ import {
   DEFAULT_ROI_SETTINGS, type InsightFeature, type InsightsAskDTO, type InsightsGroupRowDTO, type InsightsOverviewDTO,
   type InsightsUserRowDTO, type RoiSettings,
 } from '@edura/shared';
-import {
-  Badge, Button, Card, EmptyState, Field, Input, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea,
-} from '@/components/ui';
+import { Badge, Button, Card, EmptyState, Input, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { MetricCard, SectionTitle } from './metrics';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { appLocale, cn } from '@/lib/utils';
-import { axisTick, compact, dayLabel, money, SERIES_COLORS, tooltipStyle } from './chart';
+import { compact, money, SERIES_COLORS } from './chart';
+import { LazySeriesChart } from './LazySeriesChart';
 
 // ───────── KPI tiles ─────────
 
@@ -144,26 +144,31 @@ export function ModelTable({ overview }: { overview: InsightsOverviewDTO }) {
 
 // ───────── ROI ─────────
 
-const FEATURE_KEYS: InsightFeature[] = ['assist', 'grid', 'workflow', 'agent', 'contract', 'matter', 'watch'];
+const FEATURE_KEYS = ['assist', 'grid', 'workflow', 'agent', 'contract', 'matter', 'watch'] as const satisfies readonly InsightFeature[];
+// Mirrors RoiSettingsSchema; numbers come from text inputs, so they are coerced.
+const minutes = z.coerce.number().min(0).max(600);
+const roiSchema = z.object({
+  hourlyRate: z.coerce.number().min(0).max(100_000),
+  currency: z.string().trim().toUpperCase().length(3),
+  minutesPerAction: z.object({ assist: minutes, grid: minutes, workflow: minutes, agent: minutes, contract: minutes, matter: minutes, watch: minutes }),
+});
 
 export function RoiCard({ settings, overview }: { settings: RoiSettings | undefined; overview: InsightsOverviewDTO }) {
   const tn = useTranslations('insights.panels');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<RoiSettings>(DEFAULT_ROI_SETTINGS);
-  useEffect(() => { if (settings) setDraft(settings); }, [settings]);
+  const form = useZodForm(roiSchema, { defaultValues: DEFAULT_ROI_SETTINGS });
+  useEffect(() => { if (settings) form.reset(settings); }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const currency = form.watch('currency');
 
   const save = useMutation({
-    mutationFn: () => api.put<RoiSettings>('/insights/roi', draft),
+    mutationFn: (v: RoiSettings) => api.put<RoiSettings>('/insights/roi', v),
     onSuccess: () => {
       toast.success(tn('roiSaved'));
       void qc.invalidateQueries({ queryKey: ['insights'] });
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
-
-  const setMinutes = (f: InsightFeature, v: number) => setDraft((d) => ({ ...d, minutesPerAction: { ...d.minutesPerAction, [f]: v } }));
-  const valid = draft.hourlyRate >= 0 && Object.values(draft.minutesPerAction).every((n) => n >= 0 && n <= 600);
 
   return (
     <Card className="p-5">
@@ -198,25 +203,26 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
           </Table>
         </TableContainer>
 
-        <form className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
-          <Field label={tn('hourlyRate', { currency: draft.currency })} htmlFor="roi-rate">
-            <Input id="roi-rate" type="number" min={0} step={1} value={draft.hourlyRate} onChange={(e) => setDraft((d) => ({ ...d, hourlyRate: Number(e.target.value) }))} />
-          </Field>
-          <Field label={tn('currency')} htmlFor="roi-currency">
-            <Input id="roi-currency" value={draft.currency} maxLength={3} onChange={(e) => setDraft((d) => ({ ...d, currency: e.target.value.toUpperCase() }))} />
-          </Field>
+        <Form form={form} onSubmit={(v) => save.mutate(v)} className="flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-3">
+          <FormField form={form} name="hourlyRate" label={tn('hourlyRate', { currency: (currency || '').toUpperCase() })}>
+            {(f) => <Input type="number" inputMode="decimal" min={0} step={1} {...f} />}
+          </FormField>
+          <FormField form={form} name="currency" label={tn('currency')}>
+            {(f) => <Input maxLength={3} className="uppercase" autoCapitalize="characters" {...f} />}
+          </FormField>
           <div className="grid grid-cols-2 gap-2">
-            {FEATURE_KEYS.map((f) => (
-              <Field key={f} label={tn('minutesLabel', { feature: tn(`features.${f}`) })} htmlFor={`roi-${f}`}>
-                <Input id={`roi-${f}`} type="number" min={0} max={600} step={1} value={draft.minutesPerAction[f]} onChange={(e) => setMinutes(f, Number(e.target.value))} />
-              </Field>
+            {FEATURE_KEYS.map((k) => (
+              <FormField key={k} form={form} name={`minutesPerAction.${k}`} label={tn('minutesLabel', { feature: tn(`features.${k}`) })}>
+                {(f) => <Input type="number" inputMode="numeric" min={0} max={600} step={1} {...f} />}
+              </FormField>
             ))}
           </div>
+          <FormRootError form={form} />
           <div className="flex items-center justify-between gap-2">
             <span className="text-2xs text-fg-subtle">{settings ? tn('savedForWorkspace') : tn('defaultsShown')}</span>
-            <Button type="submit" size="sm" disabled={!valid} loading={save.isPending}>{tc('save')}</Button>
+            <SubmitButton form={form} size="sm" loading={save.isPending}>{tc('save')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </div>
     </Card>
   );
@@ -291,33 +297,7 @@ export function AskPanel() {
             {result.usedFallback && ` · ${tn('defaultView')}`}
           </p>
           <div className="h-56 w-full" role="img" aria-label={tn('answerChart')}>
-            <ResponsiveContainer width="100%" height="100%">
-              {isArea ? (
-                <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="askFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
-                      <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke="var(--border)" />
-                  <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} allowDecimals={isCost} />
-                  <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => fmt(Number(v))} />
-                  <Area type="monotone" dataKey="all" stroke="var(--accent)" strokeWidth={2} fill="url(#askFill)" name={tn('all')} />
-                </AreaChart>
-              ) : (
-                <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid vertical={false} stroke="var(--border)" />
-                  <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                  <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} allowDecimals={isCost} />
-                  <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => fmt(Number(v))} cursor={{ fill: 'var(--surface-2)' }} />
-                  {s.series.map((sr, i) => (
-                    <Bar key={sr.key} dataKey={sr.key} name={sr.label} stackId="a" fill={SERIES_COLORS[i % SERIES_COLORS.length]} />
-                  ))}
-                </BarChart>
-              )}
-            </ResponsiveContainer>
+            <LazySeriesChart kind={isArea ? 'area' : 'bar'} rows={data} series={s.series} fmt={fmt} allowDecimals={isCost} areaName={tn('all')} gradientId="askFill" />
           </div>
           {s.totals.length > 0 && (
             <ul className="flex flex-wrap gap-2 text-xs">

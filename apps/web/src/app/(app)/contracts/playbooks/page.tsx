@@ -28,7 +28,7 @@ export default function PlaybooksPage() {
   const isAdmin = me.data?.role === 'owner' || me.data?.role === 'admin';
 
   const create = useMutation({
-    mutationFn: () => api.post<PlaybookDetailDTO>('/playbooks', { name: 'Untitled playbook', rules: [] }),
+    mutationFn: () => api.post<PlaybookDetailDTO>('/playbooks', { name: tl('untitled'), rules: [] }),
     onSuccess: (p) => { void qc.invalidateQueries({ queryKey: ['playbooks'] }); router.push(`/contracts/playbooks/${p.id}`); },
     onError: (e) => toast.error(errText(e)),
   });

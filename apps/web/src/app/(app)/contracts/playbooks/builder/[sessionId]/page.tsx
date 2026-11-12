@@ -8,19 +8,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { FileText, FileUp, FlaskConical, MessagesSquare, Save, Send, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import {
   PLAYBOOK_SEVERITIES,
   type BuilderRule, type BuilderSessionDTO, type PlaybookDetailP7DTO, type PlaybookSeverity,
 } from '@edura/shared';
-import {
-  Badge, Breadcrumbs, Button, buttonVariants, Dialog, DialogContent, DialogFooter, EmptyState, Field, Input, OverflowActions, Select, Skeleton, Spinner, StatusDot, Switch, Textarea,
-} from '@/components/ui';
+import { Badge, Breadcrumbs, Button, buttonVariants, Dialog, DialogContent, DialogFooter, EmptyState, Input, OverflowActions, Select, Skeleton, Spinner, StatusDot, Switch, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { errText, LabelChip, SeverityTag } from '@/components/contracts/shared';
 import { MatchedBadge } from '@/components/contracts/p7/FollowUpPanel';
 import { AbsenceSwitch, FallbackList, SourceQuotes, UnacceptableList } from '@/components/contracts/p7/RuleLadderEditor';
 import { RedlineDiff } from '@/components/contracts/RedlineDiff';
 import { InterviewPanel } from '@/components/contracts/p7/InterviewPanel'; // Phase 8 - H
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 const ACCEPT = '.pdf,.docx,.doc,.txt,.md,.rtf,.html';
@@ -194,39 +195,52 @@ export default function PlaybookBuilderPage() {
           </ol>
         </section>
       </div>
-      <SaveDialog open={saveOpen} onOpenChange={setSaveOpen} session={s} onSaved={(d) => { put(d.session); toast.success(t('builder.savedToast')); router.push(`/contracts/playbooks/${d.playbook.id}`); }} />
+      {saveOpen && <SaveDialog open={saveOpen} onOpenChange={setSaveOpen} session={s} onSaved={(d) => { put(d.session); toast.success(t('builder.savedToast')); router.push(`/contracts/playbooks/${d.playbook.id}`); }} />}
     </div>
   );
 }
 
+const ruleSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  severity: z.enum(PLAYBOOK_SEVERITIES),
+  standardPosition: z.string().trim().min(1).max(4000),
+  guidance: z.string().max(4000),
+});
+
 function RuleEditor({ rule, onSave }: { rule: BuilderRule; onSave: (p: Partial<BuilderRule>) => void }) {
   const t = useTranslations('playbookP7');
-  const [d, setD] = useState(rule);
-  useEffect(() => setD(rule), [rule]);
-  const dirty = JSON.stringify(d) !== JSON.stringify(rule);
+  const form = useZodForm(ruleSchema, { defaultValues: { title: rule.title, severity: rule.severity, standardPosition: rule.standardPosition, guidance: rule.guidance } });
+  // The ladders are edited by their own list components and kept beside the form.
+  const [lists, setLists] = useState({ fallbacks: rule.fallbacks, unacceptable: rule.unacceptable, absenceAcceptable: rule.absenceAcceptable });
+  useEffect(() => {
+    form.reset({ title: rule.title, severity: rule.severity, standardPosition: rule.standardPosition, guidance: rule.guidance });
+    setLists({ fallbacks: rule.fallbacks, unacceptable: rule.unacceptable, absenceAcceptable: rule.absenceAcceptable });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rule]);
+  const listsDirty = JSON.stringify(lists) !== JSON.stringify({ fallbacks: rule.fallbacks, unacceptable: rule.unacceptable, absenceAcceptable: rule.absenceAcceptable });
   return (
-    <div className="mt-3 space-y-3 sm:ml-7">
+    <Form
+      form={form} className="mt-3 space-y-3 sm:ml-7"
+      onSubmit={(v) => onSave({ ...rule, ...v, ...lists, fallbacks: lists.fallbacks.filter((f) => f.position.trim()), unacceptable: lists.unacceptable.filter((u) => u.deviation.trim()) })}
+    >
       <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_130px]">
-        <Field label={t('rules.title')} htmlFor={`bt-${rule.key}`}><Input id={`bt-${rule.key}`} value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} /></Field>
-        <Field label={t('rules.severity')} htmlFor={`bs-${rule.key}`}>
-          <Select id={`bs-${rule.key}`} value={d.severity} onChange={(e) => setD({ ...d, severity: e.target.value as PlaybookSeverity })}>
-            {PLAYBOOK_SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </Select>
-        </Field>
+        <FormField form={form} name="title" label={t('rules.title')} required>{(f) => <Input maxLength={200} {...f} />}</FormField>
+        <FormField form={form} name="severity" label={t('rules.severity')}>
+          {(f) => <Select {...f}>{PLAYBOOK_SEVERITIES.map((s) => <option key={s} value={s}>{s}</option>)}</Select>}
+        </FormField>
       </div>
-      <Field label={t('rules.standard')} htmlFor={`bp-${rule.key}`}><Textarea id={`bp-${rule.key}`} value={d.standardPosition} onChange={(e) => setD({ ...d, standardPosition: e.target.value })} className="min-h-16" /></Field>
-      <FallbackList idPrefix={`b${rule.key}`} value={d.fallbacks} onChange={(v) => setD({ ...d, fallbacks: v })} />
-      <UnacceptableList value={d.unacceptable} onChange={(v) => setD({ ...d, unacceptable: v })} />
-      <AbsenceSwitch value={d.absenceAcceptable} onChange={(v) => setD({ ...d, absenceAcceptable: v })} />
-      <Field label={t('rules.guidance')} htmlFor={`bg-${rule.key}`}><Textarea id={`bg-${rule.key}`} value={d.guidance} onChange={(e) => setD({ ...d, guidance: e.target.value })} className="min-h-12" /></Field>
-      <SourceQuotes sources={d.sources} />
+      <FormField form={form} name="standardPosition" label={t('rules.standard')} required>{(f) => <Textarea className="min-h-16" {...f} />}</FormField>
+      <FallbackList idPrefix={`b${rule.key}`} value={lists.fallbacks} onChange={(v) => setLists((l) => ({ ...l, fallbacks: v }))} />
+      <UnacceptableList value={lists.unacceptable} onChange={(v) => setLists((l) => ({ ...l, unacceptable: v }))} />
+      <AbsenceSwitch value={lists.absenceAcceptable} onChange={(v) => setLists((l) => ({ ...l, absenceAcceptable: v }))} />
+      <FormField form={form} name="guidance" label={t('rules.guidance')}>{(f) => <Textarea className="min-h-12" {...f} />}</FormField>
+      <SourceQuotes sources={rule.sources} />
       <div className="flex justify-end">
-        <Button size="sm" disabled={!dirty || !d.title.trim() || !d.standardPosition.trim()}
-          onClick={() => onSave({ ...d, fallbacks: d.fallbacks.filter((f) => f.position.trim()), unacceptable: d.unacceptable.filter((u) => u.deviation.trim()) })}>
+        <SubmitButton form={form} size="sm" disabled={!form.formState.isDirty && !listsDirty}>
           <Save className="h-3.5 w-3.5" />{t('rules.saveRule')}
-        </Button>
+        </SubmitButton>
       </div>
-    </div>
+    </Form>
   );
 }
 
@@ -235,25 +249,25 @@ function SaveDialog({ open, onOpenChange, session, onSaved }: {
   onSaved: (d: { session: BuilderSessionDTO; playbook: PlaybookDetailP7DTO }) => void;
 }) {
   const t = useTranslations('playbookP7');
-  const [name, setName] = useState(session.name);
-  const [published, setPublished] = useState(false);
-  useEffect(() => { if (open) setName(session.name); }, [open, session.name]);
+  const form = useZodForm(z.object({ name: z.string().trim().min(1).max(200), published: z.boolean() }), { defaultValues: { name: session.name, published: false } });
+  useEffect(() => { if (open) form.reset({ name: session.name, published: false }); }, [open, session.name]); // eslint-disable-line react-hooks/exhaustive-deps
   const m = useMutation({
-    mutationFn: () => api.post<{ session: BuilderSessionDTO; playbook: PlaybookDetailP7DTO }>(`/playbook-builder/sessions/${session.id}/save`, { name, published }),
+    mutationFn: (body: { name: string; published: boolean }) => api.post<{ session: BuilderSessionDTO; playbook: PlaybookDetailP7DTO }>(`/playbook-builder/sessions/${session.id}/save`, body),
     onSuccess: (d) => { onOpenChange(false); onSaved(d); },
-    onError: (e) => toast.error(errText(e, t('builder.saveFailed'))),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('builder.saveTitle')} description={session.playbookId ? t('builder.saveAgainHint') : t('builder.saveHint', { n: session.draft.length })}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
-          <Field label={t('builder.name')} htmlFor="bsave-name"><Input id="bsave-name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <label className="flex items-center gap-2.5 text-ui text-fg-muted"><Switch checked={published} onCheckedChange={setPublished} aria-label={t('builder.publish')} />{t('builder.publish')}</label>
+        <Form form={form} onSubmit={(v) => m.mutateAsync(v).catch(() => undefined)} className="space-y-4">
+          <FormField form={form} name="name" label={t('builder.name')} required>{(f) => <Input autoFocus maxLength={200} {...f} />}</FormField>
+          <label className="flex items-center gap-2.5 text-ui text-fg-muted"><Switch checked={form.watch('published')} onCheckedChange={(v) => form.setValue('published', v, { shouldDirty: true })} aria-label={t('builder.publish')} />{t('builder.publish')}</label>
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
-            <Button type="submit" loading={m.isPending} disabled={!name.trim()}><Save className="h-4 w-4" />{t('builder.save')}</Button>
+            <SubmitButton form={form} loading={m.isPending}><Save className="h-4 w-4" />{t('builder.save')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

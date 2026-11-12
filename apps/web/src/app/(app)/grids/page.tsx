@@ -1,9 +1,9 @@
 'use client';
 // Phase 7 — B9: grids home — every review grid the user can access, with filters, search, stars and "shared with me".
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Star, Table2, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -27,7 +27,9 @@ export default function GridsHomePage() {
   const [q, setQ] = useState('');
   const [projectId, setProjectId] = useState('');
   const key = ['grids-home', filter] as const;
-  const list = useQuery({ queryKey: key, queryFn: () => api.get<GridHomeItemDTO[]>(`/grids?filter=${filter}`) });
+  // The previous filter's rows stay while the next one loads.
+  const list = useQuery({ queryKey: key, queryFn: () => api.get<GridHomeItemDTO[]>(`/grids?filter=${filter}`), placeholderData: keepPreviousData });
+  const needleQ = useDeferredValue(q);
 
   const projects = useMemo(() => {
     const m = new Map<string, string>();
@@ -35,18 +37,24 @@ export default function GridsHomePage() {
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [list.data]);
   const shown = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = needleQ.trim().toLowerCase();
     return (list.data ?? []).filter((g) => (!projectId || (projectId === STANDALONE ? !g.projectId : g.projectId === projectId))
       && (!needle || `${g.name} ${g.projectName ?? ''} ${g.ownerName}`.toLowerCase().includes(needle)));
-  }, [list.data, q, projectId]);
+  }, [list.data, needleQ, projectId]);
 
   const star = useMutation({
     mutationFn: (g: GridHomeItemDTO) => (g.starred ? api.del(`/grids/${g.id}/star`) : api.put<void>(`/grids/${g.id}/star`, {})),
-    onMutate: (g) => {
+    onMutate: async (g) => {
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<GridHomeItemDTO[]>(key);
       qc.setQueryData<GridHomeItemDTO[]>(key, (l) => l?.map((x) => (x.id === g.id ? { ...x, starred: !g.starred } : x)));
+      return { before };
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['grids-home'] }),
-    onError: (e) => toast.error(errMsg(e, t('home.starFailed'))),
+    onError: (e, _g, ctx) => {
+      if (ctx?.before) qc.setQueryData(key, ctx.before);
+      toast.error(errMsg(e, t('home.starFailed')));
+    },
   });
   const hrefOf = (g: GridHomeItemDTO) => (g.projectId ? `/vault/${g.projectId}/grids/${g.id}` : `/grids/${g.id}`);
 
@@ -87,7 +95,7 @@ export default function GridsHomePage() {
         ) : !shown.length ? (
           <EmptyState icon={<Table2 />} title={t('home.empty')} description={t(`home.emptyHint.${filter}`)} />
         ) : (
-          <TableContainer className="sm:max-h-[calc(100dvh-var(--topbar-h)-17rem)]">
+          <TableContainer className={cn('sm:max-h-[calc(100dvh-var(--topbar-h)-17rem)] transition-opacity duration-150', list.isPlaceholderData && 'opacity-60')}>
             <Table className="table-fixed">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">

@@ -1,7 +1,8 @@
 'use client';
 // Phase 8 — G (G15): the unified Library view (All / examples / workflows / agents / playbooks / templates) with
 // practice-area tags, tag editing for resources the user can edit, and the template upload shared with exports.
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { z } from 'zod';
 import Link from 'next/link';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, BookMarked, FileText, FileUp, Lightbulb, ListChecks, MessageSquareText, Tags, Workflow } from 'lucide-react';
@@ -11,7 +12,8 @@ import { PRACTICE_AREAS, type LibraryAllDTO, type LibraryEntryDTO, type LibraryK
 import { api, ApiError } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
-import { Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, Skeleton, Switch, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, Skeleton, Switch, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 
 export type LibraryTab = 'all' | LibraryKind;
 export const LIBRARY_TABS: LibraryTab[] = ['all', 'prompt', 'example', 'workflow', 'agent', 'playbook', 'template'];
@@ -149,24 +151,29 @@ function TagDialog({ entry, onClose }: { entry: LibraryEntryDTO; onClose: () => 
   );
 }
 
+// Mirrors LibraryTemplateFieldsSchema; the file is required.
+const templateSchema = z.object({
+  file: z.custom<File>((v) => typeof File !== 'undefined' && v instanceof File, { message: 'validation.required' }),
+  name: z.string().trim().max(200),
+  description: z.string().trim().max(2000),
+  areas: z.string().max(1000),
+  published: z.boolean(),
+});
+
 export function UploadTemplateDialog({ onClose }: { onClose: () => void }) {
   const t = useTranslations('libraryP8.templates');
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [areas, setAreas] = useState('');
-  const [published, setPublished] = useState(false);
-  useEffect(() => { if (file && !name) setName(file.name.replace(/\.[^.]+$/, '')); }, [file, name]);
+  const form = useZodForm(templateSchema, { defaultValues: { name: '', description: '', areas: '', published: false } });
+  const file = form.watch('file') as File | undefined;
   const upload = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (v: z.output<typeof templateSchema>) => {
       const fd = new FormData();
-      fd.append('file', file!);
-      fd.append('name', name.trim());
-      fd.append('description', description.trim());
-      fd.append('practiceAreas', JSON.stringify(parseAreas(areas)));
-      fd.append('published', String(published));
+      fd.append('file', v.file);
+      fd.append('name', v.name || v.file.name.replace(/\.[^.]+$/, ''));
+      fd.append('description', v.description);
+      fd.append('practiceAreas', JSON.stringify(parseAreas(v.areas)));
+      fd.append('published', String(v.published));
       const res = await fetch(api.url('/library/templates'), { method: 'POST', credentials: 'include', body: fd });
       const data: unknown = await res.json().catch(() => null);
       if (!res.ok) {
@@ -176,32 +183,42 @@ export function UploadTemplateDialog({ onClose }: { onClose: () => void }) {
       return data as LibraryTemplateDTO;
     },
     onSuccess: () => { toast.success(t('uploaded')); void qc.invalidateQueries({ queryKey: ['library-all'] }); onClose(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={t('title')} description={t('description')} className="w-[min(560px,calc(100vw-32px))]">
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (file) upload.mutate(); }}>
-          <input ref={input} type="file" accept=".docx,.dotx,.xlsx,.xltx,.pptx,.potx" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <button type="button" onClick={() => input.current?.click()}
-            className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-4 py-6 text-center transition-colors hover:bg-surface-2">
-            <FileUp className="h-5 w-5 text-fg-subtle" />
-            <span className="text-ui font-medium">{file ? file.name : t('choose')}</span>
-            <span className="text-xs text-fg-subtle">{t('formats')}</span>
-          </button>
-          <Field label={t('name')} htmlFor="tpl-name"><Input id="tpl-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label={t('descriptionLabel')} htmlFor="tpl-desc"><Textarea id="tpl-desc" rows={2} maxLength={2000} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
-          <Field label={t('practiceAreas')} htmlFor="tpl-areas" hint={t('practiceAreasHint')}><Input id="tpl-areas" value={areas} onChange={(e) => setAreas(e.target.value)} list="practice-areas-tpl" /></Field>
+        <Form form={form} onSubmit={(v) => upload.mutate(v)} className="flex flex-col gap-3">
+          <FormField form={form} name="file" label={t('choose')} className="[&>label]:sr-only" render={({ id, invalid, setValue }) => (
+            <>
+              <input ref={input} type="file" accept=".docx,.dotx,.xlsx,.xltx,.pptx,.potx" className="hidden" onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                setValue(f);
+                if (!form.getValues('name')) form.setValue('name', f.name.replace(/\.[^.]+$/, ''));
+              }} />
+              <button id={id} type="button" aria-invalid={invalid || undefined} onClick={() => input.current?.click()}
+                className={cn('flex flex-col items-center gap-1.5 rounded-lg border border-dashed px-4 py-6 text-center transition-colors hover:bg-surface-2', invalid ? 'border-negative' : 'border-border-strong')}>
+                <FileUp className="h-5 w-5 text-fg-subtle" />
+                <span className="text-ui font-medium">{file ? file.name : t('choose')}</span>
+                <span className="text-xs text-fg-subtle">{t('formats')}</span>
+              </button>
+            </>
+          )} />
+          <FormField form={form} name="name" label={t('name')}>{(f) => <Input {...f} maxLength={200} />}</FormField>
+          <FormField form={form} name="description" label={t('descriptionLabel')}>{(f) => <Textarea {...f} rows={2} maxLength={2000} />}</FormField>
+          <FormField form={form} name="areas" label={t('practiceAreas')} hint={t('practiceAreasHint')}>{(f) => <Input {...f} list="practice-areas-tpl" />}</FormField>
           <datalist id="practice-areas-tpl">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
           <label className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
             <span className="text-ui font-medium">{t('publish')}</span>
-            <Switch checked={published} onCheckedChange={setPublished} aria-label={t('publish')} />
+            <Switch checked={form.watch('published')} onCheckedChange={(v) => form.setValue('published', v, { shouldDirty: true })} aria-label={t('publish')} />
           </label>
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-            <Button type="submit" loading={upload.isPending} disabled={!file}>{t('upload')}</Button>
+            <SubmitButton form={form} loading={upload.isPending}>{t('upload')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

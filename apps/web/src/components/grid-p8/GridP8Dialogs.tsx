@@ -11,15 +11,9 @@ import {
 import { Button, Dialog, DialogContent } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, Field, Select, errMsg } from '@/components/vault/shared';
+import { useColumnLanguages } from './paging';
 
-export function useColumnLanguages(gridId: string, enabled = true) {
-  return useQuery({
-    queryKey: ['grid-column-languages', gridId],
-    queryFn: () => api.get<GridColumnLanguagesDTO>(`/grids/${gridId}/columns/languages`),
-    enabled,
-    staleTime: 30_000,
-  });
-}
+export { useColumnLanguages };
 
 export function ColumnLanguageDialog({ gridId, column, onOpenChange, onSaved }: {
   gridId: string; column: GridColumnDTO | null; onOpenChange: (o: boolean) => void; onSaved: () => void;

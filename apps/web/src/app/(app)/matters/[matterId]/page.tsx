@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -9,21 +10,25 @@ import {
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type {
-  MatterContractDTO, MatterDetailDTO, MatterStatus, MatterTaskDTO, MatterTaskStatus, ProjectDTO,
+  MatterContractDTO, MatterDetailDTO, MatterStatus, MatterTaskDTO, MatterTaskStatus,
 } from '@edura/shared';
-import { CommentThread } from '@/components/comments/CommentThread';
 import { MatterBoard, type BoardView } from '@/components/matters/MatterBoard';
 import { MATTER_STATUS, MatterStatusBadge } from '@/components/matters/meta';
-import { TaskDrawer } from '@/components/matters/TaskDrawer';
-import { MatterFactsTab } from '@/components/matters/MatterFactsTab'; // Phase 8 - H
+// Phase 10: only the board loads up front; other tabs, the task drawer and the dialogs load on demand.
+const TaskDrawer = dynamic(() => import('@/components/matters/TaskDrawer').then((m) => m.TaskDrawer));
+const MatterFactsTab = dynamic(() => import('@/components/matters/MatterFactsTab').then((m) => m.MatterFactsTab), { loading: () => <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div> });
+const CommentThread = dynamic(() => import('@/components/comments/CommentThread').then((m) => m.CommentThread), { loading: () => <Skeleton className="h-24 w-full" /> });
+const EditMatterDialog = dynamic(() => import('@/components/matters/MatterDialogs').then((m) => m.EditMatterDialog));
+const AddPhaseDialog = dynamic(() => import('@/components/matters/MatterDialogs').then((m) => m.AddPhaseDialog));
+const SaveTemplateDialog = dynamic(() => import('@/components/matters/MatterDialogs').then((m) => m.SaveTemplateDialog));
+const ShareButtonP8 = dynamic(() => import('@/components/sharing-p8/SharePanel').then((m) => m.ShareButtonP8));
 import {
-  Badge, Button, buttonVariants, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, PageHeader, SegmentedControl, Select, Skeleton, SkeletonRows, StatusDot,
-  Table, TableBody, TableCell, TableContainer, Tabs, TabsList, TabsTrigger, TableRow, Textarea,
+  Badge, Button, buttonVariants, EmptyState, ErrorState, PageHeader, SegmentedControl, Select, Skeleton, SkeletonRows, StatusDot,
+  Table, TableBody, TableCell, TableContainer, Tabs, TabsList, TabsTrigger, TableRow,
 } from '@/components/ui';
 import { errMsg, timeAgo } from '@/components/vault/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
-import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 type Tab = 'board' | 'contracts' | 'facts' | 'discussion'; // Phase 8 - H: facts
 
@@ -142,7 +147,7 @@ export default function MatterPage() {
           actions={m ? (
             <>
               {m.canEdit && (
-                <Select value={m.status} onChange={(e) => setStatus.mutate(e.target.value as MatterStatus)} aria-label={tn('matterStatus')} className="w-32">
+                <Select value={m.status} onChange={(e) => setStatus.mutate(e.target.value as MatterStatus)} aria-label={tn('matterStatus')} className="w-28 sm:w-32">
                   <option value="open">{tm('matterStatus.open')}</option>
                   <option value="on_hold">{tm('matterStatus.onHold')}</option>
                   <option value="closed">{tm('matterStatus.closed')}</option>
@@ -184,7 +189,7 @@ export default function MatterPage() {
 
       {tab === 'board' && (
         !m ? (
-          <div className="flex gap-3 px-4 sm:px-8 pt-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 w-[280px] rounded-lg" />)}</div>
+          <div className="flex gap-3 overflow-hidden px-4 pt-4 sm:px-8">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 w-[280px] rounded-lg" />)}</div>
         ) : m.tasks.length === 0 && !m.canEdit ? (
           <EmptyState title={tn('noTasks')} description={tn('noTasksDescription')} />
         ) : (
@@ -206,10 +211,10 @@ export default function MatterPage() {
         </div>
       )}
 
-      {m && <TaskDrawer taskId={taskId} matter={m} onClose={() => openTask(null)} />}
-      {m && <EditMatterDialog open={editOpen} onOpenChange={setEditOpen} matter={m} />}
-      {m && <AddPhaseDialog open={phaseOpen} onOpenChange={setPhaseOpen} matterId={m.id} />}
-      {m && <SaveTemplateDialog open={templateOpen} onOpenChange={setTemplateOpen} matter={m} />}
+      {m && taskId && <TaskDrawer taskId={taskId} matter={m} onClose={() => openTask(null)} />}
+      {m && editOpen && <EditMatterDialog open={editOpen} onOpenChange={setEditOpen} matter={m} />}
+      {m && phaseOpen && <AddPhaseDialog open={phaseOpen} onOpenChange={setPhaseOpen} matterId={m.id} />}
+      {m && templateOpen && <SaveTemplateDialog open={templateOpen} onOpenChange={setTemplateOpen} matter={m} />}
     </div>
   );
 }
@@ -250,103 +255,3 @@ function ContractsTab({ matterId, isGuest }: { matterId: string; isGuest: boolea
   );
 }
 
-function EditMatterDialog({ open, onOpenChange, matter }: { open: boolean; onOpenChange: (o: boolean) => void; matter: MatterDetailDTO }) {
-  const tn = useTranslations('matters.detail');
-  const tc = useTranslations('common');
-  const qc = useQueryClient();
-  const [name, setName] = useState(matter.name);
-  const [clientName, setClientName] = useState(matter.clientName);
-  const [matterNumber, setMatterNumber] = useState(matter.matterNumber ?? '');
-  const [description, setDescription] = useState(matter.description);
-  const [projectId, setProjectId] = useState(matter.projectId ?? '');
-  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: open });
-  useEffect(() => {
-    if (open) { setName(matter.name); setClientName(matter.clientName); setMatterNumber(matter.matterNumber ?? ''); setDescription(matter.description); setProjectId(matter.projectId ?? ''); }
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = useMutation({
-    mutationFn: () => api.patch<MatterDetailDTO>('/matters/' + matter.id, {
-      name: name.trim(), clientName: clientName.trim(), matterNumber: matterNumber.trim() || null, description, projectId: projectId || null,
-    }),
-    onSuccess: (d) => { qc.setQueryData(['matter', matter.id], d); qc.invalidateQueries({ queryKey: ['matters'] }); toast.success(tn('matterUpdated')); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, tn('matterUpdateError'))),
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={tn('editMatter')}>
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label={tn('name')} htmlFor="em-name"><Input id="em-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} /></Field>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label={tn('client')} htmlFor="em-client" className="col-span-2"><Input id="em-client" value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} /></Field>
-            <Field label={tn('matterNumber')} htmlFor="em-num"><Input id="em-num" value={matterNumber} onChange={(e) => setMatterNumber(e.target.value)} maxLength={80} /></Field>
-          </div>
-          <Field label={tn('description')} htmlFor="em-desc"><Textarea id="em-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} /></Field>
-          <Field label={tn('linkedProject')} htmlFor="em-project">
-            <Select id="em-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">{tn('noProject')}</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              {matter.projectId && !projects.data?.some((p) => p.id === matter.projectId) && <option value={matter.projectId}>{matter.projectName ?? tn('currentProject')}</option>}
-            </Select>
-          </Field>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tc('save')}</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function AddPhaseDialog({ open, onOpenChange, matterId }: { open: boolean; onOpenChange: (o: boolean) => void; matterId: string }) {
-  const tn = useTranslations('matters.detail');
-  const tc = useTranslations('common');
-  const qc = useQueryClient();
-  const [title, setTitle] = useState('');
-  useEffect(() => { if (open) setTitle(''); }, [open]);
-  const add = useMutation({
-    mutationFn: () => api.post(`/matters/${matterId}/phases`, { title: title.trim() }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['matter', matterId] }); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, tn('phaseAddError'))),
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={tn('addPhase')} description={tn('addPhaseDescription')}>
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add.mutate(); }}>
-          <Field label={tn('title')} htmlFor="ph-title"><Input id="ph-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus maxLength={200} placeholder={tn('phasePlaceholder')} /></Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={add.isPending} disabled={!title.trim()}>{tn('addPhase')}</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SaveTemplateDialog({ open, onOpenChange, matter }: { open: boolean; onOpenChange: (o: boolean) => void; matter: MatterDetailDTO }) {
-  const tn = useTranslations('matters.detail');
-  const tc = useTranslations('common');
-  const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  useEffect(() => { if (open) { setName(tn('templateDefaultName', { name: matter.templateName ?? matter.name })); setDescription(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = useMutation({
-    mutationFn: () => api.post(`/matters/${matter.id}/save-template`, { name: name.trim(), description: description.trim() || undefined }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['matter-templates'] }); toast.success(tn('templateSaved')); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, tn('templateSaveError'))),
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={tn('saveAsTemplate')} description={tn('saveTemplateDescription')}>
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label={tn('templateName')} htmlFor="st-name"><Input id="st-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} /></Field>
-          <Field label={tn('description')} htmlFor="st-desc"><Textarea id="st-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} /></Field>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tn('saveTemplate')}</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}

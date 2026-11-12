@@ -5,17 +5,20 @@ import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Settings2 } from 'lucide-react';
 import type { WatchFeedDTO, WatchItemDTO, WatchProfileDTO } from '@edura/shared';
-import { Button, EmptyState, PageHeader, Skeleton } from '@/components/ui';
+import { Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
 import { ItemDetail } from '@/components/watch/ItemDetail';
-import { FeedsDialog } from '@/components/watch/FeedsDialog';
 import { DEFAULT_ITEM_FILTERS, ItemsPane, type ItemFilters } from '@/components/watch/ItemsPane';
 import { ProfilesPane } from '@/components/watch/ProfilesPane';
 import { api } from '@/lib/api';
+import dynamic from 'next/dynamic';
 import { isAdminRole, useMe } from '@/lib/hooks';
+
+// Feed management (admins only) loads when opened.
+const FeedsDialog = dynamic(() => import('@/components/watch/FeedsDialog').then((m) => m.FeedsDialog), { ssr: false });
 
 export default function WatchPage() {
   return (
-    <Suspense fallback={<div className="p-8"><Skeleton className="h-8 w-48" /></div>}>
+    <Suspense fallback={<PageSkeleton variant="list" />}>
       <WatchView />
     </Suspense>
   );
@@ -60,7 +63,7 @@ function WatchView() {
       />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[200px_minmax(0,1fr)] md:grid-rows-none xl:grid-cols-[220px_minmax(0,1fr)_420px]">
-        <aside className="max-h-[32vh] min-h-0 overflow-auto border-b border-border bg-surface-raised px-3 py-4 md:max-h-none md:border-b-0 md:border-r">
+        <aside className="max-h-[32dvh] min-h-0 overflow-auto border-b border-border bg-surface-raised px-3 py-4 md:max-h-none md:border-b-0 md:border-r">
           <ProfilesPane
             profiles={profiles.data}
             feeds={feeds.data ?? []}
@@ -97,7 +100,7 @@ function WatchView() {
         )}
       </div>
 
-      {isAdmin && feeds.data && (
+      {isAdmin && feeds.data && feedsOpen && (
         <FeedsDialog open={feedsOpen} onOpenChange={setFeedsOpen} feeds={feeds.data} />
       )}
     </div>

@@ -1,9 +1,11 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { PortfolioDTO } from '@edura/shared';
 import { ErrorState, PageHeader, Skeleton } from '@/components/ui';
-import { PortfolioView } from '@/components/contracts/PortfolioView';
+// recharts only loads when the portfolio has data to draw.
+const PortfolioView = dynamic(() => import('@/components/contracts/PortfolioView').then((m) => m.PortfolioView), { loading: () => <Skeleton className="h-72 w-full rounded-lg" /> });
 import { api } from '@/lib/api';
 
 export default function ContractsPortfolioPage() {

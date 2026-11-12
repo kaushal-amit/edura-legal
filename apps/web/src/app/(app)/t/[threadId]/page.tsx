@@ -15,14 +15,24 @@ import { ActionBar, Badge, Button, EmptyState, Skeleton, buttonVariants, type Ac
 import { PromptBox } from '@/components/assist/PromptBox';
 import { ClientMatterGate } from '@/components/vault-p7/ClientMatterPicker';
 import { LIVE_DRAFT_ID, MessageList } from '@/components/assist/MessageList';
-import { ShareDialog } from '@/components/assist/ShareDialog';
-import { SourcePanel } from '@/components/doc-viewer/SourcePanel';
-import { DraftEditor } from '@/components/doc-viewer/DraftEditor';
 import { DeleteThreadDialog, RenameThreadDialog } from '@/components/shell/Sidebar';
-// Phase 7 — A9: named drafts beside the thread.
-import { DraftsPanel } from '@/components/assist-p7/DraftsPanel';
 import { useAssistFeature } from '@/lib/assist-p7';
 import { useTranslations } from 'next-intl';
+import dynamic from 'next/dynamic';
+
+// Phase 10: side panels and dialogs are opened by a click, so they load on demand (Tiptap, marked and turndown only
+// arrive with the draft editor).
+const PanelSkeleton = () => (
+  <div className="flex h-full flex-col border-l border-border bg-surface" aria-busy="true">
+    <div className="flex h-12 items-center border-b border-border px-3"><Skeleton className="h-4 w-40" /></div>
+    <div className="space-y-3 p-5">{[92, 100, 84, 96, 70].map((w, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${w}%` }} />)}</div>
+  </div>
+);
+const DraftEditor = dynamic(() => import('@/components/doc-viewer/DraftEditor').then((m) => m.DraftEditor), { ssr: false, loading: PanelSkeleton });
+const SourcePanel = dynamic(() => import('@/components/doc-viewer/SourcePanel').then((m) => m.SourcePanel), { loading: PanelSkeleton });
+// Phase 7 — A9: named drafts beside the thread.
+const DraftsPanel = dynamic(() => import('@/components/assist-p7/DraftsPanel').then((m) => m.DraftsPanel), { loading: PanelSkeleton });
+const ShareDialog = dynamic(() => import('@/components/assist/ShareDialog').then((m) => m.ShareDialog));
 
 type Panel =
   | { type: 'source'; citation: Citation | null; citations: Citation[] }
@@ -78,10 +88,10 @@ function ThreadView({ threadId }: { threadId: string }) {
       const input = takePendingPrompt(threadId);
       router.replace(`/t/${threadId}`);
       if (!input) return;
-      send(input).catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'The message could not be sent.'));
+      send(input).catch((e: unknown) => toast.error(e instanceof Error ? e.message : tr('assist.p10.sendFailed')));
     }, 0);
     return () => clearTimeout(timer);
-  }, [q, ready, threadId, router, send]);
+  }, [q, ready, threadId, router, send, tr]);
 
   // Open the editor as soon as a draft starts streaming; hand over to the persisted message when the turn settles.
   const liveHasDraft = Boolean(live && (live.outputKind === 'draft' || live.draft));
@@ -133,6 +143,7 @@ function ThreadView({ threadId }: { threadId: string }) {
   const onCite = useCallback((c: Citation, all: Citation[]) => setPanel({ type: 'source', citation: c, citations: all }), []);
   const onShowSources = useCallback((all: Citation[]) => setPanel({ type: 'source', citation: null, citations: all }), []);
   const onOpenDraft = useCallback((id: string) => setPanel({ type: 'draft', id }), []);
+  const onStop = useCallback(() => stopThreadMessage(threadId), [threadId]);
 
   if (thread.isLoading) return <ThreadSkeleton />;
   if (thread.isError || !thread.data) {
@@ -164,10 +175,10 @@ function ThreadView({ threadId }: { threadId: string }) {
   const draftPanel = (() => {
     if (panel?.type !== 'draft') return null;
     if (panel.id === LIVE_DRAFT_ID) {
-      return live ? { messageId: undefined, title: live.draftTitle ?? 'Draft', markdown: live.draft, streaming: true } : null;
+      return live ? { messageId: undefined, title: live.draftTitle ?? tr('assist.draft'), markdown: live.draft, streaming: true } : null;
     }
     const m = messages.find((x) => x.id === panel.id);
-    return m && m.draft !== null ? { messageId: m.id, title: m.draftTitle ?? 'Draft', markdown: m.draft, streaming: false } : null;
+    return m && m.draft !== null ? { messageId: m.id, title: m.draftTitle ?? tr('assist.draft'), markdown: m.draft, streaming: false } : null;
   })();
   const panelOpen = panel?.type === 'source' || panel?.type === 'drafts' || Boolean(draftPanel);
   const hasAnswer = messages.some((m) => m.role === 'assistant');
@@ -250,7 +261,7 @@ function ThreadView({ threadId }: { threadId: string }) {
                   threadId={threadId}
                   onSubmit={send}
                   busy={Boolean(live)}
-                  onStop={() => stopThreadMessage(threadId)}
+                  onStop={onStop}
                   defaultContext={lastUserContext}
                   knownFiles={t.files}
                   placeholder={empty ? undefined : tr('assist.thread.followUp')}
@@ -268,9 +279,14 @@ function ThreadView({ threadId }: { threadId: string }) {
       </div>
 
       {panelOpen && (
+        // Below lg the panel is a sheet over the thread (full width on phones); from lg it sits beside it.
+        <button type="button" aria-label={tr('ui.close')} tabIndex={-1} onClick={() => setPanel(null)}
+          className="anim-fade-in fixed inset-0 z-30 hidden cursor-default bg-[var(--overlay)] sm:block lg:hidden" />
+      )}
+      {panelOpen && (
         <div className={cn(
-          'anim-fade-in fixed inset-0 z-30 bg-surface lg:static lg:z-auto lg:shrink-0',
-          draftPanel ? 'lg:w-[min(52%,760px)]' : 'lg:w-[min(42%,560px)]',
+          'anim-sheet-right fixed inset-y-0 right-0 z-30 w-full bg-surface sm:shadow-pop lg:static lg:z-auto lg:shrink-0 lg:shadow-none lg:animate-none',
+          draftPanel ? 'sm:w-[min(720px,92vw)] lg:w-[min(52%,760px)]' : 'sm:w-[min(560px,92vw)] lg:w-[min(42%,560px)]',
         )}>
           {draftPanel ? (
             <DraftEditor threadId={threadId} {...draftPanel} onClose={() => setPanel(null)} />
@@ -282,7 +298,7 @@ function ThreadView({ threadId }: { threadId: string }) {
         </div>
       )}
 
-      <ShareDialog threadId={threadId} title={t.title} open={dialog === 'share'} onOpenChange={(o) => setDialog(o ? 'share' : null)} />
+      {dialog === 'share' && <ShareDialog threadId={threadId} title={t.title} open onOpenChange={(o) => setDialog(o ? 'share' : null)} />}
       {dialog === 'rename' && <RenameThreadDialog thread={t} onClose={() => setDialog(null)} />}
       {dialog === 'delete' && <DeleteThreadDialog thread={t} active onClose={() => setDialog(null)} />}
     </div>

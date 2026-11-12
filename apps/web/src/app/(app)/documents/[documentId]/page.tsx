@@ -2,17 +2,25 @@
 // Phase 6 — Collaborative editor: one document (agent E).
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, Briefcase, Download, FolderOpen, Link2, MoreHorizontal, Share2, Trash2 } from 'lucide-react';
 import type { DocumentDetailDTO } from '@edura/shared';
-import { Button, EmptyState, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner } from '@/components/ui';
-import { CollaborativeEditor } from '@/components/editor/CollaborativeEditor';
-import { LinkDocumentDialog, ShareDocumentDialog } from '@/components/editor/DocumentDialogs';
-import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
+import { Button, EmptyState, ErrorState, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, PageSkeleton } from '@/components/ui';
+import { EditorSkeleton } from '@/components/editor/EditorSkeleton';
+import { api, ApiError } from '@/lib/api';
+import { errorMessage, useMe } from '@/lib/hooks';
+
+// Tiptap, Yjs and Hocuspocus are browser-only and heavy: load them after the page frame, behind an editor-shaped skeleton.
+const CollaborativeEditor = dynamic(() => import('@/components/editor/CollaborativeEditor').then((m) => m.CollaborativeEditor), {
+  ssr: false, loading: () => <EditorSkeleton />,
+});
+// Dialogs load (and mount) only when opened.
+const ShareDocumentDialog = dynamic(() => import('@/components/editor/DocumentDialogs').then((m) => m.ShareDocumentDialog), { ssr: false });
+const LinkDocumentDialog = dynamic(() => import('@/components/editor/DocumentDialogs').then((m) => m.LinkDocumentDialog), { ssr: false });
 
 const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -42,9 +50,12 @@ export default function DocumentPage() {
     onError: (e) => toast.error(err(e, t('deleteError'))),
   });
 
-  if (doc.isLoading) return <div className="flex flex-1 items-center justify-center"><Spinner /></div>;
+  if (doc.isLoading) return <PageSkeleton variant="editor" />;
+  if (doc.isError && !(doc.error instanceof ApiError && (doc.error.status === 404 || doc.error.status === 403))) {
+    return <div className="p-4 sm:p-8"><ErrorState description={errorMessage(doc.error)} onRetry={() => void doc.refetch()} /></div>;
+  }
   if (doc.isError || !doc.data) {
-    return <div className="p-8"><EmptyState title={t('notFound')} description={t('notFoundDescription')} action={<Button variant="secondary" onClick={() => router.push('/documents')}>{t('backToDocuments')}</Button>} /></div>;
+    return <div className="p-4 sm:p-8"><EmptyState title={t('notFound')} description={t('notFoundDescription')} action={<Button variant="secondary" onClick={() => router.push('/documents')}>{t('backToDocuments')}</Button>} /></div>;
   }
   const d = doc.data;
   const commitTitle = () => { const t = title.trim(); if (t && t !== d.title) rename.mutate(t); else setTitle(d.title); };
@@ -84,8 +95,8 @@ export default function DocumentPage() {
         )}
       </header>
       <CollaborativeEditor doc={d} meId={me.data?.user.id ?? null} />
-      {canManage && <ShareDocumentDialog doc={d} open={shareOpen} onOpenChange={setShareOpen} />}
-      {canManage && <LinkDocumentDialog doc={d} open={linkOpen} onOpenChange={setLinkOpen} />}
+      {canManage && shareOpen && <ShareDocumentDialog doc={d} open={shareOpen} onOpenChange={setShareOpen} />}
+      {canManage && linkOpen && <LinkDocumentDialog doc={d} open={linkOpen} onOpenChange={setLinkOpen} />}
     </div>
   );
 }

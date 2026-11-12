@@ -6,17 +6,22 @@ import { useTranslations } from 'next-intl';
 import { passwordProblem } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Field, Input, Notice } from '@/components/ui';
+import { z } from 'zod';
+import { Input, Notice } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { NewPasswordField } from '@/components/security-p8/MfaParts';
+
+const schema = z.object({ password: z.string().min(1), confirm: z.string().min(1) })
+  .superRefine((v, ctx) => {
+    if (v.password && passwordProblem(v.password)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'validation.passwordPolicy' });
+    if (v.confirm && v.confirm !== v.password) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['confirm'], message: 'validation.passwordsMatch' });
+  });
 
 export default function ResetPasswordPage() {
   const t = useTranslations('securityP8.reset');
   const [token, setToken] = useState<string | null | undefined>(undefined);
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [done, setDone] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const form = useZodForm(schema, { defaultValues: { password: '', confirm: '' } });
 
   useEffect(() => {
     setToken(new URLSearchParams(window.location.search).get('token'));
@@ -24,21 +29,12 @@ export default function ResetPasswordPage() {
     window.history.replaceState(null, '', '/reset-password');
   }, []);
 
-  const mismatch = confirm.length > 0 && confirm !== password;
-  const valid = !!token && !!password && !passwordProblem(password) && confirm === password;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!valid) return;
-    setError(null);
-    setLoading(true);
+  async function submit(v: z.output<typeof schema>) {
     try {
-      await api.post('/auth/password/reset', { token, password });
+      await api.post('/auth/password/reset', { token, password: v.password });
       setDone(true);
     } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setLoading(false);
+      form.setError('root', { message: errorMessage(err) });
     }
   }
 
@@ -53,7 +49,7 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+    <Form form={form} onSubmit={submit} className="flex flex-col gap-4">
       <div className="mb-2">
         <h1 className="font-display text-3xl">{t('title')}</h1>
         <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t('body')}</p>
@@ -62,15 +58,21 @@ export default function ResetPasswordPage() {
         <Notice tone="critical">{t('missingToken')}</Notice>
       ) : (
         <>
-          <NewPasswordField id="password" label={t('password')} value={password} onChange={setPassword} />
-          <Field label={t('confirm')} htmlFor="confirm" hint={mismatch ? <span className="text-negative">{t('mismatch')}</span> : undefined}>
-            <Input id="confirm" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} />
-          </Field>
-          {error && <Notice tone="critical">{error}</Notice>}
-          <Button type="submit" size="lg" loading={loading} disabled={!valid} className="justify-center">{t('submit')}</Button>
+          <NewPasswordField
+            id="password" label={t('password')} value={form.watch('password')}
+            onChange={(v) => form.setValue('password', v, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+          />
+          {form.formState.errors.password && !form.watch('password') && (
+            <p role="alert" className="-mt-2 text-xs text-negative">{form.formState.errors.password.message}</p>
+          )}
+          <FormField form={form} name="confirm" label={t('confirm')} required>
+            {(f) => <Input type="password" autoComplete="new-password" {...f} />}
+          </FormField>
+          <FormRootError form={form} />
+          <SubmitButton form={form} size="lg" className="justify-center">{t('submit')}</SubmitButton>
         </>
       )}
-      <Link href="/forgot-password" className="self-center text-[13px] font-medium text-accent underline-offset-2 hover:underline">{t('newLink')}</Link>
-    </form>
+      <Link href="/forgot-password" className="self-center text-ui font-medium text-accent underline-offset-2 hover:underline">{t('newLink')}</Link>
+    </Form>
   );
 }

@@ -1,12 +1,13 @@
 'use client';
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useDeferredValue, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { CalendarClock, Search } from 'lucide-react';
 import { OBLIGATION_STATUSES, type Citation, type ObligationDTO, type ObligationStatus } from '@edura/shared';
 import { EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows } from '@/components/ui';
-import { SourceOverlay } from '@/components/grid/SourceOverlay';
-import { ObligationsTable } from '@/components/contracts/ObligationsTable';
+const SourceOverlay = dynamic(() => import('@/components/grid/SourceOverlay').then((m) => m.SourceOverlay));
+const ObligationsTable = dynamic(() => import('@/components/contracts/ObligationsTable').then((m) => m.ObligationsTable), { loading: () => <SkeletonRows rows={6} /> });
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 
@@ -21,11 +22,12 @@ export default function ObligationsRegisterPage() {
   if (status) params.set('status', status);
   if (dueBefore) params.set('due_before', dueBefore);
   const key = useMemo(() => ['obligations', status, dueBefore] as const, [status, dueBefore]);
-  const list = useQuery({ queryKey: key, queryFn: () => api.get<ObligationDTO[]>(`/obligations${params.size ? `?${params}` : ''}`) });
+  const list = useQuery({ queryKey: key, queryFn: () => api.get<ObligationDTO[]>(`/obligations${params.size ? `?${params}` : ''}`), placeholderData: keepPreviousData });
+  const dq = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     return (list.data ?? []).filter((o) => !needle || `${o.contractTitle} ${o.party} ${o.description} ${o.category}`.toLowerCase().includes(needle));
-  }, [list.data, q]);
+  }, [list.data, dq]);
   const canEdit = !!me.data && me.data.role !== 'viewer';
 
   return (
@@ -37,13 +39,13 @@ export default function ObligationsRegisterPage() {
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="pl-8" aria-label={t('search')} />
           </div>
-          <Select value={status} onChange={(e) => setStatus(e.target.value as ObligationStatus | '')} className="w-36" aria-label={t('status')}>
+          <Select value={status} onChange={(e) => setStatus(e.target.value as ObligationStatus | '')} className="w-full sm:w-36" aria-label={t('status')}>
             <option value="">{t('allStatuses')}</option>
             {OBLIGATION_STATUSES.map((s) => <option key={s} value={s}>{t(`statuses.${s}`)}</option>)}
           </Select>
-          <label className="flex items-center gap-2 text-ui text-fg-muted">
+          <label className="flex w-full items-center gap-2 text-ui text-fg-muted sm:w-auto">
             <span className="whitespace-nowrap">{t('dueBefore')}</span>
-            <Input type="date" value={dueBefore} onChange={(e) => setDueBefore(e.target.value)} className="w-40" aria-label={t('dueBefore')} />
+            <Input type="date" value={dueBefore} onChange={(e) => setDueBefore(e.target.value)} className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label={t('dueBefore')} />
           </label>
         </div>
         {list.isLoading ? <SkeletonRows rows={6} />
@@ -52,7 +54,7 @@ export default function ObligationsRegisterPage() {
               <EmptyState icon={<CalendarClock />} title={t('emptyTitle')} description={t('emptyDescription')} />
             ) : <ObligationsTable rows={rows} showContract canEdit={canEdit} queryKey={key} onCite={(c, all) => setCite({ citation: c, all })} />}
       </div>
-      <SourceOverlay cite={cite} onClose={() => setCite(null)} />
+      {cite && <SourceOverlay cite={cite} onClose={() => setCite(null)} />}
     </div>
   );
 }

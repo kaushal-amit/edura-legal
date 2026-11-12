@@ -6,13 +6,14 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ArrowLeft, Plus, RefreshCw, RotateCcw, Send, Trash2, Webhook } from 'lucide-react';
 import {
-  DOMAIN_EVENT_TYPES,
+  CreateWebhookEndpointSchema, DOMAIN_EVENT_TYPES,
   type CreateWebhookEndpointInput, type WebhookDeliveryDTO, type WebhookDeliveryPageDTO, type WebhookEndpointDTO,
   type WebhookSecretDTO, type WebhookTestResultDTO,
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { CodeBlock, SecretOnceDialog, fmtDateTime, fmtRelative } from '@/components/developer/shared';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { SettingsSection, StatusDot, DialogFooter } from '@/components/ui';
@@ -49,7 +50,7 @@ function EventPicker({ value, onChange }: { value: string[]; onChange: (v: strin
   const all = value.includes('*');
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1 text-xs font-medium text-fg-muted">{tw('events')}</legend>
+      <legend className="sr-only">{tw('events')}</legend>
       <label className="flex cursor-pointer items-center gap-2 text-ui">
         <Checkbox checked={all} onCheckedChange={(v) => onChange(v === true ? ['*'] : [])} aria-label={tw('allEvents')} />{tw('allEventsNew')}
       </label>
@@ -71,21 +72,25 @@ function EventPicker({ value, onChange }: { value: string[]; onChange: (v: strin
 function NewEndpointForm({ onCreated }: { onCreated: (r: WebhookSecretDTO) => void }) {
   const tw = useTranslations('settingsL.webhooks');
   const qc = useQueryClient();
-  const [f, setF] = useState<CreateWebhookEndpointInput>({ url: '', description: '', events: ['*'], enabled: true });
+  const form = useZodForm(CreateWebhookEndpointSchema, { defaultValues: { url: '', description: '', events: ['*'] as CreateWebhookEndpointInput['events'], enabled: true } });
   const create = useMutation({
-    mutationFn: () => api.post<WebhookSecretDTO>('/webhooks', f),
+    mutationFn: (v: CreateWebhookEndpointInput) => api.post<WebhookSecretDTO>('/webhooks', v),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: KEY }); onCreated(r); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-      <Field label={tw('endpointUrl')} htmlFor="wh-url" hint={tw('endpointUrlHint')}>
-        <Input id="wh-url" type="url" autoFocus placeholder="https://hooks.firm.example/edura" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} />
-      </Field>
-      <Field label={tw('descriptionLabel')} htmlFor="wh-desc"><Input id="wh-desc" maxLength={500} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder={tw('descriptionPlaceholder')} /></Field>
-      <EventPicker value={f.events} onChange={(events) => setF({ ...f, events: events as CreateWebhookEndpointInput['events'] })} />
-      <div className="flex justify-end"><Button type="submit" loading={create.isPending} disabled={!f.url.trim() || !f.events.length}>{tw('addEndpoint')}</Button></div>
-    </form>
+    <Form form={form} onSubmit={(v) => create.mutateAsync(v).catch(() => undefined)} className="flex flex-col gap-4">
+      <FormField form={form} name="url" label={tw('endpointUrl')} hint={tw('endpointUrlHint')} required>
+        {(f) => <Input type="url" inputMode="url" autoFocus placeholder="https://hooks.firm.example/edura" {...f} />}
+      </FormField>
+      <FormField form={form} name="description" label={tw('descriptionLabel')}>
+        {(f) => <Input maxLength={500} placeholder={tw('descriptionPlaceholder')} {...f} />}
+      </FormField>
+      <FormField form={form} name="events" label={tw('events')}
+        render={({ value, setValue }) => <EventPicker value={value ?? []} onChange={(events) => setValue(events as CreateWebhookEndpointInput['events'])} />} />
+      <FormRootError form={form} />
+      <div className="flex justify-end"><SubmitButton form={form}>{tw('addEndpoint')}</SubmitButton></div>
+    </Form>
   );
 }
 

@@ -4,42 +4,58 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { WatchFeedDTO, WatchFeedKind } from '@edura/shared';
-import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Switch } from '@/components/ui';
+import { WATCH_FEED_KINDS, type WatchFeedDTO, type WatchFeedKind } from '@edura/shared';
+import { z } from 'zod';
+import { Badge, Button, Dialog, DialogContent, Input, Select, Switch } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg, timeAgo } from './shared';
 import { CatalogueDialog } from './CatalogueDialog'; // Phase 8 - H
 
 const KIND_LABEL: Record<WatchFeedKind, string> = { rss: 'RSS', atom: 'Atom', federal_register: 'Federal Register JSON', json: 'JSON Feed' };
+const FEEDS_KEY = ['watch', 'feeds'];
+
+// Mirrors CreateWatchFeedSchema (https only).
+const feedSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  url: z.string().trim().min(1).max(2000).url().refine((u) => /^https:\/\/\S+$/i.test(u), { message: 'validation.url' }),
+  kind: z.enum(WATCH_FEED_KINDS),
+  jurisdiction: z.string().trim().max(60),
+});
+const feedDefaults: z.input<typeof feedSchema> = { name: '', url: '', kind: 'rss', jurisdiction: '' };
 
 /** Admin-only feed management: built-in feeds are read-only; workspace feeds can be added, paused, refreshed and removed. */
 export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOpenChange: (o: boolean) => void; feeds: WatchFeedDTO[] }) {
   const t = useTranslations('watchL.feeds');
   const tsh = useTranslations('watchL.shared');
   const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [url, setUrl] = useState('');
-  const [kind, setKind] = useState<WatchFeedKind>('rss');
-  const [jurisdiction, setJurisdiction] = useState('');
+  const form = useZodForm(feedSchema, { defaultValues: feedDefaults });
   const [catalogueOpen, setCatalogueOpen] = useState(false); // Phase 8 - H
 
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['watch'] });
 
   const add = useMutation({
-    mutationFn: () => api.post<WatchFeedDTO>('/watch/feeds', { name: name.trim(), url: url.trim(), kind, jurisdiction: jurisdiction.trim() }),
+    mutationFn: (body: z.output<typeof feedSchema>) => api.post<WatchFeedDTO>('/watch/feeds', body),
     onSuccess: () => {
       invalidate();
-      setName(''); setUrl(''); setJurisdiction(''); setKind('rss');
+      form.reset(feedDefaults);
       toast.success(t('added'));
     },
-    onError: (e) => toast.error(errMsg(e, t('addFailed'))),
+    onError: (e) => form.setError('root', { message: errMsg(e, t('addFailed')) }),
   });
 
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.patch<WatchFeedDTO>(`/watch/feeds/${id}`, { enabled }),
-    onSuccess: invalidate,
-    onError: (e) => toast.error(errMsg(e, t('updateFailed'))),
+    // Optimistic: flip the switch at once, roll back if the server refuses.
+    onMutate: async ({ id, enabled }) => {
+      await qc.cancelQueries({ queryKey: FEEDS_KEY });
+      const prev = qc.getQueryData<WatchFeedDTO[]>(FEEDS_KEY);
+      qc.setQueryData<WatchFeedDTO[]>(FEEDS_KEY, (cur) => cur?.map((f) => (f.id === id ? { ...f, enabled } : f)));
+      return { prev };
+    },
+    onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(FEEDS_KEY, ctx.prev); toast.error(errMsg(e, t('updateFailed'))); },
+    onSettled: invalidate,
   });
 
   const refresh = useMutation({
@@ -54,9 +70,6 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
     onError: (e) => toast.error(errMsg(e, t('removeFailed'))),
   });
 
-  const validUrl = /^https:\/\/\S+$/i.test(url.trim());
-  const canAdd = name.trim().length > 0 && validUrl;
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('title')} description={t('description')} className="max-w-[640px]">
@@ -65,7 +78,7 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
           <p className="text-ui text-fg-muted">{t('catalogueHint')}</p>
           <Button size="sm" variant="secondary" onClick={() => setCatalogueOpen(true)}>{t('browseCatalogue')}</Button>
         </div>
-        <CatalogueDialog open={catalogueOpen} onOpenChange={setCatalogueOpen} />
+        {catalogueOpen && <CatalogueDialog open={catalogueOpen} onOpenChange={setCatalogueOpen} />}
         <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border">
           {feeds.map((f) => (
             <li key={f.id} className="flex items-start gap-3 px-3 py-2.5">
@@ -106,31 +119,31 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
           ))}
         </ul>
 
-        <form
-          className="mt-5 flex flex-col gap-3 border-t border-border pt-4"
-          onSubmit={(e) => { e.preventDefault(); if (canAdd && !add.isPending) add.mutate(); }}
-        >
+        <Form form={form} onSubmit={(v) => add.mutate(v)} className="mt-5 flex flex-col gap-3 border-t border-border pt-4">
           <h3 className="text-ui font-medium">{t('addFeed')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('name')} htmlFor="watch-feed-name">
-              <Input id="watch-feed-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} maxLength={120} />
-            </Field>
-            <Field label={t('jurisdiction')} htmlFor="watch-feed-jur">
-              <Input id="watch-feed-jur" value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} placeholder={t('jurisdictionPlaceholder')} maxLength={60} />
-            </Field>
+            <FormField form={form} name="name" label={t('name')} required>
+              {(f) => <Input {...f} placeholder={t('namePlaceholder')} maxLength={120} />}
+            </FormField>
+            <FormField form={form} name="jurisdiction" label={t('jurisdiction')}>
+              {(f) => <Input {...f} placeholder={t('jurisdictionPlaceholder')} maxLength={60} />}
+            </FormField>
           </div>
-          <Field label={t('feedUrl')} htmlFor="watch-feed-url" hint={url && !validUrl ? t('useHttps') : t('mustBeHttps')}>
-            <Input id="watch-feed-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.gov/news.rss" />
-          </Field>
-          <Field label={t('format')} htmlFor="watch-feed-kind">
-            <Select id="watch-feed-kind" value={kind} onChange={(e) => setKind(e.target.value as WatchFeedKind)}>
-              {(Object.keys(KIND_LABEL) as WatchFeedKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
-            </Select>
-          </Field>
+          <FormField form={form} name="url" label={t('feedUrl')} hint={t('mustBeHttps')} required>
+            {(f) => <Input {...f} type="url" inputMode="url" autoComplete="off" placeholder="https://example.gov/news.rss" />}
+          </FormField>
+          <FormField form={form} name="kind" label={t('format')}>
+            {(f) => (
+              <Select {...f}>
+                {WATCH_FEED_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormRootError form={form} />
           <div className="flex justify-end">
-            <Button type="submit" variant="secondary" disabled={!canAdd} loading={add.isPending}>{t('addFeedButton')}</Button>
+            <SubmitButton form={form} variant="secondary" loading={add.isPending}>{t('addFeedButton')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

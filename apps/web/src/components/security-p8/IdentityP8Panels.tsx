@@ -1,15 +1,17 @@
 'use client';
 // Phase 8 — S: admin panels shown in Settings → Identity: the workspace MFA requirement (with each member's status and a
 // reset for lost devices) and OpenID Connect sign-in alongside SAML.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect } from 'react';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Copy, FlaskConical, ShieldCheck } from 'lucide-react';
-import type { AuthPolicyDTO, OidcConfigDTO, UpsertOidcConfigInput } from '@edura/shared';
+import type { AuthPolicyDTO, OidcConfigDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
-import { Badge, Button, Card, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Button, Card, ErrorState, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { copyText } from './MfaParts';
 import { StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { SettingsSection } from '@/components/ui';
@@ -34,8 +36,14 @@ export function MfaPolicyPanel() {
   const policy = useQuery({ queryKey: ['security', 'auth-policy'], queryFn: () => api.get<AuthPolicyDTO>('/security/auth-policy') });
   const save = useMutation({
     mutationFn: (requireMfa: boolean) => api.put<AuthPolicyDTO>('/security/auth-policy', { requireMfa }),
+    onMutate: async (requireMfa) => {
+      await qc.cancelQueries({ queryKey: ['security', 'auth-policy'] });
+      const prev = qc.getQueryData<AuthPolicyDTO>(['security', 'auth-policy']);
+      if (prev) qc.setQueryData<AuthPolicyDTO>(['security', 'auth-policy'], { ...prev, requireMfa });
+      return { prev };
+    },
     onSuccess: (r) => { qc.setQueryData(['security', 'auth-policy'], r); toast.success(t('saved')); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(['security', 'auth-policy'], ctx.prev); toast.error(errorMessage(e)); },
   });
   const reset = useMutation({
     mutationFn: (userId: string) => api.del(`/security/auth-policy/mfa/${userId}`),
@@ -80,76 +88,97 @@ export function MfaPolicyPanel() {
   );
 }
 
-type OidcForm = Omit<UpsertOidcConfigInput, 'emailDomains' | 'clientSecret'> & { emailDomains: string; clientSecret: string };
-const formOf = (c: OidcConfigDTO): OidcForm => ({
+const oidcSchema = z.object({
+  enabled: z.boolean(),
+  enforced: z.boolean(),
+  issuer: z.string().trim().max(1024).refine((v) => !v || /^https?:\/\/\S+$/i.test(v), { message: 'validation.url' }),
+  discoveryUrl: z.string().trim().max(2048).refine((v) => !v || /^https?:\/\/\S+$/i.test(v), { message: 'validation.url' }),
+  clientId: z.string().trim().max(512),
+  clientSecret: z.string(),
+  scopes: z.string().trim().max(500),
+  emailDomains: z.string(),
+  jitProvisioning: z.boolean(),
+  defaultRole: z.enum(['member', 'viewer', 'admin']),
+});
+type OidcValues = z.input<typeof oidcSchema>;
+const valuesOf = (c: OidcConfigDTO): OidcValues => ({
   enabled: c.enabled, enforced: c.enforced, issuer: c.issuer, discoveryUrl: c.discoveryUrl, clientId: c.clientId, clientSecret: '',
-  scopes: c.scopes, emailDomains: c.emailDomains.join(', '), jitProvisioning: c.jitProvisioning, defaultRole: c.defaultRole,
+  scopes: c.scopes, emailDomains: c.emailDomains.join(', '), jitProvisioning: c.jitProvisioning, defaultRole: c.defaultRole as OidcValues['defaultRole'],
 });
 const parseDomains = (s: string) => s.split(/[\s,;]+/).map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
 
 export function OidcPanel() {
   const t = useTranslations('securityP8.oidc');
-  const qc = useQueryClient();
   const config = useQuery({ queryKey: ['identity', 'oidc'], queryFn: () => api.get<OidcConfigDTO>('/sso/oidc/config') });
-  const [form, setForm] = useState<OidcForm | null>(null);
-  useEffect(() => { if (config.data) setForm(formOf(config.data)); }, [config.data]);
-  const dirty = useMemo(() => !!form && !!config.data && JSON.stringify(form) !== JSON.stringify(formOf(config.data)), [form, config.data]);
-  const set = <K extends keyof OidcForm>(k: K, v: OidcForm[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
-  const save = useMutation({
-    mutationFn: (f: OidcForm) => api.put<OidcConfigDTO>('/sso/oidc/config', {
-      ...f, emailDomains: parseDomains(f.emailDomains), clientSecret: f.clientSecret ? f.clientSecret : undefined,
-    }),
-    onSuccess: (r) => { qc.setQueryData(['identity', 'oidc'], r); toast.success(t('saved')); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
   const c = config.data;
   return (
     <SettingsSection title={t('title')} description={t('description')} actions={c?.enabled ? <StatusDot tone="positive" label={t('on')} /> : undefined}>
-      {!form || !c ? <Skeleton className="h-64 w-full" /> : (
-        <Card className="space-y-5 p-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('issuer')} htmlFor="oidc-issuer" hint={t('issuerHint')}>
-              <Input id="oidc-issuer" value={form.issuer} placeholder="https://login.example.com" onChange={(e) => set('issuer', e.target.value)} />
-            </Field>
-            <Field label={t('discoveryUrl')} htmlFor="oidc-discovery" hint={t('discoveryHint')}>
-              <Input id="oidc-discovery" value={form.discoveryUrl} onChange={(e) => set('discoveryUrl', e.target.value)} />
-            </Field>
-            <Field label={t('clientId')} htmlFor="oidc-client">
-              <Input id="oidc-client" value={form.clientId} onChange={(e) => set('clientId', e.target.value)} />
-            </Field>
-            <Field label={t('clientSecret')} htmlFor="oidc-secret" hint={c.hasClientSecret ? t('secretStored') : t('secretHint')}>
-              <Input id="oidc-secret" type="password" autoComplete="off" value={form.clientSecret} onChange={(e) => set('clientSecret', e.target.value)} />
-            </Field>
-            <Field label={t('domains')} htmlFor="oidc-domains" hint={t('domainsHint')}>
-              <Input id="oidc-domains" value={form.emailDomains} placeholder="example.com" onChange={(e) => set('emailDomains', e.target.value)} />
-            </Field>
-            <Field label={t('scopes')} htmlFor="oidc-scopes">
-              <Input id="oidc-scopes" value={form.scopes} onChange={(e) => set('scopes', e.target.value)} />
-            </Field>
-            <Field label={t('defaultRole')} htmlFor="oidc-role">
-              <Select id="oidc-role" value={form.defaultRole} onChange={(e) => set('defaultRole', e.target.value as OidcForm['defaultRole'])}>
-                <option value="member">Member</option><option value="viewer">Viewer</option><option value="admin">Admin</option>
-              </Select>
-            </Field>
-          </div>
-          <div className="rounded-md border border-border bg-surface-2 p-3 text-ui">
-            <div className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('redirectUri')}</div>
-            <div className="mt-1 flex items-center gap-2">
-              <code className="break-all font-mono text-xs">{c.redirectUri}</code>
-              <Button type="button" variant="ghost" size="icon" aria-label={t('copy')} onClick={() => void copyText(c.redirectUri, t('copied'))}><Copy className="h-4 w-4" /></Button>
-            </div>
-          </div>
-          <div className="space-y-4">
-            <Toggle id="oidc-enabled" title={t('enabled')} description={t('enabledHint')} checked={form.enabled} onChange={(v) => set('enabled', v)} />
-            <Toggle id="oidc-enforced" title={t('enforced')} description={t('enforcedHint')} checked={form.enforced} onChange={(v) => set('enforced', v)} />
-            <Toggle id="oidc-jit" title={t('jit')} description={t('jitHint')} checked={form.jitProvisioning} onChange={(v) => set('jitProvisioning', v)} />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button loading={save.isPending} disabled={!dirty} onClick={() => save.mutate(form)}>{t('save')}</Button>
-            <Button variant="secondary" disabled={!c.clientId} onClick={() => window.open(c.testUrl, '_blank', 'noopener')}><FlaskConical className="h-4 w-4" /> {t('test')}</Button>
-          </div>
-        </Card>
-      )}
+      {config.isError ? <ErrorState compact title={t('title')} description={errorMessage(config.error)} onRetry={() => config.refetch()} />
+        : !c ? <Skeleton className="h-64 w-full" /> : <OidcForm c={c} />}
     </SettingsSection>
+  );
+}
+
+function OidcForm({ c }: { c: OidcConfigDTO }) {
+  const t = useTranslations('securityP8.oidc');
+  const tm = useTranslations('securityP8.mfa');
+  const tr = useTranslations('settingsL.identity');
+  const qc = useQueryClient();
+  const form = useZodForm(oidcSchema, { defaultValues: valuesOf(c) });
+  useEffect(() => { if (!form.formState.isDirty) form.reset(valuesOf(c)); }, [c]); // eslint-disable-line react-hooks/exhaustive-deps
+  const v = form.watch();
+  const set = <K extends keyof OidcValues>(k: K, val: OidcValues[K]) => form.setValue(k, val as never, { shouldDirty: true });
+  const save = useMutation({
+    mutationFn: (f: z.output<typeof oidcSchema>) => api.put<OidcConfigDTO>('/sso/oidc/config', {
+      ...f, emailDomains: parseDomains(f.emailDomains), clientSecret: f.clientSecret ? f.clientSecret : undefined,
+    }),
+    onSuccess: (r) => { qc.setQueryData(['identity', 'oidc'], r); form.reset(valuesOf(r)); toast.success(t('saved')); },
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
+  });
+  return (
+    <Form form={form} onSubmit={(f) => save.mutateAsync(f).catch(() => undefined)}>
+      <Card className="space-y-5 p-5">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField form={form} name="issuer" label={t('issuer')} hint={t('issuerHint')}>
+            {(f) => <Input type="url" inputMode="url" placeholder="https://login.example.com" {...f} />}
+          </FormField>
+          <FormField form={form} name="discoveryUrl" label={t('discoveryUrl')} hint={t('discoveryHint')}>
+            {(f) => <Input type="url" inputMode="url" {...f} />}
+          </FormField>
+          <FormField form={form} name="clientId" label={t('clientId')}>
+            {(f) => <Input autoComplete="off" {...f} />}
+          </FormField>
+          <FormField form={form} name="clientSecret" label={t('clientSecret')} hint={c.hasClientSecret ? t('secretStored') : t('secretHint')}>
+            {(f) => <Input type="password" autoComplete="off" {...f} />}
+          </FormField>
+          <FormField form={form} name="emailDomains" label={t('domains')} hint={t('domainsHint')}>
+            {(f) => <Input placeholder="example.com" {...f} />}
+          </FormField>
+          <FormField form={form} name="scopes" label={t('scopes')}>
+            {(f) => <Input {...f} />}
+          </FormField>
+          <FormField form={form} name="defaultRole" label={t('defaultRole')}>
+            {(f) => <Select {...f}>{(['member', 'viewer', 'admin'] as const).map((r) => <option key={r} value={r}>{tr(`roles.${r}`)}</option>)}</Select>}
+          </FormField>
+        </div>
+        <div className="rounded-md border border-border bg-surface-2 p-3 text-ui">
+          <div className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('redirectUri')}</div>
+          <div className="mt-1 flex items-center gap-2">
+            <code className="break-all font-mono text-xs">{c.redirectUri}</code>
+            <Button type="button" variant="ghost" size="icon" aria-label={t('copy')} onClick={() => void copyText(c.redirectUri, t('copied'), tm('copyFailed'))}><Copy className="h-4 w-4" /></Button>
+          </div>
+        </div>
+        <div className="space-y-4">
+          <Toggle id="oidc-enabled" title={t('enabled')} description={t('enabledHint')} checked={v.enabled} onChange={(x) => set('enabled', x)} />
+          <Toggle id="oidc-enforced" title={t('enforced')} description={t('enforcedHint')} checked={v.enforced} onChange={(x) => set('enforced', x)} />
+          <Toggle id="oidc-jit" title={t('jit')} description={t('jitHint')} checked={v.jitProvisioning} onChange={(x) => set('jitProvisioning', x)} />
+        </div>
+        <FormRootError form={form} />
+        <div className="flex flex-wrap gap-2">
+          <SubmitButton form={form} disabled={!form.formState.isDirty}>{t('save')}</SubmitButton>
+          <Button type="button" variant="secondary" disabled={!c.clientId} onClick={() => window.open(c.testUrl, '_blank', 'noopener')}><FlaskConical className="h-4 w-4" /> {t('test')}</Button>
+        </div>
+      </Card>
+    </Form>
   );
 }

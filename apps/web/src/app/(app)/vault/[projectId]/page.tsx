@@ -1,6 +1,6 @@
 'use client';
-import { useState } from 'react';
-import { OrganiseDialog } from '@/components/vault-p8/OrganiseDialog';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,19 +8,23 @@ import { FolderClosed, Pencil, Settings2, Share2, Sparkles, Trash2 } from 'lucid
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type { GridSummaryDTO, ProjectDTO } from '@edura/shared';
-import {
-  Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, Input, PageHeader, SkeletonRows, StatusDot, TableContainer, Textarea,
-  buttonVariants, type ActionItem,
-} from '@/components/ui';
+import type { z } from 'zod';
+import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, Input, PageHeader, SkeletonRows, StatusDot, TableContainer, Textarea, buttonVariants, type ActionItem } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { useFeature } from '@/lib/features';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
-import { AskTab } from '@/components/vault/AskTab';
 import { FilesTab } from '@/components/vault/FilesTab';
-import { GridsTab } from '@/components/vault/GridsTab';
-import { ProjectControlsDialog } from '@/components/vault-p7/ProjectControlsDialog'; // Phase 7 — C
-import { Field, TabBar, errMsg } from '@/components/vault/shared';
-import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { TabBar, errMsg } from '@/components/vault/shared';
+import { projectFormSchema } from '@/components/vault/CreateProjectDialog';
+
+// Phase 10: the Grids and Ask tabs and every dialog load on demand; dialogs mount only while open.
+const TabSkeleton = () => <div className="px-4 py-6 sm:px-8"><TableContainer><SkeletonRows rows={6} /></TableContainer></div>;
+const GridsTab = dynamic(() => import('@/components/vault/GridsTab').then((m) => m.GridsTab), { loading: TabSkeleton });
+const AskTab = dynamic(() => import('@/components/vault/AskTab').then((m) => m.AskTab), { loading: TabSkeleton });
+const OrganiseDialog = dynamic(() => import('@/components/vault-p8/OrganiseDialog').then((m) => m.OrganiseDialog));
+const ProjectControlsDialog = dynamic(() => import('@/components/vault-p7/ProjectControlsDialog').then((m) => m.ProjectControlsDialog)); // Phase 7 — C
+const ShareDialogP8 = dynamic(() => import('@/components/sharing-p8/SharePanel').then((m) => m.ShareDialogP8)); // Phase 8 — P
 
 type Tab = 'files' | 'grids' | 'ask';
 const TABS: Tab[] = ['files', 'grids', 'ask'];
@@ -136,9 +140,9 @@ export default function ProjectPage() {
       </div>
 
       {p && <EditProjectDialog project={p} open={editOpen} onOpenChange={setEditOpen} />}
-      {p && canManage && <ProjectControlsDialog project={p} open={controlsOpen} onOpenChange={setControlsOpen} />}
-      {organiseOn && canEdit && <OrganiseDialog projectId={projectId} open={organiseOpen} onOpenChange={setOrganiseOpen} />}
-      <ShareProjectDialog projectId={projectId} open={shareOpen} onOpenChange={setShareOpen} />
+      {p && canManage && controlsOpen && <ProjectControlsDialog project={p} open onOpenChange={setControlsOpen} />}
+      {organiseOn && canEdit && organiseOpen && <OrganiseDialog projectId={projectId} open onOpenChange={setOrganiseOpen} />}
+      {shareOpen && <ShareProjectDialog projectId={projectId} open onOpenChange={setShareOpen} />}
     </div>
   );
 }
@@ -147,28 +151,35 @@ function EditProjectDialog({ project, open, onOpenChange }: { project: ProjectDT
   const tn = useTranslations('vaultL2.project');
   const tcm = useTranslations('common');
   const qc = useQueryClient();
-  const [name, setName] = useState(project.name);
-  const [description, setDescription] = useState(project.description);
+  const form = useZodForm(projectFormSchema, { defaultValues: { name: project.name, description: project.description } });
+  useEffect(() => {
+    if (open) form.reset({ name: project.name, description: project.description });
+  }, [open, project, form]);
   const save = useMutation({
-    mutationFn: () => api.patch<ProjectDTO>('/projects/' + project.id, { name: name.trim(), description: description.trim() }),
+    mutationFn: (v: z.output<typeof projectFormSchema>) => api.patch<ProjectDTO>('/projects/' + project.id, v),
     onSuccess: (p) => {
       qc.setQueryData(['project', project.id], p);
       qc.invalidateQueries({ queryKey: ['projects'] });
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errMsg(e, tn('saveFailed'))),
+    onError: (e) => form.setError('root', { message: errMsg(e, tn('saveFailed')) }),
   });
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (o) { setName(project.name); setDescription(project.description); } onOpenChange(o); }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={tn('editProject')}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label={tn('name')}><Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label={tn('description')}><Textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></Field>
+        <Form form={form} onSubmit={(v) => save.mutate(v)} className="space-y-4">
+          <FormField form={form} name="name" label={tn('name')} required>
+            {(f) => <Input maxLength={200} {...f} />}
+          </FormField>
+          <FormField form={form} name="description" label={tn('description')}>
+            {(f) => <Textarea maxLength={2000} {...f} />}
+          </FormField>
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tcm('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tcm('save')}</Button>
+            <SubmitButton form={form} loading={save.isPending}>{tcm('save')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

@@ -8,30 +8,46 @@ import { FEATURE_DEFINITIONS, type FeatureKey } from '@edura/shared';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { Input, Select, Skeleton } from '@/components/ui';
-import { MemorySection, ProfileSection } from '@/components/settings/ProfileMemory';
-import { MembersSection, WorkspaceSettingsSection } from '@/components/settings/AdminSections';
-import { AuditSection, UsageSection } from '@/components/settings/AuditUsage';
-// Phase 2 sections (one file per owning agent)
-import { GroupsWallsSection } from '@/components/settings/GroupsWallsSection';
-import { ConnectorsSection } from '@/components/settings/ConnectorsSection';
-import { IdentitySection } from '@/components/settings/IdentitySection';
-import { AddinsSection } from '@/components/settings/AddinsSection';
-import { IntakeSettingsSection } from '@/components/settings/IntakeSettingsSection';
-import { IntegrationsSection } from '@/components/settings/IntegrationsSection';
-import { AgentApprovalsSection } from '@/components/settings/AgentApprovalsSection';
-import { DmsCard } from '@/components/integrations/DmsCard';
-import { SecuritySection } from '@/components/settings/SecuritySection';
-import { MailboxesSection } from '@/components/settings/MailboxesSection';
-import { ApiKeysSection } from '@/components/settings/ApiKeysSection';
-import { WebhooksSection } from '@/components/settings/WebhooksSection';
-import { LanguageSection } from '@/components/settings/LanguageSection';
-import { ExperienceSection, FeaturesSection } from '@/components/settings/AdminP7Sections';
-import { MemoryGroupsPanel } from '@/components/files-p7/MemoryGroupsPanel';
-import { AssistSettingsSection } from '@/components/settings/AssistSettingsSection';
-import { EmailPrefsSection } from '@/components/settings/EmailPrefsSection';
-import { OrgContextSection } from '@/components/settings/OrgContextSection';
-import { AccountSecuritySection } from '@/components/security-p8/AccountSecuritySection';
-import { ExportSettingsPanel } from '@/components/office-p8/ExportSettingsPanel';
+import dynamic from 'next/dynamic';
+
+// Each section is its own chunk: opening Settings loads the shell and only the active tab's code.
+const SectionSkeleton = () => (
+  <div className="flex flex-col gap-4" aria-busy="true">
+    <Skeleton className="h-8 w-56" />
+    <Skeleton className="h-4 w-80 max-w-full" />
+    <Skeleton className="h-40 w-full" />
+    <Skeleton className="h-28 w-full" />
+  </div>
+);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const lazy = (load: () => Promise<React.ComponentType<any>>) => dynamic(load, { loading: SectionSkeleton });
+const ProfileSection = lazy(() => import('@/components/settings/ProfileMemory').then((m) => m.ProfileSection));
+const MemorySection = lazy(() => import('@/components/settings/ProfileMemory').then((m) => m.MemorySection));
+const MembersSection = lazy(() => import('@/components/settings/AdminSections').then((m) => m.MembersSection));
+const WorkspaceSettingsSection = lazy(() => import('@/components/settings/AdminSections').then((m) => m.WorkspaceSettingsSection));
+const AuditSection = lazy(() => import('@/components/settings/AuditUsage').then((m) => m.AuditSection));
+const UsageSection = lazy(() => import('@/components/settings/AuditUsage').then((m) => m.UsageSection));
+const GroupsWallsSection = lazy(() => import('@/components/settings/GroupsWallsSection').then((m) => m.GroupsWallsSection));
+const ConnectorsSection = lazy(() => import('@/components/settings/ConnectorsSection').then((m) => m.ConnectorsSection));
+const IdentitySection = lazy(() => import('@/components/settings/IdentitySection').then((m) => m.IdentitySection));
+const AddinsSection = lazy(() => import('@/components/settings/AddinsSection').then((m) => m.AddinsSection));
+const IntakeSettingsSection = lazy(() => import('@/components/settings/IntakeSettingsSection').then((m) => m.IntakeSettingsSection));
+const IntegrationsSection = lazy(() => import('@/components/settings/IntegrationsSection').then((m) => m.IntegrationsSection));
+const AgentApprovalsSection = lazy(() => import('@/components/settings/AgentApprovalsSection').then((m) => m.AgentApprovalsSection));
+const DmsCard = lazy(() => import('@/components/integrations/DmsCard').then((m) => m.DmsCard));
+const SecuritySection = lazy(() => import('@/components/settings/SecuritySection').then((m) => m.SecuritySection));
+const MailboxesSection = lazy(() => import('@/components/settings/MailboxesSection').then((m) => m.MailboxesSection));
+const ApiKeysSection = lazy(() => import('@/components/settings/ApiKeysSection').then((m) => m.ApiKeysSection));
+const WebhooksSection = lazy(() => import('@/components/settings/WebhooksSection').then((m) => m.WebhooksSection));
+const LanguageSection = lazy(() => import('@/components/settings/LanguageSection').then((m) => m.LanguageSection));
+const ExperienceSection = lazy(() => import('@/components/settings/AdminP7Sections').then((m) => m.ExperienceSection));
+const FeaturesSection = lazy(() => import('@/components/settings/AdminP7Sections').then((m) => m.FeaturesSection));
+const MemoryGroupsPanel = lazy(() => import('@/components/files-p7/MemoryGroupsPanel').then((m) => m.MemoryGroupsPanel));
+const AssistSettingsSection = lazy(() => import('@/components/settings/AssistSettingsSection').then((m) => m.AssistSettingsSection));
+const EmailPrefsSection = lazy(() => import('@/components/settings/EmailPrefsSection').then((m) => m.EmailPrefsSection));
+const OrgContextSection = lazy(() => import('@/components/settings/OrgContextSection').then((m) => m.OrgContextSection));
+const AccountSecuritySection = lazy(() => import('@/components/security-p8/AccountSecuritySection').then((m) => m.AccountSecuritySection));
+const ExportSettingsPanel = lazy(() => import('@/components/office-p8/ExportSettingsPanel').then((m) => m.ExportSettingsPanel));
 
 // Phase 9: a grouped rail (Account, Workspace, Security & compliance, Integrations & API, AI & data) with a filter box.
 // Every tab and its gating (admin / editor / feature flag) is unchanged; only the grouping and layout are new.
@@ -73,7 +89,7 @@ const WIDE: TabId[] = ['audit', 'usage'];
 
 export default function SettingsPage() {
   return (
-    <Suspense fallback={<div className="p-8"><Skeleton className="h-8 w-40" /></div>}>
+    <Suspense fallback={<div className="p-4 sm:p-8"><SectionSkeleton /></div>}>
       <Settings />
     </Suspense>
   );
@@ -86,7 +102,7 @@ function Settings() {
   const params = useSearchParams();
   const tr = useTranslations();
   const [filter, setFilter] = useState('');
-  if (!me.data) return null;
+  if (!me.data) return <div className="p-4 sm:p-8"><SectionSkeleton /></div>;
 
   const admin = isAdminRole(me.data.role);
   const editor = me.data.role !== 'viewer' && me.data.role !== 'guest';

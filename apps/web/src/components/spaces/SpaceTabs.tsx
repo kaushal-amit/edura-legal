@@ -2,9 +2,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import { Check, ExternalLink, MailPlus, ShieldOff, Undo2, UserMinus, X } from 'lucide-react';
 import type { SpaceDetailDTO, SpaceMemberRole, SpaceResourceDTO } from '@edura/shared';
-import { Avatar, Badge, Button, Card, EmptyState, Input, Select, Skeleton, SkeletonRows, StatusDot, Tooltip } from '@/components/ui';
+import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Input, Select, Skeleton, SkeletonRows, StatusDot, Tooltip } from '@/components/ui';
+import { Form, FormField, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { useSpaceAction, useSpaceActivity } from './api';
 import { RESOURCE_ICONS } from './ShareResourceDialog';
@@ -55,7 +57,7 @@ export function ResourcesTab({ space, onShare }: { space: SpaceDetailDTO; onShar
   }
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-ui text-fg-muted">{t('counts', { approved: space.resourceCount, pending: space.pendingCount })}</p>
         <Select value={filter} onChange={(e) => setFilter(e.target.value as 'active' | 'all')} aria-label={t('filterShared')} className="w-44">
           <option value="active">{t('pendingAndApproved')}</option>
@@ -119,12 +121,18 @@ export function ResourcesTab({ space, onShare }: { space: SpaceDetailDTO; onShar
   );
 }
 
+// Same limits as the API (AddSpaceMemberSchema).
+const inviteSchema = z.object({
+  email: z.string().trim().min(1).email().max(320),
+  role: z.enum(['host', 'space_admin', 'member', 'guest']),
+});
+
 export function MembersTab({ space, meId }: { space: SpaceDetailDTO; meId: string }) {
   const t = useTranslations('spaces.tabs');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<SpaceMemberRole>('guest');
-  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const add = useSpaceAction(space.id, () => api.post<SpaceDetailDTO>(`/spaces/${space.id}/members`, { email: email.trim(), role }),
+  // Same limits as the API (AddSpaceMemberSchema).
+  const form = useZodForm(inviteSchema, { defaultValues: { email: '', role: 'guest' } });
+  const role = form.watch('role');
+  const add = useSpaceAction(space.id, (v: z.output<typeof inviteSchema>) => api.post<SpaceDetailDTO>(`/spaces/${space.id}/members`, v),
     role === 'guest' ? t('guestInvited') : t('memberAdded'));
   const remove = useSpaceAction(space.id, (userId: string) => api.del<SpaceDetailDTO>(`/spaces/${space.id}/members/${userId}`), t('removedFromSpace'));
   const cancel = useSpaceAction(space.id, (e: string) => api.del<SpaceDetailDTO>(`/spaces/${space.id}/pending-guests?email=${encodeURIComponent(e)}`), t('invitationWithdrawn'));
@@ -154,19 +162,22 @@ export function MembersTab({ space, meId }: { space: SpaceDetailDTO; meId: strin
     <div className="flex max-w-3xl flex-col gap-6">
       {space.canManage && (
         <Card className="p-4">
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (valid) add.mutate(undefined, { onSuccess: () => setEmail('') }); }}>
-            <div className="min-w-[240px] flex-1">
-              <label htmlFor="member-email" className="mb-1.5 block text-xs font-medium text-fg-muted">{t('inviteByEmail')}</label>
-              <Input id="member-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@client.com" />
-            </div>
-            <Select value={role} onChange={(e) => setRole(e.target.value as SpaceMemberRole)} aria-label={t('roleLabel')} className="w-48">
-              <option value="guest">{t('roleGuestExternal')}</option>
-              <option value="member">{t('roleMemberInternal')}</option>
-              <option value="host">{t('roleHostInternal')}</option>
-              <option value="space_admin">{t('roleAdminInternal')}</option>
-            </Select>
-            <Button type="submit" disabled={!valid} loading={add.isPending}><MailPlus className="h-4 w-4" />{t('invite')}</Button>
-          </form>
+          <Form form={form} className="flex flex-col gap-2 sm:flex-row sm:items-start" onSubmit={(v) => add.mutateAsync(v).then(() => form.reset({ email: '', role: v.role })).catch(() => undefined)}>
+            <FormField form={form} name="email" label={t('inviteByEmail')} required className="min-w-0 flex-1">
+              {(f) => <Input type="email" autoComplete="off" inputMode="email" placeholder="name@client.com" {...f} />}
+            </FormField>
+            <FormField form={form} name="role" label={t('roleLabel')} className="sm:w-48">
+              {(f) => (
+                <Select {...f}>
+                  <option value="guest">{t('roleGuestExternal')}</option>
+                  <option value="member">{t('roleMemberInternal')}</option>
+                  <option value="host">{t('roleHostInternal')}</option>
+                  <option value="space_admin">{t('roleAdminInternal')}</option>
+                </Select>
+              )}
+            </FormField>
+            <SubmitButton form={form} loading={add.isPending} className="sm:mt-[22px]"><MailPlus className="h-4 w-4" />{t('invite')}</SubmitButton>
+          </Form>
           <p className="mt-2 text-xs text-fg-subtle">
             {t('inviteHint')}
           </p>
@@ -220,13 +231,14 @@ export function ActivityTab({ spaceId }: { spaceId: string }) {
   const t = useTranslations('spaces.tabs');
   const activity = useSpaceActivity(spaceId);
   if (activity.isLoading) return <SkeletonRows rows={5} />;
-  if (activity.isError || !activity.data?.length) return <EmptyState title={t('noActivity')} />;
+  if (activity.isError) return <ErrorState description={t('activityError')} onRetry={() => void activity.refetch()} />;
+  if (!activity.data?.length) return <EmptyState title={t('noActivity')} />;
   return (
     <Card className="max-w-3xl">
       <ol className="divide-y divide-border">
         {activity.data.map((e) => (
           <li key={e.id} className="flex items-baseline gap-3 px-4 py-2.5 text-ui">
-            <span className="w-32 shrink-0 text-xs tabular-nums text-fg-subtle">{fmt(e.createdAt)}</span>
+            <span className="w-24 shrink-0 text-xs tabular-nums text-fg-subtle sm:w-32">{fmt(e.createdAt)}</span>
             <span>
               <span className="font-medium">{e.user?.name ?? t('system')}</span>{' '}
               <span className="text-fg-muted">{(ACTION_TEXT[e.action] ?? (() => e.action))(e.metadata, t)}</span>

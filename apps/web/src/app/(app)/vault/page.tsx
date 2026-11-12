@@ -1,8 +1,8 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderClosed, Plus, Search, Trash2 } from 'lucide-react';
 import type { ProjectDTO } from '@edura/shared';
 import { useTranslations } from 'next-intl';
@@ -21,12 +21,16 @@ export default function VaultPage() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects') });
+  const deferredQ = useDeferredValue(q);
+  const qc = useQueryClient();
+  // Opening a project is the obvious next step: warm its detail query on hover or focus.
+  const prefetch = (id: string) => qc.prefetchQuery({ queryKey: ['project', id], queryFn: () => api.get<ProjectDTO>('/projects/' + id) });
 
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = deferredQ.trim().toLowerCase();
     const list = projects.data ?? [];
     return needle ? list.filter((p) => (p.name + ' ' + p.description).toLowerCase().includes(needle)) : list;
-  }, [projects.data, q]);
+  }, [projects.data, deferredQ]);
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -77,22 +81,22 @@ export default function VaultPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((p) => <ProjectRow key={p.id} p={p} onOpen={() => router.push('/vault/' + p.id)} />)}
+                {filtered.map((p) => <ProjectRow key={p.id} p={p} onOpen={() => router.push('/vault/' + p.id)} onIntent={() => prefetch(p.id)} />)}
               </TableBody>
             </Table>
           </TableContainer>
         )}
       </div>
-      <CreateProjectDialog open={open} onOpenChange={setOpen} onCreated={(p) => router.push('/vault/' + p.id)} />
+      {open && <CreateProjectDialog open onOpenChange={setOpen} onCreated={(p) => router.push('/vault/' + p.id)} />}
     </div>
   );
 }
 
-function ProjectRow({ p, onOpen }: { p: ProjectDTO; onOpen: () => void }) {
+function ProjectRow({ p, onOpen, onIntent }: { p: ProjectDTO; onOpen: () => void; onIntent: () => void }) {
   const tr = useTranslations();
   const processing = p.fileCount - p.readyCount;
   return (
-    <TableRow interactive onClick={onOpen}>
+    <TableRow interactive onClick={onOpen} onMouseEnter={onIntent} onFocus={onIntent}>
       <TableCell className="h-auto py-3 pl-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-raised text-fg-muted">
@@ -109,9 +113,9 @@ function ProjectRow({ p, onOpen }: { p: ProjectDTO; onOpen: () => void }) {
                 {p.name}
               </Link>
               {p.isKnowledgeBase && <Badge tone="accent" className="shrink-0">{tr('vault.knowledgeBase')}</Badge>}
-              {p.permission !== 'owner' && p.permission !== 'admin' && <Badge variant="outline" className="shrink-0">Shared · {p.permission}</Badge>}
+              {p.permission !== 'owner' && p.permission !== 'admin' && <Badge variant="outline" className="shrink-0">{tr('vaultL2.project.sharedAs', { permission: ['view', 'edit'].includes(p.permission) ? tr(`vaultL2.project.permission.${p.permission}`) : p.permission })}</Badge>}
             </div>
-            <p className="mt-0.5 truncate text-xs text-fg-subtle" title={p.description || undefined}>{p.description || 'No description'}</p>
+            <p className="mt-0.5 truncate text-xs text-fg-subtle" title={p.description || undefined}>{p.description || tr('vaultL2.project.noDescription')}</p>
           </div>
         </div>
       </TableCell>

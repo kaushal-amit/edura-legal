@@ -6,14 +6,14 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import {
-  ADMIN_ONLY_SCOPES, API_KEY_DEFAULT_RATE, API_KEY_MAX_RATE, API_SCOPES, API_SCOPE_LABELS,
+  ADMIN_ONLY_SCOPES, CreateApiKeySchema, API_KEY_DEFAULT_RATE, API_KEY_MAX_RATE, API_SCOPES, API_SCOPE_LABELS,
   type ApiKeyCreatedDTO, type ApiKeyDTO, type ApiScope, type CreateApiKeyInput,
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
-import {
-  Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger,
-} from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Input, Select, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { z } from 'zod';
 import { ApiReference } from '@/components/developer/ApiReference';
 import { SecretOnceDialog, fmtDateTime, fmtRelative } from '@/components/developer/shared';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
@@ -25,55 +25,63 @@ const EXPIRY = [
 ] as const;
 const STATUS_TONE = { active: 'positive', expired: 'caution', revoked: 'neutral' } as const;
 
+const keySchema = CreateApiKeySchema.extend({
+  rateLimitPerMinute: z.coerce.number().int().min(10).max(API_KEY_MAX_RATE),
+  expiresInDays: z.coerce.number().int().min(0).max(730),
+});
+
 function NewKeyForm({ isAdmin, onCreated }: { isAdmin: boolean; onCreated: (r: ApiKeyCreatedDTO) => void }) {
   const t = useTranslations('settingsL.apiKeys');
   const qc = useQueryClient();
-  const [name, setName] = useState('');
-  const [scopes, setScopes] = useState<ApiScope[]>(['files:read', 'assist']);
-  const [rate, setRate] = useState(API_KEY_DEFAULT_RATE);
-  const [days, setDays] = useState(0);
+  const form = useZodForm(keySchema, {
+    defaultValues: { name: '', scopes: ['files:read', 'assist'] as ApiScope[], rateLimitPerMinute: API_KEY_DEFAULT_RATE, expiresInDays: 0 },
+  });
   const create = useMutation({
-    mutationFn: () => {
-      const body: CreateApiKeyInput = { name: name.trim(), scopes, rateLimitPerMinute: rate, ...(days ? { expiresInDays: days } : {}) };
+    mutationFn: (v: z.output<typeof keySchema>) => {
+      const { expiresInDays, ...rest } = v;
+      const body: CreateApiKeyInput = { ...rest, ...(expiresInDays ? { expiresInDays } : {}) };
       return api.post<ApiKeyCreatedDTO>('/api-keys', body);
     },
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: KEY }); onCreated(r); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
-  const toggle = (s: ApiScope, on: boolean) => setScopes((x) => (on ? [...new Set([...x, s])] : x.filter((y) => y !== s)));
   return (
-    <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-      <Field label={t('nameLabel')} htmlFor="ak-name" hint={t('nameHint')}>
-        <Input id="ak-name" autoFocus value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      <fieldset>
-        <legend className="mb-1.5 text-xs font-medium text-fg-muted">{t('scopes')}</legend>
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {API_SCOPES.map((s) => {
-            const locked = ADMIN_ONLY_SCOPES.includes(s) && !isAdmin;
-            return (
-              <label key={s} className={`flex items-start gap-2 rounded-md border border-border px-2.5 py-2 ${locked ? 'opacity-50' : 'cursor-pointer hover:bg-surface-2'}`}>
-                <Checkbox checked={scopes.includes(s)} disabled={locked} onCheckedChange={(v) => toggle(s, v === true)} aria-label={s} className="mt-0.5" />
-                <span className="min-w-0">
-                  <span className="block font-mono text-xs">{s}</span>
-                  <span className="block text-2xs text-fg-muted">{API_SCOPE_LABELS[s]}</span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      </fieldset>
+    <Form form={form} onSubmit={(v) => create.mutateAsync(v).catch(() => undefined)} className="flex flex-col gap-4">
+      <FormField form={form} name="name" label={t('nameLabel')} hint={t('nameHint')} required>
+        {(f) => <Input autoFocus maxLength={100} {...f} />}
+      </FormField>
+      <FormField form={form} name="scopes" label={t('scopes')}
+        render={({ value, setValue, invalid }) => (
+          <fieldset aria-invalid={invalid}>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {API_SCOPES.map((s) => {
+                const locked = ADMIN_ONLY_SCOPES.includes(s) && !isAdmin;
+                return (
+                  <label key={s} className={`flex items-start gap-2 rounded-md border border-border px-2.5 py-2 ${locked ? 'opacity-50' : 'cursor-pointer hover:bg-surface-2'}`}>
+                    <Checkbox checked={value.includes(s)} disabled={locked} aria-label={s} className="mt-0.5"
+                      onCheckedChange={(v) => setValue(v === true ? [...new Set([...value, s])] : value.filter((y) => y !== s))} />
+                    <span className="min-w-0">
+                      <span className="block font-mono text-xs">{s}</span>
+                      <span className="block text-2xs text-fg-muted">{API_SCOPE_LABELS[s]}</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label={t('rateLabel')} htmlFor="ak-rate">
-          <Input id="ak-rate" type="number" min={10} max={API_KEY_MAX_RATE} value={rate} onChange={(e) => setRate(Math.max(10, Math.min(API_KEY_MAX_RATE, Number(e.target.value) || API_KEY_DEFAULT_RATE)))} />
-        </Field>
-        <Field label={t('expires')} htmlFor="ak-exp">
-          <Select id="ak-exp" value={days} onChange={(e) => setDays(Number(e.target.value))}>{EXPIRY.map((x) => <option key={x.days} value={x.days}>{t(`expiry.${x.label}`)}</option>)}</Select>
-        </Field>
+        <FormField form={form} name="rateLimitPerMinute" label={t('rateLabel')}>
+          {(f) => <Input type="number" inputMode="numeric" min={10} max={API_KEY_MAX_RATE} {...f} />}
+        </FormField>
+        <FormField form={form} name="expiresInDays" label={t('expires')}>
+          {(f) => <Select {...f}>{EXPIRY.map((x) => <option key={x.days} value={x.days}>{t(`expiry.${x.label}`)}</option>)}</Select>}
+        </FormField>
       </div>
       <p className="text-xs text-fg-muted">{t('actsAsYou')}</p>
-      <div className="flex justify-end"><Button type="submit" loading={create.isPending} disabled={!name.trim() || !scopes.length}>{t('createKey')}</Button></div>
-    </form>
+      <FormRootError form={form} />
+      <div className="flex justify-end"><SubmitButton form={form}>{t('createKey')}</SubmitButton></div>
+    </Form>
   );
 }
 

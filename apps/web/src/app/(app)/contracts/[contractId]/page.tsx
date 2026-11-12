@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,26 +11,29 @@ import type {
   Citation, ContractBenchmarksDTO, ContractDetailDTO, ContractFindingDTO, ContractReviewP7DTO, ContractStatus, FindingP7Detail, ObligationDTO, PlaybookDTO,
 } from '@edura/shared';
 import {
-  Button, buttonVariants, Card, EmptyState, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
+  Button, buttonVariants, Card, EmptyState, ErrorState, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
   type ActionItem,
 } from '@/components/ui';
 import { Markdown } from '@/components/assist/Markdown';
-import { CommentThread } from '@/components/comments/CommentThread';
-import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { FindingPanel } from '@/components/contracts/FindingPanel';
 import { FindingsList, type FindingFilter } from '@/components/contracts/FindingsList';
-import { HistoryTab } from '@/components/contracts/HistoryTab';
-import { NewVersionDialog } from '@/components/contracts/NewVersionDialog';
-import { ConvertToWordDialog } from '@/components/contracts/ConvertToWordDialog'; // Phase 8 — I
-import { ObligationsTable } from '@/components/contracts/ObligationsTable';
 import { errText, LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
 // Phase 7 — D: review parameters and modes, per-rule follow-ups, accept-and-re-run, review memo.
-import { ReviewSetupDialog } from '@/components/contracts/p7/ReviewSetupDialog';
-import { FollowUpPanel } from '@/components/contracts/p7/FollowUpPanel';
-import { AcceptRerunDialog, downloadReviewMemo } from '@/components/contracts/p7/AcceptRerunDialog';
-import { api } from '@/lib/api';
-import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { api, ApiError } from '@/lib/api';
+
+// Phase 10: everything outside the default Review tab, plus dialogs and side panels, loads on demand.
+const tabFallback = () => <div className="space-y-3 px-4 py-6 sm:px-8"><SkeletonRows rows={5} /></div>;
+const HistoryTab = dynamic(() => import('@/components/contracts/HistoryTab').then((m) => m.HistoryTab), { loading: tabFallback });
+const ObligationsTable = dynamic(() => import('@/components/contracts/ObligationsTable').then((m) => m.ObligationsTable), { loading: tabFallback });
+const CommentThread = dynamic(() => import('@/components/comments/CommentThread').then((m) => m.CommentThread), { loading: () => <Skeleton className="h-24 w-full" /> });
+const FollowUpPanel = dynamic(() => import('@/components/contracts/p7/FollowUpPanel').then((m) => m.FollowUpPanel), { loading: () => <Skeleton className="h-16 w-full" /> });
+const SourceOverlay = dynamic(() => import('@/components/grid/SourceOverlay').then((m) => m.SourceOverlay));
+const NewVersionDialog = dynamic(() => import('@/components/contracts/NewVersionDialog').then((m) => m.NewVersionDialog));
+const ConvertToWordDialog = dynamic(() => import('@/components/contracts/ConvertToWordDialog').then((m) => m.ConvertToWordDialog));
+const ReviewSetupDialog = dynamic(() => import('@/components/contracts/p7/ReviewSetupDialog').then((m) => m.ReviewSetupDialog));
+const AcceptRerunDialog = dynamic(() => import('@/components/contracts/p7/AcceptRerunDialog').then((m) => m.AcceptRerunDialog));
+const ShareDialogP8 = dynamic(() => import('@/components/sharing-p8/SharePanel').then((m) => m.ShareDialogP8));
 
 const TABS = ['review', 'summary', 'history', 'obligations', 'discussion'] as const;
 type Tab = (typeof TABS)[number];
@@ -179,6 +183,9 @@ export default function ContractPage() {
       </div>
     );
   }
+  if (q.isError && !(q.error instanceof ApiError && q.error.status === 404) && !c) {
+    return <ErrorState description={errText(q.error, tc('notFoundDesc'))} onRetry={() => void q.refetch()} />;
+  }
   if (q.isError || !c) {
     return <EmptyState title={tc('notFound')} description={tc('notFoundDesc')} icon={<FileText />} action={<Link href="/contracts" className={buttonVariants({ variant: 'secondary' })}>{tc('backToContracts')}</Link>} />;
   }
@@ -190,7 +197,7 @@ export default function ContractPage() {
   const isManager = c.permission === 'owner' || c.permission === 'admin';
   const downloadMemo = async () => {
     setMemoBusy(true);
-    try { await downloadReviewMemo(c.id); toast.success(tp('memo.done')); } catch (e) { toast.error(errText(e, tp('memo.failed'))); } finally { setMemoBusy(false); }
+    try { const { downloadReviewMemo } = await import('@/components/contracts/p7/AcceptRerunDialog'); await downloadReviewMemo(c.id); toast.success(tp('memo.done')); } catch (e) { toast.error(errText(e, tp('memo.failed'))); } finally { setMemoBusy(false); }
   };
   const overflow: ActionItem[] = [
     { id: 'accept', label: tp('accept.button'), icon: <CheckCheck />, onSelect: () => setAcceptOpen(true), disabled: reviewing, hidden: !canEdit || !c.findings.length },
@@ -263,8 +270,8 @@ export default function ContractPage() {
               action={canEdit && c.playbookId ? <Button onClick={() => setSetupOpen(true)} loading={review.isPending}><Play className="h-4 w-4" />{tc('runReview')}</Button> : undefined}
             />
           ) : (
-            <div className="flex h-full min-h-0 flex-col md:flex-row">
-              <div className="max-h-[42vh] w-full shrink-0 overflow-y-auto border-b border-border bg-surface-raised md:max-h-none md:w-[300px] md:border-b-0 md:border-r xl:w-[340px]">
+            <div className="flex h-full min-h-0 flex-col lg:flex-row">
+              <div className="max-h-[40dvh] w-full shrink-0 overflow-y-auto border-b border-border bg-surface-raised lg:max-h-none lg:w-[300px] lg:border-b-0 lg:border-r xl:w-[340px]">
                 <FindingsList findings={c.findings} selectedId={selected} onSelect={setSelected} filter={filter} onFilter={setFilter} />
               </div>
               <div className="min-w-0 flex-1 overflow-auto">
@@ -312,7 +319,7 @@ export default function ContractPage() {
         </TabsContent>
 
         <TabsContent value="history" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <HistoryTab contractId={c.id} onOpenFinding={(id) => { setSelected(id); setTab('review'); }} />
+          {tab === 'history' && <HistoryTab contractId={c.id} onOpenFinding={(id) => { setSelected(id); setTab('review'); }} />}
         </TabsContent>
 
         <TabsContent value="obligations" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
@@ -333,21 +340,25 @@ export default function ContractPage() {
         </TabsContent>
 
         <TabsContent value="discussion" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-8"><CommentThread resourceType="contract" resourceId={c.id} /></div>
+          <div className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-8">{tab === 'discussion' && <CommentThread resourceType="contract" resourceId={c.id} />}</div>
         </TabsContent>
 
-      <NewVersionDialog contract={c} open={versionOpen} onOpenChange={setVersionOpen} onUploaded={(d) => { qc.setQueryData(key, d); setSelected(null); setTab('review'); }} />
-      <ConvertToWordDialog open={convertFormat !== null} onOpenChange={(v) => { if (!v) setConvertFormat(null); }} format={convertFormat ?? 'pdf'} busy={exporting} onConvert={() => void exportRedline(true)} />
-      <SourceOverlay cite={cite} onClose={() => setCite(null)} />
-      <ReviewSetupDialog
-        contractId={c.id} open={setupOpen} onOpenChange={setSetupOpen} current={p7.data}
-        onStarted={(n) => { toast.success(tc('reviewingRules', { count: n })); void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
-      />
-      <AcceptRerunDialog
-        contractId={c.id} findings={c.findings} open={acceptOpen} onOpenChange={setAcceptOpen}
-        onDone={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
-      />
-      {isManager && <ShareDialogP8 resourceType="contract" resourceId={c.id} title={c.title} open={shareOpen} onOpenChange={setShareOpen} />}
+      {versionOpen && <NewVersionDialog contract={c} open={versionOpen} onOpenChange={setVersionOpen} onUploaded={(d) => { qc.setQueryData(key, d); setSelected(null); setTab('review'); }} />}
+      {convertFormat !== null && <ConvertToWordDialog open onOpenChange={(v) => { if (!v) setConvertFormat(null); }} format={convertFormat} busy={exporting} onConvert={() => void exportRedline(true)} />}
+      {cite && <SourceOverlay cite={cite} onClose={() => setCite(null)} />}
+      {setupOpen && (
+        <ReviewSetupDialog
+          contractId={c.id} open={setupOpen} onOpenChange={setSetupOpen} current={p7.data}
+          onStarted={(n) => { toast.success(tc('reviewingRules', { count: n })); void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
+        />
+      )}
+      {acceptOpen && (
+        <AcceptRerunDialog
+          contractId={c.id} findings={c.findings} open={acceptOpen} onOpenChange={setAcceptOpen}
+          onDone={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
+        />
+      )}
+      {isManager && shareOpen && <ShareDialogP8 resourceType="contract" resourceId={c.id} title={c.title} open={shareOpen} onOpenChange={setShareOpen} />}
     </Tabs>
   );
 }

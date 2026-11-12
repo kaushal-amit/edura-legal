@@ -1,6 +1,7 @@
 'use client';
 // Phase 6 — Collaborative editor: the documents list (agent E).
-import { useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { z } from 'zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +9,8 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { FilePlus2, FileText, FileUp, Search } from 'lucide-react';
 import type { DocumentDetailDTO, DocumentSummaryDTO } from '@edura/shared';
-import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, PageHeader, Select, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { useMe, useProjects } from '@/lib/hooks';
 
@@ -16,54 +18,62 @@ interface MatterOption { id: string; name: string; clientName?: string; projectI
 const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 
+// Mirrors CreateDocumentSchema (title up to 300 characters; matter and project optional). An empty title becomes "Untitled".
+const newDocSchema = z.object({ title: z.string().trim().max(300), matterId: z.string(), projectId: z.string() });
+const newDocDefaults = { title: '', matterId: '', projectId: '' };
+
 function NewDocumentDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
   const t = useTranslations('documents.new');
   const tc = useTranslations('common');
   const router = useRouter();
   const qc = useQueryClient();
-  const [title, setTitle] = useState('');
-  const [matterId, setMatterId] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const form = useZodForm(newDocSchema, { defaultValues: newDocDefaults });
+  useEffect(() => { if (open) form.reset(newDocDefaults); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const projects = useProjects(open);
   const matters = useQuery({ queryKey: ['matters', 'for-documents'], queryFn: () => api.get<MatterOption[]>('/matters'), enabled: open, retry: false });
   const matterList = Array.isArray(matters.data) ? matters.data : [];
   const create = useMutation({
-    mutationFn: () => api.post<DocumentDetailDTO>('/documents', {
-      title: title.trim() || t('untitled'), ...(matterId ? { matterId } : {}), ...(projectId ? { projectId } : {}),
+    mutationFn: (v: z.output<typeof newDocSchema>) => api.post<DocumentDetailDTO>('/documents', {
+      title: v.title || t('untitled'), ...(v.matterId ? { matterId: v.matterId } : {}), ...(v.projectId ? { projectId: v.projectId } : {}),
     }),
     onSuccess: (d) => { void qc.invalidateQueries({ queryKey: ['documents'] }); onOpenChange(false); router.push(`/documents/${d.id}`); },
-    onError: (e) => toast.error(err(e, t('createError'))),
+    onError: (e) => form.setError('root', { message: err(e, t('createError')) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('title')} description={t('description')} className="w-[min(560px,calc(100vw-32px))]">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-          <Field label={t('titleLabel')} htmlFor="doc-title">
-            <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('titlePlaceholder')} maxLength={300} autoFocus />
-          </Field>
+        <Form form={form} onSubmit={(v) => create.mutate(v)} className="space-y-4">
+          <FormField form={form} name="title" label={t('titleLabel')}>
+            {(f) => <Input {...f} placeholder={t('titlePlaceholder')} maxLength={300} autoFocus />}
+          </FormField>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('matterOptional')} htmlFor="doc-matter">
-              <Select className="w-full" id="doc-matter" value={matterId} onChange={(e) => {
-                setMatterId(e.target.value);
-                const m = matterList.find((x) => x.id === e.target.value);
-                if (m?.projectId && !projectId) setProjectId(m.projectId);
-              }} disabled={!matterList.length}>
-                <option value="">{t('none')}</option>
-                {matterList.map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
-              </Select>
-            </Field>
-            <Field label={t('projectOptional')} htmlFor="doc-project">
-              <Select className="w-full" id="doc-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">{t('none')}</option>
-                {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
-            </Field>
+            <FormField form={form} name="matterId" label={t('matterOptional')}>
+              {(f) => (
+                <Select className="w-full" {...f} disabled={!matterList.length} onChange={(e) => {
+                  void f.onChange(e);
+                  const m = matterList.find((x) => x.id === e.target.value);
+                  if (m?.projectId && !form.getValues('projectId')) form.setValue('projectId', m.projectId);
+                }}>
+                  <option value="">{t('none')}</option>
+                  {matterList.map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
+                </Select>
+              )}
+            </FormField>
+            <FormField form={form} name="projectId" label={t('projectOptional')}>
+              {(f) => (
+                <Select className="w-full" {...f}>
+                  <option value="">{t('none')}</option>
+                  {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              )}
+            </FormField>
           </div>
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={create.isPending}>{t('create')}</Button>
+            <SubmitButton form={form} loading={create.isPending}>{t('create')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -79,10 +89,11 @@ export default function DocumentsPage() {
   const [q, setQ] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   const list = useQuery({ queryKey: ['documents'], queryFn: () => api.get<DocumentSummaryDTO[]>('/documents') });
+  const dq = useDeferredValue(q);
   const rows = useMemo(() => {
-    const n = q.trim().toLowerCase();
+    const n = dq.trim().toLowerCase();
     return (list.data ?? []).filter((d) => !n || `${d.title} ${d.matterName ?? ''} ${d.projectName ?? ''} ${d.excerpt}`.toLowerCase().includes(n));
-  }, [list.data, q]);
+  }, [list.data, dq]);
 
   const importDocx = useMutation({
     mutationFn: async (file: File) => {
@@ -115,7 +126,7 @@ export default function DocumentsPage() {
         {(list.data?.length ?? 0) > 0 && (
           <div className="relative mb-4 w-full max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchAria')} />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchAria')} />
           </div>
         )}
         {list.isLoading ? (
@@ -165,7 +176,7 @@ export default function DocumentsPage() {
           </TableContainer>
         )}
       </div>
-      <NewDocumentDialog open={open} onOpenChange={setOpen} />
+      {open && <NewDocumentDialog open={open} onOpenChange={setOpen} />}
     </div>
   );
 }

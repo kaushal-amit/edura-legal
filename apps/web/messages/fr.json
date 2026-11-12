@@ -386,6 +386,19 @@
       "disclaimer": "Vérifiez les citations avant de vous fier à une réponse. Edura ne fournit pas de conseil juridique.",
       "viewOnlyAccess": "Vous avez un accès en lecture seule à cette conversation.",
       "loading": "Chargement de la conversation"
+    },
+    "p10": {
+      "dictate": "Dicter avec le micro",
+      "stopDictation": "Arrêter la dictée",
+      "vaultProject": "Projet Vault",
+      "reviewTable": "Tableau de revue",
+      "sourceDisabled": "Désactivé par l'administrateur de l'espace de travail",
+      "sourceNotConfigured": "Non configuré sur ce serveur",
+      "sourceUnavailable": "Indisponible pour le moment : {issue}",
+      "sourceNotResponding": "le service ne répond pas",
+      "noSavedPrompts": "Aucun prompt enregistré pour le moment. Ajoutez-en dans la Bibliothèque pour les réutiliser ici.",
+      "noPromptMatch": "Aucun prompt ne correspond à votre recherche.",
+      "sendFailed": "Le message n'a pas pu être envoyé."
     }
   },
   "vault": {
@@ -896,7 +909,8 @@
       "matterLabel": "Dossier (facultatif)",
       "none": "Aucun",
       "startReview": "Lancer la revue immédiatement",
-      "upload": "Importer"
+      "upload": "Importer",
+      "fileLabel": "Fichier du contrat"
     },
     "portfolioView": {
       "days": "{count, plural, one {# jour} other {# jours}}",
@@ -976,7 +990,8 @@
       "loadErrorTitle": "Le portefeuille n’a pas pu être chargé",
       "loadErrorDescription": "Réessayez dans un instant.",
       "retry": "Réessayer"
-    }
+    },
+    "contractFallback": "Contrat"
   },
   "settings": {
     "title": "Paramètres",
@@ -1120,7 +1135,8 @@
       "emptyHint": "Les mentions, approbations, exécutions terminées et mises à jour de partage apparaissent ici.",
       "unread": "Non lu",
       "open": "Ouvrir",
-      "loadMore": "Charger plus"
+      "loadMore": "Charger plus",
+      "now": "à l’instant"
     },
     "templates": {
       "fromTemplate": "À partir d'un modèle",
@@ -1258,7 +1274,8 @@
       "subtitle": "Conservation, numéros de dossiers clients et exports.",
       "tabRetention": "Conservation",
       "tabClientMatters": "Dossiers clients",
-      "tabExports": "Exports"
+      "tabExports": "Exports",
+      "adminOnly": "Seuls les administrateurs de l'espace de travail peuvent ouvrir cette page."
     },
     "retention": {
       "title": "Conservation",
@@ -2525,7 +2542,8 @@
       "recoveryBody": "Chaque code ne fonctionne qu’une fois. Conservez-les en lieu sûr, par exemple dans un gestionnaire de mots de passe. Ils ne sont affichés que maintenant.",
       "copy": "Copier",
       "copied": "Copié",
-      "download": "Télécharger"
+      "download": "Télécharger",
+      "copyFailed": "Impossible de copier dans le presse-papiers"
     },
     "changePassword": {
       "title": "Mot de passe",
@@ -4708,7 +4726,8 @@
       "budget": "Budget de recherches",
       "budgetHint": "{def} par défaut, {max} recherches au maximum",
       "planResearch": "Planifier la recherche",
-      "reviewNote": "Vous examinez et approuvez le plan avant le lancement de toute recherche."
+      "reviewNote": "Vous examinez et approuvez le plan avant le lancement de toute recherche.",
+      "pickSource": "Choisissez au moins une source ou un projet Vault"
     },
     "plan": {
       "review": "Examiner le plan",
@@ -5171,7 +5190,8 @@
       "rejectedResource": "a rejeté une ressource partagée",
       "revokedResource": "a révoqué une ressource partagée",
       "noActivity": "Aucune activité pour l’instant",
-      "system": "Système"
+      "system": "Système",
+      "activityError": "Impossible de charger l'activité."
     },
     "page": {
       "title": "Espaces",
@@ -5579,6 +5599,33 @@
           "body": "Une erreur s’est produite lors de votre connexion. Réessayez dans un instant."
         }
       }
+    },
+    "signup": {
+      "title": "Créez votre espace de travail",
+      "subtitle": "Vous en serez le propriétaire et pourrez inviter vos collègues ensuite.",
+      "name": "Votre nom",
+      "workspace": "Nom de l’espace de travail",
+      "workspaceHint": "Généralement votre cabinet ou votre équipe. Ignoré si vous avez été invité dans un espace existant.",
+      "email": "E-mail professionnel",
+      "submit": "Créer l’espace de travail",
+      "haveAccount": "Vous avez déjà un compte ?",
+      "signIn": "Se connecter"
+    },
+    "login": {
+      "title": "Se connecter",
+      "subtitle": "Bon retour. Saisissez vos informations pour continuer.",
+      "email": "E-mail professionnel",
+      "password": "Mot de passe",
+      "signIn": "Se connecter",
+      "or": "ou",
+      "continueSso": "Continuer avec le SSO",
+      "newTo": "Nouveau sur Edura ?",
+      "createWorkspace": "Créer un espace de travail",
+      "ssoTitle": "Se connecter avec le SSO",
+      "ssoBody": "Saisissez votre e-mail professionnel et nous vous redirigerons vers le fournisseur d’identité de votre organisation.",
+      "continue": "Continuer",
+      "usePassword": "Utiliser plutôt un mot de passe",
+      "ssoNotConfigured": "Le SSO n’est pas configuré pour ce domaine de messagerie. Connectez-vous avec votre mot de passe ou contactez votre administrateur."
     }
   },
   "chronologies": {
@@ -7196,7 +7243,13 @@
     "dismiss": "Ignorer",
     "retry": "Réessayer",
     "errorTitle": "Une erreur s’est produite",
-    "breadcrumb": "Fil d’Ariane"
+    "breadcrumb": "Fil d’Ariane",
+    "loading": "Chargement",
+    "errorBody": "Cette page n’a pas pu s’afficher. Réessayez ou revenez à l’accueil.",
+    "notFoundTitle": "Page introuvable",
+    "notFoundBody": "La page a peut-être été déplacée, ou vous n’y avez pas accès.",
+    "backHome": "Retour à l’accueil",
+    "offlineTitle": "Vous êtes hors ligne"
   },
   "composer": {
     "add": "Ajouter des sources, des fichiers et plus",
@@ -7473,5 +7526,23 @@
       "addFirstColumnDesc": "Chaque colonne pose une question à chaque document.",
       "confirmDeleteColumn": "Supprimer la colonne « {title} » et ses réponses ?"
     }
+  },
+  "validation": {
+    "required": "Obligatoire",
+    "minChars": "Au moins {count} caractères",
+    "maxChars": "{count} caractères maximum",
+    "email": "Saisissez une adresse e-mail valide",
+    "url": "Saisissez une URL valide commençant par https://",
+    "number": "Saisissez un nombre",
+    "minNumber": "Doit être au moins {min}",
+    "maxNumber": "Doit être au plus {max}",
+    "minItems": "Choisissez-en au moins {count}",
+    "maxItems": "Choisissez-en au plus {count}",
+    "choose": "Choisissez une option",
+    "invalid": "Vérifiez cette valeur",
+    "passwordsMatch": "Les mots de passe ne correspondent pas",
+    "passwordPolicy": "Choisissez un mot de passe plus robuste",
+    "hexColor": "Utilisez une couleur hexadécimale comme #0f766e",
+    "confirmRequired": "Cochez la case pour confirmer"
   }
 }

@@ -1,12 +1,14 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { Download, Play, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import type { IntakeMemberDTO, IntakePriorityLevel, IntakeRequestDetailDTO, IntakeRequestStatus } from '@edura/shared';
 import { Badge, Button, Card, Dialog, DialogContent, Field, Input, Select, StatusDot, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import {
@@ -27,13 +29,20 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
   const closed = detail.status === 'resolved' || detail.status === 'closed';
   const sla = slaLabel(detail.slaDueAt, detail.slaBreached);
 
+  // Optimistic: the detail shows the new value at once and is restored if the API refuses it.
   const patch = async (body: Record<string, unknown>, done: string) => {
+    const key = ['intake', 'request', detail.id];
+    await qc.cancelQueries({ queryKey: key });
+    const prev = qc.getQueryData<IntakeRequestDetailDTO>(key);
+    qc.setQueryData<IntakeRequestDetailDTO>(key, (d) => (d ? { ...d, ...body } : d));
     try {
       await api.patch(`/intake/requests/${detail.id}`, body);
       toast.success(done);
-      await qc.invalidateQueries({ queryKey: ['intake'] });
     } catch (e) {
+      if (prev) qc.setQueryData(key, prev);
       toast.error(e instanceof ApiError ? e.message : t('updateFailed'));
+    } finally {
+      await qc.invalidateQueries({ queryKey: ['intake'] });
     }
   };
 
@@ -247,42 +256,37 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
   );
 }
 
+const resolveSchema = z.object({ resolution: z.string().trim().min(1).max(10000) });
+
 function ResolveDialog({ open, onOpenChange, requestId, initial }: { open: boolean; onOpenChange: (v: boolean) => void; requestId: string; initial: string }) {
   const t = useTranslations('intake.panel');
   const qc = useQueryClient();
-  const [text, setText] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const submit = async () => {
-    if (!text.trim()) { setErr(t('writeResolution')); return; }
-    setBusy(true);
-    setErr(null);
+  const form = useZodForm(resolveSchema, { defaultValues: { resolution: initial } });
+  useEffect(() => { if (open) form.reset({ resolution: initial }); }, [open, initial]); // eslint-disable-line react-hooks/exhaustive-deps
+  const submit = async (v: z.output<typeof resolveSchema>) => {
     try {
-      await api.post(`/intake/requests/${requestId}/resolve`, { resolution: text.trim() });
+      await api.post(`/intake/requests/${requestId}/resolve`, { resolution: v.resolution });
       toast.success(t('resolved'));
       await qc.invalidateQueries({ queryKey: ['intake'] });
       onOpenChange(false);
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : t('resolveFailed'));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: e instanceof ApiError ? e.message : t('resolveFailed') });
     }
   };
   return (
-    <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (v) setText(initial); }}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('resolveRequest')} description={t('resolveDesc')}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <Field label={t('resolution')} htmlFor="intake-resolution">
-            <Textarea id="intake-resolution" rows={8} value={text} onChange={(e) => setText(e.target.value)} maxLength={10000} />
-          </Field>
-          {err && <p role="alert" className="text-sm text-negative">{err}</p>}
+        <Form form={form} className="space-y-4" onSubmit={submit}>
+          <FormField form={form} name="resolution" label={t('resolution')} required>
+            {(f) => <Textarea rows={8} maxLength={10000} autoFocus {...f} />}
+          </FormField>
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
-            <Button type="submit" loading={busy}>{t('sendResolve')}</Button>
+            <SubmitButton form={form}>{t('sendResolve')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
 }
-

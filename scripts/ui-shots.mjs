@@ -31,7 +31,7 @@ const shot = async (path) => {
 if (pages.includes('/login')) await shot('/login');
 await page.goto(BASE + '/login', { waitUntil: 'load', timeout: 180_000 });
 await page.getByLabel(/email/i).first().fill(process.env.DEMO_EMAIL ?? 'demo@edura.test');
-await page.getByLabel(/^password$/i).first().fill(process.env.DEMO_PASSWORD ?? 'Northwind-Briefing-2026');
+await page.getByLabel(/^password(\s*\*)?$/i).first().fill(process.env.DEMO_PASSWORD ?? 'Northwind-Briefing-2026');
 await page.keyboard.press('Enter');
 await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 120_000 });
 for (const p of pages.filter((p) => p !== '/login')) await shot(p);

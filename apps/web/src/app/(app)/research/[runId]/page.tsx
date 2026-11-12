@@ -2,6 +2,7 @@
 import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, MessageSquare, RotateCcw, Scale, X } from 'lucide-react';
@@ -9,15 +10,21 @@ import { toast } from 'sonner';
 import type {
   Citation, ResearchBudget, ResearchConfigDTO, ResearchPlanEdit, ResearchPlanStep, ResearchRunDTO, ResearchSearch, ResearchSourceId,
 } from '@edura/shared';
-import { Button, buttonVariants, Card, EmptyState, Notice, PageHeader, Skeleton, Spinner } from '@/components/ui';
-import { Markdown } from '@/components/assist/Markdown';
-import { SourcePanel } from '@/components/doc-viewer/SourcePanel';
+import { Button, buttonVariants, Card, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Skeleton, Spinner } from '@/components/ui';
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { PlanEditor, PlanProgress } from '@/components/research/PlanEditor';
 import { errText, ResearchStatusBadge, useSourceLabel } from '@/components/research/shared';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+
+// Loaded after the page frame: the report renderer and the source viewer (opened from a citation).
+const Markdown = dynamic(() => import('@/components/assist/Markdown').then((m) => m.Markdown), {
+  loading: () => <div className="space-y-3">{[96, 100, 88, 94, 72, 90].map((w, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${w}%` }} />)}</div>,
+});
+const SourcePanel = dynamic(() => import('@/components/doc-viewer/SourcePanel').then((m) => m.SourcePanel), {
+  ssr: false, loading: () => <div className="space-y-3 p-4"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-64 w-full" /></div>,
+});
 
 async function download(path: string, fallback: string) {
   const res = await fetch(api.url(path), { credentials: 'include' });
@@ -98,7 +105,10 @@ export default function ResearchRunPage() {
     onError: (e) => toast.error(errText(e, t('openAssistFailed'))),
   });
 
-  if (q.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
+  if (q.isLoading) return <PageSkeleton variant="detail" />;
+  if (q.isError && !(q.error instanceof ApiError && (q.error.status === 404 || q.error.status === 403))) {
+    return <div className="px-4 py-8 sm:px-8"><ErrorState description={errText(q.error, t('notFound'))} onRetry={() => void q.refetch()} /></div>;
+  }
   if (q.isError || !run) {
     return <EmptyState title={t('notFound')} description={q.error instanceof Error ? q.error.message : undefined} action={<Link href="/research" className={buttonVariants({ variant: 'secondary' })}>{t('backToResearch')}</Link>} />;
   }
@@ -124,7 +134,7 @@ export default function ResearchRunPage() {
           }
           actions={
             run.status === 'done' ? (
-              <>
+              <div className="flex flex-wrap items-center gap-2">
                 {run.citeCheckId
                   ? <Link href={`/research/cite-checks/${run.citeCheckId}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}><Scale className="h-3.5 w-3.5" aria-hidden />{t('viewCiteCheck')}</Link>
                   : <CiteCheckButton sourceKind="research" sourceId={run.id} label={t('citeCheckReport')} />}
@@ -133,7 +143,7 @@ export default function ResearchRunPage() {
                   setExporting(true);
                   try { await download(`/research/${id}/export`, 'research.docx'); } catch (e) { toast.error(errText(e, t('exportFailed'))); } finally { setExporting(false); }
                 }}>{!exporting && <Download className="h-3.5 w-3.5" aria-hidden />}{t('exportDocx')}</Button>
-              </>
+              </div>
             ) : (run.status === 'running' || run.status === 'planning') ? (
               <Button variant="ghost" size="sm" onClick={() => cancel.mutate()} loading={cancel.isPending}><X className="h-3.5 w-3.5" aria-hidden />{t('cancel')}</Button>
             ) : undefined

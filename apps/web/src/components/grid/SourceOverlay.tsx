@@ -2,7 +2,8 @@
 import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import type { Citation } from '@edura/shared';
-import { SourcePanel } from '@/components/doc-viewer/SourcePanel';
+import dynamic from 'next/dynamic';
+const SourcePanel = dynamic(() => import('@/components/doc-viewer/SourcePanel').then((m) => m.SourcePanel));
 
 /**
  * Hosts the shared SourcePanel as a right-hand overlay for pages that already use

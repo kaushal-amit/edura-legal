@@ -2,6 +2,7 @@
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Pencil, Play, Trash2, UploadCloud } from 'lucide-react';
@@ -10,11 +11,13 @@ import type { WorkflowDTO } from '@edura/shared';
 import { Button, Card, EmptyState, PageHeader, StatusDot, buttonVariants, Skeleton, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { isAdminRole, useMe } from '@/lib/hooks';
-import { RunWorkflowDialog } from '@/components/workflows/RunWorkflowDialog';
 import { STEP_META, stepSummary } from '@/components/workflows/meta';
 import { useSourceLabel } from '@/components/research/shared';
 import { errMsg, timeAgo, useModelTierLabels } from '@/components/vault/shared';
 import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+
+// The run dialog (file picker, inputs) loads when opened.
+const RunWorkflowDialog = dynamic(() => import('@/components/workflows/RunWorkflowDialog').then((m) => m.RunWorkflowDialog), { ssr: false });
 
 export default function WorkflowDetailPage() {
   const t = useTranslations('workflowsL.detail');
@@ -46,7 +49,7 @@ export default function WorkflowDetailPage() {
 
   if (wf.isError) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={t('unavailable')} description={errMsg(wf.error, t('loadFailed'))} action={<Link href="/workflows" className={buttonVariants({ variant: 'secondary' })}>{t('backToWorkflows')}</Link>} />
       </div>
     );
@@ -143,7 +146,7 @@ export default function WorkflowDetailPage() {
         </div>
       </div>
 
-      {w && <RunWorkflowDialog workflow={w} open={runOpen} onOpenChange={setRunOpen} />}
+      {w && runOpen && <RunWorkflowDialog workflow={w} open={runOpen} onOpenChange={setRunOpen} />}
     </div>
   );
 }

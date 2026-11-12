@@ -1,24 +1,36 @@
 'use client';
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, BookOpenCheck, ListChecks, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import {
   PLAYBOOK_SEVERITIES,
   type PlaybookDetailDTO, type PlaybookDetailP7DTO, type PlaybookRuleP7Input, type PlaybookSeverity, type RuleFallback, type RuleSourceCitation,
   type RuleUnacceptable,
 } from '@edura/shared';
 import { Badge, Button, buttonVariants, Card, EmptyState, Field, Input, PageHeader, Select, Skeleton, StatusDot, Switch, Textarea } from '@/components/ui';
+import { FormField, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { errText, SeverityTag } from '@/components/contracts/shared';
-import { RecommendationsPanel } from '@/components/contracts/RecommendationsPanel';
+const RecommendationsPanel = dynamic(() => import('@/components/contracts/RecommendationsPanel').then((m) => m.RecommendationsPanel), { loading: () => <Skeleton className="h-24 w-full rounded-lg" /> });
 // Phase 7 — D2/D6: structured rule ladders and playbook roles.
 import { AbsenceSwitch, FallbackList, SourceQuotes, UnacceptableList } from '@/components/contracts/p7/RuleLadderEditor';
-import { MembersPanel } from '@/components/contracts/p7/MembersPanel';
+const MembersPanel = dynamic(() => import('@/components/contracts/p7/MembersPanel').then((m) => m.MembersPanel), { loading: () => <Skeleton className="h-24 w-full rounded-lg" /> });
+
+// Same limits as the API's playbook update.
+const metaSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000),
+  contractType: z.string().trim().max(120),
+  partySide: z.string().trim().max(120),
+  published: z.boolean(),
+});
 
 type RuleDraft = {
   key: string; id?: string; title: string; standardPosition: string; fallbacks: RuleFallback[]; unacceptable: RuleUnacceptable[];
@@ -41,24 +53,28 @@ export default function PlaybookEditorPage() {
   const p = q.data;
   const canEdit = !!p?.canEdit;
 
-  const [meta, setMeta] = useState({ name: '', description: '', contractType: '', partySide: '', published: false });
+  const metaForm = useZodForm(metaSchema, { defaultValues: { name: '', description: '', contractType: '', partySide: '', published: false } });
+  const meta = metaForm.watch();
+  const [ruleErrors, setRuleErrors] = useState<Set<string>>(new Set());
   const [rules, setRules] = useState<RuleDraft[]>([]);
   const [dirty, setDirty] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
 
   useEffect(() => {
     if (!p) return;
-    setMeta({ name: p.name, description: p.description, contractType: p.contractType, partySide: p.partySide, published: p.published });
+    metaForm.reset({ name: p.name, description: p.description, contractType: p.contractType, partySide: p.partySide, published: p.published });
+    setRuleErrors(new Set());
     setRules(p.rules.map((r) => ({
       key: newKey(), id: r.id, title: r.title, standardPosition: r.standardPosition, fallbacks: r.fallbacks,
       unacceptable: r.unacceptable, guidance: r.guidance, severity: r.severity, absenceAcceptable: r.absenceAcceptable, sources: r.sources,
     })));
     setDirty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p]);
 
   const save = useMutation({
-    mutationFn: async () => {
-      await api.patch<PlaybookDetailDTO>(`/playbooks/${playbookId}`, meta);
+    mutationFn: async (m: z.output<typeof metaSchema>) => {
+      await api.patch<PlaybookDetailDTO>(`/playbooks/${playbookId}`, m);
       const body: { rules: PlaybookRuleP7Input[] } = {
         rules: rules.map((r) => ({
           ...(r.id ? { id: r.id } : {}), title: r.title.trim(), standardPosition: r.standardPosition.trim(),
@@ -82,11 +98,18 @@ export default function PlaybookEditorPage() {
   });
 
   const update = (k: string, patch: Partial<RuleDraft>) => { setRules((rs) => rs.map((r) => (r.key === k ? { ...r, ...patch } : r))); setDirty(true); };
+  // Validate the name and fields (inline errors), then every rule needs a topic and a standard position.
+  const onSave = metaForm.handleSubmit((m) => {
+    const bad = rules.filter((r) => !r.title.trim() || !r.standardPosition.trim());
+    setRuleErrors(new Set(bad.map((r) => r.key)));
+    if (bad.length) { setOpen(bad[0]!.key); return; }
+    save.mutate(m);
+  });
   const move = (i: number, d: -1 | 1) => {
     setRules((rs) => { const n = [...rs]; const j = i + d; if (j < 0 || j >= n.length) return rs; [n[i], n[j]] = [n[j]!, n[i]!]; return n; });
     setDirty(true);
   };
-  const invalid = rules.some((r) => !r.title.trim() || !r.standardPosition.trim()) || !meta.name.trim();
+  const isDirty = dirty || metaForm.formState.isDirty;
 
   if (q.isLoading) return <div className="space-y-3 px-4 pt-8 sm:px-8"><Skeleton className="h-4 w-40" /><Skeleton className="h-8 w-72" /><Skeleton className="!mt-8 h-64 w-full" /></div>;
   if (q.isError || !p) return <EmptyState icon={<BookOpenCheck />} title={tl('notFound')} action={<Link href="/contracts/playbooks" className={buttonVariants({ variant: 'secondary' })}>{tl('backToPlaybooks')}</Link>} />;
@@ -105,7 +128,7 @@ export default function PlaybookEditorPage() {
             {!canEdit && <Badge variant="outline">{tl('readOnly')}</Badge>}
           </>
         )}
-        actions={canEdit ? <Button onClick={() => save.mutate()} disabled={!dirty || invalid} loading={save.isPending}><Save className="h-4 w-4" />{tcm('save')}</Button> : undefined}
+        actions={canEdit ? <Button onClick={() => void onSave()} disabled={!isDirty} loading={save.isPending}><Save className="h-4 w-4" />{tcm('save')}</Button> : undefined}
         overflow={canEdit ? [
           { id: 'delete', label: tcm('delete'), icon: <Trash2 />, danger: true, onSelect: () => { if (confirm(tl('confirmDelete'))) remove.mutate(); } },
         ] : undefined}
@@ -114,19 +137,19 @@ export default function PlaybookEditorPage() {
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         <div className="mx-auto max-w-4xl space-y-8">
           <Card className="grid grid-cols-1 gap-4 p-4 sm:p-5 md:grid-cols-2">
-            <Field label={tl('name')} htmlFor="pname"><Input id="pname" disabled={!canEdit} value={meta.name} onChange={(e) => { setMeta({ ...meta, name: e.target.value }); setDirty(true); }} /></Field>
+            <FormField form={metaForm} name="name" label={tl('name')} required>{(f) => <Input disabled={!canEdit} maxLength={200} {...f} />}</FormField>
             <div className="grid grid-cols-2 gap-3">
-              <Field label={tl('contractType')} htmlFor="ptype"><Input id="ptype" disabled={!canEdit} value={meta.contractType} onChange={(e) => { setMeta({ ...meta, contractType: e.target.value }); setDirty(true); }} /></Field>
-              <Field label={tl('actFor')} htmlFor="pside"><Input id="pside" disabled={!canEdit} value={meta.partySide} onChange={(e) => { setMeta({ ...meta, partySide: e.target.value }); setDirty(true); }} /></Field>
+              <FormField form={metaForm} name="contractType" label={tl('contractType')}>{(f) => <Input disabled={!canEdit} maxLength={120} {...f} />}</FormField>
+              <FormField form={metaForm} name="partySide" label={tl('actFor')}>{(f) => <Input disabled={!canEdit} maxLength={120} {...f} />}</FormField>
             </div>
-            <Field label={tl('description')} htmlFor="pdesc" className="md:col-span-2"><Textarea id="pdesc" disabled={!canEdit} value={meta.description} onChange={(e) => { setMeta({ ...meta, description: e.target.value }); setDirty(true); }} className="min-h-16" /></Field>
+            <FormField form={metaForm} name="description" label={tl('description')} className="md:col-span-2">{(f) => <Textarea disabled={!canEdit} className="min-h-16" {...f} />}</FormField>
             <label className="flex items-center gap-2.5 text-ui text-fg-muted md:col-span-2">
-              <Switch checked={meta.published} disabled={!canEdit} onCheckedChange={(v) => { setMeta({ ...meta, published: v }); setDirty(true); }} aria-label={tl('published')} />
+              <Switch checked={meta.published} disabled={!canEdit} onCheckedChange={(v) => metaForm.setValue('published', v, { shouldDirty: true })} aria-label={tl('published')} />
               {tl('publishedHint')}
             </label>
           </Card>
 
-          {p && <RecommendationsPanel playbookId={playbookId} canEdit={canEdit} dirty={dirty} />}
+          {p && <RecommendationsPanel playbookId={playbookId} canEdit={canEdit} dirty={isDirty} />}
 
           {p && <MembersPanel playbookId={playbookId} meId={me.data?.user.id} canManage={p.myRole === 'owner' || p.myRole === 'admin'} />}
 
@@ -166,13 +189,13 @@ export default function PlaybookEditorPage() {
                       {!expanded && r.standardPosition && <p className="ml-8 mt-0.5 line-clamp-2 text-ui text-fg-muted">{r.standardPosition}</p>}
                       {expanded && (
                         <div className="mt-4 grid grid-cols-1 gap-4 sm:ml-8 md:grid-cols-[1fr_160px]">
-                          <Field label={tl('clauseTopic')} htmlFor={`t-${r.key}`}><Input id={`t-${r.key}`} disabled={!canEdit} value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} placeholder={tl('clauseTopicPlaceholder')} /></Field>
+                          <Field label={tl('clauseTopic')} htmlFor={`t-${r.key}`} required error={ruleErrors.has(r.key) && !r.title.trim() ? tr('validation.required') : undefined}><Input id={`t-${r.key}`} disabled={!canEdit} value={r.title} onChange={(e) => update(r.key, { title: e.target.value })} placeholder={tl('clauseTopicPlaceholder')} /></Field>
                           <Field label={tl('severity')} htmlFor={`s-${r.key}`}>
                             <Select id={`s-${r.key}`} disabled={!canEdit} value={r.severity} onChange={(e) => update(r.key, { severity: e.target.value as PlaybookSeverity })}>
                               {PLAYBOOK_SEVERITIES.map((s) => <option key={s} value={s}>{tr(`contracts.shared.severity.${s}`)}</option>)}
                             </Select>
                           </Field>
-                          <Field label={tl('standardPosition')} htmlFor={`sp-${r.key}`} className="md:col-span-2"><Textarea id={`sp-${r.key}`} disabled={!canEdit} value={r.standardPosition} onChange={(e) => update(r.key, { standardPosition: e.target.value })} /></Field>
+                          <Field label={tl('standardPosition')} htmlFor={`sp-${r.key}`} required error={ruleErrors.has(r.key) && !r.standardPosition.trim() ? tr('validation.required') : undefined} className="md:col-span-2"><Textarea id={`sp-${r.key}`} disabled={!canEdit} value={r.standardPosition} onChange={(e) => update(r.key, { standardPosition: e.target.value })} /></Field>
                           <div className="md:col-span-2"><FallbackList idPrefix={r.key} value={r.fallbacks} disabled={!canEdit} onChange={(v) => update(r.key, { fallbacks: v })} /></div>
                           <div className="md:col-span-2"><UnacceptableList value={r.unacceptable} disabled={!canEdit} onChange={(v) => update(r.key, { unacceptable: v })} /></div>
                           <div className="md:col-span-2"><AbsenceSwitch value={r.absenceAcceptable} disabled={!canEdit} onChange={(v) => update(r.key, { absenceAcceptable: v })} /></div>

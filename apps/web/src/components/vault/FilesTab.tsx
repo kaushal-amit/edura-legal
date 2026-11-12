@@ -1,6 +1,9 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useVirtualizer } from '@tanstack/react-virtual';
+import dynamic from 'next/dynamic';
+import { z } from 'zod';
 import { useDropzone } from 'react-dropzone';
 import { useSearchParams } from 'next/navigation';
 import { ChevronRight, Copy, Download, Folder, FolderUp, Scale, FolderPlus, Search, Trash2, UploadCloud } from 'lucide-react';
@@ -8,16 +11,20 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { ProjectControlsDTO } from '@edura/shared';
 import { SUPPORTED_EXTENSIONS, type FileDTO, type FileStatus, type FolderDTO } from '@edura/shared';
-import {
-  ActionBar, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, Notice, OverflowActions, SkeletonRows, Spinner,
-  Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, type ActionItem,
-} from '@/components/ui';
+import { ActionBar, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, Notice, OverflowActions, SkeletonRows, Spinner, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, type ActionItem } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { cn, formatBytes } from '@/lib/utils';
-import { FileDrawer } from './FileDrawer';
-import { Field, FileIcon, FileStatusBadge, errMsg, timeAgo } from './shared';
+import { FileIcon, FileStatusBadge, errMsg, timeAgo } from './shared';
 import { useEventStream } from './useEventStream';
 import { useStartCiteCheck } from '@/components/citator/CiteCheckButton';
+
+// Phase 10: the drawer opens on a click, so it loads on demand.
+const FileDrawer = dynamic(() => import('./FileDrawer').then((m) => m.FileDrawer));
+
+/** Above this many files the table renders only the rows in view. */
+const VIRTUAL_FROM = 100;
+const ROW_H = 44;
 
 const EXT_SET = new Set<string>(SUPPORTED_EXTENSIONS);
 const extOf = (name: string) => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
@@ -42,7 +49,12 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   const folderInput = useRef<HTMLInputElement>(null);
   const controls = useQuery({ queryKey: ['project-controls', projectId], queryFn: () => api.get<ProjectControlsDTO>(`/projects/${projectId}/controls`) });
   const downloadBlocked = !canEdit && !!controls.data?.restrictViewers;
-  const search = q.trim();
+  // Debounced so the list is not refetched on every keystroke.
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(q.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [q]);
 
   const folders = useQuery({ queryKey: ['folders', projectId], queryFn: () => api.get<FolderDTO[]>(`/projects/${projectId}/folders`) });
   const filesKey = ['files', projectId, { folderId, q: search }] as const;
@@ -55,7 +67,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
       const qs = p.toString();
       return api.get<FileDTO[]>(`/projects/${projectId}/files${qs ? '?' + qs : ''}`);
     },
-    placeholderData: (prev) => prev,
+    placeholderData: keepPreviousData,
   });
 
   // Live processing status.
@@ -165,6 +177,22 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   );
   const empty = !files.isLoading && visibleFiles.length === 0 && childFolders.length === 0;
 
+  // Long folders: render only the rows in view (the table keeps its own scroll container).
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const virtual = visibleFiles.length > VIRTUAL_FROM;
+  const scrollMargin = (childFolders.length + 1) * ROW_H;
+  const virtualizer = useVirtualizer({
+    count: virtual ? visibleFiles.length : 0,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_H,
+    overscan: 12,
+    scrollMargin,
+  });
+  const vItems = virtual ? virtualizer.getVirtualItems() : [];
+  const padTop = virtual && vItems.length ? vItems[0]!.start - scrollMargin : 0;
+  const padBottom = virtual && vItems.length ? virtualizer.getTotalSize() - (vItems[vItems.length - 1]!.end - scrollMargin) : 0;
+  const shownFiles = virtual ? vItems.map((v) => visibleFiles[v.index]!) : visibleFiles;
+
   const rowActions = (f: FileDTO): ActionItem[] => [
     { id: 'download', label: tn('download'), icon: <Download />, hidden: downloadBlocked, onSelect: () => window.open(api.url(`/files/${f.id}/content`), '_blank') },
     { id: 'duplicate', label: tv('duplicate'), icon: <Copy />, hidden: !canEdit, onSelect: () => duplicate.mutate(f.id) },
@@ -255,7 +283,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
           </button>
         )
       ) : (
-        <TableContainer className="sm:max-h-[calc(100dvh-var(--topbar-h)-15rem)]">
+        <div ref={scrollRef} className="relative max-h-[70dvh] w-full overflow-auto rounded-lg border border-border bg-surface sm:max-h-[calc(100dvh-var(--topbar-h)-15rem)]">
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -278,7 +306,8 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
                   </TableCell>
                 </TableRow>
               ))}
-              {visibleFiles.map((f) => (
+              {padTop > 0 && <tr aria-hidden><td colSpan={6} style={{ height: padTop }} /></tr>}
+              {shownFiles.map((f) => (
                 <TableRow key={f.id} interactive selected={openFile === f.id} onClick={() => setOpenFile(f.id)}>
                   <TableCell className="pl-4">
                     <button type="button" onClick={(e) => { e.stopPropagation(); setOpenFile(f.id); }} className="flex w-full min-w-0 items-center gap-2.5 text-left" title={f.name}>
@@ -297,43 +326,48 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
                   </TableCell>
                 </TableRow>
               ))}
+              {padBottom > 0 && <tr aria-hidden><td colSpan={6} style={{ height: padBottom }} /></tr>}
             </TableBody>
           </Table>
-        </TableContainer>
+        </div>
       )}
 
-      <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />
-      <NewFolderDialog projectId={projectId} parentId={folderId} open={folderDialog} onOpenChange={setFolderDialog} />
+      {openFile && <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />}
+      {folderDialog && <NewFolderDialog projectId={projectId} parentId={folderId} open onOpenChange={setFolderDialog} />}
     </div>
   );
 }
+
+// Same limits as the API's CreateFolderSchema.
+const folderSchema = z.object({ name: z.string().trim().min(1).max(200) });
 
 function NewFolderDialog({ projectId, parentId, open, onOpenChange }: { projectId: string; parentId: string | null; open: boolean; onOpenChange: (o: boolean) => void }) {
   const tn = useTranslations('vaultL2.files');
   const tcm = useTranslations('common');
   const qc = useQueryClient();
-  const [name, setName] = useState('');
+  const form = useZodForm(folderSchema, { defaultValues: { name: '' } });
   const create = useMutation({
-    mutationFn: () => api.post<FolderDTO>(`/projects/${projectId}/folders`, { name: name.trim(), parentId }),
+    mutationFn: (v: z.output<typeof folderSchema>) => api.post<FolderDTO>(`/projects/${projectId}/folders`, { name: v.name, parentId }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['folders', projectId] });
-      setName('');
+      form.reset();
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errMsg(e, tn('folderCreateFailed'))),
+    onError: (e) => form.setError('root', { message: errMsg(e, tn('folderCreateFailed')) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={tn('newFolder')} className="w-[min(420px,calc(100vw-32px))]">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
-          <Field label={tn('folderName')}>
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder={tn('folderPlaceholder')} />
-          </Field>
+        <Form form={form} onSubmit={(v) => create.mutate(v)} className="space-y-4">
+          <FormField form={form} name="name" label={tn('folderName')} required>
+            {(f) => <Input autoFocus maxLength={200} placeholder={tn('folderPlaceholder')} {...f} />}
+          </FormField>
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tcm('cancel')}</Button>
-            <Button type="submit" loading={create.isPending} disabled={!name.trim()}>{tn('create')}</Button>
+            <SubmitButton form={form} loading={create.isPending}>{tn('create')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

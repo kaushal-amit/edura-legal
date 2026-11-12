@@ -8,7 +8,17 @@ import type { WritingStyleDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useAssistConfig, useWritingStyles } from '@/lib/assist-p7';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
-import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Input, OverflowActions, PageHeader, Skeleton, Textarea } from '@/components/ui';
+import { z } from 'zod';
+import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, OverflowActions, PageHeader, Skeleton, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+
+// Same limits as the API's CreateWritingStyleSchema.
+const styleSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  instructions: z.string().trim().min(1).max(4000),
+  exampleText: z.string().trim().max(12_000),
+  shared: z.boolean(),
+});
 
 /** A4 — writing styles: personal styles and (admins) shared workspace styles. */
 export default function WritingStylesPage() {
@@ -81,44 +91,46 @@ export default function WritingStylesPage() {
 function StyleDialog({ style, admin, onClose }: { style: WritingStyleDTO | null; admin: boolean; onClose: () => void }) {
   const t = useTranslations('assistP7.styles');
   const qc = useQueryClient();
-  const [name, setName] = useState(style?.name ?? '');
-  const [instructions, setInstructions] = useState(style?.instructions ?? '');
-  const [exampleText, setExampleText] = useState(style?.exampleText ?? '');
-  const [shared, setShared] = useState(style?.scope === 'workspace');
-  const [busy, setBusy] = useState(false);
+  const form = useZodForm(styleSchema, {
+    defaultValues: { name: style?.name ?? '', instructions: style?.instructions ?? '', exampleText: style?.exampleText ?? '', shared: style?.scope === 'workspace' },
+  });
 
-  async function save() {
-    setBusy(true);
-    const body = { name: name.trim(), instructions: instructions.trim(), exampleText: exampleText.trim() || null, scope: shared ? 'workspace' : 'personal' };
+  async function save(v: z.output<typeof styleSchema>) {
+    const body = { name: v.name, instructions: v.instructions, exampleText: v.exampleText || null, scope: v.shared ? 'workspace' : 'personal' };
     try {
       if (style) await api.patch(`/writing-styles/${style.id}`, body); else await api.post('/writing-styles', body);
       await qc.invalidateQueries({ queryKey: ['writing-styles'] });
       toast.success(t('saved'));
       onClose();
     } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: errorMessage(e) });
     }
   }
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={style ? t('editTitle') : t('newTitle')} description={t('dialogHint')}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <Field label={t('name')} htmlFor="ws-name"><Input id="ws-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></Field>
-          <Field label={t('instructions')} hint={t('instructionsHint')} htmlFor="ws-ins">
-            <Textarea id="ws-ins" rows={5} value={instructions} onChange={(e) => setInstructions(e.target.value)} required maxLength={4000} />
-          </Field>
-          <Field label={t('example')} hint={t('exampleHint')} htmlFor="ws-ex">
-            <Textarea id="ws-ex" rows={5} value={exampleText} onChange={(e) => setExampleText(e.target.value)} maxLength={12000} />
-          </Field>
-          {admin && <label className="flex cursor-pointer items-center gap-2 text-ui text-fg"><Checkbox checked={shared} onCheckedChange={(v) => setShared(v === true)} /> {t('shareWorkspace')}</label>}
+        <Form form={form} onSubmit={save} className="space-y-4">
+          <FormField form={form} name="name" label={t('name')} required>
+            {(f) => <Input autoFocus maxLength={120} {...f} />}
+          </FormField>
+          <FormField form={form} name="instructions" label={t('instructions')} hint={t('instructionsHint')} required>
+            {(f) => <Textarea rows={5} maxLength={4000} {...f} />}
+          </FormField>
+          <FormField form={form} name="exampleText" label={t('example')} hint={t('exampleHint')}>
+            {(f) => <Textarea rows={5} maxLength={12000} {...f} />}
+          </FormField>
+          {admin && (
+            <label className="flex cursor-pointer items-center gap-2 text-ui text-fg">
+              <Checkbox checked={form.watch('shared')} onCheckedChange={(v) => form.setValue('shared', v === true, { shouldDirty: true })} /> {t('shareWorkspace')}
+            </label>
+          )}
+          <FormRootError form={form} />
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
-            <Button type="submit" loading={busy} disabled={!name.trim() || !instructions.trim()}>{t('save')}</Button>
+            <SubmitButton form={form}>{t('save')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

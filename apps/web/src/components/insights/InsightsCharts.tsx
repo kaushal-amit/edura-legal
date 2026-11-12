@@ -1,17 +1,15 @@
 'use client';
-import { appLocale } from '@/lib/utils';
+import { appLocale, cn } from '@/lib/utils';
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from 'recharts';
 import {
   INSIGHT_GROUP_BY, INSIGHT_METRICS, type InsightGroupBy, type InsightMetric, type InsightsOverviewDTO, type InsightsSeriesDTO,
 } from '@edura/shared';
-import { Card, Select, Skeleton, EmptyState } from '@/components/ui';
+import { Card, ErrorState, Select, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
-import { axisTick, compact, dayLabel, SERIES_COLORS, tooltipStyle } from './chart';
+import { compact } from './chart';
+import { LazySeriesChart } from './LazySeriesChart';
 
 /** Usage over time: one metric, optionally split into series. Fetched from /insights/timeseries. */
 export function UsageTrend({ days }: { days: number }) {
@@ -22,6 +20,7 @@ export function UsageTrend({ days }: { days: number }) {
   const q = useQuery({
     queryKey: ['insights', 'timeseries', { metric, groupBy, days }],
     queryFn: () => api.get<InsightsSeriesDTO>(`/insights/timeseries?metric=${metric}&groupBy=${groupBy}&days=${days}`),
+    placeholderData: keepPreviousData,
   });
   const data = q.data;
   const isCost = metric === 'estimated_cost';
@@ -41,41 +40,17 @@ export function UsageTrend({ days }: { days: number }) {
       </div>
 
       {q.isLoading && <Skeleton className="h-64 w-full rounded-md" />}
-      {q.isError && <EmptyState compact title={t('loadError')} description={t('loadErrorDescription')} />}
+      {q.isError && <ErrorState compact title={t('loadError')} description={t('loadErrorDescription')} onRetry={() => void q.refetch()} />}
       {data && data.note && <p className="mb-2 text-xs text-fg-subtle">{data.note}</p>}
       {data && !grouped && data.rows.every((r) => Number(r.all ?? 0) === 0) && (
         <p className="py-16 text-center text-ui text-fg-subtle">{t('noActivity')}</p>
       )}
       {data && (!grouped ? !data.rows.every((r) => Number(r.all ?? 0) === 0) : true) && (
-        <div className="h-64 w-full" role="img" aria-label={t('chartAria', { metric: METRIC_LABEL(metric), days })}>
-          <ResponsiveContainer width="100%" height="100%">
-            {grouped ? (
-              <BarChart data={data.rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} allowDecimals={isCost} />
-                <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => fmt(Number(v))} cursor={{ fill: 'var(--surface-2)' }} />
-                <Legend wrapperStyle={{ fontSize: 12, color: 'var(--fg-muted)' }} iconType="circle" iconSize={8} />
-                {data.series.map((s, i) => (
-                  <Bar key={s.key} dataKey={s.key} name={s.label} stackId="a" fill={SERIES_COLORS[i % SERIES_COLORS.length]} />
-                ))}
-              </BarChart>
-            ) : (
-              <AreaChart data={data.rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="insightsFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid vertical={false} stroke="var(--border)" />
-                <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
-                <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} allowDecimals={isCost} />
-                <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => [fmt(Number(v)), METRIC_LABEL(metric)]} />
-                <Area type="monotone" dataKey="all" stroke="var(--accent)" strokeWidth={2} fill="url(#insightsFill)" name={METRIC_LABEL(metric)} />
-              </AreaChart>
-            )}
-          </ResponsiveContainer>
+        <div className={cn("h-64 w-full transition-opacity", q.isPlaceholderData && "opacity-60")} role="img" aria-label={t('chartAria', { metric: METRIC_LABEL(metric), days })}>
+          <LazySeriesChart
+            kind={grouped ? 'bar' : 'area'} rows={data.rows} series={data.series} fmt={fmt} allowDecimals={isCost}
+            areaName={METRIC_LABEL(metric)} gradientId="insightsFill" legend
+          />
         </div>
       )}
       <p className="mt-3 text-xs text-fg-subtle">

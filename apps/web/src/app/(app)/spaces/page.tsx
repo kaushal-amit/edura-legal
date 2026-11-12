@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Handshake, LayoutTemplate, Plus, Search } from 'lucide-react';
@@ -8,8 +9,8 @@ import type { SpaceDTO } from '@edura/shared';
 import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Skeleton, StatusDot } from '@/components/ui';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { useSpaces } from '@/components/spaces/api';
-import { CreateSpaceDialog } from '@/components/spaces/CreateSpaceDialog';
-import { SpaceTemplatesDialog } from '@/components/spaces/SpaceP7'; // Phase 7 — G5
+const CreateSpaceDialog = dynamic(() => import('@/components/spaces/CreateSpaceDialog').then((m) => m.CreateSpaceDialog));
+const SpaceTemplatesDialog = dynamic(() => import('@/components/spaces/SpaceP7').then((m) => m.SpaceTemplatesDialog));
 import { timeAgo } from '@/components/watch/shared';
 
 export default function SpacesPage() {
@@ -24,11 +25,12 @@ export default function SpacesPage() {
   const guest = me.data?.role === 'guest';
   const canCreate = !!me.data && !guest && me.data.role !== 'viewer';
 
+  const dq = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     const list = spaces.data ?? [];
     return needle ? list.filter((s) => `${s.name} ${s.counterpartyName} ${s.description}`.toLowerCase().includes(needle)) : list;
-  }, [spaces.data, q]);
+  }, [spaces.data, dq]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -38,7 +40,7 @@ export default function SpacesPage() {
           ? ts('page.subtitleGuest', { firm: me.data?.workspace.name ?? ts('page.firmFallback') })
           : ts('page.subtitleHost')}
         actions={canCreate && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" onClick={() => setTplOpen(true)}><LayoutTemplate className="h-4 w-4" />{tr('fromTemplate')}</Button>
             <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{ts('create.title')}</Button>
           </div>
@@ -52,7 +54,7 @@ export default function SpacesPage() {
           </div>
         )}
         {spaces.isLoading ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-lg" />)}
           </div>
         ) : spaces.isError ? (
@@ -67,13 +69,13 @@ export default function SpacesPage() {
             action={!q && canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{ts('create.title')}</Button>}
           />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3">
             {filtered.map((s) => <SpaceCard key={s.id} s={s} />)}
           </div>
         )}
       </div>
-      <SpaceTemplatesDialog open={tplOpen} onOpenChange={setTplOpen} />
-      <CreateSpaceDialog open={open} onOpenChange={setOpen} onCreated={(s) => router.push('/spaces/' + s.id)} />
+      {tplOpen && <SpaceTemplatesDialog open={tplOpen} onOpenChange={setTplOpen} />}
+      {open && <CreateSpaceDialog open={open} onOpenChange={setOpen} onCreated={(s) => router.push('/spaces/' + s.id)} />}
     </div>
   );
 }

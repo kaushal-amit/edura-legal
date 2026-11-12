@@ -53,7 +53,7 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
   }
 
   return (
-    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-0 md:w-[420px]" aria-label={tr('title')}>
+    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-[min(440px,100vw)] max-lg:border-t-0 max-lg:shadow-pop lg:w-[420px]" aria-label={tr('title')}>
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4">
         <h2 className="flex items-center gap-2 font-display text-lg text-fg"><MessagesSquare className="h-4 w-4 text-fg-subtle" />{tr('title')}</h2>
         <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={tr('close')} className="-mr-2"><X className="h-4 w-4" /></Button>

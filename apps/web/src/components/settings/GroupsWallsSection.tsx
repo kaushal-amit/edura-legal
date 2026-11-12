@@ -12,9 +12,9 @@ import {
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { SettingsSection } from '@/components/ui';
-import {
-  Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea,
-} from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { z } from 'zod';
 
 const useGroups = () => useQuery({ queryKey: ['groups'], queryFn: () => api.get<GroupDTO[]>('/groups') });
 const useWalls = () => useQuery({ queryKey: ['walls'], queryFn: () => api.get<WallDTO[]>('/walls') });
@@ -95,32 +95,37 @@ function GroupsPanel() {
   );
 }
 
+const groupSchema = z.object({ name: z.string().trim().min(1).max(200), description: z.string().max(2000) });
+
 function GroupDialog({ group, onClose }: { group: GroupDTO | null; onClose: () => void }) {
   const t = useTranslations('settingsL.groups');
   const tc = useTranslations('common');
   const qc = useQueryClient();
   const members = useWorkspaceMembers();
-  const [name, setName] = useState(group?.name ?? '');
-  const [description, setDescription] = useState(group?.description ?? '');
+  const form = useZodForm(groupSchema, { defaultValues: { name: group?.name ?? '', description: group?.description ?? '' } });
   const [selected, setSelected] = useState<Set<string>>(new Set(group?.members.map((m) => m.id) ?? []));
   const [q, setQ] = useState('');
   const save = useMutation({
-    mutationFn: async () => {
-      if (!group) return api.post<GroupDTO>('/groups', { name: name.trim(), description, userIds: [...selected] });
-      await api.patch<GroupDTO>(`/groups/${group.id}`, { name: name.trim(), description });
+    mutationFn: async (v: z.output<typeof groupSchema>) => {
+      if (!group) return api.post<GroupDTO>('/groups', { ...v, userIds: [...selected] });
+      await api.patch<GroupDTO>(`/groups/${group.id}`, v);
       return api.put<GroupDTO>(`/groups/${group.id}/members`, { userIds: [...selected] });
     },
     onSuccess: () => { toast.success(group ? t('groupSaved') : t('groupCreated')); qc.invalidateQueries({ queryKey: ['groups'] }); onClose(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   const list = (members.data?.members ?? []).filter((m) => !q.trim() || `${m.name} ${m.email}`.toLowerCase().includes(q.trim().toLowerCase()));
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={group ? t('editGroup') : t('newGroup')}>
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label={t('name')} htmlFor="g-name"><Input id="g-name" autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('groupNamePlaceholder')} /></Field>
-          <Field label={t('descriptionLabel')} htmlFor="g-desc"><Input id="g-desc" value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></Field>
+      <DialogContent title={group ? t('editGroup') : t('newGroup')} className="w-[min(520px,calc(100vw-32px))]">
+        <Form form={form} className="flex flex-col gap-4" onSubmit={(v) => save.mutateAsync(v).catch(() => undefined)}>
+          <FormField form={form} name="name" label={t('name')} required>
+            {(f) => <Input autoFocus maxLength={200} placeholder={t('groupNamePlaceholder')} {...f} />}
+          </FormField>
+          <FormField form={form} name="description" label={t('descriptionLabel')}>
+            {(f) => <Input maxLength={2000} {...f} />}
+          </FormField>
           <div>
             <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-fg-muted">
               <span>{t('membersCount', { count: selected.size })}</span>
@@ -142,11 +147,12 @@ function GroupDialog({ group, onClose }: { group: GroupDTO | null; onClose: () =
               )}
             </div>
           </div>
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tc('save')}</Button>
+            <SubmitButton form={form}>{tc('save')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -237,6 +243,8 @@ function WallsPanel() {
   );
 }
 
+const wallSchema = z.object({ name: z.string().trim().min(1).max(200), reason: z.string().max(4000), active: z.boolean() });
+
 interface PickedResource { resourceType: WallResourceType; resourceId: string; title: string }
 interface PickedPrincipal { principalType: WallPrincipalType; principalId: string; name: string }
 
@@ -244,9 +252,7 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
   const t = useTranslations('settingsL.groups');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [name, setName] = useState(wall?.name ?? '');
-  const [reason, setReason] = useState(wall?.reason ?? '');
-  const [active, setActive] = useState(wall?.active ?? true);
+  const form = useZodForm(wallSchema, { defaultValues: { name: wall?.name ?? '', reason: wall?.reason ?? '', active: wall?.active ?? true } });
   const [resources, setResources] = useState<PickedResource[]>(wall?.resources ?? []);
   const [principals, setPrincipals] = useState<PickedPrincipal[]>(wall?.principals.map((p) => ({ principalType: p.principalType, principalId: p.principalId, name: p.name })) ?? []);
   const [rType, setRType] = useState<WallResourceType>('project');
@@ -270,16 +276,16 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
   }, [groups.data, members.data, pq, principals]);
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (v: z.output<typeof wallSchema>) => {
       const body = {
-        name: name.trim(), reason, active,
+        ...v,
         resources: resources.map(({ resourceType, resourceId }) => ({ resourceType, resourceId })),
         principals: principals.map(({ principalType, principalId }) => ({ principalType, principalId })),
       };
       return wall ? api.patch<WallDTO>(`/walls/${wall.id}`, body) : api.post<WallDTO>('/walls', body);
     },
     onSuccess: () => { toast.success(wall ? t('wallSaved') : t('wallCreated')); qc.invalidateQueries({ queryKey: ['walls'] }); onClose(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
 
   const chip = (label: string, onRemove: () => void, key: string) => (
@@ -292,12 +298,17 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={wall ? t('editWall') : t('newWallTitle')} className="w-[min(720px,calc(100vw-32px))]">
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
+        <Form form={form} className="flex flex-col gap-4" onSubmit={(v) => save.mutateAsync(v).catch(() => undefined)}>
           <div className="grid gap-4 md:grid-cols-[1fr_auto]">
-            <Field label={t('name')} htmlFor="w-name"><Input id="w-name" autoFocus value={name} maxLength={200} onChange={(e) => setName(e.target.value)} placeholder={t('wallNamePlaceholder')} /></Field>
-            <label className="flex items-center gap-2 self-end pb-2 text-ui"><Switch checked={active} onCheckedChange={setActive} aria-label={t('active')} />{t('active')}</label>
+            <FormField form={form} name="name" label={t('name')} required>
+              {(f) => <Input autoFocus maxLength={200} placeholder={t('wallNamePlaceholder')} {...f} />}
+            </FormField>
+            <FormField form={form} name="active" label={t('active')} className="md:items-start"
+              render={({ value, setValue }) => <Switch checked={value} onCheckedChange={setValue} aria-label={t('active')} />} />
           </div>
-          <Field label={t('reason')} htmlFor="w-reason"><Textarea id="w-reason" value={reason} maxLength={4000} onChange={(e) => setReason(e.target.value)} placeholder={t('reasonPlaceholder')} className="min-h-14" /></Field>
+          <FormField form={form} name="reason" label={t('reason')}>
+            {(f) => <Textarea maxLength={4000} placeholder={t('reasonPlaceholder')} className="min-h-14" {...f} />}
+          </FormField>
 
           <div>
             <div className="mb-1.5 text-xs font-medium text-fg-muted">{t('screenedResourcesCount', { count: resources.length })}</div>
@@ -349,9 +360,10 @@ function WallDialog({ wall, onClose }: { wall: WallDTO | null; onClose: () => vo
 
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{t('saveWall')}</Button>
+            <SubmitButton form={form}>{t('saveWall')}</SubmitButton>
           </div>
-        </form>
+          <FormRootError form={form} />
+        </Form>
       </DialogContent>
     </Dialog>
   );

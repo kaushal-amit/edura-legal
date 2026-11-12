@@ -1,24 +1,29 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BookMarked, Copy, FileUp, Globe2, Lock, MessageSquarePlus, Plus, Search, Trash2, X } from 'lucide-react';
 import type { LibraryItemDTO } from '@edura/shared';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { usePromptDraft } from '@/lib/assist';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import {
-  Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Field, Select, Input, PageHeader, Skeleton, Switch, Textarea, Tooltip,
+  Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, PageHeader, Skeleton, Tooltip,
 } from '@/components/ui';
 // Phase 8 — G (G15): unified Library (All view, kinds, practice areas, templates).
 import { useTranslations } from 'next-intl';
 import { FileText } from 'lucide-react';
-import { PRACTICE_AREAS } from '@edura/shared';
 import {
-  LibraryAllView, LibraryTabs, PracticeAreaFilter, UploadTemplateDialog, parseAreas, useLibraryAll, type LibraryTab,
+  LibraryAllView, LibraryTabs, PracticeAreaFilter, useLibraryAll, type LibraryTab,
 } from '@/components/library-p8/LibraryAll';
+import dynamic from 'next/dynamic';
+
+// Create / import / upload dialogs load when opened.
+const CreatePromptDialog = dynamic(() => import('@/components/library/LibraryDialogs').then((m) => m.CreatePromptDialog), { ssr: false });
+const ImportCsvDialog = dynamic(() => import('@/components/library/LibraryDialogs').then((m) => m.ImportCsvDialog), { ssr: false });
+const UploadTemplateDialog = dynamic(() => import('@/components/library-p8/LibraryAll').then((m) => m.UploadTemplateDialog), { ssr: false });
 
 function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value);
@@ -246,130 +251,5 @@ export default function LibraryPage() {
         </Dialog>
       )}
     </div>
-  );
-}
-
-function parseTags(raw: string): string[] {
-  return Array.from(new Set(raw.split(',').map((t) => t.trim()).filter(Boolean)));
-}
-
-function CreatePromptDialog({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-  const [tagText, setTagText] = useState('');
-  const [published, setPublished] = useState(false);
-  const [kind, setKind] = useState<'prompt' | 'example'>('prompt'); // Phase 8 — G
-  const [areaText, setAreaText] = useState('');
-  const tp8 = useTranslations('libraryP8');
-  const tl = useTranslations('libraryL');
-  const tc = useTranslations('common');
-  const tags = useMemo(() => parseTags(tagText), [tagText]);
-  const tagError = tags.length > 20 ? tl('tagsMax') : tags.some((t) => t.length > 40) ? tl('tagLength') : null;
-  const valid = title.trim() && body.trim() && !tagError;
-
-  const create = useMutation({
-    mutationFn: () => api.post<LibraryItemDTO>('/library', { title: title.trim(), body: body.trim(), tags, published, kind, practiceAreas: parseAreas(areaText) }),
-    onSuccess: () => {
-      toast.success(tl('promptSaved'));
-      qc.invalidateQueries({ queryKey: ['library'] });
-      qc.invalidateQueries({ queryKey: ['library-all'] });
-      onClose();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={tl('newPrompt')} description={tl('newPromptDesc')} className="w-[min(620px,calc(100vw-32px))]">
-        <form onSubmit={(e) => { e.preventDefault(); if (valid) create.mutate(); }} className="flex flex-col gap-4">
-          <Field label={tl('fieldTitle')} htmlFor="lib-title">
-            <Input id="lib-title" autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tl('titlePlaceholder')} />
-          </Field>
-          <Field label={tl('fieldPrompt')} htmlFor="lib-body" hint={tl('promptCount', { count: body.length })}>
-            <Textarea id="lib-body" rows={8} maxLength={20_000} value={body} onChange={(e) => setBody(e.target.value)} placeholder={tl('promptPlaceholder')} />
-          </Field>
-          <Field label={tp8('itemKind')} htmlFor="lib-kind">
-            <Select className="w-full" id="lib-kind" value={kind} onChange={(e) => setKind(e.target.value as 'prompt' | 'example')}>
-              <option value="prompt">{tp8('kinds.prompt')}</option>
-              <option value="example">{tp8('kinds.example')}</option>
-            </Select>
-          </Field>
-          <Field label={tp8('practiceArea')} htmlFor="lib-areas" hint={tp8('practiceAreasHint')}>
-            <Input id="lib-areas" value={areaText} onChange={(e) => setAreaText(e.target.value)} list="lib-practice-areas" placeholder={PRACTICE_AREAS[1]} />
-          </Field>
-          <datalist id="lib-practice-areas">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
-          <Field label={tl('fieldTags')} htmlFor="lib-tags" hint={tagError ? <span className="text-negative">{tagError}</span> : tl('tagsHint')}>
-            <Input id="lib-tags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder={tl('tagsPlaceholder')} />
-          </Field>
-          <label className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
-            <span>
-              <span className="block text-ui font-medium">{tl('publishLabel')}</span>
-              <span className="block text-xs text-fg-subtle">{tl('publishHint')}</span>
-            </span>
-            <Switch checked={published} onCheckedChange={setPublished} aria-label={tl('publishLabel')} />
-          </label>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button type="submit" loading={create.isPending} disabled={!valid}>{tl('savePrompt')}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ImportCsvDialog({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient();
-  const tl = useTranslations('libraryL');
-  const tc = useTranslations('common');
-  const input = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
-
-  const upload = useMutation({
-    mutationFn: async () => {
-      // This endpoint takes a single multipart field named "file".
-      const fd = new FormData();
-      fd.append('file', file!);
-      const res = await fetch(api.url('/library/import'), { method: 'POST', credentials: 'include', body: fd });
-      const data: unknown = await res.json().catch(() => null);
-      if (!res.ok) {
-        const message = data && typeof data === 'object' && 'message' in data ? String((data as { message: unknown }).message) : res.statusText;
-        throw new ApiError(res.status, message || tl('importFailed'), data);
-      }
-      return data as { imported: number };
-    },
-    onSuccess: ({ imported }) => {
-      toast.success(tl('imported', { count: imported }));
-      qc.invalidateQueries({ queryKey: ['library'] });
-      onClose();
-    },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title={tl('importTitle')} description={tl('importDesc')} className="w-[min(520px,calc(100vw-32px))]">
-        <div className="flex flex-col gap-4">
-          <div className="rounded-md bg-surface-2 px-3 py-2.5 text-xs leading-relaxed text-fg-muted">
-            {tl.rich('importHeader', { c: (chunks) => <code className="rounded bg-surface-3 px-1">{chunks}</code> })}
-          </div>
-          <input ref={input} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-4 py-7 text-center transition-colors hover:bg-surface-2"
-          >
-            <FileUp className="h-5 w-5 text-fg-subtle" />
-            <span className="text-ui font-medium">{file ? file.name : tl('chooseCsv')}</span>
-            <span className="text-xs text-fg-subtle">{file ? tl('fileInfo', { size: (file.size / 1024).toFixed(1) }) : tl('rowsLimit')}</span>
-          </button>
-          <DialogFooter>
-            <Button variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button loading={upload.isPending} disabled={!file} onClick={() => upload.mutate()}>{tl('import')}</Button>
-          </DialogFooter>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

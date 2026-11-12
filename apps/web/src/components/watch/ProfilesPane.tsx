@@ -8,8 +8,11 @@ import type { WatchFeedDTO, WatchProfileDTO } from '@edura/shared';
 import { Button, EmptyState, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { ProfileDialog } from './ProfileDialog';
+import dynamic from 'next/dynamic';
 import { errMsg } from './shared';
+
+// The profile form loads when it is opened.
+const ProfileDialog = dynamic(() => import('./ProfileDialog').then((m) => m.ProfileDialog), { ssr: false });
 
 /** Left column: the user's profiles, each with new and high counts. "All items" is the first entry. */
 export function ProfilesPane({
@@ -101,13 +104,13 @@ export function ProfilesPane({
         />
       )}
 
-      <ProfileDialog
+      {dialog.open && <ProfileDialog
         open={dialog.open}
         onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
         profile={dialog.profile}
         feeds={feeds}
         onSaved={(id) => onSelect(id)}
-      />
+      />}
     </nav>
   );
 }

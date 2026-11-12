@@ -24,11 +24,19 @@ export function ObligationsTable({ rows, showContract, canEdit, queryKey, onCite
   const qc = useQueryClient();
   const update = useMutation({
     mutationFn: (v: { id: string; status: ObligationStatus }) => api.patch<ObligationDTO>(`/obligations/${v.id}`, { status: v.status }),
+    // Optimistic: flip the status at once, roll back if the API refuses.
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<ObligationDTO[]>(queryKey);
+      qc.setQueryData<ObligationDTO[]>(queryKey, (list) => list?.map((x) => (x.id === v.id ? { ...x, status: v.status } : x)));
+      return { prev };
+    },
     onSuccess: (o) => {
       qc.setQueryData<ObligationDTO[]>(queryKey, (list) => list?.map((x) => (x.id === o.id ? o : x)));
       toast.success(t('updated'));
     },
-    onError: (e) => toast.error(errText(e, t('updateError'))),
+    onError: (e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev); toast.error(errText(e, t('updateError'))); },
+    onSettled: () => { void qc.invalidateQueries({ queryKey }); },
   });
   return (
     <TableContainer className="max-h-[70vh]">

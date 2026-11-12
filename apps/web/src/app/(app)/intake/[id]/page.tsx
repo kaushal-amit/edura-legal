@@ -30,7 +30,7 @@ export default function IntakeRequestPage() {
   if (detail.isError) {
     const notFound = detail.error.status === 404;
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState
           title={notFound ? t('notFound') : t('loadFailed')}
           description={notFound ? t('notFoundDesc') : t('loadFailedDesc')}

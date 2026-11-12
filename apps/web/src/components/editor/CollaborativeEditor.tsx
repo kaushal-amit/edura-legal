@@ -14,14 +14,15 @@ import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Bold, Eye, GitPullRequestArrow, Heading1, Heading2, Heading3, Italic, List, ListOrdered, MessageSquarePlus, Quote, Redo2,
+  Bold, Eye, GitPullRequestArrow, MessagesSquare, Heading1, Heading2, Heading3, Italic, List, ListOrdered, MessageSquarePlus, Quote, Redo2,
   Strikethrough, Underline as UnderlineIcon, Undo2,
 } from 'lucide-react';
 import { DOCUMENT_FRAGMENT, type DocumentCommentDTO, type DocumentDetailDTO } from '@edura/shared';
-import { ActionBar, Button, Notice, Spinner, StatusDot, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip, type ActionItem } from '@/components/ui';
+import { ActionBar, Button, Notice, Sheet, SheetContent, Spinner, StatusDot, Switch, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { AiMenu } from './AiMenu';
+import { EditorSkeleton } from './EditorSkeleton';
 import { CommentsPanel, type PendingComment } from './CommentsPanel';
 import {
   anchorRange, Citation, CommentHighlights, listSuggestions, refreshDecorations, selectionAnchor, SuggestionDelete, SuggestionInsert,
@@ -31,6 +32,20 @@ import { HistoryPanel } from './HistoryPanel';
 import { SuggestionsPanel } from './SuggestionsPanel';
 import { announce, useCollaboration, type Collaboration as Collab } from './useCollaboration';
 import './editor.css';
+
+const WIDE = '(min-width: 1024px)';
+/** True from lg up. Reads the viewport on the first render (this module only runs in the browser), so the side panel does not flash. */
+function useWide(): boolean {
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(WIDE).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE);
+    const on = () => setWide(mq.matches);
+    on();
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
 
 function Presence({ collab }: { collab: Collab }) {
   const t = useTranslations('editor.collab');
@@ -89,6 +104,9 @@ function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: 
   const [suggestions, setSuggestions] = useState<SuggestionInfo[]>([]);
   const [order, setOrder] = useState<Map<string, number>>(new Map());
   const [, force] = useState(0);
+  // The comments / suggestions / history panel sits beside the page from lg; below that it opens as a sheet.
+  const wide = useWide();
+  const [panelOpen, setPanelOpen] = useState(false);
 
   const comments = useQuery({
     queryKey: ['document-comments', doc.id],
@@ -159,7 +177,7 @@ function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: 
   useEffect(() => {
     if (!editor) return;
     const dom = editor.view.dom;
-    const onClick = (e: Event) => { setActive((e as CustomEvent<string>).detail); setTab('comments'); };
+    const onClick = (e: Event) => { setActive((e as CustomEvent<string>).detail); setTab('comments'); if (!window.matchMedia(WIDE).matches) setPanelOpen(true); };
     dom.addEventListener('edura-comment-click', onClick);
     return () => dom.removeEventListener('edura-comment-click', onClick);
   }, [editor]);
@@ -178,9 +196,33 @@ function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: 
     if (!a) return;
     setPending(a);
     setTab('comments');
+    if (!wide) setPanelOpen(true);
   };
 
   const hasSelection = !!editor && !editor.state.selection.empty;
+
+  const panel = (
+    <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+      <TabsList className="mx-3 mt-2 gap-4">
+        <TabsTrigger value="comments">{t('tabComments')}</TabsTrigger>
+        <TabsTrigger value="suggestions">{t('tabSuggestions')}{suggestions.length ? ` (${suggestions.length})` : ''}</TabsTrigger>
+        <TabsTrigger value="history">{t('tabHistory')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="comments" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+        <CommentsPanel
+          documentId={doc.id} comments={comments.data ?? []} meId={meId} canEdit={canEdit} canManage={canManage}
+          pending={pending} onCancelPending={() => setPending(null)} active={active} onSelect={setActive} order={order}
+          showResolved={showResolved} onShowResolved={setShowResolved} onChanged={() => announce(collab.provider, 'comments')}
+        />
+      </TabsContent>
+      <TabsContent value="suggestions" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+        <SuggestionsPanel editor={editor} suggestions={suggestions} canEdit={canEdit} onResolved={() => { recompute(); announce(collab.provider, 'suggestions'); }} />
+      </TabsContent>
+      <TabsContent value="history" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
+        <HistoryPanel documentId={doc.id} canEdit={canEdit} beforeSnapshot={collab.flush} onChanged={() => announce(collab.provider, 'snapshots')} />
+      </TabsContent>
+    </Tabs>
+  );
 
   return (
     <div className="flex min-h-0 flex-1">
@@ -204,6 +246,11 @@ function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: 
             <Tooltip content={showMarkup ? t('hideMarkup') : t('showMarkup')}>
               <Button size="icon-sm" variant={showMarkup ? 'ghost' : 'secondary'} aria-label={t('toggleMarkup')} aria-pressed={!showMarkup} onClick={() => setShowMarkup((v) => !v)}><Eye className="h-4 w-4" /></Button>
             </Tooltip>
+            {!wide && (
+              <Tooltip content={t('documentPanel')}>
+                <Button size="icon-sm" variant="ghost" aria-label={t('documentPanel')} onClick={() => setPanelOpen(true)}><MessagesSquare className="h-4 w-4" /></Button>
+              </Tooltip>
+            )}
             <Presence collab={collab} />
           </div>
         </div>
@@ -215,28 +262,15 @@ function EditorSurface({ doc, collab, meId }: { doc: DocumentDetailDTO; collab: 
           </div>
         </div>
       </div>
-      <aside className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface-raised lg:flex" aria-label={t('documentPanel')}>
-        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-          <TabsList className="mx-3 mt-2 gap-4">
-            <TabsTrigger value="comments">{t('tabComments')}</TabsTrigger>
-            <TabsTrigger value="suggestions">{t('tabSuggestions')}{suggestions.length ? ` (${suggestions.length})` : ''}</TabsTrigger>
-            <TabsTrigger value="history">{t('tabHistory')}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="comments" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-            <CommentsPanel
-              documentId={doc.id} comments={comments.data ?? []} meId={meId} canEdit={canEdit} canManage={canManage}
-              pending={pending} onCancelPending={() => setPending(null)} active={active} onSelect={setActive} order={order}
-              showResolved={showResolved} onShowResolved={setShowResolved} onChanged={() => announce(collab.provider, 'comments')}
-            />
-          </TabsContent>
-          <TabsContent value="suggestions" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-            <SuggestionsPanel editor={editor} suggestions={suggestions} canEdit={canEdit} onResolved={() => { recompute(); announce(collab.provider, 'suggestions'); }} />
-          </TabsContent>
-          <TabsContent value="history" className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
-            <HistoryPanel documentId={doc.id} canEdit={canEdit} beforeSnapshot={collab.flush} onChanged={() => announce(collab.provider, 'snapshots')} />
-          </TabsContent>
-        </Tabs>
-      </aside>
+      {wide ? (
+        <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-surface-raised" aria-label={t('documentPanel')}>
+          {panel}
+        </aside>
+      ) : (
+        <Sheet open={panelOpen} onOpenChange={setPanelOpen}>
+          {panelOpen && <SheetContent title={t('documentPanel')} className="w-[min(420px,calc(100vw-24px))] [&>div:nth-child(2)]:flex [&>div:nth-child(2)]:flex-col [&>div:nth-child(2)]:p-0">{panel}</SheetContent>}
+        </Sheet>
+      )}
     </div>
   );
 }
@@ -260,7 +294,7 @@ export function CollaborativeEditor({ doc, meId }: { doc: DocumentDetailDTO; meI
       ) : ready ? (
         <EditorSurface doc={doc} collab={collab as never} meId={meId} />
       ) : (
-        <div className="flex flex-1 items-center justify-center"><Spinner /></div>
+        <EditorSkeleton />
       )}
     </div>
   );

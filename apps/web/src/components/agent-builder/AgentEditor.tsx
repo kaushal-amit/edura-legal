@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
+import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, FileText, FolderLock, Globe, ScrollText, X } from 'lucide-react';
 import {
@@ -8,8 +9,9 @@ import {
   type CustomAgentConfig, type CustomAgentConfirmAction, type FileDTO, type KnowledgeSourceId,
 } from '@edura/shared';
 import { Button, Card, Checkbox, Field, Input, Select, Switch, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
-import { useProjects, useSources } from '@/lib/hooks';
+import { errorMessage, useProjects, useSources } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { FieldsEditor, fromDrafts, toDraft, type FieldDraft } from './FieldsEditor';
 import { usePlaybooks } from './hooks';
@@ -34,50 +36,70 @@ export function AgentEditor({
   const t = useTranslations('agentBuilder.editor');
   const [cfg, setCfg] = useState<CustomAgentConfig>(initial ?? EMPTY);
   const [drafts, setDrafts] = useState<FieldDraft[]>((initial?.inputs ?? []).map(toDraft));
-  const [handle, setHandle] = useState(initialHandle ?? '');
-  const [note, setNote] = useState('');
-  const [err, setErr] = useState<string | null>(null);
   const set = (patch: Partial<CustomAgentConfig>) => setCfg((c) => ({ ...c, ...patch }));
-  const derived = handle || (cfg.name.trim() ? customAgentHandleFrom(cfg.name) : '');
+  // The text settings are a react-hook-form + zod form (limits from CustomAgentConfigSchema); inputs, knowledge,
+  // nudges and parallel mode are structured editors kept in local state and checked on submit.
+  const schema = useMemo(() => z.object({
+    name: z.string().trim().min(1).max(120),
+    handle: z.string().trim().max(40).refine((h) => !h || CUSTOM_AGENT_HANDLE_RE.test(h), { message: t('handleInvalid') }),
+    description: z.string().trim().max(2000),
+    instructions: z.string().trim().max(20_000),
+    outputTemplate: z.string().max(20_000),
+    note: z.string().trim().max(300),
+  }), [t]);
+  const form = useZodForm(schema, {
+    defaultValues: {
+      name: initial?.name ?? EMPTY.name, handle: initialHandle ?? '', description: initial?.description ?? '',
+      instructions: initial?.instructions ?? '', outputTemplate: initial?.outputTemplate ?? EMPTY.outputTemplate, note: '',
+    },
+  });
+  const [name, handle] = form.watch(['name', 'handle']);
+  const derived = handle || (name.trim() ? customAgentHandleFrom(name) : '');
 
   const fieldKeys = drafts.filter((d) => d.key && d.type !== 'file');
 
-  async function submit() {
-    setErr(null);
-    if (!cfg.name.trim()) { setErr(t('nameRequired')); return; }
-    if (handle && !CUSTOM_AGENT_HANDLE_RE.test(handle)) { setErr(t('handleInvalid')); return; }
+  async function submit(v: z.output<typeof schema>) {
     const { fields, error } = fromDrafts(drafts, t);
-    if (error) { setErr(error); return; }
+    if (error) { form.setError('root', { message: error }); return; }
     const keys = new Set(fields.map((f) => f.key));
-    await onSave({
-      ...cfg, name: cfg.name.trim(), inputs: fields,
-      nudges: { ...cfg.nudges, requiredInputs: cfg.nudges.requiredInputs.filter((k) => keys.has(k)) },
-      ...(handle && handle !== initialHandle ? { handle } : {}),
-      ...(note.trim() ? { note: note.trim() } : {}),
-    });
-    setNote('');
+    try {
+      await onSave({
+        ...cfg, name: v.name, description: v.description, instructions: v.instructions, outputTemplate: v.outputTemplate, inputs: fields,
+        nudges: { ...cfg.nudges, requiredInputs: cfg.nudges.requiredInputs.filter((k) => keys.has(k)) },
+        ...(v.handle && v.handle !== initialHandle ? { handle: v.handle } : {}),
+        ...(v.note ? { note: v.note } : {}),
+      });
+      form.setValue('note', '');
+    } catch (e) {
+      form.setError('root', { message: errorMessage(e) });
+    }
   }
 
   const section = 'space-y-4 p-5';
   const legend = 'font-display text-base';
 
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+    <Form form={form} onSubmit={submit} className="space-y-4">
       <Card className={section}>
         <h2 className={legend}>{t('basics')}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('name')} htmlFor="ab-name">
-            <Input id="ab-name" value={cfg.name} disabled={readOnly} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder={t('namePlaceholder')} />
-          </Field>
-          <Field label={t('handle')} htmlFor="ab-handle" hint={derived ? t.rich('mentionHint', { handle: derived, code: (c) => <code>{c}</code> }) : t('mentionHintEmpty')}>
-            <Input id="ab-handle" value={handle} disabled={readOnly} maxLength={40} placeholder={derived || t('handlePlaceholder')} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
-          </Field>
-          <Field label={t('description')} htmlFor="ab-desc" className="sm:col-span-2" hint={t('descriptionHint')}>
-            <Textarea id="ab-desc" rows={2} value={cfg.description} disabled={readOnly} maxLength={2000} onChange={(e) => set({ description: e.target.value })} />
-          </Field>
-          <Field label={t('instructions')} htmlFor="ab-instr" className="sm:col-span-2" hint={t('instructionsHint')}>
-            <Textarea id="ab-instr" rows={8} value={cfg.instructions} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ instructions: e.target.value })} />
-          </Field>
+          <FormField form={form} name="name" label={t('name')} required>
+            {(f) => <Input {...f} disabled={readOnly} maxLength={120} placeholder={t('namePlaceholder')} />}
+          </FormField>
+          <FormField form={form} name="handle" label={t('handle')} hint={derived ? t.rich('mentionHint', { handle: derived, code: (c) => <code>{c}</code> }) : t('mentionHintEmpty')}>
+            {(f) => (
+              <Input
+                {...f} disabled={readOnly} maxLength={40} placeholder={derived || t('handlePlaceholder')} autoCapitalize="none" spellCheck={false}
+                onChange={(e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); void f.onChange(e); }}
+              />
+            )}
+          </FormField>
+          <FormField form={form} name="description" label={t('description')} className="sm:col-span-2" hint={t('descriptionHint')}>
+            {(f) => <Textarea {...f} rows={2} disabled={readOnly} maxLength={2000} />}
+          </FormField>
+          <FormField form={form} name="instructions" label={t('instructions')} className="sm:col-span-2" hint={t('instructionsHint')}>
+            {(f) => <Textarea {...f} rows={8} disabled={readOnly} maxLength={20_000} />}
+          </FormField>
         </div>
       </Card>
 
@@ -102,7 +124,7 @@ export function AgentEditor({
           <h2 className={legend}>{t('outputTemplate')}</h2>
           <p className="text-sm text-fg-muted">{t('outputTemplateHint')}</p>
         </div>
-        <Textarea aria-label={t('outputTemplate')} rows={8} className="font-mono text-ui" value={cfg.outputTemplate} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ outputTemplate: e.target.value })} />
+        <Textarea aria-label={t('outputTemplate')} rows={8} className="font-mono text-ui" disabled={readOnly} maxLength={20_000} {...form.register('outputTemplate')} />
       </Card>
 
       <Card className={section}>
@@ -166,13 +188,13 @@ export function AgentEditor({
       {!readOnly && (
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 border-t border-border bg-bg/95 px-1 py-3 backdrop-blur sm:flex-row sm:items-center">
           {!isNew && (
-            <Input aria-label={t('whatChangedAria')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t('whatChanged')} className="sm:flex-1" />
+            <Input aria-label={t('whatChangedAria')} maxLength={300} placeholder={t('whatChanged')} className="sm:flex-1" {...form.register('note')} />
           )}
-          {err && <p role="alert" className="text-sm text-negative sm:mr-auto">{err}</p>}
-          <Button type="submit" loading={saving} className="sm:ml-auto">{isNew ? t('createAgent') : t('saveNewVersion')}</Button>
+          <FormRootError form={form} className="sm:mr-auto" />
+          <SubmitButton form={form} loading={saving} className="sm:ml-auto">{isNew ? t('createAgent') : t('saveNewVersion')}</SubmitButton>
         </div>
       )}
-    </form>
+    </Form>
   );
 }
 

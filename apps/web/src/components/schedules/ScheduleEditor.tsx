@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -9,8 +10,22 @@ import {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useProjects, useSources } from '@/lib/hooks';
-import { Button, Checkbox, Dialog, DialogContent, DialogFooter, Field, Input, Select, Switch, Textarea } from '@/components/ui';
+import { Button, Checkbox, Dialog, DialogContent, DialogFooter, Input, Select, Switch, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { CronField, browserTimeZone } from './CronField';
+
+// Mirrors CreateAgentScheduleSchema.
+const scheduleSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  task: z.string().trim().min(1).max(20_000),
+  workflowId: z.string(),
+  projectIds: z.array(z.string()).max(MAX_PROJECTS_PER_QUERY),
+  sources: z.array(z.string()).max(MAX_KNOWLEDGE_SOURCES_PER_QUERY),
+  cron: z.string().trim().min(1).max(120).refine((v) => v.split(/\s+/).length === 5, { message: 'validation.invalid' }),
+  timezone: z.string().trim().min(1).max(64),
+  autoApprove: z.boolean(),
+  enabled: z.boolean(),
+});
 
 export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; schedule: AgentScheduleDTO | null }) {
   const t = useTranslations('schedules.editor');
@@ -19,34 +34,25 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
   const sources = useSources(open);
   const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows'), enabled: open });
 
-  const [name, setName] = useState('');
-  const [task, setTask] = useState('');
-  const [workflowId, setWorkflowId] = useState('');
-  const [projectIds, setProjectIds] = useState<string[]>([]);
-  const [sourceIds, setSourceIds] = useState<KnowledgeSourceId[]>([]);
-  const [cron, setCron] = useState('0 8 * * *');
-  const [timezone, setTimezone] = useState('UTC');
-  const [autoApprove, setAutoApprove] = useState(true);
-  const [enabled, setEnabled] = useState(true);
-
-  useEffect(() => {
-    if (!open) return;
-    setName(schedule?.name ?? '');
-    setTask(schedule?.task ?? '');
-    setWorkflowId(schedule?.workflowId ?? '');
-    setProjectIds(schedule?.context.projectIds ?? []);
-    setSourceIds(schedule?.context.sources ?? []);
-    setCron(schedule?.cron ?? '0 8 * * *');
-    setTimezone(schedule?.timezone ?? browserTimeZone());
-    setAutoApprove(schedule?.autoApprove ?? true);
-    setEnabled(schedule?.enabled ?? true);
-  }, [open, schedule]);
+  const defaults = (): z.input<typeof scheduleSchema> => ({
+    name: schedule?.name ?? '',
+    task: schedule?.task ?? '',
+    workflowId: schedule?.workflowId ?? '',
+    projectIds: schedule?.context.projectIds ?? [],
+    sources: schedule?.context.sources ?? [],
+    cron: schedule?.cron ?? '0 8 * * *',
+    timezone: schedule?.timezone ?? browserTimeZone(),
+    autoApprove: schedule?.autoApprove ?? true,
+    enabled: schedule?.enabled ?? true,
+  });
+  const form = useZodForm(scheduleSchema, { defaultValues: defaults() });
+  useEffect(() => { if (open) form.reset(defaults()); }, [open, schedule]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: (v: z.output<typeof scheduleSchema>) => {
       const body = {
-        name: name.trim(), task: task.trim(), workflowId: workflowId || null, cron: cron.trim(), timezone, autoApprove, enabled,
-        context: { sources: sourceIds, projectIds, fileIds: schedule?.context.fileIds ?? [] },
+        name: v.name, task: v.task, workflowId: v.workflowId || null, cron: v.cron, timezone: v.timezone, autoApprove: v.autoApprove, enabled: v.enabled,
+        context: { sources: v.sources as KnowledgeSourceId[], projectIds: v.projectIds, fileIds: schedule?.context.fileIds ?? [] },
       };
       return schedule ? api.patch<AgentScheduleDTO>(`/agent-schedules/${schedule.id}`, body) : api.post<AgentScheduleDTO>('/agent-schedules', body);
     },
@@ -55,12 +61,12 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
       qc.invalidateQueries({ queryKey: ['agent-schedules'] });
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
 
   const usableSources = (sources.data ?? []).filter((s) => s.enabled && s.configured);
-  const valid = name.trim() && task.trim() && cron.trim().split(/\s+/).length === 5;
   const toggleIn = <T,>(list: T[], v: T, on: boolean, max: number): T[] => (on ? (list.length >= max ? list : [...list, v]) : list.filter((x) => x !== v));
+  const timezone = form.watch('timezone');
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -69,53 +75,52 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
         description={t('description')}
         className="w-[min(680px,calc(100vw-32px))]"
       >
-        <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }} className="flex flex-col gap-4">
-          <Field label={t('name')} htmlFor="schedule-name">
-            <Input id="schedule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} maxLength={200} autoFocus />
-          </Field>
-          <Field label={t('task')} htmlFor="schedule-task" hint={t('taskHint')}>
-            <Textarea id="schedule-task" value={task} onChange={(e) => setTask(e.target.value)} rows={4} placeholder={t('taskPlaceholder')} />
-          </Field>
-          <Field label={t('workflow')} htmlFor="schedule-workflow" hint={t('workflowHint')}>
-            <Select className="w-full" id="schedule-workflow" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)}>
-              <option value="">{t('noWorkflow')}</option>
-              {(workflows.data ?? []).filter((w) => w.published || w.system).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-            </Select>
-          </Field>
+        <Form form={form} onSubmit={(v) => save.mutate(v)} className="flex flex-col gap-4">
+          <FormField form={form} name="name" label={t('name')} required>
+            {(f) => <Input {...f} placeholder={t('namePlaceholder')} maxLength={200} autoFocus />}
+          </FormField>
+          <FormField form={form} name="task" label={t('task')} hint={t('taskHint')} required>
+            {(f) => <Textarea {...f} rows={4} placeholder={t('taskPlaceholder')} />}
+          </FormField>
+          <FormField form={form} name="workflowId" label={t('workflow')} hint={t('workflowHint')}>
+            {(f) => (
+              <Select className="w-full" {...f}>
+                <option value="">{t('noWorkflow')}</option>
+                {(workflows.data ?? []).filter((w) => w.published || w.system).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </Select>
+            )}
+          </FormField>
 
-          <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <legend className="mb-1.5 text-xs font-medium text-fg-muted">{t('vaultProjects', { max: MAX_PROJECTS_PER_QUERY })}</legend>
-              <div className="max-h-40 overflow-auto rounded-md border border-border p-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField form={form} name="projectIds" label={t('vaultProjects', { max: MAX_PROJECTS_PER_QUERY })} render={({ value, setValue }) => (
+              <div className="max-h-40 overflow-auto rounded-md border border-border p-2" role="group" aria-label={t('vaultProjects', { max: MAX_PROJECTS_PER_QUERY })}>
                 {projects.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
                 {projects.data?.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noProjects')}</p>}
                 {projects.data?.map((p) => (
                   <label key={p.id} className="flex items-center gap-2 rounded px-1 py-1 text-ui hover:bg-surface-2">
-                    <Checkbox checked={projectIds.includes(p.id)} onCheckedChange={(v) => setProjectIds((l) => toggleIn(l, p.id, v === true, MAX_PROJECTS_PER_QUERY))} />
+                    <Checkbox checked={value.includes(p.id)} onCheckedChange={(v) => setValue(toggleIn(value, p.id, v === true, MAX_PROJECTS_PER_QUERY))} />
                     <span className="truncate">{p.name}</span>
                   </label>
                 ))}
               </div>
-            </div>
-            <div>
-              <legend className="mb-1.5 text-xs font-medium text-fg-muted">{t('knowledgeSources', { max: MAX_KNOWLEDGE_SOURCES_PER_QUERY })}</legend>
-              <div className="max-h-40 overflow-auto rounded-md border border-border p-2">
+            )} />
+            <FormField form={form} name="sources" label={t('knowledgeSources', { max: MAX_KNOWLEDGE_SOURCES_PER_QUERY })} render={({ value, setValue }) => (
+              <div className="max-h-40 overflow-auto rounded-md border border-border p-2" role="group" aria-label={t('knowledgeSources', { max: MAX_KNOWLEDGE_SOURCES_PER_QUERY })}>
                 {sources.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
                 {sources.data && usableSources.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noSources')}</p>}
                 {usableSources.map((s) => (
                   <label key={s.id} className="flex items-center gap-2 rounded px-1 py-1 text-ui hover:bg-surface-2">
-                    <Checkbox checked={sourceIds.includes(s.id)} onCheckedChange={(v) => setSourceIds((l) => toggleIn(l, s.id, v === true, MAX_KNOWLEDGE_SOURCES_PER_QUERY))} />
+                    <Checkbox checked={value.includes(s.id)} onCheckedChange={(v) => setValue(toggleIn(value, String(s.id), v === true, MAX_KNOWLEDGE_SOURCES_PER_QUERY))} />
                     <span className="truncate">{s.name}</span>
                   </label>
                 ))}
               </div>
-            </div>
-          </fieldset>
-
-          <div>
-            <div className="mb-1.5 text-xs font-medium text-fg-muted">{t('when')}</div>
-            <CronField cron={cron} timezone={timezone} onChange={(v) => { setCron(v.cron); setTimezone(v.timezone); }} />
+            )} />
           </div>
+
+          <FormField form={form} name="cron" label={t('when')} render={({ value, setValue }) => (
+            <CronField cron={value} timezone={timezone} onChange={(v) => { setValue(v.cron); if (v.timezone !== timezone) form.setValue('timezone', v.timezone, { shouldDirty: true }); }} />
+          )} />
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
@@ -123,22 +128,23 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
                 <span className="block text-ui font-medium">{t('autoApprove')}</span>
                 <span className="block text-xs text-fg-subtle">{t('autoApproveHint')}</span>
               </span>
-              <Switch checked={autoApprove} onCheckedChange={setAutoApprove} aria-label={t('autoApprove')} />
+              <Switch checked={form.watch('autoApprove')} onCheckedChange={(v) => form.setValue('autoApprove', v, { shouldDirty: true })} aria-label={t('autoApprove')} />
             </label>
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
               <span>
                 <span className="block text-ui font-medium">{t('enabled')}</span>
                 <span className="block text-xs text-fg-subtle">{t('enabledHint')}</span>
               </span>
-              <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('enabled')} />
+              <Switch checked={form.watch('enabled')} onCheckedChange={(v) => form.setValue('enabled', v, { shouldDirty: true })} aria-label={t('enabled')} />
             </label>
           </div>
 
+          <FormRootError form={form} />
           <DialogFooter className="pt-1">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
-            <Button type="submit" loading={save.isPending} disabled={!valid}>{schedule ? t('save') : t('createSchedule')}</Button>
+            <SubmitButton form={form} loading={save.isPending}>{schedule ? t('save') : t('createSchedule')}</SubmitButton>
           </DialogFooter>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

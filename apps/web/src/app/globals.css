@@ -271,3 +271,8 @@ mark.cite-hl { background: var(--highlight); color: inherit; border-radius: 2px;
 }
 :root [data-sonner-toaster] [data-sonner-toast] { box-shadow: var(--shadow-lg); font-size: 13px; }
 :root [data-sonner-toaster] [data-sonner-toast] [data-button] { background: var(--primary); color: var(--primary-fg); border-radius: var(--radius-md); }
+
+/* Phase 10: phones zoom into inputs smaller than 16px (iOS Safari), so form controls use 16px below 640px. */
+@media (max-width: 639.98px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px; }
+}

@@ -8,12 +8,50 @@ import { Copy, KeyRound, Mail, Plus, Trash2 } from 'lucide-react';
 import type { ChannelInboxDTO, ChannelInboxSecretDTO, ChannelInboxTarget, ChannelStatusDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
+import { z } from 'zod';
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 
 const fmt = (iso: string | null, never: string) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : never);
 
 export function copyText(text: string, what: string, failed: string) {
   navigator.clipboard?.writeText(text).then(() => toast.success(what), () => toast.error(failed));
+}
+
+const inboxSchema = z.object({ target: z.enum(['intake', 'matters']), address: z.string().trim().refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), { message: 'validation.email' }) });
+
+function AddInboxDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (r: ChannelInboxSecretDTO) => void }) {
+  const t = useTranslations('integrationsL.email');
+  const form = useZodForm(inboxSchema, { defaultValues: { target: 'intake' as ChannelInboxTarget, address: '' } });
+  const create = useMutation({
+    mutationFn: (v: z.output<typeof inboxSchema>) => api.post<ChannelInboxSecretDTO>('/channels/inboxes', { target: v.target, address: v.address || null }),
+    onSuccess: onCreated,
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent title={t('addTitle')} description={t('addDescription')} className="w-[min(480px,calc(100vw-32px))]">
+        <Form form={form} className="flex flex-col gap-4" onSubmit={(v) => create.mutateAsync(v).catch(() => undefined)}>
+          <FormField form={form} name="target" label={t('usedFor')}>
+            {(f) => (
+              <Select {...f}>
+                <option value="intake">{t('optionIntake')}</option>
+                <option value="matters">{t('optionMatters')}</option>
+              </Select>
+            )}
+          </FormField>
+          <FormField form={form} name="address" label={t('inboundAddress')} hint={t('inboundAddressHint')}>
+            {(f) => <Input type="email" inputMode="email" placeholder="legal@inbound.example.com" {...f} />}
+          </FormField>
+          <FormRootError form={form} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={onClose}>{t('cancel')}</Button>
+            <SubmitButton form={form}>{t('createInbox')}</SubmitButton>
+          </div>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function EmailChannelCard() {
@@ -22,25 +60,25 @@ export function EmailChannelCard() {
   const status = useQuery({ queryKey: ['channels', 'status'], queryFn: () => api.get<ChannelStatusDTO>('/channels/status') });
   const inboxes = useQuery({ queryKey: ['channels', 'inboxes'], queryFn: () => api.get<ChannelInboxDTO[]>('/channels/inboxes') });
   const [creating, setCreating] = useState(false);
-  const [target, setTarget] = useState<ChannelInboxTarget>('intake');
-  const [address, setAddress] = useState('');
   const [secret, setSecret] = useState<ChannelInboxSecretDTO | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['channels'] });
 
-  const create = useMutation({
-    mutationFn: () => api.post<ChannelInboxSecretDTO>('/channels/inboxes', { target, address: address.trim() || null }),
-    onSuccess: (r) => { setCreating(false); setAddress(''); setSecret(r); refresh(); },
-    onError: (e) => toast.error(errorMessage(e)),
-  });
   const rotate = useMutation({
     mutationFn: (id: string) => api.post<ChannelInboxSecretDTO>(`/channels/inboxes/${id}/rotate`),
     onSuccess: (r) => { setSecret(r); refresh(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  // Switches flip at once and roll back if the save fails.
   const update = useMutation({
     mutationFn: (a: { id: string; patch: Partial<Pick<ChannelInboxDTO, 'enabled' | 'notify'>> }) => api.patch<ChannelInboxDTO>(`/channels/inboxes/${a.id}`, a.patch),
-    onSuccess: () => refresh(),
-    onError: (e) => toast.error(errorMessage(e)),
+    onMutate: async (a) => {
+      await qc.cancelQueries({ queryKey: ['channels', 'inboxes'] });
+      const prev = qc.getQueryData<ChannelInboxDTO[]>(['channels', 'inboxes']);
+      if (prev) qc.setQueryData<ChannelInboxDTO[]>(['channels', 'inboxes'], prev.map((ib) => (ib.id === a.id ? { ...ib, ...a.patch } : ib)));
+      return { prev };
+    },
+    onError: (e, _a, ctx) => { if (ctx?.prev) qc.setQueryData(['channels', 'inboxes'], ctx.prev); toast.error(errorMessage(e)); },
+    onSettled: () => refresh(),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/channels/inboxes/${id}`),
@@ -101,25 +139,7 @@ export function EmailChannelCard() {
         ))}
       </ul>
 
-      <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent title={t('addTitle')} description={t('addDescription')}>
-          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-            <Field label={t('usedFor')} htmlFor="inbox-target">
-              <Select id="inbox-target" value={target} onChange={(e) => setTarget(e.target.value as ChannelInboxTarget)}>
-                <option value="intake">{t('optionIntake')}</option>
-                <option value="matters">{t('optionMatters')}</option>
-              </Select>
-            </Field>
-            <Field label={t('inboundAddress')} htmlFor="inbox-address" hint={t('inboundAddressHint')}>
-              <Input id="inbox-address" type="email" placeholder="legal@inbound.example.com" value={address} onChange={(e) => setAddress(e.target.value)} />
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setCreating(false)}>{t('cancel')}</Button>
-              <Button type="submit" loading={create.isPending}>{t('createInbox')}</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {creating && <AddInboxDialog onClose={() => setCreating(false)} onCreated={(r) => { setCreating(false); setSecret(r); refresh(); }} />}
 
       <Dialog open={!!secret} onOpenChange={(o) => { if (!o) setSecret(null); }}>
         <DialogContent title={t('secretTitle')} description={t('secretDescription')}>

@@ -1,8 +1,9 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Search } from 'lucide-react';
 import type { MatterStatus, MatterSummaryDTO } from '@edura/shared';
 import { useTranslations } from 'next-intl';
@@ -14,8 +15,8 @@ import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { timeAgo } from '@/components/vault/shared';
 import { MATTER_STATUS } from '@/components/matters/meta';
-import { MyTasks } from '@/components/matters/MyTasks';
-import { NewMatterDialog } from '@/components/matters/NewMatterDialog';
+const MyTasks = dynamic(() => import('@/components/matters/MyTasks').then((m) => m.MyTasks), { loading: () => <SkeletonRows rows={5} /> });
+const NewMatterDialog = dynamic(() => import('@/components/matters/NewMatterDialog').then((m) => m.NewMatterDialog));
 
 type Tab = 'matters' | 'tasks';
 
@@ -34,13 +35,15 @@ export default function MattersPage() {
   const matters = useQuery({
     queryKey: ['matters', status],
     queryFn: () => api.get<MatterSummaryDTO[]>('/matters' + (status ? `?status=${status}` : '')),
+    placeholderData: keepPreviousData,
   });
   const clients = useMemo(() => [...new Set((matters.data ?? []).map((m) => m.clientName).filter(Boolean))].sort(), [matters.data]);
+  const dq = useDeferredValue(q);
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     return (matters.data ?? []).filter((m) => (!client || m.clientName === client)
       && (!needle || `${m.name} ${m.clientName} ${m.matterNumber ?? ''}`.toLowerCase().includes(needle)));
-  }, [matters.data, client, q]);
+  }, [matters.data, client, dq]);
 
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -71,13 +74,13 @@ export default function MattersPage() {
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
                 <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('matters.searchMatters')} className="pl-8" aria-label={tr('matters.searchMatters')} />
               </div>
-              <Select value={status} onChange={(e) => setStatus(e.target.value as MatterStatus | '')} aria-label={tr('matters.status')} className="w-36">
+              <Select value={status} onChange={(e) => setStatus(e.target.value as MatterStatus | '')} aria-label={tr('matters.status')} className="min-w-0 flex-1 sm:w-36 sm:flex-none">
                 <option value="open">{tr('matters.open')}</option>
                 <option value="on_hold">{tr('matters.onHold')}</option>
                 <option value="closed">{tr('matters.closed')}</option>
                 <option value="">{tr('matters.allStatuses')}</option>
               </Select>
-              <Select value={client} onChange={(e) => setClient(e.target.value)} aria-label={tr('matters.client')} className="w-48">
+              <Select value={client} onChange={(e) => setClient(e.target.value)} aria-label={tr('matters.client')} className="min-w-0 flex-1 sm:w-48 sm:flex-none">
                 <option value="">{tr('matters.allClients')}</option>
                 {clients.map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
@@ -116,7 +119,7 @@ export default function MattersPage() {
           </>
         )}
       </div>
-      <NewMatterDialog open={open} onOpenChange={setOpen} onCreated={(m) => router.push('/matters/' + m.id)} />
+      {open && <NewMatterDialog open={open} onOpenChange={setOpen} onCreated={(m) => router.push('/matters/' + m.id)} />}
     </div>
   );
 }

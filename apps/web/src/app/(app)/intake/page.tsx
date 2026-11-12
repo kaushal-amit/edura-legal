@@ -1,12 +1,13 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useDeferredValue, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { Settings2, SquarePen } from 'lucide-react';
 import { Button, EmptyState, ErrorState, Input, PageHeader, Select, Tabs, TabsList, TabsTrigger, buttonVariants } from '@/components/ui';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { QueueList } from '@/components/intake/QueueList';
-import { NewRequestDialog } from '@/components/intake/NewRequestDialog';
+const NewRequestDialog = dynamic(() => import('@/components/intake/NewRequestDialog').then((m) => m.NewRequestDialog));
 import { useIntakeLiveUpdates, useIntakeMembers, useIntakeRequests, useIntakeTypes } from '@/components/intake/hooks';
 import { PRIORITY_LABEL } from '@/components/intake/format';
 
@@ -29,12 +30,13 @@ export default function IntakePage() {
   const [assignee, setAssignee] = useState('');
   const [newOpen, setNewOpen] = useState(false);
 
+  const dq = useDeferredValue(q);
   useIntakeLiveUpdates(!!me.data && !guest);
   const types = useIntakeTypes(!!me.data && !guest);
   const members = useIntakeMembers(team);
   const list = useIntakeRequests({
     view: team ? view : 'all',
-    q: q.trim() || undefined,
+    q: dq.trim() || undefined,
     priority: priority || undefined,
     typeId: typeId || undefined,
     assignee: team ? assignee || undefined : undefined,
@@ -42,7 +44,7 @@ export default function IntakePage() {
 
   if (guest) {
     return (
-      <div className="px-8 py-10">
+      <div className="px-4 py-10 sm:px-8">
         <EmptyState title={t('guestTitle')} description={t('guestDesc')} />
       </div>
     );
@@ -73,7 +75,7 @@ export default function IntakePage() {
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-6 md:px-8">
         {team && (
           <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-            <TabsList aria-label={t('queueViews')}>
+            <TabsList aria-label={t('queueViews')} className="max-w-full overflow-x-auto">
               <TabsTrigger value="triage">{t('tabTriage')}</TabsTrigger>
               <TabsTrigger value="mine">{t('tabMine')}</TabsTrigger>
               <TabsTrigger value="all">{t('tabAll')}</TabsTrigger>
@@ -90,16 +92,16 @@ export default function IntakePage() {
             onChange={(e) => setQ(e.target.value)}
             className="w-full sm:w-72"
           />
-          <Select aria-label={t('filterPriority')} className="w-36" value={priority} onChange={(e) => setPriority(e.target.value)}>
+          <Select aria-label={t('filterPriority')} className="min-w-0 flex-1 sm:w-36 sm:flex-none" value={priority} onChange={(e) => setPriority(e.target.value)}>
             <option value="">{t('anyPriority')}</option>
             {(Object.keys(PRIORITY_LABEL) as Array<keyof typeof PRIORITY_LABEL>).map((p) => <option key={p} value={p}>{ti('priority.' + p)}</option>)}
           </Select>
-          <Select aria-label={t('filterType')} className="w-48" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+          <Select aria-label={t('filterType')} className="min-w-0 flex-1 sm:w-48 sm:flex-none" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
             <option value="">{t('anyType')}</option>
             {(types.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
           {team && (
-            <Select aria-label={t('filterAssignee')} className="w-44" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+            <Select aria-label={t('filterAssignee')} className="min-w-0 flex-1 sm:w-44 sm:flex-none" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
               <option value="">{t('anyone')}</option>
               <option value="me">{t('assignedToMe')}</option>
               <option value="unassigned">{t('unassigned')}</option>
@@ -121,7 +123,7 @@ export default function IntakePage() {
         )}
       </div>
 
-      <NewRequestDialog open={newOpen} onOpenChange={setNewOpen} types={types.data ?? []} />
+      {newOpen && <NewRequestDialog open={newOpen} onOpenChange={setNewOpen} types={types.data ?? []} />}
     </div>
   );
 }

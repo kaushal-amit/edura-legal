@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,22 +13,27 @@ import {
   type ChronologyInconsistencyDTO, type ChronologyIssueDTO, type ChronologySignificance, type ChronologySourceDTO, type Citation,
 } from '@edura/shared';
 import {
-  Button, EmptyState, Input, Menu, MenuContent, MenuItem, MenuTrigger, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList,
+  Button, EmptyState, ErrorState, Input, Menu, MenuContent, MenuItem, MenuTrigger, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList,
   TabsTrigger,
 } from '@/components/ui';
-import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { useEventStream } from '@/components/vault/useEventStream';
-import { DraftsTab } from '@/components/chronology/DraftsTab';
-import { EntitiesTab, IssuesTab } from '@/components/chronology/EntitiesTab';
-import { FactPanel } from '@/components/chronology/FactPanel';
 import { FactsTable } from '@/components/chronology/FactsTable';
-import { InconsistenciesTab } from '@/components/chronology/InconsistenciesTab';
-import { SourcesTab } from '@/components/chronology/SourcesTab';
-import { TimelineView } from '@/components/chronology/TimelineView';
-import { AddFactDialog, ShareChronologyDialog } from '@/components/chronology/dialogs';
 import { ChronologyStatusBadge, downloadFrom, errText, FACT_STATUS_META, SIGNIFICANCE_META } from '@/components/chronology/shared';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+
+// Phase 10: the Facts tab (default) loads with the page; every other tab, the fact panel and the dialogs load on demand.
+const tabFallback = () => <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div>;
+const SourceOverlay = dynamic(() => import('@/components/grid/SourceOverlay').then((m) => m.SourceOverlay));
+const FactPanel = dynamic(() => import('@/components/chronology/FactPanel').then((m) => m.FactPanel), { loading: () => <div className="space-y-3"><Skeleton className="h-7 w-40" /><Skeleton className="h-24 w-full" /><Skeleton className="h-32 w-full" /></div> });
+const TimelineView = dynamic(() => import('@/components/chronology/TimelineView').then((m) => m.TimelineView), { loading: tabFallback });
+const EntitiesTab = dynamic(() => import('@/components/chronology/EntitiesTab').then((m) => m.EntitiesTab), { loading: tabFallback });
+const IssuesTab = dynamic(() => import('@/components/chronology/EntitiesTab').then((m) => m.IssuesTab), { loading: tabFallback });
+const InconsistenciesTab = dynamic(() => import('@/components/chronology/InconsistenciesTab').then((m) => m.InconsistenciesTab), { loading: tabFallback });
+const SourcesTab = dynamic(() => import('@/components/chronology/SourcesTab').then((m) => m.SourcesTab), { loading: tabFallback });
+const DraftsTab = dynamic(() => import('@/components/chronology/DraftsTab').then((m) => m.DraftsTab), { loading: tabFallback });
+const AddFactDialog = dynamic(() => import('@/components/chronology/dialogs').then((m) => m.AddFactDialog));
+const ShareChronologyDialog = dynamic(() => import('@/components/chronology/dialogs').then((m) => m.ShareChronologyDialog));
 
 const TABS = ['facts', 'timeline', 'entities', 'issues', 'inconsistencies', 'sources', 'drafts'] as const;
 type Tab = (typeof TABS)[number];
@@ -37,6 +43,7 @@ const NO_FILTERS: Filters = { q: '', status: '', significance: '', entityId: '',
 
 export default function ChronologyPage() {
   const t = useTranslations('chronologies.detail');
+  const tu = useTranslations('ui');
   const ts = useTranslations('chronologies.shared');
   const { chronologyId: id } = useParams<{ chronologyId: string }>();
   const search = useSearchParams();
@@ -95,15 +102,16 @@ export default function ChronologyPage() {
   const issues = issuesQ.data ?? [];
   const entityName = useMemo(() => new Map(entities.map((e) => [e.id, e.name])), [entities]);
   const issueName = useMemo(() => new Map(issues.map((i) => [i.id, i.name])), [issues]);
+  const dq = useDeferredValue(filters.q);
   const shown = useMemo(() => {
-    const n = filters.q.trim().toLowerCase();
+    const n = dq.trim().toLowerCase();
     return facts.filter((f) => (!filters.status || f.status === filters.status)
       && (!filters.significance || f.significance === filters.significance)
       && (!filters.entityId || f.entityIds.includes(filters.entityId))
       && (!filters.issueId || f.issueIds.includes(filters.issueId))
       && (!filters.sourceFileId || f.sourceFileId === filters.sourceFileId || f.citations.some((x) => x.target.kind === 'file' && x.target.fileId === filters.sourceFileId))
       && (!n || `${f.description} ${f.dateText} ${f.sourceFileName ?? ''}`.toLowerCase().includes(n)));
-  }, [facts, filters]);
+  }, [facts, filters, dq]);
   const fact = facts.find((f) => f.id === selected) ?? null;
   const canEdit = !!c && c.permission !== 'view';
   const isOwner = c?.permission === 'owner' || c?.permission === 'admin';
@@ -119,8 +127,15 @@ export default function ChronologyPage() {
 
   const setStatus = useMutation({
     mutationFn: (a: { id: string; status: ChronologyFactStatus }) => api.patch<ChronologyFactDTO>(`/chronologies/${id}/facts/${a.id}`, { status: a.status }),
+    // Optimistic: the row changes at once (accept / reject from the table or the keyboard); rolled back on error.
+    onMutate: async (a) => {
+      await qc.cancelQueries({ queryKey: ['chronology-facts', id] });
+      const prev = qc.getQueryData<ChronologyFactDTO[]>(['chronology-facts', id]);
+      qc.setQueryData<ChronologyFactDTO[]>(['chronology-facts', id], (d) => d?.map((x) => (x.id === a.id ? { ...x, status: a.status } : x)));
+      return { prev };
+    },
     onSuccess: patchFact,
-    onError: (e) => toast.error(errText(e, t('updateError'))),
+    onError: (e, _a, ctx) => { if (ctx?.prev) qc.setQueryData(['chronology-facts', id], ctx.prev); toast.error(errText(e, t('updateError'))); },
   });
   const bulk = useMutation({
     mutationFn: (status: ChronologyFactStatus) => api.post<{ updated: number }>(`/chronologies/${id}/facts/bulk`, { factIds: [...checked], status }),
@@ -151,7 +166,10 @@ export default function ChronologyPage() {
   const filterBy = (patch: Partial<Filters>) => { setFilters({ ...NO_FILTERS, ...patch }); setSelected(null); setTab('facts'); };
   const onCite = (citation: Citation, all: Citation[]) => setCite({ citation, all });
 
-  if (detail.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-8 w-80" /><Skeleton className="h-5 w-56" /><Skeleton className="h-[60vh] w-full" /></div>;
+  if (detail.isLoading) return <div className="space-y-3 px-4 py-8 sm:px-8"><Skeleton className="h-8 w-80" /><Skeleton className="h-5 w-56" /><Skeleton className="h-[60vh] w-full" /></div>;
+  if (detail.isError && !(detail.error instanceof ApiError && detail.error.status === 404) && !c) {
+    return <ErrorState description={errText(detail.error, t('notFoundDescription'))} onRetry={() => void detail.refetch()} />;
+  }
   if (detail.isError || !c) {
     return <EmptyState title={t('notFound')} description={t('notFoundDescription')} action={<Link href="/chronologies"><Button variant="secondary">{t('backToChronologies')}</Button></Link>} />;
   }
@@ -275,13 +293,15 @@ export default function ChronologyPage() {
                   {t('keyboard')}
                 </p>
               </div>
+              {fact && panelOpen && <button type="button" aria-label={tu('close')} tabIndex={-1} className="fixed inset-0 z-20 bg-[var(--overlay)] lg:hidden" onClick={() => setPanelOpen(false)} />}
               {fact && (
                 <aside
                   aria-label={t('factDetail')}
+                  onKeyDown={(e) => { if (e.key === 'Escape' && panelOpen) setPanelOpen(false); }}
                   className={cn(
                     'min-h-0 overflow-auto border-l border-border bg-surface p-5',
-                    'lg:static lg:block lg:w-[420px] lg:shrink-0',
-                    panelOpen ? 'fixed inset-0 z-30 block lg:inset-auto' : 'hidden',
+                    'lg:static lg:block lg:w-[420px] lg:shrink-0 lg:shadow-none',
+                    panelOpen ? 'fixed inset-y-0 right-0 z-30 block w-[min(480px,100vw)] shadow-pop lg:inset-auto lg:w-[420px]' : 'hidden',
                   )}
                 >
                   <FactPanel
@@ -298,31 +318,33 @@ export default function ChronologyPage() {
         </TabsContent>
 
         <TabsContent value="timeline" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <TimelineView facts={facts} entities={entities} issues={issues} onOpen={openFact} />
+          {tab === 'timeline' && <TimelineView facts={facts} entities={entities} issues={issues} onOpen={openFact} />}
         </TabsContent>
         <TabsContent value="entities" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <EntitiesTab chronologyId={id} entities={entities} canEdit={canEdit} onFilter={(entityId) => filterBy({ entityId })} />
+          {tab === 'entities' && <EntitiesTab chronologyId={id} entities={entities} canEdit={canEdit} onFilter={(entityId) => filterBy({ entityId })} />}
         </TabsContent>
         <TabsContent value="issues" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <IssuesTab chronologyId={id} issues={issues} canEdit={canEdit} onFilter={(issueId) => filterBy({ issueId })} />
+          {tab === 'issues' && <IssuesTab chronologyId={id} issues={issues} canEdit={canEdit} onFilter={(issueId) => filterBy({ issueId })} />}
         </TabsContent>
         <TabsContent value="inconsistencies" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <InconsistenciesTab chronologyId={id} items={incQ.data ?? []} facts={facts} canEdit={canEdit} onOpenFact={openFact} onCite={onCite} />
+          {tab === 'inconsistencies' && <InconsistenciesTab chronologyId={id} items={incQ.data ?? []} facts={facts} canEdit={canEdit} onOpenFact={openFact} onCite={onCite} />}
         </TabsContent>
         <TabsContent value="sources" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
-          <SourcesTab chronology={c} canEdit={canEdit} onFilter={(sourceFileId) => filterBy({ sourceFileId })} />
+          {tab === 'sources' && <SourcesTab chronology={c} canEdit={canEdit} onFilter={(sourceFileId) => filterBy({ sourceFileId })} />}
         </TabsContent>
         <TabsContent value="drafts" className="min-h-0 flex-1 data-[state=inactive]:hidden">
-          <DraftsTab chronologyId={id} entities={entities} issues={issues} canEdit={canEdit} factCount={c.factCount} onCite={onCite} />
+          {tab === 'drafts' && <DraftsTab chronologyId={id} entities={entities} issues={issues} canEdit={canEdit} factCount={c.factCount} onCite={onCite} />}
         </TabsContent>
       </Tabs>
 
-      <AddFactDialog
-        chronologyId={id} open={addOpen} onOpenChange={setAddOpen}
-        onCreated={(f) => { void qc.invalidateQueries({ queryKey: ['chronology-facts', id] }); setSelected(f.id); refresh('chronology', 'chronology-drafts'); }}
-      />
-      {isOwner && <ShareChronologyDialog chronologyId={id} open={shareOpen} onOpenChange={setShareOpen} />}
-      <SourceOverlay cite={cite} onClose={() => setCite(null)} />
+      {addOpen && (
+        <AddFactDialog
+          chronologyId={id} open={addOpen} onOpenChange={setAddOpen}
+          onCreated={(f) => { void qc.invalidateQueries({ queryKey: ['chronology-facts', id] }); setSelected(f.id); refresh('chronology', 'chronology-drafts'); }}
+        />
+      )}
+      {isOwner && shareOpen && <ShareChronologyDialog chronologyId={id} open={shareOpen} onOpenChange={setShareOpen} />}
+      {cite && <SourceOverlay cite={cite} onClose={() => setCite(null)} />}
     </div>
   );
 }

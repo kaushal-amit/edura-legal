@@ -2,7 +2,8 @@
 // Phase 9: grouped, collapsible primary navigation (248px / 56px rail). Top: brand, search, New thread. Middle (scrolls):
 // nav groups with remembered open/closed state, then Recents. Bottom: the user menu (Settings, Theme, Language, Help,
 // Sign out). Role, guest and feature-flag rules live in nav-config.ts.
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useUiStore } from '@/lib/stores/ui';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -27,26 +28,12 @@ import {
 import { BrandMark } from './WorkspaceExperience';
 import { visibleNav, type NavGroupId } from './nav-config';
 
-const GROUPS_KEY = 'edura-nav-groups';
-
-/** Which nav groups the person has closed (remembered in localStorage). */
+/** Which nav groups the person has closed (persisted in the UI store). */
 function useClosedGroups(): [Set<NavGroupId>, (id: NavGroupId) => void] {
-  const [closed, setClosed] = useState<Set<NavGroupId>>(() => new Set());
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(GROUPS_KEY);
-      if (raw) setClosed(new Set(JSON.parse(raw) as NavGroupId[]));
-    } catch { /* storage unavailable or corrupt */ }
-  }, []);
-  const toggle = useCallback((id: NavGroupId) => {
-    setClosed((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      try { localStorage.setItem(GROUPS_KEY, JSON.stringify([...next])); } catch { /* storage unavailable */ }
-      return next;
-    });
-  }, []);
-  return [closed, toggle];
+  const closedGroups = useUiStore((st) => st.closedGroups);
+  const toggleGroup = useUiStore((st) => st.toggleGroup);
+  const closed = useMemo(() => new Set(closedGroups), [closedGroups]);
+  return [closed, toggleGroup];
 }
 
 export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; collapsed: boolean; onToggle?: () => void; onNavigate?: () => void }) {

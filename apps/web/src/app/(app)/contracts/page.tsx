@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenCheck, CalendarClock, FileSignature, LayoutDashboard, Plus, Search } from 'lucide-react';
@@ -12,7 +13,7 @@ import {
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
-import { UploadContractDialog } from '@/components/contracts/UploadContractDialog';
+const UploadContractDialog = dynamic(() => import('@/components/contracts/UploadContractDialog').then((m) => m.UploadContractDialog));
 
 function when(iso: string, locale: string): string {
   return formatDate(iso, locale);
@@ -33,11 +34,12 @@ export default function ContractsPage() {
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === 'reviewing' || c.status === 'intake' && c.pendingCount > 0) ? 5000 : false),
   });
 
+  const dq = useDeferredValue(q);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     return (list.data ?? []).filter((c) => (!status || c.status === status)
       && (!needle || `${c.title} ${c.counterparty} ${c.contractType} ${c.playbookName ?? ''}`.toLowerCase().includes(needle)));
-  }, [list.data, q, status]);
+  }, [list.data, dq, status]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -105,7 +107,7 @@ export default function ContractsPage() {
                   >
                     <TableCell className="max-w-[360px] py-2.5">
                       <div className="truncate font-medium text-fg" title={c.title}>{c.title}</div>
-                      <div className="truncate text-xs text-fg-subtle [font-variant-numeric:normal]" title={c.fileName}>{c.contractType || 'Contract'} · v{c.versionNumber} · {c.fileName}</div>
+                      <div className="truncate text-xs text-fg-subtle [font-variant-numeric:normal]" title={c.fileName}>{c.contractType || tr('contracts.contractFallback')} · v{c.versionNumber} · {c.fileName}</div>
                     </TableCell>
                     <TableCell truncate title={c.counterparty || undefined} className="max-w-[200px] text-fg-muted">{c.counterparty || '—'}</TableCell>
                     <TableCell className="whitespace-nowrap"><StatusBadge status={c.status} /></TableCell>
@@ -121,7 +123,7 @@ export default function ContractsPage() {
           </TableContainer>
         )}
       </div>
-      <UploadContractDialog open={open} onOpenChange={setOpen} />
+      {open && <UploadContractDialog open={open} onOpenChange={setOpen} />}
     </div>
   );
 }

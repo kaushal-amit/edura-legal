@@ -1,10 +1,10 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Archive, Check, Copy, EyeOff, FileText, Mail, Save, X } from 'lucide-react';
 import { toast } from 'sonner';
-import type { FileDTO, ProjectDTO, WatchEmailDraftDTO, WatchItemDetailDTO, WatchItemDTO } from '@edura/shared';
+import type { FileDTO, Paginated, ProjectDTO, WatchEmailDraftDTO, WatchItemDetailDTO, WatchItemDTO } from '@edura/shared';
 import { Badge, Button, Dialog, DialogContent, DialogFooter, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe, useProjects } from '@/lib/hooks';
@@ -33,15 +33,28 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
     void qc.invalidateQueries({ queryKey: ['watch', 'profiles'] });
   };
 
+  // Optimistic: the buttons and the list row change at once; both roll back if the server refuses.
   const setStatus = useMutation({
     mutationFn: (status: 'read' | 'dismissed' | 'new') => api.patch<WatchItemDTO>(`/watch/matches/${row.matchId}`, { status }),
-    onSuccess: (_d, next) => {
+    onMutate: async (next) => {
+      const prevStatus = status;
       setLocalStatus(next);
-      refresh();
+      await qc.cancelQueries({ queryKey: ['watch', 'items'] });
+      const prev = qc.getQueriesData<InfiniteData<Paginated<WatchItemDTO>>>({ queryKey: ['watch', 'items'] });
+      qc.setQueriesData<InfiniteData<Paginated<WatchItemDTO>>>({ queryKey: ['watch', 'items'] }, (d) => d && ({
+        ...d, pages: d.pages.map((pg) => ({ ...pg, items: pg.items.map((r) => (r.matchId === row.matchId ? { ...r, status: next } : r)) })),
+      }));
+      return { prev, prevStatus };
+    },
+    onSuccess: (_d, next) => {
       toast.success(next === 'dismissed' ? t('dismissed') : next === 'read' ? t('markedRead') : t('markedUnread'));
       if (next === 'dismissed') onClose();
     },
-    onError: (e) => toast.error(errMsg(e, t('updateFailed'))),
+    onError: (e, _next, ctx) => {
+      if (ctx) { setLocalStatus(ctx.prevStatus); for (const [key, data] of ctx.prev) qc.setQueryData(key, data); }
+      toast.error(errMsg(e, t('updateFailed')));
+    },
+    onSettled: refresh,
   });
 
   return (
@@ -93,7 +106,7 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
         <div className="mt-1 flex flex-col gap-2 border-t border-border pt-4">
           <div className="flex flex-wrap gap-2">
             {status === 'new' ? (
-              <Button variant="secondary" size="sm" onClick={() => setStatus.mutate('read')} loading={setStatus.isPending && setStatus.variables === 'read'}>
+              <Button variant="secondary" size="sm" onClick={() => setStatus.mutate('read')}>
                 <Check className="h-3.5 w-3.5" />{t('markRead')}
               </Button>
             ) : status === 'read' ? (
@@ -115,8 +128,8 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
 
       {canAct && (
         <>
-          <SaveToVaultDialog open={saveOpen} onOpenChange={setSaveOpen} item={row} onSaved={refresh} />
-          <DraftEmailDialog open={draftOpen} onOpenChange={setDraftOpen} item={row} />
+          {saveOpen && <SaveToVaultDialog open={saveOpen} onOpenChange={setSaveOpen} item={row} onSaved={refresh} />}
+          {draftOpen && <DraftEmailDialog open={draftOpen} onOpenChange={setDraftOpen} item={row} />}
         </>
       )}
     </article>

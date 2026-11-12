@@ -1,6 +1,6 @@
 'use client';
 import { Fragment, useState } from 'react';
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ChevronRight, ScrollText } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { AUDIT_ACTIONS, type AuditEventDTO, type Paginated, type UsageReportDTO } from '@edura/shared';
@@ -34,6 +34,7 @@ export function AuditSection() {
       return api.get<Paginated<AuditEventDTO>>(`/admin/audit?${p.toString()}`);
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
   });
   const events = log.data?.pages.flatMap((p) => p.items) ?? [];
   const groups = Array.from(new Set(AUDIT_ACTIONS.map((a) => a.split('.')[0]!)));
@@ -63,7 +64,7 @@ export function AuditSection() {
         <Card><EmptyState compact icon={<ScrollText className="h-7 w-7" />} title={tu('noEvents')} description={action || userId ? tu('noMatch') : tu('noActivityYet')} /></Card>
       )}
       {events.length > 0 && (
-        <TableContainer>
+        <TableContainer className={cn('transition-opacity', log.isPlaceholderData && 'opacity-60')}>
           <Table className="min-w-[720px]">
             <TableHeader>
               <TableRow><TableHead className="w-8" /><TableHead>{tu('colTime')}</TableHead><TableHead>{tu('colMember')}</TableHead><TableHead>{tu('colAction')}</TableHead><TableHead>{tu('colResource')}</TableHead><TableHead>{tu('colIp')}</TableHead></TableRow>
@@ -199,7 +200,7 @@ import { MatterCostPanel } from '@/components/insights/CostPanels'; // Phase 8 â
 export function UsageSection() {
   const tu = useTranslations('settingsL.audit');
   const [days, setDays] = useState(30);
-  const usage = useQuery({ queryKey: ['admin', 'usage', days], queryFn: () => api.get<UsageReportDTO>(`/admin/usage?days=${days}`) });
+  const usage = useQuery({ queryKey: ['admin', 'usage', days], queryFn: () => api.get<UsageReportDTO>(`/admin/usage?days=${days}`), placeholderData: keepPreviousData });
   const u = usage.data;
 
   return (

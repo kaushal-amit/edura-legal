@@ -1,16 +1,25 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import type { IntakeSubmitResultDTO, IntakeTypeDTO } from '@edura/shared';
 import { INTAKE_MAX_FILES_CLIENT, INTAKE_MAX_FILE_BYTES_CLIENT } from './limits';
-import { Button, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
+import { Button, Dialog, DialogContent, Input, Select, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import { DynamicFields, answersPayload, emptyAnswers, type IntakeAnswerState } from './DynamicFields';
+
+// Same limits as the API; the dynamic answers and the attachments are kept beside the form.
+const schema = z.object({
+  typeId: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(10000),
+});
 
 export function NewRequestDialog({
   open, onOpenChange, types, defaultTypeId,
@@ -24,47 +33,39 @@ export function NewRequestDialog({
   const router = useRouter();
   const qc = useQueryClient();
   const active = useMemo(() => types.filter((t) => t.active), [types]);
-  const [typeId, setTypeId] = useState(defaultTypeId ?? '');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const form = useZodForm(schema, { defaultValues: { typeId: defaultTypeId ?? '', title: '', description: '' } });
+  const typeId = form.watch('typeId');
   const [answers, setAnswers] = useState<IntakeAnswerState>({});
   const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const type = active.find((t) => t.id === typeId) ?? null;
-
-  const pickType = (id: string) => {
-    setTypeId(id);
-    const t = active.find((x) => x.id === id);
-    setAnswers(t ? emptyAnswers(t.fields) : {});
-  };
+  useEffect(() => {
+    // A new type brings its own questions.
+    setAnswers(type ? emptyAnswers(type.fields) : {});
+  }, [type?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const next = [...files];
     for (const f of Array.from(list)) {
-      if (f.size > INTAKE_MAX_FILE_BYTES_CLIENT) { setError(t('fileTooLarge', { name: f.name })); continue; }
-      if (next.length >= INTAKE_MAX_FILES_CLIENT) { setError(t('tooManyFiles', { count: INTAKE_MAX_FILES_CLIENT })); break; }
+      if (f.size > INTAKE_MAX_FILE_BYTES_CLIENT) { form.setError('root', { message: t('fileTooLarge', { name: f.name }) }); continue; }
+      if (next.length >= INTAKE_MAX_FILES_CLIENT) { form.setError('root', { message: t('tooManyFiles', { count: INTAKE_MAX_FILES_CLIENT }) }); break; }
       next.push(f);
     }
     setFiles(next);
   };
 
   const reset = () => {
-    setTypeId(defaultTypeId ?? ''); setTitle(''); setDescription(''); setAnswers({}); setFiles([]); setError(null);
+    form.reset({ typeId: defaultTypeId ?? '', title: '', description: '' }); setAnswers({}); setFiles([]);
   };
 
-  const submit = async () => {
-    setError(null);
-    if (!type) { setError(t('chooseType')); return; }
-    if (!title.trim()) { setError(t('addTitle')); return; }
-    setBusy(true);
+  const submit = async (v: z.output<typeof schema>) => {
+    if (!type) return;
     try {
       const res = await api.upload<IntakeSubmitResultDTO>('/intake/requests', files, {
         typeId: type.id,
-        title: title.trim(),
-        description: description.trim(),
+        title: v.title,
+        description: v.description,
         answers: JSON.stringify(answersPayload(type.fields, answers)),
       });
       toast.success(t('sent', { ref: res.reference }));
@@ -73,29 +74,29 @@ export function NewRequestDialog({
       reset();
       router.push(`/intake/${res.id}`);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('sendFailed'));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: e instanceof ApiError ? e.message : t('sendFailed') });
     }
   };
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
       <DialogContent title={t('title')} description={t('description')} className="max-w-2xl">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
-          <Field label={t('requestType')} htmlFor="intake-new-type">
-            <Select id="intake-new-type" value={typeId} onChange={(e) => pickType(e.target.value)} required>
-              <option value="">{t('chooseTypeOption')}</option>
-              {active.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </Select>
-          </Field>
+        <Form form={form} className="space-y-4" onSubmit={submit}>
+          <FormField form={form} name="typeId" label={t('requestType')} required>
+            {(f) => (
+              <Select {...f}>
+                <option value="">{t('chooseTypeOption')}</option>
+                {active.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </Select>
+            )}
+          </FormField>
           {type?.description && <p className="text-xs text-fg-muted">{type.description}</p>}
-          <Field label={t('titleLabel')} htmlFor="intake-new-title">
-            <Input id="intake-new-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={t('titlePlaceholder')} />
-          </Field>
-          <Field label={t('details')} htmlFor="intake-new-desc" hint={t('detailsHint')}>
-            <Textarea id="intake-new-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={10000} />
-          </Field>
+          <FormField form={form} name="title" label={t('titleLabel')} required>
+            {(f) => <Input maxLength={200} placeholder={t('titlePlaceholder')} {...f} />}
+          </FormField>
+          <FormField form={form} name="description" label={t('details')} hint={t('detailsHint')}>
+            {(f) => <Textarea rows={4} maxLength={10000} {...f} />}
+          </FormField>
           {type && <DynamicFields fields={type.fields} values={answers} onChange={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))} idPrefix="intake-new" />}
           <div>
             <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-fg-muted">
@@ -120,12 +121,12 @@ export function NewRequestDialog({
               </ul>
             )}
           </div>
-          {error && <p role="alert" className="text-sm text-negative">{error}</p>}
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
-            <Button type="submit" loading={busy} disabled={!type}>{t('send')}</Button>
+            <SubmitButton form={form}>{t('send')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

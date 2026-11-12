@@ -1,12 +1,14 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { CircleAlert, Copy, MailCheck, Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import { INTAKE_PUBLIC_MAX_FILE_BYTES, INTAKE_PUBLIC_MAX_FILES, type PublicIntakePortalDTO, type PublicIntakeSubmitResultDTO } from '@edura/shared';
-import { Button, Card, EmptyState, Field, Input, Notice, Select, Skeleton, Textarea, buttonVariants } from '@/components/ui';
+import { Button, Card, EmptyState, Input, Select, Skeleton, Textarea, buttonVariants } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import { DynamicFields, answersPayload, emptyAnswers, type IntakeAnswerState } from './DynamicFields';
@@ -47,83 +49,85 @@ export function PortalForm({ slug }: { slug: string }) {
   );
 }
 
+// Same limits as the API (public intake request).
+const schema = z.object({
+  requesterName: z.string().trim().min(1).max(120),
+  requesterEmail: z.string().trim().min(1).email().max(254),
+  typeId: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(10000),
+});
+
 function RequestForm({
   portal, slug, onSubmitted,
 }: { portal: PublicIntakePortalDTO; slug: string; onSubmitted: (v: { reference: string; token: string }) => void }) {
   const t = useTranslations('intake.portal');
-  const [typeId, setTypeId] = useState(portal.types.length === 1 ? portal.types[0]!.id : '');
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const form = useZodForm(schema, {
+    defaultValues: { requesterName: '', requesterEmail: '', typeId: portal.types.length === 1 ? portal.types[0]!.id : '', title: '', description: '' },
+  });
+  const typeId = form.watch('typeId');
   const [answers, setAnswers] = useState<IntakeAnswerState>({});
   const [files, setFiles] = useState<File[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const type = useMemo(() => portal.types.find((t) => t.id === typeId) ?? null, [portal.types, typeId]);
+  useEffect(() => { setAnswers(type ? emptyAnswers(type.fields) : {}); }, [type?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const next = [...files];
     for (const f of Array.from(list)) {
-      if (f.size > INTAKE_PUBLIC_MAX_FILE_BYTES) { setError(t('fileTooLarge', { name: f.name })); continue; }
-      if (next.length >= INTAKE_PUBLIC_MAX_FILES) { setError(t('tooManyFiles', { count: INTAKE_PUBLIC_MAX_FILES })); break; }
+      if (f.size > INTAKE_PUBLIC_MAX_FILE_BYTES) { form.setError('root', { message: t('fileTooLarge', { name: f.name }) }); continue; }
+      if (next.length >= INTAKE_PUBLIC_MAX_FILES) { form.setError('root', { message: t('tooManyFiles', { count: INTAKE_PUBLIC_MAX_FILES }) }); break; }
       next.push(f);
     }
     setFiles(next);
   };
 
-  const submit = async () => {
-    setError(null);
-    if (!name.trim()) { setError(t('enterName')); return; }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t('enterEmail')); return; }
-    if (!type) { setError(t('chooseType')); return; }
-    if (!title.trim()) { setError(t('addTitle')); return; }
-    setBusy(true);
+  const submit = async (v: z.output<typeof schema>) => {
+    if (!type) return;
     try {
       const res = await api.upload<PublicIntakeSubmitResultDTO>(`/intake/public/${encodeURIComponent(slug)}/requests`, files, {
-        requesterName: name.trim(),
-        requesterEmail: email.trim(),
+        requesterName: v.requesterName,
+        requesterEmail: v.requesterEmail,
         typeId: type.id,
-        title: title.trim(),
-        description: description.trim(),
+        title: v.title,
+        description: v.description,
         answers: JSON.stringify(answersPayload(type.fields, answers)),
       });
       onSubmitted({ reference: res.reference, token: res.statusToken });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('sendFailed'));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: e instanceof ApiError ? e.message : t('sendFailed') });
     }
   };
 
   return (
-    <Card className="mt-8"><form className="space-y-7 p-5 sm:p-6" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
+    <Card className="mt-8"><Form form={form} className="space-y-7 p-5 sm:p-6" onSubmit={submit}>
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="eyebrow mb-3 ">{t('aboutYou')}</legend>
-        <Field label={t('yourName')} htmlFor="portal-name">
-          <Input id="portal-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
-        </Field>
-        <Field label={t('workEmail')} htmlFor="portal-email" hint={t('workEmailHint')}>
-          <Input id="portal-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} />
-        </Field>
+        <FormField form={form} name="requesterName" label={t('yourName')} required>
+          {(f) => <Input autoComplete="name" maxLength={120} {...f} />}
+        </FormField>
+        <FormField form={form} name="requesterEmail" label={t('workEmail')} hint={t('workEmailHint')} required>
+          {(f) => <Input type="email" autoComplete="email" inputMode="email" maxLength={254} {...f} />}
+        </FormField>
       </fieldset>
 
       <fieldset className="space-y-4">
         <legend className="eyebrow mb-3 ">{t('yourRequest')}</legend>
-        <Field label={t('whatHelp')} htmlFor="portal-type">
-          <Select id="portal-type" value={typeId} onChange={(e) => { setTypeId(e.target.value); const t = portal.types.find((x) => x.id === e.target.value); setAnswers(t ? emptyAnswers(t.fields) : {}); }}>
-            <option value="">{t('chooseOne')}</option>
-            {portal.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </Select>
-        </Field>
+        <FormField form={form} name="typeId" label={t('whatHelp')} required>
+          {(f) => (
+            <Select {...f}>
+              <option value="">{t('chooseOne')}</option>
+              {portal.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </Select>
+          )}
+        </FormField>
         {type?.description && <p className="text-sm text-fg-muted">{type.description}</p>}
-        <Field label={t('titleLabel')} htmlFor="portal-title-input">
-          <Input id="portal-title-input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={t('titlePlaceholder')} />
-        </Field>
-        <Field label={t('details')} htmlFor="portal-desc" hint={t('detailsHint')}>
-          <Textarea id="portal-desc" rows={5} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={10000} />
-        </Field>
+        <FormField form={form} name="title" label={t('titleLabel')} required>
+          {(f) => <Input maxLength={200} placeholder={t('titlePlaceholder')} {...f} />}
+        </FormField>
+        <FormField form={form} name="description" label={t('details')} hint={t('detailsHint')}>
+          {(f) => <Textarea rows={5} maxLength={10000} {...f} />}
+        </FormField>
         {type && <DynamicFields fields={type.fields} values={answers} onChange={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))} idPrefix="portal" />}
       </fieldset>
 
@@ -149,11 +153,11 @@ function RequestForm({
         )}
       </fieldset>
 
-      {error && <Notice tone="critical">{error}</Notice>}
+      <FormRootError form={form} />
       <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:justify-end">
-        <Button type="submit" size="lg" loading={busy} className="w-full sm:w-auto">{t('send')}</Button>
+        <SubmitButton form={form} size="lg" className="w-full sm:w-auto">{t('send')}</SubmitButton>
       </div>
-    </form></Card>
+    </Form></Card>
   );
 }
 

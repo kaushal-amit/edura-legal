@@ -1,9 +1,9 @@
 'use client';
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { InsightsGroupRowDTO, InsightsOverviewDTO, InsightsUserRowDTO, RoiSettings } from '@edura/shared';
-import { ErrorState, EmptyState, PageHeader, Select, Skeleton } from '@/components/ui';
+import { ErrorState, EmptyState, PageHeader, PageSkeleton, Select, Skeleton } from '@/components/ui';
 import { SectionTitle } from '@/components/insights/metrics';
 import { FeatureBreakdown, UsageTrend } from '@/components/insights/InsightsCharts';
 import { MatterCostPanel, ProfileBreakdownPanel, RecommendationsPanel } from '@/components/insights/CostPanels'; // Phase 8 — M
@@ -23,16 +23,19 @@ export default function InsightsPage() {
     queryKey: ['insights', 'overview', days],
     queryFn: () => api.get<InsightsOverviewDTO>(`/insights/overview?days=${days}`),
     enabled: admin,
+    placeholderData: keepPreviousData,
   });
   const users = useQuery({
     queryKey: ['insights', 'users', days],
     queryFn: () => api.get<InsightsUserRowDTO[]>(`/insights/users?days=${days}`),
     enabled: admin,
+    placeholderData: keepPreviousData,
   });
   const groups = useQuery({
     queryKey: ['insights', 'groups', days],
     queryFn: () => api.get<InsightsGroupRowDTO[]>(`/insights/groups?days=${days}`),
     enabled: admin,
+    placeholderData: keepPreviousData,
   });
   const roi = useQuery({
     queryKey: ['insights', 'roi'],
@@ -40,9 +43,7 @@ export default function InsightsPage() {
     enabled: admin,
   });
 
-  if (me.isLoading) {
-    return <div className="px-4 py-8 sm:px-8"><Skeleton className="h-8 w-56" /></div>;
-  }
+  if (me.isLoading) return <PageSkeleton variant="detail" />;
   if (!admin) {
     return (
       <div className="px-4 py-10 sm:px-8">

@@ -386,6 +386,19 @@
       "disclaimer": "Verify citations before relying on an answer. Edura does not give legal advice.",
       "viewOnlyAccess": "You have view-only access to this thread.",
       "loading": "Loading thread"
+    },
+    "p10": {
+      "dictate": "Dictate with your microphone",
+      "stopDictation": "Stop dictation",
+      "vaultProject": "Vault project",
+      "reviewTable": "Review table",
+      "sourceDisabled": "Disabled by your workspace admin",
+      "sourceNotConfigured": "Not configured on this server",
+      "sourceUnavailable": "Unavailable right now: {issue}",
+      "sourceNotResponding": "the service is not responding",
+      "noSavedPrompts": "No saved prompts yet. Add some in Library to reuse them here.",
+      "noPromptMatch": "No prompts match your search.",
+      "sendFailed": "The message could not be sent."
     }
   },
   "vault": {
@@ -896,7 +909,8 @@
       "matterLabel": "Matter (optional)",
       "none": "None",
       "startReview": "Start the review right away",
-      "upload": "Upload"
+      "upload": "Upload",
+      "fileLabel": "Contract file"
     },
     "portfolioView": {
       "days": "{count, plural, one {# day} other {# days}}",
@@ -976,7 +990,8 @@
       "loadErrorTitle": "The portfolio could not be loaded",
       "loadErrorDescription": "Try again in a moment.",
       "retry": "Retry"
-    }
+    },
+    "contractFallback": "Contract"
   },
   "settings": {
     "title": "Settings",
@@ -1120,7 +1135,8 @@
       "emptyHint": "Mentions, approvals, finished runs and sharing updates show up here.",
       "unread": "Unread",
       "open": "Open",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "now": "now"
     },
     "templates": {
       "fromTemplate": "From template",
@@ -1258,7 +1274,8 @@
       "subtitle": "Retention, client matter numbers and exports.",
       "tabRetention": "Retention",
       "tabClientMatters": "Client matters",
-      "tabExports": "Exports"
+      "tabExports": "Exports",
+      "adminOnly": "Only workspace admins can open this page."
     },
     "retention": {
       "title": "Retention",
@@ -2525,7 +2542,8 @@
       "recoveryBody": "Each code works once. Keep them somewhere safe, such as a password manager. They are shown only now.",
       "copy": "Copy",
       "copied": "Copied",
-      "download": "Download"
+      "download": "Download",
+      "copyFailed": "Could not copy to the clipboard"
     },
     "changePassword": {
       "title": "Password",
@@ -4708,7 +4726,8 @@
       "budget": "Search budget",
       "budgetHint": "Default {def}, at most {max} searches",
       "planResearch": "Plan research",
-      "reviewNote": "You review and approve the plan before any search runs."
+      "reviewNote": "You review and approve the plan before any search runs.",
+      "pickSource": "Choose at least one source or Vault project"
     },
     "plan": {
       "review": "Review the plan",
@@ -5171,7 +5190,8 @@
       "rejectedResource": "rejected a shared resource",
       "revokedResource": "revoked a shared resource",
       "noActivity": "No activity yet",
-      "system": "System"
+      "system": "System",
+      "activityError": "Could not load the activity."
     },
     "page": {
       "title": "Spaces",
@@ -5579,6 +5599,33 @@
           "body": "Something went wrong while signing you in. Try again in a moment."
         }
       }
+    },
+    "signup": {
+      "title": "Create your workspace",
+      "subtitle": "You will be the owner and can invite colleagues afterwards.",
+      "name": "Your name",
+      "workspace": "Workspace name",
+      "workspaceHint": "Usually your firm or team. Ignored if you were invited to an existing workspace.",
+      "email": "Work email",
+      "submit": "Create workspace",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in"
+    },
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Welcome back. Enter your details to continue.",
+      "email": "Work email",
+      "password": "Password",
+      "signIn": "Sign in",
+      "or": "or",
+      "continueSso": "Continue with SSO",
+      "newTo": "New to Edura?",
+      "createWorkspace": "Create a workspace",
+      "ssoTitle": "Sign in with SSO",
+      "ssoBody": "Enter your work email and we’ll send you to your organisation’s identity provider.",
+      "continue": "Continue",
+      "usePassword": "Use a password instead",
+      "ssoNotConfigured": "Single sign-on is not set up for this email domain. Sign in with your password, or ask your administrator."
     }
   },
   "chronologies": {
@@ -7196,7 +7243,13 @@
     "dismiss": "Dismiss",
     "retry": "Try again",
     "errorTitle": "Something went wrong",
-    "breadcrumb": "Breadcrumb"
+    "breadcrumb": "Breadcrumb",
+    "loading": "Loading",
+    "errorBody": "This page could not be shown. Try again, or go back to the home page.",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "The page may have moved, or you may not have access to it.",
+    "backHome": "Go to home",
+    "offlineTitle": "You are offline"
   },
   "composer": {
     "add": "Add sources, files and more",
@@ -7473,5 +7526,23 @@
       "addFirstColumnDesc": "Each column asks one question of every document.",
       "confirmDeleteColumn": "Delete the column “{title}” and its answers?"
     }
+  },
+  "validation": {
+    "required": "Required",
+    "minChars": "Use at least {count} characters",
+    "maxChars": "Use {count} characters or fewer",
+    "email": "Enter a valid email address",
+    "url": "Enter a valid URL, starting with https://",
+    "number": "Enter a number",
+    "minNumber": "Must be at least {min}",
+    "maxNumber": "Must be at most {max}",
+    "minItems": "Choose at least {count}",
+    "maxItems": "Choose at most {count}",
+    "choose": "Choose an option",
+    "invalid": "Check this value",
+    "passwordsMatch": "The passwords do not match",
+    "passwordPolicy": "Choose a stronger password",
+    "hexColor": "Use a hex colour such as #0f766e",
+    "confirmRequired": "Tick the box to confirm"
   }
 }

@@ -2,29 +2,58 @@
 // Phase 9: app shell. Sidebar (desktop rail or mobile sheet) + content column with a 48px top bar (page context on the
 // left; status, notifications and help on the right). Workspace-wide states (demo mode, email transport) are compact
 // status pills in the top bar instead of full-width banners.
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { usePathname } from 'next/navigation';
 import { ChevronRight, CircleHelp, FlaskConical, Menu as MenuIcon, SquarePen } from 'lucide-react';
-import { useMe, useStoredFlag } from '@/lib/hooks';
+import { useMe } from '@/lib/hooks';
+import { TABLET_QUERY, useMediaQuery, useUiStore, useUiStoreHydration } from '@/lib/stores/ui';
 import { cn } from '@/lib/utils';
 import { Button, Popover, PopoverContent, PopoverTrigger, Sheet, SheetContent, Skeleton, Tooltip } from '@/components/ui';
 import { NotificationsBell } from './NotificationsBell';
 import { Sidebar } from './Sidebar';
 import { AccentTheme, BrandMark, WorkspaceNotice } from './WorkspaceExperience';
 import { pageContext } from './nav-config';
-import { CommandPalette } from '@/components/search/CommandPalette';
 import { EmailTransportBanner } from '@/components/settings/EmailPrefsSection';
+
+// The search palette (cmdk + its queries) loads on first open, not with every page.
+const CommandPalette = dynamic(() => import('@/components/search/CommandPalette').then((m) => m.CommandPalette), { ssr: false });
+
+/** Ctrl/Cmd+K and the "open search" event open the palette; the palette component itself is loaded lazily. */
+function useCommandShortcut() {
+  const setOpen = useUiStore((s) => s.setCommandOpen);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(!useUiStore.getState().commandOpen); }
+    };
+    const onOpen = () => setOpen(true);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('edura:open-search', onOpen);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('edura:open-search', onOpen); };
+  }, [setOpen]);
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations('shell');
   const me = useMe();
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useStoredFlag('edura-rail-collapsed');
-  const [mobileOpen, setMobileOpen] = useState(false);
+  useUiStoreHydration();
+  useCommandShortcut();
+  const railCollapsed = useUiStore((s) => s.railCollapsed);
+  const setRailCollapsed = useUiStore((s) => s.setRailCollapsed);
+  const tabletExpanded = useUiStore((s) => s.tabletExpanded);
+  const setTabletExpanded = useUiStore((s) => s.setTabletExpanded);
+  const mobileOpen = useUiStore((s) => s.mobileNavOpen);
+  const setMobileOpen = useUiStore((s) => s.setMobileNavOpen);
+  const commandOpen = useUiStore((s) => s.commandOpen);
+  const tablet = useMediaQuery(TABLET_QUERY);
+  // Tablets (768–1279px) get the icon rail by default so content keeps its width; desktop follows the person's choice.
+  const collapsed = tablet ? !tabletExpanded : railCollapsed;
+  const toggleRail = () => (tablet ? setTabletExpanded(!tabletExpanded) : setRailCollapsed(!railCollapsed));
 
-  useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => { setMobileOpen(false); setTabletExpanded(false); }, [pathname, setMobileOpen, setTabletExpanded]);
 
   if (me.isLoading) return <ShellSkeleton />;
   if (!me.data) {
@@ -42,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-full bg-bg">
       <div className="hidden h-full md:block">
-        <Sidebar me={me.data} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+        <Sidebar me={me.data} collapsed={collapsed} onToggle={toggleRail} />
       </div>
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -81,7 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <AccentTheme />
         <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">{children}</main>
       </div>
-      <CommandPalette />
+      {commandOpen && <CommandPalette />}
     </div>
   );
 }

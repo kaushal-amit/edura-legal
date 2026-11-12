@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   IntakeMemberDTO, IntakePortalDTO, IntakeRequestSummaryDTO, IntakeRuleDTO, IntakeTypeDTO,
 } from '@edura/shared';
@@ -27,6 +27,8 @@ export function useIntakeRequests(f: RequestFilters) {
     queryKey: ['intake', 'requests', f],
     queryFn: () => api.get<IntakeRequestSummaryDTO[]>(`/intake/requests${qs(f)}`),
     refetchInterval: 30_000,
+    // Changing a filter or the search keeps the old rows on screen until the new ones arrive.
+    placeholderData: keepPreviousData,
   });
 }
 

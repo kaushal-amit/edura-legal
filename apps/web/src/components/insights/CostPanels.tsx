@@ -3,7 +3,7 @@
 // recommendations panel. Used in Insights and in Settings → Usage (admins only; the API is admin-only).
 import { useState } from 'react';
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { COST_BREAKDOWN_DIMENSIONS, type CostBreakdownDTO, type CostBreakdownDimension, type FeatureRecommendationsDTO, type MatterCostReportDTO } from '@edura/shared';
 import { api } from '@/lib/api';
@@ -16,7 +16,7 @@ const num = new Intl.NumberFormat();
 
 export function MatterCostPanel({ days = 30 }: { days?: number }) {
   const tr = useTranslations('costP8');
-  const q = useQuery({ queryKey: ['cost', 'matters', days], queryFn: () => api.get<MatterCostReportDTO>(`/cost/matters?days=${days}`) });
+  const q = useQuery({ queryKey: ['cost', 'matters', days], queryFn: () => api.get<MatterCostReportDTO>(`/cost/matters?days=${days}`), placeholderData: keepPreviousData });
   return (
     <section aria-labelledby="cost-matter-heading">
       <SectionTitle id="cost-matter-heading">{tr('byMatter')}</SectionTitle>
@@ -68,7 +68,7 @@ export function MatterCostPanel({ days = 30 }: { days?: number }) {
 export function ProfileBreakdownPanel({ days = 30 }: { days?: number }) {
   const tr = useTranslations('costP8');
   const [by, setBy] = useState<CostBreakdownDimension>('practiceArea');
-  const q = useQuery({ queryKey: ['cost', 'breakdown', by, days], queryFn: () => api.get<CostBreakdownDTO>(`/cost/breakdown?by=${by}&days=${days}`) });
+  const q = useQuery({ queryKey: ['cost', 'breakdown', by, days], queryFn: () => api.get<CostBreakdownDTO>(`/cost/breakdown?by=${by}&days=${days}`), placeholderData: keepPreviousData });
   return (
     <section aria-labelledby="cost-breakdown-heading">
       <SectionTitle
@@ -80,6 +80,7 @@ export function ProfileBreakdownPanel({ days = 30 }: { days?: number }) {
         }
       >{tr('breakdown')}</SectionTitle>
       {q.isLoading && <Skeleton className="h-24 rounded-lg" />}
+      {q.isError && <Card><ErrorState compact description={errorMessage(q.error)} onRetry={() => q.refetch()} /></Card>}
       {q.data && (
         <TableContainer>
           <Table>

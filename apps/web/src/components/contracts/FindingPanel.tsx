@@ -1,16 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useMutation } from '@tanstack/react-query';
 import { AlertTriangle, Check, Pencil, RotateCcw, RotateCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { BenchmarkDTO, Citation, ContractFindingDTO } from '@edura/shared';
-import { Badge, Button, Notice, Spinner, Textarea } from '@/components/ui';
+import { Badge, Button, Notice, Skeleton, Spinner, Textarea } from '@/components/ui';
 import { Markdown } from '@/components/assist/Markdown';
 import { CitationList } from '@/components/grid/CellPanel';
 import { CommentThread } from '@/components/comments/CommentThread';
 import { api } from '@/lib/api';
-import { BenchmarkPanel } from './BenchmarkPanel';
+// The precedent chart pulls in recharts; load it only when a finding has a benchmark.
+const BenchmarkPanel = dynamic(() => import('./BenchmarkPanel').then((m) => m.BenchmarkPanel), { loading: () => <Skeleton className="h-40 w-full" /> });
 import { RedlineDiff } from './RedlineDiff';
 import { errText, LabelChip, SeverityTag } from './shared';
 

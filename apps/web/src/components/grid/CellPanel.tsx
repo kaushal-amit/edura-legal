@@ -109,7 +109,7 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
   const busy = cell.status === 'pending' || cell.status === 'running';
 
   return (
-    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-md:fixed max-md:inset-0 max-md:z-40 max-md:border-0 md:w-[400px]" aria-label={t('details')}>
+    <aside className="anim-fade-in flex shrink-0 flex-col border-l border-t border-border bg-surface max-lg:fixed max-lg:inset-y-0 max-lg:right-0 max-lg:z-40 max-lg:w-[min(440px,100vw)] max-lg:border-t-0 max-lg:shadow-pop lg:w-[400px]" aria-label={t('details')}>
       <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4">
         <div className="min-w-0">
           <div className="flex min-w-0 items-baseline gap-2">

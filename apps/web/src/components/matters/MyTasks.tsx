@@ -22,12 +22,23 @@ export function MyTasks() {
   });
   const update = useMutation({
     mutationFn: ({ id, status }: { id: string; status: MatterTaskStatus }) => api.patch<MatterTaskDTO>(`/tasks/${id}`, { status }),
+    // Optimistic: the row moves at once; roll back if the API refuses.
+    onMutate: async ({ id, status }) => {
+      await qc.cancelQueries({ queryKey: ['my-tasks'] });
+      const prev = qc.getQueriesData<MatterTaskDTO[]>({ queryKey: ['my-tasks'] });
+      qc.setQueriesData<MatterTaskDTO[]>({ queryKey: ['my-tasks'] }, (list) => list?.map((t) => (t.id === id ? { ...t, status } : t)));
+      return { prev };
+    },
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['my-tasks'] }); },
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: ['my-tasks'] });
       qc.invalidateQueries({ queryKey: ['matter', t.matterId] });
       if (t.status === 'in_review') toast.success(tm('sentForReview'));
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : tm('updateError')),
+    onError: (e, _v, ctx) => {
+      ctx?.prev.forEach(([k, d]) => qc.setQueryData(k, d));
+      toast.error(e instanceof Error ? e.message : tm('updateError'));
+    },
   });
 
   const groups = React.useMemo(() => {

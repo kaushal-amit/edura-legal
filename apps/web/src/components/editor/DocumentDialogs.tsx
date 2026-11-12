@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { DocumentDetailDTO } from '@edura/shared';
-import { Button, Dialog, DialogContent, Field, Select } from '@/components/ui';
+import { Button, Dialog, DialogContent, Select } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { useProjects } from '@/lib/hooks';
 import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
@@ -24,42 +26,48 @@ export function ShareDocumentDialog({ doc, open, onOpenChange }: { doc: Document
 
 interface MatterOption { id: string; name: string; clientName?: string }
 
+const linkSchema = z.object({ matterId: z.string(), projectId: z.string() });
+
 /** Link the document to a matter and / or Vault project (owner only). */
 export function LinkDocumentDialog({ doc, open, onOpenChange }: { doc: DocumentDetailDTO; open: boolean; onOpenChange(v: boolean): void }) {
   const t = useTranslations('editor.dialogs');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [matterId, setMatterId] = useState(doc.matterId ?? '');
-  const [projectId, setProjectId] = useState(doc.projectId ?? '');
-  useEffect(() => { if (open) { setMatterId(doc.matterId ?? ''); setProjectId(doc.projectId ?? ''); } }, [open, doc.matterId, doc.projectId]);
+  const form = useZodForm(linkSchema, { defaultValues: { matterId: doc.matterId ?? '', projectId: doc.projectId ?? '' } });
+  useEffect(() => { if (open) form.reset({ matterId: doc.matterId ?? '', projectId: doc.projectId ?? '' }); }, [open, doc.matterId, doc.projectId]); // eslint-disable-line react-hooks/exhaustive-deps
   const projects = useProjects(open);
   const matters = useQuery({ queryKey: ['matters', 'for-documents'], queryFn: () => api.get<MatterOption[]>('/matters'), enabled: open, retry: false });
   const save = useMutation({
-    mutationFn: () => api.patch(`/documents/${doc.id}`, { matterId: matterId || null, projectId: projectId || null }),
+    mutationFn: (v: z.output<typeof linkSchema>) => api.patch(`/documents/${doc.id}`, { matterId: v.matterId || null, projectId: v.projectId || null }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['document', doc.id] }); void qc.invalidateQueries({ queryKey: ['documents'] }); onOpenChange(false); toast.success(t('linksUpdated')); },
-    onError: (e) => toast.error(err(e, t('linksError'))),
+    onError: (e) => form.setError('root', { message: err(e, t('linksError')) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('linkTitle')} description={t('linkDescription')} className="w-[min(520px,calc(100vw-32px))]">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-          <Field label={t('matter')} htmlFor="doc-link-matter">
-            <Select className="w-full" id="doc-link-matter" value={matterId} onChange={(e) => setMatterId(e.target.value)}>
-              <option value="">{t('none')}</option>
-              {(Array.isArray(matters.data) ? matters.data : []).map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
-            </Select>
-          </Field>
-          <Field label={t('vaultProject')} htmlFor="doc-link-project" hint={t('vaultProjectHint')}>
-            <Select className="w-full" id="doc-link-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">{t('none')}</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </Select>
-          </Field>
+        <Form form={form} onSubmit={(v) => save.mutate(v)} className="space-y-4">
+          <FormField form={form} name="matterId" label={t('matter')}>
+            {(f) => (
+              <Select className="w-full" {...f}>
+                <option value="">{t('none')}</option>
+                {(Array.isArray(matters.data) ? matters.data : []).map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormField form={form} name="projectId" label={t('vaultProject')} hint={t('vaultProjectHint')}>
+            {(f) => (
+              <Select className="w-full" {...f}>
+                <option value="">{t('none')}</option>
+                {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={save.isPending}>{tc('save')}</Button>
+            <SubmitButton form={form} loading={save.isPending}>{tc('save')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );

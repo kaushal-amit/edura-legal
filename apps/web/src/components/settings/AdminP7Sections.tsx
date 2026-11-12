@@ -9,7 +9,9 @@ import {
   ACCENT_COLOR_RE, LOGO_MAX_BYTES, NOTICE_LEVELS,
   type AdminFeatureDTO, type BrandingDTO, type FeatureKey, type FeatureScope, type GroupDTO, type NoticeDTO, type NoticeLevel,
 } from '@edura/shared';
-import { Badge, Button, Card, Checkbox, ErrorState, Field, Input, Select, SettingsCard, SettingsSection, Skeleton, Switch, Textarea, buttonVariants } from '@/components/ui';
+import { z } from 'zod';
+import { Badge, Button, Card, Checkbox, ErrorState, Input, Select, SettingsCard, SettingsSection, Skeleton, Switch, Textarea, buttonVariants } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { FEATURES_QUERY_KEY } from '@/lib/features';
 import { errorMessage } from '@/lib/hooks';
@@ -133,26 +135,33 @@ export function ExperienceSection() {
   );
 }
 
+const brandingSchema = z.object({
+  displayName: z.string().trim().max(80),
+  accentColor: z.string().trim().refine((v) => v === '' || ACCENT_COLOR_RE.test(v), { message: 'validation.hexColor' }),
+  loginMessage: z.string().trim().max(500),
+});
+const brandingValues = (b: BrandingDTO) => ({ displayName: b.displayName, accentColor: b.accentColor, loginMessage: b.loginMessage });
+
 function BrandingCard() {
   const tr = useTranslations('adminP7');
-  const qc = useQueryClient();
   const branding = useQuery({ queryKey: BRANDING_KEY, queryFn: () => api.get<BrandingDTO>('/branding') });
-  const [name, setName] = React.useState('');
-  const [accent, setAccent] = React.useState('');
-  const [message, setMessage] = React.useState('');
-  const fileRef = React.useRef<HTMLInputElement>(null);
+  if (branding.isError) return <ErrorState title={tr('branding.title')} description={errorMessage(branding.error)} onRetry={() => branding.refetch()} />;
+  if (!branding.data) return <div className="space-y-3"><Skeleton className="h-7 w-48" /><Skeleton className="h-80 rounded-lg" /></div>;
+  return <BrandingForm branding={branding.data} />;
+}
 
-  React.useEffect(() => {
-    if (!branding.data) return;
-    setName(branding.data.displayName); setAccent(branding.data.accentColor); setMessage(branding.data.loginMessage);
-  }, [branding.data]);
+function BrandingForm({ branding }: { branding: BrandingDTO }) {
+  const tr = useTranslations('adminP7');
+  const qc = useQueryClient();
+  const form = useZodForm(brandingSchema, { defaultValues: brandingValues(branding) });
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const accent = form.watch('accentColor');
 
   const done = (b: BrandingDTO, msg: string) => { qc.setQueryData(BRANDING_KEY, b); toast.success(msg); };
-  const accentValid = accent === '' || ACCENT_COLOR_RE.test(accent);
   const save = useMutation({
-    mutationFn: () => api.put<BrandingDTO>('/admin/branding', { displayName: name.trim(), accentColor: accent.trim(), loginMessage: message.trim() }),
-    onSuccess: (b) => done(b, tr('branding.saved')),
-    onError: (e) => toast.error(errorMessage(e)),
+    mutationFn: (v: z.output<typeof brandingSchema>) => api.put<BrandingDTO>('/admin/branding', v),
+    onSuccess: (b) => { done(b, tr('branding.saved')); form.reset(brandingValues(b)); },
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   const upload = useMutation({
     mutationFn: (file: File) => {
@@ -183,89 +192,95 @@ function BrandingCard() {
 
   return (
     <SettingsSection title={tr('branding.title')} description={tr('branding.subtitle')}>
-      <Card className="flex flex-col gap-5 p-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex h-14 w-28 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-2">
-            {branding.data?.logoUrl
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={branding.data.logoUrl} alt={tr('branding.logoAlt')} className="max-h-12 max-w-full object-contain" />
-              : <span className="text-2xs text-fg-subtle">{tr('branding.noLogo')}</span>}
+      <Form form={form} onSubmit={(v) => save.mutateAsync(v).catch(() => undefined)}>
+        <Card className="flex flex-col gap-5 p-5">
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex h-14 w-28 items-center justify-center overflow-hidden rounded-md border border-border bg-surface-2">
+              {branding.logoUrl
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={branding.logoUrl} alt={tr('branding.logoAlt')} className="max-h-12 max-w-full object-contain" />
+                : <span className="text-2xs text-fg-subtle">{tr('branding.noLogo')}</span>}
+            </div>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onFile} aria-label={tr('branding.upload')} />
+            <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()} loading={upload.isPending}><ImagePlus className="h-4 w-4" />{tr('branding.upload')}</Button>
+            {branding.hasLogo && (
+              <Button type="button" variant="ghost" size="sm" onClick={() => removeLogo.mutate()} loading={removeLogo.isPending}><Trash2 className="h-4 w-4" />{tr('branding.removeLogo')}</Button>
+            )}
+            <p className="w-full text-xs text-fg-subtle">{tr('branding.logoHint', { kb: Math.round(LOGO_MAX_BYTES / 1024) })}</p>
           </div>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onFile} aria-label={tr('branding.upload')} />
-          <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()} loading={upload.isPending}><ImagePlus className="h-4 w-4" />{tr('branding.upload')}</Button>
-          {branding.data?.hasLogo && (
-            <Button variant="ghost" size="sm" onClick={() => removeLogo.mutate()} loading={removeLogo.isPending}><Trash2 className="h-4 w-4" />{tr('branding.removeLogo')}</Button>
-          )}
-          <p className="w-full text-xs text-fg-subtle">{tr('branding.logoHint', { kb: Math.round(LOGO_MAX_BYTES / 1024) })}</p>
-        </div>
-        <Field label={tr('branding.displayName')} htmlFor="br-name" hint={tr('branding.displayNameHint')}>
-          <Input id="br-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Edura" />
-        </Field>
-        <Field label={tr('branding.accent')} htmlFor="br-accent" hint={accentValid ? tr('branding.accentHint') : tr('branding.accentInvalid')}>
-          <div className="flex items-center gap-3">
-            <input
-              type="color" aria-label={tr('branding.accentPicker')} value={ACCENT_COLOR_RE.test(accent) ? accent : '#0f766e'}
-              onChange={(e) => setAccent(e.target.value)} className="h-8 w-12 cursor-pointer rounded-md border border-border bg-surface p-1"
-            />
-            <Input id="br-accent" value={accent} onChange={(e) => setAccent(e.target.value.trim())} placeholder="#0f766e" className="w-32 font-mono" maxLength={7} aria-invalid={!accentValid} />
-            {accent && <Button variant="ghost" size="sm" onClick={() => setAccent('')}>{tr('branding.resetAccent')}</Button>}
-          </div>
-        </Field>
-        <Field label={tr('branding.loginMessage')} htmlFor="br-login" hint={tr('branding.loginMessageHint')}>
-          <Textarea id="br-login" value={message} maxLength={500} onChange={(e) => setMessage(e.target.value)} />
-        </Field>
-        <div className="flex justify-end">
-          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!accentValid}>{tr('branding.save')}</Button>
-        </div>
-      </Card>
+          <FormField form={form} name="displayName" label={tr('branding.displayName')} hint={tr('branding.displayNameHint')}>
+            {(f) => <Input maxLength={80} placeholder="Edura" {...f} />}
+          </FormField>
+          <FormField form={form} name="accentColor" label={tr('branding.accent')} hint={tr('branding.accentHint')}
+            render={({ value, setValue, invalid, id }) => (
+              <div className="flex items-center gap-3">
+                <input
+                  type="color" aria-label={tr('branding.accentPicker')} value={ACCENT_COLOR_RE.test(value) ? value : '#0f766e'}
+                  onChange={(e) => setValue(e.target.value)} className="h-8 w-12 cursor-pointer rounded-md border border-border bg-surface p-1"
+                />
+                <Input id={id} value={value} onChange={(e) => setValue(e.target.value.trim())} placeholder="#0f766e" className="w-32 font-mono" maxLength={7} aria-invalid={invalid || undefined} />
+                {accent && <Button type="button" variant="ghost" size="sm" onClick={() => setValue('')}>{tr('branding.resetAccent')}</Button>}
+              </div>
+            )} />
+          <FormField form={form} name="loginMessage" label={tr('branding.loginMessage')} hint={tr('branding.loginMessageHint')}>
+            {(f) => <Textarea maxLength={500} {...f} />}
+          </FormField>
+          <FormRootError form={form} />
+          <div className="flex justify-end"><SubmitButton form={form}>{tr('branding.save')}</SubmitButton></div>
+        </Card>
+      </Form>
     </SettingsSection>
   );
 }
 
+const noticeSchema = z.object({ text: z.string().trim().max(1000), level: z.enum(NOTICE_LEVELS), active: z.boolean() })
+  .superRefine((v, ctx) => { if (v.active && !v.text) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['text'], message: 'validation.required' }); });
+const noticeValues = (n: NoticeDTO) => ({ text: n.text, level: n.level, active: n.active });
+
 function NoticeCard() {
   const tr = useTranslations('adminP7');
-  const qc = useQueryClient();
   const notice = useQuery({ queryKey: ['admin-notice'], queryFn: () => api.get<NoticeDTO>('/admin/notice') });
-  const [text, setText] = React.useState('');
-  const [level, setLevel] = React.useState<NoticeLevel>('info');
-  const [active, setActive] = React.useState(false);
+  if (notice.isError) return <ErrorState title={tr('notice.title')} description={errorMessage(notice.error)} onRetry={() => notice.refetch()} />;
+  if (!notice.data) return <div className="space-y-3"><Skeleton className="h-7 w-48" /><Skeleton className="h-52 rounded-lg" /></div>;
+  return <NoticeForm notice={notice.data} />;
+}
 
-  React.useEffect(() => {
-    if (!notice.data) return;
-    setText(notice.data.text); setLevel(notice.data.level); setActive(notice.data.active);
-  }, [notice.data]);
-
+function NoticeForm({ notice }: { notice: NoticeDTO }) {
+  const tr = useTranslations('adminP7');
+  const qc = useQueryClient();
+  const form = useZodForm(noticeSchema, { defaultValues: noticeValues(notice) });
+  const active = form.watch('active');
   const save = useMutation({
-    mutationFn: () => api.put<NoticeDTO>('/admin/notice', { text: text.trim(), level, active }),
+    mutationFn: (v: z.output<typeof noticeSchema>) => api.put<NoticeDTO>('/admin/notice', v),
     onSuccess: (n) => {
       qc.setQueryData(['admin-notice'], n);
       qc.invalidateQueries({ queryKey: NOTICE_KEY });
-      toast.success(active ? tr('notice.published') : tr('notice.saved'));
+      form.reset(noticeValues(n));
+      toast.success(n.active ? tr('notice.published') : tr('notice.saved'));
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
 
   return (
     <SettingsSection title={tr('notice.title')} description={tr('notice.subtitle')}>
-      <Card className="flex flex-col gap-4 p-5">
-        <Field label={tr('notice.text')} htmlFor="nt-text">
-          <Textarea id="nt-text" value={text} maxLength={1000} onChange={(e) => setText(e.target.value)} placeholder={tr('notice.placeholder')} />
-        </Field>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <Field label={tr('notice.level')} htmlFor="nt-level">
-            <Select id="nt-level" value={level} onChange={(e) => setLevel(e.target.value as NoticeLevel)} className="w-44">
-              {NOTICE_LEVELS.map((l) => <option key={l} value={l}>{tr(`notice.levels.${l}`)}</option>)}
-            </Select>
-          </Field>
-          <label className="flex items-center gap-3 text-ui">
-            <Switch checked={active} onCheckedChange={setActive} aria-label={tr('notice.show')} />
-            {tr('notice.show')}
-          </label>
-        </div>
-        <div className="flex justify-end">
-          <Button onClick={() => save.mutate()} loading={save.isPending} disabled={active && !text.trim()}>{tr('notice.save')}</Button>
-        </div>
-      </Card>
+      <Form form={form} onSubmit={(v) => save.mutateAsync(v).catch(() => undefined)}>
+        <Card className="flex flex-col gap-4 p-5">
+          <FormField form={form} name="text" label={tr('notice.text')}>
+            {(f) => <Textarea maxLength={1000} placeholder={tr('notice.placeholder')} {...f} />}
+          </FormField>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <FormField form={form} name="level" label={tr('notice.level')}>
+              {(f) => <Select className="w-44" {...f}>{NOTICE_LEVELS.map((l) => <option key={l} value={l}>{tr(`notice.levels.${l}`)}</option>)}</Select>}
+            </FormField>
+            <label className="flex items-center gap-3 text-ui">
+              <Switch checked={active} onCheckedChange={(v) => form.setValue('active', v, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })} aria-label={tr('notice.show')} />
+              {tr('notice.show')}
+            </label>
+          </div>
+          <FormRootError form={form} />
+          <div className="flex justify-end"><SubmitButton form={form}>{tr('notice.save')}</SubmitButton></div>
+        </Card>
+      </Form>
     </SettingsSection>
   );
 }

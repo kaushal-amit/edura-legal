@@ -332,3 +332,5 @@ export * from './menu';
 export * from './controls';
 export * from './actions';
 export * from './data';
+
+export * from './page-skeleton';

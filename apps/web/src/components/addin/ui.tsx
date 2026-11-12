@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { ClipboardPaste, FileText, Link2, LogOut, Moon, Sun } from 'lucide-react';
+import { z } from 'zod';
 import { ADDIN_DIALOG_MESSAGE, type Citation, type ProjectDTO } from '@edura/shared';
 import { cn } from '@/lib/utils';
 import { useTheme } from '@/lib/hooks';
 import { Avatar, Badge, Button, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger, Notice as DsNotice, Spinner } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { CitationChip, citationLabel } from '@/components/assist/Markdown';
 import { addinApi, addinErrorMessage, useAddinAuth } from './api';
 import { wordDiff } from './diff';
@@ -66,11 +68,13 @@ export function PaneShell({ title, children }: { title: string; children: React.
   );
 }
 
+const pairSchema = z.object({ code: z.string().trim().min(6).max(16) });
+
 /** "Connect to Edura": the Office sign-in dialog, or a pairing code pasted from Settings. */
 export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
   const t = useTranslations('addin');
   const { connect, notice } = useAddinAuth();
-  const [code, setCode] = useState('');
+  const pairForm = useZodForm(pairSchema, { defaultValues: { code: '' } });
   const [busy, setBusy] = useState<'dialog' | 'code' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<Office.Dialog | null>(null);
@@ -84,7 +88,8 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
     try {
       await connect(value);
     } catch (e) {
-      setError(addinErrorMessage(e));
+      if (via === 'code') pairForm.setError('root', { message: addinErrorMessage(e) });
+      else setError(addinErrorMessage(e));
     } finally {
       setBusy(null);
     }
@@ -135,29 +140,22 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
               <Link2 className="h-4 w-4" />{t('connectToEdura')}
             </Button>
           )}
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(e) => { e.preventDefault(); if (code.trim()) void exchange(code, 'code'); }}
-          >
-            <label htmlFor="addin-code" className="text-xs font-medium text-fg-muted">
-              {canDialog ? t('orPasteCode') : t('pasteCode')}
-            </label>
-            <div className="flex gap-2">
-              <Input
-                id="addin-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="ABCD2345"
-                autoComplete="one-time-code"
-                spellCheck={false}
-                className="font-mono tracking-widest"
-                maxLength={16}
-              />
-              <Button type="submit" variant="secondary" loading={busy === 'code'} disabled={busy !== null || code.trim().length < 6}>
-                <ClipboardPaste className="h-4 w-4" />{t('connect')}
-              </Button>
-            </div>
-          </form>
+          <Form form={pairForm} className="flex flex-col gap-2" onSubmit={(v) => exchange(v.code, 'code')}>
+            <FormField form={pairForm} name="code" label={canDialog ? t('orPasteCode') : t('pasteCode')}>
+              {(f) => (
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="ABCD2345" autoComplete="one-time-code" spellCheck={false} className="font-mono tracking-widest" maxLength={16}
+                    {...f} onChange={(e) => { e.target.value = e.target.value.toUpperCase(); void f.onChange(e); }}
+                  />
+                  <SubmitButton form={pairForm} variant="secondary" loading={busy === 'code'} disabled={busy === 'dialog'}>
+                    <ClipboardPaste className="h-4 w-4" />{t('connect')}
+                  </SubmitButton>
+                </div>
+              )}
+            </FormField>
+            <FormRootError form={pairForm} />
+          </Form>
           {error && <Notice tone="error">{error}</Notice>}
         </div>
       </div>

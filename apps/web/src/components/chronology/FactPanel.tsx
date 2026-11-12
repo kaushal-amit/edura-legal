@@ -1,14 +1,17 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Check, FileText, Pencil, RotateCcw, Tag, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import { cellRefFromQuote,
   CHRONOLOGY_SIGNIFICANCE, formatChronologyDate,
   type ChronologyEntityDTO, type ChronologyFactDTO, type ChronologyFactStatus, type ChronologyIssueDTO, type ChronologySignificance, type Citation,
 } from '@edura/shared';
-import { Badge, Button, Checkbox, Field, Input, Popover, PopoverContent, PopoverTrigger, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Checkbox, Input, Popover, PopoverContent, PopoverTrigger, Select, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { errorMessage } from '@/lib/hooks';
 import { api } from '@/lib/api';
 import { errText, FactStatusBadge, SIGNIFICANCE_META, SignificanceBadge, stripMock } from './shared';
 
@@ -47,27 +50,35 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
   const tc = useTranslations('common');
   const ts = useTranslations('chronologies.shared');
   const [editing, setEditing] = useState(false);
-  const [description, setDescription] = useState('');
-  const [dateIso, setDateIso] = useState('');
-  const [dateText, setDateText] = useState('');
+  // Same limits as the API (UpdateChronologyFactSchema); the date is YYYY, YYYY-MM or YYYY-MM-DD.
+  const schema = useMemo(() => z.object({
+    description: z.string().trim().min(1).max(4000),
+    dateIso: z.string().trim().regex(/^(\d{4}(-\d{2}(-\d{2})?)?)?$/, t('dateInvalid')),
+    dateText: z.string().max(200),
+  }), [t]);
+  const form = useZodForm(schema, { defaultValues: { description: '', dateIso: '', dateText: '' } });
   useEffect(() => { setEditing(false); }, [fact.id]);
-  const startEdit = () => { setDescription(stripMock(fact.description).text); setDateIso(fact.dateIso ?? ''); setDateText(fact.dateText); setEditing(true); };
+  const startEdit = () => { form.reset({ description: stripMock(fact.description).text, dateIso: fact.dateIso ?? '', dateText: fact.dateText }); setEditing(true); };
 
   const patch = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.patch<ChronologyFactDTO>(`/chronologies/${chronologyId}/facts/${fact.id}`, body),
     onSuccess: (f) => { onChange(f); setEditing(false); },
-    onError: (e) => toast.error(errText(e, t('updateError'))),
+    onError: (e) => { if (editing) form.setError('root', { message: errorMessage(e) }); else toast.error(errText(e, t('updateError'))); },
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/chronologies/${chronologyId}/facts/${fact.id}`),
     onSuccess: () => { onDeleted(fact.id); toast.success(t('deleted')); },
     onError: (e) => toast.error(errText(e, t('deleteError'))),
   });
-  const setStatus = (status: ChronologyFactStatus) => patch.mutate({ status });
+  // Optimistic: show the new status at once, put the old fact back if the API refuses.
+  const setStatus = (status: ChronologyFactStatus) => {
+    const before = fact;
+    onChange({ ...fact, status });
+    patch.mutate({ status }, { onError: () => onChange(before) });
+  };
   const { text, mock } = stripMock(fact.description);
   const entityById = new Map(entities.map((e) => [e.id, e]));
   const issueById = new Map(issues.map((i) => [i.id, i]));
-  const dateOk = !dateIso || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(dateIso);
 
   return (
     <div className="space-y-5">
@@ -83,23 +94,18 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
       </div>
 
       {editing ? (
-        <form className="space-y-3" onSubmit={(e) => {
-          e.preventDefault();
-          if (!dateOk || !description.trim()) return;
-          patch.mutate({ description: description.trim(), dateIso: dateIso || null, dateText });
-        }}>
-          <Field label={t('fact')} htmlFor="fact-desc"><Textarea id="fact-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={4000} /></Field>
+        <Form form={form} className="space-y-3" onSubmit={(v) => patch.mutateAsync({ description: v.description, dateIso: v.dateIso || null, dateText: v.dateText }).catch(() => undefined)}>
+          <FormField form={form} name="description" label={t('fact')} required>{(f) => <Textarea rows={4} maxLength={4000} {...f} />}</FormField>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t('dateLabel')} htmlFor="fact-date" hint={dateOk ? undefined : <span className="text-negative">{t('dateInvalid')}</span>}>
-              <Input id="fact-date" value={dateIso} onChange={(e) => setDateIso(e.target.value.trim())} placeholder={t('undated')} />
-            </Field>
-            <Field label={t('dateAsStated')} htmlFor="fact-datetext"><Input id="fact-datetext" value={dateText} onChange={(e) => setDateText(e.target.value)} maxLength={200} /></Field>
+            <FormField form={form} name="dateIso" label={t('dateLabel')}>{(f) => <Input placeholder={t('undated')} {...f} />}</FormField>
+            <FormField form={form} name="dateText" label={t('dateAsStated')}>{(f) => <Input maxLength={200} {...f} />}</FormField>
           </div>
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setEditing(false)}>{tc('cancel')}</Button>
-            <Button type="submit" loading={patch.isPending} disabled={!dateOk || !description.trim()}>{tc('save')}</Button>
+            <SubmitButton form={form} loading={patch.isPending}>{tc('save')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       ) : (
         <div>
           <p className="text-base leading-relaxed">{text}</p>

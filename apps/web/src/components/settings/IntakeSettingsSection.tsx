@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,9 +9,8 @@ import type {
   IntakeConditionDTO, IntakeFieldDTO, IntakeFieldType, IntakePortalDTO, IntakePriorityLevel,
   IntakeRouteKind, IntakeRuleDTO, IntakeTypeDTO, PlaybookDTO, WorkflowDTO,
 } from '@edura/shared';
-import {
-  Badge, Button, Card, Checkbox, Dialog, DialogContent, Field, SettingsSection, Input, Label, Select, Skeleton, Switch, Textarea,
-} from '@/components/ui';
+import { Badge, Button, Card, Checkbox, Dialog, DialogContent, ErrorState, Field, SettingsSection, Input, Label, Select, Skeleton, Switch, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { useIntakeMembers, useIntakePortal, useIntakeRules, useIntakeTypes } from '@/components/intake/hooks';
 
@@ -33,78 +33,82 @@ export function IntakeSettingsSection() {
 
 // ───────────── portal ─────────────
 
+const portalSchema = z.object({
+  enabled: z.boolean(),
+  slug: z.string().trim().min(1).max(60),
+  title: z.string().trim().min(1).max(120),
+  intro: z.string().trim().max(1000),
+  domains: z.string(),
+});
+
 function PortalCard() {
   const ti = useTranslations('settingsL.intake');
-  const qc = useQueryClient();
   const portal = useIntakePortal();
-  const [form, setForm] = useState<{ enabled: boolean; slug: string; title: string; intro: string; domains: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  return (
+    <SettingsSection title={ti('portalTitle')} description={ti('portalDescription')} actions={portal.data && <Badge variant="dot" tone={portal.data.enabled ? 'positive' : 'neutral'}>{portal.data.enabled ? ti('on') : ti('off')}</Badge>}>
+      <Card className="p-4">
+        {portal.isError
+          ? <ErrorState compact title={ti('somethingWrong')} onRetry={() => portal.refetch()} />
+          : !portal.data ? <Skeleton className="h-40 w-full" /> : <PortalForm portal={portal.data} />}
+      </Card>
+    </SettingsSection>
+  );
+}
 
-  useEffect(() => {
-    if (portal.data && !form) setForm(toForm(portal.data));
-  }, [portal.data, form]);
+function PortalForm({ portal }: { portal: IntakePortalDTO }) {
+  const ti = useTranslations('settingsL.intake');
+  const qc = useQueryClient();
+  const form = useZodForm(portalSchema, { defaultValues: toForm(portal) });
+  const slug = form.watch('slug');
+  const link = `${typeof window === 'undefined' ? '' : window.location.origin}/portal/${(slug ?? '').trim()}`;
 
-  const save = async () => {
-    if (!form) return;
-    setBusy(true);
+  async function save(v: z.output<typeof portalSchema>) {
     try {
       const saved = await api.put<IntakePortalDTO>('/intake/portal', {
-        enabled: form.enabled,
-        slug: form.slug.trim(),
-        title: form.title.trim(),
-        intro: form.intro.trim(),
-        allowedDomains: form.domains.split(/[\s,]+/).map((d) => d.trim().toLowerCase()).filter(Boolean),
+        enabled: v.enabled, slug: v.slug, title: v.title, intro: v.intro,
+        allowedDomains: v.domains.split(/[\s,]+/).map((d) => d.trim().toLowerCase()).filter(Boolean),
       });
-      setForm(toForm(saved));
+      form.reset(toForm(saved));
       await qc.invalidateQueries({ queryKey: ['intake', 'portal'] });
       toast.success(ti('portalSaved'));
     } catch (e) {
-      toast.error(errText(e, ti));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: errText(e, ti) });
     }
-  };
-
-  const link = form ? `${typeof window === 'undefined' ? '' : window.location.origin}/portal/${form.slug.trim()}` : '';
+  }
 
   return (
-    <SettingsSection title={ti('portalTitle')} description={ti('portalDescription')} actions={<>{form && <Badge variant="dot" tone={form.enabled ? 'positive' : 'neutral'}>{form.enabled ? ti('on') : ti('off')}</Badge>}</>}>
-    <Card className="p-4">
-      {!form ? <Skeleton className="h-40 w-full" /> : (
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <div className="flex items-center justify-between gap-3 sm:col-span-2">
-            <Label htmlFor="portal-enabled" className="text-sm text-fg">{ti('portalAccept')}</Label>
-            <Switch id="portal-enabled" checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
-          </div>
-          <Field label={ti('linkName')} htmlFor="portal-slug" hint={ti('linkNameHint')}>
-            <Input id="portal-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} maxLength={60} />
-          </Field>
-          <Field label={ti('publicLink')} htmlFor="portal-link">
-            <div className="flex gap-2">
-              <Input id="portal-link" readOnly value={link} className="font-mono text-xs" />
-              <Button type="button" variant="secondary" aria-label={ti('copyLink')} onClick={() => {
-                void navigator.clipboard?.writeText(link).then(() => toast.success(ti('linkCopied')), () => toast.error(ti('linkCopyFailed')));
-              }}>
-                <Copy className="h-4 w-4" aria-hidden />
-              </Button>
-            </div>
-          </Field>
-          <Field label={ti('titleLabel')} htmlFor="portal-title">
-            <Input id="portal-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} />
-          </Field>
-          <Field label={ti('allowedDomains')} htmlFor="portal-domains" hint={ti('allowedDomainsHint')}>
-            <Textarea id="portal-domains" rows={2} value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} placeholder="client.example.com" />
-          </Field>
-          <Field label={ti('introduction')} htmlFor="portal-intro" className="sm:col-span-2">
-            <Textarea id="portal-intro" rows={2} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} maxLength={1000} />
-          </Field>
-          <div className="sm:col-span-2 flex justify-end">
-            <Button type="submit" loading={busy}>{ti('savePortal')}</Button>
-          </div>
-        </form>
-      )}
-    </Card>
-    </SettingsSection>
+    <Form form={form} className="grid gap-4 sm:grid-cols-2" onSubmit={save}>
+      <div className="flex items-center justify-between gap-3 sm:col-span-2">
+        <Label htmlFor="portal-enabled" className="text-sm text-fg">{ti('portalAccept')}</Label>
+        <Switch id="portal-enabled" checked={form.watch('enabled')} onCheckedChange={(v) => form.setValue('enabled', v, { shouldDirty: true })} />
+      </div>
+      <FormField form={form} name="slug" label={ti('linkName')} hint={ti('linkNameHint')} required>
+        {(f) => <Input maxLength={60} {...f} />}
+      </FormField>
+      <Field label={ti('publicLink')} htmlFor="portal-link">
+        <div className="flex gap-2">
+          <Input id="portal-link" readOnly value={link} className="font-mono text-xs" />
+          <Button type="button" variant="secondary" aria-label={ti('copyLink')} onClick={() => {
+            void navigator.clipboard?.writeText(link).then(() => toast.success(ti('linkCopied')), () => toast.error(ti('linkCopyFailed')));
+          }}>
+            <Copy className="h-4 w-4" aria-hidden />
+          </Button>
+        </div>
+      </Field>
+      <FormField form={form} name="title" label={ti('titleLabel')} required>
+        {(f) => <Input maxLength={120} {...f} />}
+      </FormField>
+      <FormField form={form} name="domains" label={ti('allowedDomains')} hint={ti('allowedDomainsHint')}>
+        {(f) => <Textarea rows={2} placeholder="client.example.com" {...f} />}
+      </FormField>
+      <FormField form={form} name="intro" label={ti('introduction')} className="sm:col-span-2">
+        {(f) => <Textarea rows={2} maxLength={1000} {...f} />}
+      </FormField>
+      <FormRootError form={form} className="sm:col-span-2" />
+      <div className="flex justify-end sm:col-span-2">
+        <SubmitButton form={form}>{ti('savePortal')}</SubmitButton>
+      </div>
+    </Form>
   );
 }
 

@@ -1,5 +1,6 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +12,7 @@ import {
   Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
 } from '@/components/ui';
 import { ChronologyStatusBadge, when } from '@/components/chronology/shared';
-import { NewChronologyDialog } from '@/components/chronology/NewChronologyDialog';
+const NewChronologyDialog = dynamic(() => import('@/components/chronology/NewChronologyDialog').then((m) => m.NewChronologyDialog));
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 
@@ -27,10 +28,11 @@ export default function ChronologiesPage() {
     queryFn: () => api.get<ChronologySummaryDTO[]>('/chronologies'),
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === 'extracting' || c.status === 'analyzing') ? 5000 : false),
   });
+  const dq = useDeferredValue(q);
   const rows = useMemo(() => {
-    const n = q.trim().toLowerCase();
+    const n = dq.trim().toLowerCase();
     return (list.data ?? []).filter((c) => !n || `${c.name} ${c.matterName ?? ''} ${c.projectName ?? ''} ${c.description}`.toLowerCase().includes(n));
-  }, [list.data, q]);
+  }, [list.data, dq]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -93,7 +95,7 @@ export default function ChronologiesPage() {
           </TableContainer>
         )}
       </div>
-      <NewChronologyDialog open={open} onOpenChange={setOpen} />
+      {open && <NewChronologyDialog open={open} onOpenChange={setOpen} />}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 // Phase 8 - H3: the matter-level fact record, accumulated from every chronology attached to the matter, with the work product
 // (chronology drafts) that was built on those facts and whether it is now outdated.
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -9,7 +10,7 @@ import { AlertTriangle, RefreshCw, Scale } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Citation, MatterFactDTO, MatterFactsDTO } from '@edura/shared';
 import { Badge, Button, EmptyState, ErrorState, SegmentedControl, SkeletonRows, StatusDot, buttonVariants } from '@/components/ui';
-import { SourceOverlay } from '@/components/grid/SourceOverlay';
+const SourceOverlay = dynamic(() => import('@/components/grid/SourceOverlay').then((m) => m.SourceOverlay));
 import { CitationChip } from '@/components/assist/Markdown';
 import { errMsg } from '@/components/vault/shared';
 import { api } from '@/lib/api';
@@ -77,9 +78,9 @@ export function MatterFactsTab({ matterId, canEdit }: { matterId: string; canEdi
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
               {facts.map((f) => (
-                <li key={f.id} className="flex items-start gap-4 px-4 py-3">
+                <li key={f.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-3">
                   <span className="w-28 shrink-0 pt-px text-xs font-medium tabular-nums text-fg-muted">{f.dateText || f.dateIso || t('undated')}</span>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 basis-56">
                     <p className="text-ui leading-relaxed">
                       {f.description}
                       {f.citations.map((c) => <CitationChip key={c.index} citation={c} onClick={() => setCite({ citation: c, all: f.citations })} />)}
@@ -94,7 +95,7 @@ export function MatterFactsTab({ matterId, canEdit }: { matterId: string; canEdi
           )}
         </>
       )}
-      <SourceOverlay cite={cite} onClose={() => setCite(null)} />
+      {cite && <SourceOverlay cite={cite} onClose={() => setCite(null)} />}
     </div>
   );
 }

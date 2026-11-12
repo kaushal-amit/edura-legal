@@ -13,7 +13,9 @@ import {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useProjects } from '@/lib/hooks';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Select, Skeleton, Spinner } from '@/components/ui';
+import { z } from 'zod';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Select, Skeleton } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { LiveSyncBadge, LiveSyncNote, useDmsLive } from './LiveSyncStatus';
 
 const fmt = (iso: string | null, never: string) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : never);
@@ -41,7 +43,7 @@ function FolderPicker({ connection, value, onChange }: { connection: DmsConnecti
         ))}
       </div>
       <ul className="max-h-56 overflow-y-auto py-1">
-        {q.isLoading && <li className="flex justify-center py-4"><Spinner /></li>}
+        {q.isLoading && <li className="space-y-1.5 px-2 py-1" aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-7" />)}</li>}
         {q.isError && <li className="px-3 py-2 text-xs text-negative">{errorMessage(q.error)}</li>}
         {q.data?.length === 0 && <li className="px-3 py-2 text-xs text-fg-muted">{t('noSubfolders')}</li>}
         {q.data?.map((f) => (
@@ -58,50 +60,62 @@ function FolderPicker({ connection, value, onChange }: { connection: DmsConnecti
   );
 }
 
+const syncSchema = z.object({
+  connectionId: z.string(),
+  projectId: z.string().min(1, { message: 'validation.choose' }),
+  schedule: z.enum(['hourly', 'daily', 'manual']),
+  folder: z.custom<DmsFolderDTO | null>().refine((v) => v != null, { message: 'validation.choose' }),
+});
+
 function AddSyncDialog({ open, onOpenChange, connections }: { open: boolean; onOpenChange: (o: boolean) => void; connections: DmsConnectionDTO[] }) {
   const t = useTranslations('integrationsL.dms');
   const qc = useQueryClient();
   const projects = useProjects(open);
   const mine = connections.filter((c) => c.mine && c.status === 'active');
-  const [connectionId, setConnectionId] = useState('');
-  const [folder, setFolder] = useState<DmsFolderDTO | null>(null);
-  const [projectId, setProjectId] = useState('');
-  const [schedule, setSchedule] = useState<DmsSchedule>('daily');
-  const connection = mine.find((c) => c.id === (connectionId || mine[0]?.id));
+  const form = useZodForm(syncSchema, { defaultValues: { connectionId: mine[0]?.id ?? '', projectId: '', schedule: 'daily' as DmsSchedule, folder: null as DmsFolderDTO | null } });
+  const connection = mine.find((c) => c.id === form.watch('connectionId')) ?? mine[0];
   const create = useMutation({
-    mutationFn: () => api.post<DmsSyncDTO>('/dms/syncs', { connectionId: connection!.id, projectId, remoteFolderId: folder!.id, remotePath: folder!.path, schedule }),
-    onSuccess: () => { toast.success(t('syncCreated')); onOpenChange(false); setFolder(null); qc.invalidateQueries({ queryKey: ['dms'] }); },
-    onError: (e) => toast.error(errorMessage(e)),
+    mutationFn: (v: z.output<typeof syncSchema>) => api.post<DmsSyncDTO>('/dms/syncs', {
+      connectionId: connection!.id, projectId: v.projectId, remoteFolderId: v.folder!.id, remotePath: v.folder!.path, schedule: v.schedule,
+    }),
+    onSuccess: () => { toast.success(t('syncCreated')); onOpenChange(false); qc.invalidateQueries({ queryKey: ['dms'] }); },
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title={t('syncTitle')} description={t('syncDescription')} className="max-w-xl">
+      <DialogContent title={t('syncTitle')} description={t('syncDescription')} className="w-[min(576px,calc(100vw-32px))]">
         {mine.length === 0 ? (
           <p className="text-sm text-fg-muted">{t('connectFirst')}</p>
         ) : (
-          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-            <Field label={t('account')} htmlFor="sync-conn">
-              <Select id="sync-conn" value={connection?.id ?? ''} onChange={(e) => { setConnectionId(e.target.value); setFolder(null); }}>
-                {mine.map((c) => <option key={c.id} value={c.id}>{DMS_PROVIDER_LABELS[c.provider]} · {c.accountEmail}</option>)}
-              </Select>
-            </Field>
-            {connection && <Field label={t('folder')}><FolderPicker key={connection.id} connection={connection} value={folder} onChange={setFolder} /></Field>}
-            <Field label={t('vaultProject')} htmlFor="sync-project" hint={t('vaultProjectHint')}>
-              <Select id="sync-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">{t('chooseProject')}</option>
-                {(projects.data ?? []).filter((p) => p.permission !== 'view').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </Select>
-            </Field>
-            <Field label={t('schedule')} htmlFor="sync-schedule">
-              <Select id="sync-schedule" value={schedule} onChange={(e) => setSchedule(e.target.value as DmsSchedule)}>
-                {SCHEDULES.map((s) => <option key={s.value} value={s.value}>{t(`schedules.${s.value}`)}</option>)}
-              </Select>
-            </Field>
+          <Form form={form} className="flex flex-col gap-4" onSubmit={(v) => create.mutateAsync(v).catch(() => undefined)}>
+            <FormField form={form} name="connectionId" label={t('account')}>
+              {(f) => (
+                <Select {...f} onChange={(e) => { void f.onChange(e); form.setValue('folder', null); }}>
+                  {mine.map((c) => <option key={c.id} value={c.id}>{DMS_PROVIDER_LABELS[c.provider]} · {c.accountEmail}</option>)}
+                </Select>
+              )}
+            </FormField>
+            {connection && (
+              <FormField form={form} name="folder" label={t('folder')} required
+                render={({ value, setValue }) => <FolderPicker key={connection.id} connection={connection} value={value} onChange={setValue} />} />
+            )}
+            <FormField form={form} name="projectId" label={t('vaultProject')} hint={t('vaultProjectHint')} required>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{t('chooseProject')}</option>
+                  {(projects.data ?? []).filter((p) => p.permission !== 'view').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </Select>
+              )}
+            </FormField>
+            <FormField form={form} name="schedule" label={t('schedule')}>
+              {(f) => <Select {...f}>{SCHEDULES.map((s) => <option key={s.value} value={s.value}>{t(`schedules.${s.value}`)}</option>)}</Select>}
+            </FormField>
+            <FormRootError form={form} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
-              <Button type="submit" disabled={!folder || !projectId} loading={create.isPending}>{t('createSync')}</Button>
+              <SubmitButton form={form}>{t('createSync')}</SubmitButton>
             </div>
-          </form>
+          </Form>
         )}
       </DialogContent>
     </Dialog>
@@ -250,7 +264,7 @@ export function DmsCard() {
           ))}
         </ul>
       </div>
-      {connections.data && <AddSyncDialog open={adding} onOpenChange={setAdding} connections={connections.data} />}
+      {connections.data && adding && <AddSyncDialog open={adding} onOpenChange={setAdding} connections={connections.data} />}
     </Card>
   );
 }

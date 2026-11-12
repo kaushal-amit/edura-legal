@@ -2,7 +2,7 @@
 // Phase 7 — G4: notifications hub. Filter by kind of notification, mark all read, open the linked item.
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { AtSign, Bell, CheckCheck, CheckCircle2, Handshake, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -10,19 +10,21 @@ import { NOTIFICATION_GROUPS, type HubNotificationDTO, type NotificationGroup, t
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { cn } from '@/lib/utils';
+import { appLocale, cn } from '@/lib/utils';
 
 type Filter = NotificationGroup | 'all';
 
 const ICONS: Record<Filter, typeof Bell> = { all: Bell, mentions: AtSign, approvals: CheckCircle2, runs: Play, sharing: Handshake };
 
-function ago(iso: string): string {
+/** Short relative time in the UI language ("5 min. ago", "3 h ago"); older than a week shows the date. */
+function ago(iso: string, now: string): string {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86_400) return `${Math.floor(s / 86_400)}d`;
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (s < 60) return now;
+  const rtf = new Intl.RelativeTimeFormat(appLocale(), { numeric: 'always', style: 'narrow' });
+  if (s < 3600) return rtf.format(-Math.floor(s / 60), 'minute');
+  if (s < 86_400) return rtf.format(-Math.floor(s / 3600), 'hour');
+  if (s < 7 * 86_400) return rtf.format(-Math.floor(s / 86_400), 'day');
+  return new Date(iso).toLocaleDateString(appLocale(), { month: 'short', day: 'numeric' });
 }
 
 export default function NotificationsPage() {
@@ -44,15 +46,27 @@ export default function NotificationsPage() {
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     refetchInterval: 60_000,
+    placeholderData: keepPreviousData, // switching filter keeps the old rows until the new ones arrive
   });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['notification-hub'] });
     qc.invalidateQueries({ queryKey: ['notifications'] }); // the bell
   };
+  // The row turns read at once; a failed request rolls it back.
   const markRead = useMutation({
     mutationFn: (id: string) => api.post(`/notifications/${id}/read`),
-    onSuccess: refresh,
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ['notification-hub'] });
+      const prev = qc.getQueriesData<InfiniteData<NotificationHubDTO>>({ queryKey: ['notification-hub'] });
+      const stamp = new Date().toISOString();
+      qc.setQueriesData<InfiniteData<NotificationHubDTO>>({ queryKey: ['notification-hub'] }, (d) => d && {
+        ...d, pages: d.pages.map((p) => ({ ...p, items: p.items.map((n) => (n.id === id && !n.readAt ? { ...n, readAt: stamp } : n)) })),
+      });
+      return { prev };
+    },
+    onError: (_e, _id, ctx) => { ctx?.prev.forEach(([key, data]) => qc.setQueryData(key, data)); },
+    onSettled: refresh,
   });
   const markAll = useMutation({
     mutationFn: () => api.post<{ updated: number }>('/notifications/read-group', filter === 'all' ? {} : { group: filter }),
@@ -102,14 +116,14 @@ export default function NotificationsPage() {
             </label>
           </div>
 
-          {list.isLoading ? (
+          {list.isPending ? (
             <div className="space-y-2">{[1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
           ) : list.isError ? (
             <ErrorState description={errorMessage(list.error)} onRetry={() => list.refetch()} />
           ) : items.length === 0 ? (
             <EmptyState icon={<Bell />} title={unreadOnly ? tr('emptyUnread') : tr('empty')} description={tr('emptyHint')} />
           ) : (
-            <Card className="divide-y divide-border overflow-hidden">
+            <Card className={cn('divide-y divide-border overflow-hidden transition-opacity', list.isPlaceholderData && 'opacity-60')}>
               {items.map((n) => (
                 <button
                   key={n.id} type="button" onClick={() => open(n)} disabled={!n.link && !!n.readAt}
@@ -124,7 +138,7 @@ export default function NotificationsPage() {
                       {n.link && <span className="text-xs text-accent">{tr('open')}</span>}
                     </span>
                   </span>
-                  <span className="shrink-0 text-xs tabular-nums text-fg-subtle">{ago(n.createdAt)}</span>
+                  <span className="shrink-0 text-xs tabular-nums text-fg-subtle">{ago(n.createdAt, tr('now'))}</span>
                 </button>
               ))}
             </Card>

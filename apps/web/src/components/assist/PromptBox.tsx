@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -57,7 +57,8 @@ type Mode = SendMessageInput['mode'];
 const ACCEPT = SUPPORTED_EXTENSIONS.map((e) => '.' + e).join(',');
 const MAX_HEIGHT = 280;
 
-export function PromptBox({
+/** Memoised: on the thread page the parent re-renders per streamed token, the composer need not. */
+export const PromptBox = memo(function PromptBox({
   onSubmit, defaultContext, placeholder, compact, busy, threadId, ensureThread, onStop, knownFiles, autoFocus, className,
 }: PromptBoxProps) {
   const tr = useTranslations();
@@ -360,7 +361,7 @@ export function PromptBox({
                     <MenuSeparator />
                     <MenuItem onSelect={() => (dictation.listening ? dictation.stop() : dictation.start())}>
                       <Mic className={cn('h-4 w-4', dictation.listening ? 'text-negative' : 'text-fg-subtle')} />
-                      {dictation.listening ? 'Stop dictation' : 'Dictate with your microphone'}
+                      {dictation.listening ? tr('assist.p10.stopDictation') : tr('assist.p10.dictate')}
                     </MenuItem>
                   </>
                 )}
@@ -505,7 +506,7 @@ export function PromptBox({
       </div>
     </div>
   );
-}
+});
 
 const settingsTrigger = 'inline-flex h-8 w-full items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-ui font-medium text-fg transition-colors hover:border-border-strong data-[state=open]:border-border-strong';
 
@@ -678,6 +679,7 @@ function SuggestedAgentChip({ m }: { m: ReturnType<typeof useAgentMentions> }) {
 function ContextChips({ context, fileNames, gridNames = {}, uploading, onChange }: {
   context: QueryContext; fileNames: Record<string, string>; gridNames?: Record<string, string>; uploading: number; onChange: (c: QueryContext) => void;
 }) {
+  const tp10 = useTranslations('assist.p10');
   const sources = useSources(context.sources.length > 0);
   const projects = useProjects(context.projectIds.length > 0);
   if (!context.sources.length && !context.projectIds.length && !context.fileIds.length && !(context.gridIds?.length) && !uploading) return null;
@@ -699,7 +701,7 @@ function ContextChips({ context, fileNames, gridNames = {}, uploading, onChange 
         );
       })}
       {context.projectIds.map((id) => {
-        const name = projects.data?.find((p) => p.id === id)?.name ?? 'Vault project';
+        const name = projects.data?.find((p) => p.id === id)?.name ?? tp10('vaultProject');
         return (
           <span key={id} className={chip}>
             <FolderLock className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
@@ -717,7 +719,7 @@ function ContextChips({ context, fileNames, gridNames = {}, uploading, onChange 
         );
       })}
       {(context.gridIds ?? []).map((id) => {
-        const name = gridNames[id] ?? 'Review table';
+        const name = gridNames[id] ?? tp10('reviewTable');
         return (
           <span key={id} className={chip} title={name}>
             <Table2 className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
@@ -740,6 +742,7 @@ function SourcesPopover({ context, onChange, onFileNames, children, open, onOpen
   /** Phase 9: controlled, anchored to `children` (opened from the composer's "+" menu). */
   open: boolean; onOpenChange: (open: boolean) => void;
 }) {
+  const tp10 = useTranslations('assist.p10');
   const sources = useSources(open);
   const projects = useProjects(open);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -789,7 +792,7 @@ function SourcesPopover({ context, onChange, onFileNames, children, open, onOpen
                       <span className="rounded bg-surface-2 px-1 text-[10px] font-medium text-fg-subtle">{s.jurisdiction}</span>
                     </span>
                     <span className="block text-xs leading-snug text-fg-subtle">
-                      {!s.enabled ? 'Disabled by your workspace admin' : !s.configured ? 'Not configured on this server' : s.reachable === false ? `Unavailable right now: ${s.issue ?? 'the service is not responding'}` : s.description}
+                      {!s.enabled ? tp10('sourceDisabled') : !s.configured ? tp10('sourceNotConfigured') : s.reachable === false ? tp10('sourceUnavailable', { issue: s.issue ?? tp10('sourceNotResponding') }) : s.description}
                     </span>
                   </span>
                 </label>
@@ -877,6 +880,7 @@ function LibraryPopover({ onPick, children, open, onOpenChange: setOpen }: {
   /** Phase 9: controlled, anchored to `children` (opened from the composer's "+" menu). */
   open: boolean; onOpenChange: (open: boolean) => void;
 }) {
+  const tp10 = useTranslations('assist.p10');
   const [q, setQ] = useState('');
   const items = useQuery({ queryKey: ['library', { q: '', tag: '' }], queryFn: () => api.get<LibraryItemDTO[]>('/library'), enabled: open });
   const shown = useMemo(() => {
@@ -896,7 +900,7 @@ function LibraryPopover({ onPick, children, open, onOpenChange: setOpen }: {
           {items.isError && <p className="px-2 py-2 text-xs text-fg-subtle">Could not load the library.</p>}
           {items.data && shown.length === 0 && (
             <p className="px-2 py-3 text-xs leading-relaxed text-fg-subtle">
-              {items.data.length === 0 ? 'No saved prompts yet. Add some in Library to reuse them here.' : 'No prompts match your search.'}
+              {items.data.length === 0 ? tp10('noSavedPrompts') : tp10('noPromptMatch')}
             </p>
           )}
           {shown.map((i) => (

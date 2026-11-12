@@ -37,7 +37,7 @@ export function EnrolSecret({ enrol }: { enrol: MfaEnrolStartDTO }) {
           <div className="text-2xs font-medium uppercase tracking-wide text-fg-subtle">{t('manualKey')}</div>
           <div className="mt-1 flex items-center gap-2">
             <code className="break-all rounded bg-surface-2 px-2 py-1 font-mono text-xs">{groupKey(enrol.secret)}</code>
-            <Button type="button" variant="ghost" size="icon" aria-label={t('copyKey')} onClick={() => void copyText(enrol.secret, t('copied'))}>
+            <Button type="button" variant="ghost" size="icon" aria-label={t('copyKey')} onClick={() => void copyText(enrol.secret, t('copied'), t('copyFailed'))}>
               <Copy className="h-4 w-4" />
             </Button>
           </div>
@@ -50,12 +50,12 @@ export function EnrolSecret({ enrol }: { enrol: MfaEnrolStartDTO }) {
   );
 }
 
-export async function copyText(text: string, done: string) {
+export async function copyText(text: string, done: string, failed = 'Could not copy to the clipboard') {
   try {
     await navigator.clipboard.writeText(text);
     toast.success(done);
   } catch {
-    toast.error('Could not copy to the clipboard');
+    toast.error(failed);
   }
 }
 
@@ -77,7 +77,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
         {codes.map((c) => <li key={c}>{c}</li>)}
       </ul>
       <div className="mt-3 flex gap-2">
-        <Button type="button" variant="secondary" size="sm" onClick={() => void copyText(codes.join('\n'), t('copied'))}><Copy className="h-3.5 w-3.5" /> {t('copy')}</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => void copyText(codes.join('\n'), t('copied'), t('copyFailed'))}><Copy className="h-3.5 w-3.5" /> {t('copy')}</Button>
         <Button type="button" variant="secondary" size="sm" onClick={download}><Download className="h-3.5 w-3.5" /> {t('download')}</Button>
       </div>
     </div>
@@ -85,10 +85,10 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
 }
 
 /** A 6-digit (or recovery) code input. */
-export function CodeInput({ id, value, onChange, allowRecovery, autoFocus }: { id: string; value: string; onChange: (v: string) => void; allowRecovery?: boolean; autoFocus?: boolean }) {
+export function CodeInput({ id, value, onChange, allowRecovery, autoFocus, invalid }: { id: string; value: string; onChange: (v: string) => void; allowRecovery?: boolean; autoFocus?: boolean; invalid?: boolean }) {
   return (
     <Input
-      id={id} value={value} autoFocus={autoFocus} autoComplete="one-time-code" inputMode={allowRecovery ? 'text' : 'numeric'}
+      id={id} value={value} autoFocus={autoFocus} aria-invalid={invalid || undefined} autoComplete="one-time-code" inputMode={allowRecovery ? 'text' : 'numeric'}
       maxLength={allowRecovery ? 20 : 6} className="font-mono tracking-widest"
       onChange={(e) => onChange(allowRecovery ? e.target.value : e.target.value.replace(/\D/g, ''))}
     />

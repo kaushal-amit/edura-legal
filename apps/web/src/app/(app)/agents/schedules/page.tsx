@@ -2,6 +2,7 @@
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -11,8 +12,11 @@ import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, OverflowActions, PageHeader, SkeletonRows, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, buttonVariants } from '@/components/ui';
 import { RunStatusBadge } from '@/components/agents/status';
-import { ScheduleEditor } from '@/components/schedules/ScheduleEditor';
 import { formatRunTime } from '@/components/schedules/CronField';
+
+const KEY = ['agent-schedules'];
+// The create / edit form loads when opened.
+const ScheduleEditor = dynamic(() => import('@/components/schedules/ScheduleEditor').then((m) => m.ScheduleEditor), { ssr: false });
 
 function describeCron(cron: string, t: (key: string) => string): string {
   const preset = AGENT_SCHEDULE_PRESETS.find((p) => p.cron === cron);
@@ -39,8 +43,16 @@ export default function SchedulesPage() {
 
   const toggle = useMutation({
     mutationFn: (s: AgentScheduleDTO) => api.patch<AgentScheduleDTO>(`/agent-schedules/${s.id}`, { enabled: !s.enabled }),
-    onSuccess: (s) => { toast.success(s.enabled ? t('resumed') : t('paused')); refresh(); },
-    onError: (e) => toast.error(errorMessage(e)),
+    // Optimistic: the switch flips at once and rolls back if the server refuses.
+    onMutate: async (s) => {
+      await qc.cancelQueries({ queryKey: KEY });
+      const prev = qc.getQueryData<AgentScheduleDTO[]>(KEY);
+      qc.setQueryData<AgentScheduleDTO[]>(KEY, (cur) => cur?.map((x) => (x.id === s.id ? { ...x, enabled: !s.enabled } : x)));
+      return { prev };
+    },
+    onSuccess: (s) => toast.success(s.enabled ? t('resumed') : t('paused')),
+    onError: (e, _s, ctx) => { if (ctx?.prev) qc.setQueryData(KEY, ctx.prev); toast.error(errorMessage(e)); },
+    onSettled: () => refresh(),
   });
   const runNow = useMutation({
     mutationFn: (s: AgentScheduleDTO) => api.post<{ runId: string }>(`/agent-schedules/${s.id}/run-now`),
@@ -145,7 +157,7 @@ export default function SchedulesPage() {
         </div>
       </div>
 
-      <ScheduleEditor open={open} onOpenChange={setOpen} schedule={editing} />
+      {open && <ScheduleEditor open={open} onOpenChange={setOpen} schedule={editing} />}
 
       <Dialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
         <DialogContent title={t('deleteTitle', { name: removing?.name ?? t('scheduleFallback') })} description={t('deleteDesc')}>

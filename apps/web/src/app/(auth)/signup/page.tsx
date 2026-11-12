@@ -1,67 +1,73 @@
 'use client';
-import { useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { z } from 'zod';
 import { passwordProblem, type MeDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { Button, Field, Input, Notice } from '@/components/ui';
+import { Input } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { NewPasswordField } from '@/components/security-p8/MfaParts';
+
+// Same rules as the API (SignupSchema) plus the shared password policy (length, breached list, no email or name).
+const schema = z.object({
+  name: z.string().trim().min(1).max(120),
+  workspaceName: z.string().trim().min(1).max(120),
+  email: z.string().trim().min(1).email(),
+  password: z.string().min(1),
+}).superRefine((v, ctx) => {
+  if (v.password && passwordProblem(v.password, { email: v.email, name: v.name })) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'validation.passwordPolicy' });
+  }
+});
 
 export default function SignupPage() {
   const qc = useQueryClient();
-  const t = useTranslations('securityP8.password');
-  const [form, setForm] = useState({ name: '', workspaceName: '', email: '', password: '' });
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const t = useTranslations('auth.signup');
+  const tp = useTranslations('securityP8.password');
+  const form = useZodForm(schema, { defaultValues: { name: '', workspaceName: '', email: '', password: '' } });
+  const [email, name] = form.watch(['email', 'name']);
 
-  // Phase 8 — S: the same password policy as the API (length, breached list, no email or name).
-  const weak = passwordProblem(form.password, { email: form.email.trim(), name: form.name.trim() });
-  const valid = form.name.trim() && form.workspaceName.trim() && form.email.trim() && form.password && !weak;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!valid) return;
-    setError(null);
-    setLoading(true);
+  async function submit(v: z.output<typeof schema>) {
     try {
-      const me = await api.post<MeDTO>('/auth/signup', {
-        name: form.name.trim(), workspaceName: form.workspaceName.trim(), email: form.email.trim(), password: form.password,
-      });
+      const me = await api.post<MeDTO>('/auth/signup', v);
       qc.setQueryData(['me'], me);
       window.location.assign('/');
     } catch (err) {
-      setError(errorMessage(err));
-      setLoading(false);
+      form.setError('root', { message: errorMessage(err) });
     }
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+    <Form form={form} onSubmit={submit} className="flex flex-col gap-4">
       <div className="mb-2">
-        <h1 className="font-display text-3xl">Create your workspace</h1>
-        <p className="mt-2 text-sm leading-relaxed text-fg-muted">You will be the owner and can invite colleagues afterwards.</p>
+        <h1 className="font-display text-3xl">{t('title')}</h1>
+        <p className="mt-2 text-sm leading-relaxed text-fg-muted">{t('subtitle')}</p>
       </div>
-      <Field label="Your name" htmlFor="name">
-        <Input id="name" autoComplete="name" autoFocus required maxLength={120} value={form.name} onChange={set('name')} />
-      </Field>
-      <Field label="Workspace name" htmlFor="workspace" hint="Usually your firm or team. Ignored if you were invited to an existing workspace.">
-        <Input id="workspace" autoComplete="organization" required maxLength={120} value={form.workspaceName} onChange={set('workspaceName')} />
-      </Field>
-      <Field label="Work email" htmlFor="email">
-        <Input id="email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
-      </Field>
-      <NewPasswordField id="password" label={t('label')} value={form.password} onChange={(v) => setForm((f) => ({ ...f, password: v }))} email={form.email.trim()} name={form.name.trim()} />
-      {error && <Notice tone="critical">{error}</Notice>}
-      <Button type="submit" size="lg" loading={loading} disabled={!valid} className="mt-1 justify-center">
-        Create workspace
-      </Button>
-      <p className="text-center text-[13px] text-fg-muted">
-        Already have an account?{' '}
-        <Link href="/login" className="font-medium text-accent underline-offset-2 hover:underline">Sign in</Link>
+      <FormField form={form} name="name" label={t('name')} required>
+        {(f) => <Input autoComplete="name" autoFocus maxLength={120} {...f} />}
+      </FormField>
+      <FormField form={form} name="workspaceName" label={t('workspace')} hint={t('workspaceHint')} required>
+        {(f) => <Input autoComplete="organization" maxLength={120} {...f} />}
+      </FormField>
+      <FormField form={form} name="email" label={t('email')} required>
+        {(f) => <Input type="email" autoComplete="email" inputMode="email" {...f} />}
+      </FormField>
+      {/* The password field shows the policy and strength itself; the schema enforces the same rules on submit. */}
+      <NewPasswordField
+        id="password" label={tp('label')} value={form.watch('password')} email={email.trim()} name={name.trim()}
+        onChange={(v) => form.setValue('password', v, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
+      />
+      {form.formState.errors.password && !form.watch('password') && (
+        <p role="alert" className="-mt-2 text-xs text-negative">{form.formState.errors.password.message}</p>
+      )}
+      <FormRootError form={form} />
+      <SubmitButton form={form} size="lg" className="mt-1 justify-center">{t('submit')}</SubmitButton>
+      <p className="text-center text-ui text-fg-muted">
+        {t('haveAccount')}{' '}
+        <Link href="/login" className="font-medium text-accent underline-offset-2 hover:underline">{t('signIn')}</Link>
       </p>
-    </form>
+    </Form>
   );
 }

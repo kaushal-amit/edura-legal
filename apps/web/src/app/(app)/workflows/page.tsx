@@ -1,18 +1,21 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useQuery } from '@tanstack/react-query';
 import { Play, Plus, Search, Workflow } from 'lucide-react';
 import type { WorkflowDTO } from '@edura/shared';
 import { ActionBar, Button, Card, EmptyState, ErrorState, Input, PageHeader, SegmentedControl, Skeleton, StatusDot, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
-import { RunWorkflowDialog } from '@/components/workflows/RunWorkflowDialog';
 import { STEP_META } from '@/components/workflows/meta';
 import { errMsg } from '@/components/vault/shared';
 
 type Scope = 'all' | 'system' | 'workspace';
+
+// The run dialog (file picker, inputs) loads when opened.
+const RunWorkflowDialog = dynamic(() => import('@/components/workflows/RunWorkflowDialog').then((m) => m.RunWorkflowDialog), { ssr: false });
 
 export default function WorkflowsPage() {
   const t = useTranslations('workflowsL.page');
@@ -23,8 +26,9 @@ export default function WorkflowsPage() {
   const [scope, setScope] = useState<Scope>('all');
   const [running, setRunning] = useState<WorkflowDTO | null>(null);
 
+  const dq = useDeferredValue(q);
   const groups = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = dq.trim().toLowerCase();
     const list = (workflows.data ?? []).filter(
       (w) =>
         (scope === 'all' || (scope === 'system') === w.system) &&
@@ -36,7 +40,7 @@ export default function WorkflowsPage() {
       by.set(c, [...(by.get(c) ?? []), w]);
     }
     return [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([category, items]) => ({ category, items: items.sort((a, b) => a.name.localeCompare(b.name)) }));
-  }, [workflows.data, q, scope]);
+  }, [workflows.data, dq, scope]);
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -52,7 +56,7 @@ export default function WorkflowsPage() {
             <>
               <div className="relative w-52 sm:w-72">
                 <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="pl-8" aria-label={t('search')} />
+                <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="pl-8" aria-label={t('search')} />
               </div>
               <SegmentedControl
                 size="sm"

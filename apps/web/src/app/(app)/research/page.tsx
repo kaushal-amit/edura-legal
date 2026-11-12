@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Quote, Search, Telescope } from 'lucide-react';
 import type { ResearchRunSummaryDTO } from '@edura/shared';
-import { EmptyState, ErrorState, Notice, PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
+import { EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
 import { CiteCheckPanel } from '@/components/citator/CiteCheckPanel';
 import { NewResearchForm } from '@/components/research/NewResearchForm';
 import { ResearchStatusBadge, useSourceLabel, when } from '@/components/research/shared';
@@ -79,5 +79,5 @@ function ResearchHome() {
 }
 
 export default function ResearchPage() {
-  return <Suspense fallback={null}><ResearchHome /></Suspense>;
+  return <Suspense fallback={<PageSkeleton variant="detail" />}><ResearchHome /></Suspense>;
 }

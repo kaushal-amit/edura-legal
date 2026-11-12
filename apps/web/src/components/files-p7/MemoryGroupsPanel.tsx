@@ -15,8 +15,15 @@ export function MemoryGroupsPanel() {
   const q = useQuery<MemoryPolicyDTO>({ queryKey: ['memory-p7', 'policy'], queryFn: () => api.get<MemoryPolicyDTO>('/memory-p7/policy') });
   const save = useMutation({
     mutationFn: (v: { groupId: string; rule: Rule }) => api.put<MemoryPolicyDTO>('/memory-p7/policy', { groups: [{ groupId: v.groupId, enabled: v.rule === 'inherit' ? null : v.rule === 'on' }] }),
+    // The select updates at once and rolls back if the save fails.
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ['memory-p7', 'policy'] });
+      const prev = qc.getQueryData<MemoryPolicyDTO>(['memory-p7', 'policy']);
+      if (prev) qc.setQueryData<MemoryPolicyDTO>(['memory-p7', 'policy'], { ...prev, groups: prev.groups.map((g) => (g.groupId === v.groupId ? { ...g, enabled: v.rule === 'inherit' ? null : v.rule === 'on' } : g)) });
+      return { prev };
+    },
     onSuccess: (d) => { qc.setQueryData(['memory-p7', 'policy'], d); toast.success(t('saved')); },
-    onError: () => toast.error(t('failed')),
+    onError: (_e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(['memory-p7', 'policy'], ctx.prev); toast.error(t('failed')); },
   });
   if (q.isLoading) return <Skeleton className="h-40 rounded-lg" />;
   if (q.isError || !q.data) return <ErrorState title={t('title')} onRetry={() => q.refetch()} />;
@@ -34,7 +41,6 @@ export function MemoryGroupsPanel() {
                 aria-label={t('groupLabel', { name: g.groupName })}
                 value={g.enabled === null ? 'inherit' : g.enabled ? 'on' : 'off'}
                 onChange={(e) => save.mutate({ groupId: g.groupId, rule: e.target.value as Rule })}
-                disabled={save.isPending}
                 className="w-44"
               >
                 <option value="inherit">{t('inherit')}</option>

@@ -9,6 +9,7 @@ import type { PlaybookMemberDTO, PlaybookRole } from '@edura/shared';
 import { Badge, Button, Card, Input, Select } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errText } from '../shared';
+import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 export function MembersPanel({ playbookId, canManage, meId }: { playbookId: string; canManage: boolean; meId: string | undefined }) {
   const t = useTranslations('playbookP7');
@@ -34,7 +35,12 @@ export function MembersPanel({ playbookId, canManage, meId }: { playbookId: stri
 
   return (
     <Card className="px-5 py-4">
-      <h2 className="mb-1 font-display text-lg">{t('members.title')}</h2>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h2 className="font-display text-lg">{t('members.title')}</h2>
+        {/* Phase 8 — P: groups and everyone in the workspace, through the shared picker. */}
+        {canManage && <ShareButtonP8 resourceType="playbook" resourceId={playbookId} title="" variant="ghost"
+          onChanged={() => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: ['playbook', playbookId] }); }} />}
+      </div>
       <p className="mb-3 text-xs text-fg-muted">{t('members.hint')}</p>
       <ul className="divide-y divide-border">
         {(q.data ?? []).map((m) => (

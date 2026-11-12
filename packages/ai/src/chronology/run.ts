@@ -14,6 +14,7 @@ import type {
 } from '@edura/shared';
 import { chronologyDateIso } from '@edura/shared';
 import { lexicalVerdict } from '../citations.js';
+import { syncMatterFacts } from './matter-facts.js'; // Phase 8 - H
 import { loadSettings } from '../context.js';
 import {
   detectChronologyInconsistencies, resolveChronologyEntities, suggestChronologyIssues,
@@ -464,6 +465,7 @@ async function analyze(chronologyId: string, signal: AbortSignal | undefined, em
   }
 
   if (linked) await bumpChronologyFactsVersion(chronologyId);
+  if (chron.matterId) await syncMatterFacts(chron.matterId).catch(() => undefined); // Phase 8 - H: accumulate into the matter fact record
   // A newer extraction may have started meanwhile: it re-runs the analysis when it finishes.
   const extracting = await db.select({ id: chronologySources.fileId }).from(chronologySources)
     .where(and(eq(chronologySources.chronologyId, chronologyId), eq(chronologySources.status, 'extracting'))).limit(1);
@@ -484,7 +486,7 @@ async function analyze(chronologyId: string, signal: AbortSignal | undefined, em
 /** Loads the facts for a draft (filtered by entity / issue), their passages, and drafts from them. */
 export async function draftChronology(chronologyId: string, a: {
   kind: ChronologyDraftKind; entityId?: string | null; issueId?: string | null; instructions?: string; userId: string; signal?: AbortSignal;
-}): Promise<ChronologyDraftResult & { factsVersion: number }> {
+}): Promise<ChronologyDraftResult & { factsVersion: number; factIds: string[] }> {
   const db = getDb();
   const [chron] = await db.select().from(chronologies).where(eq(chronologies.id, chronologyId));
   if (!chron) throw new Error('Chronology not found');
@@ -526,7 +528,7 @@ export async function draftChronology(chronologyId: string, a: {
     kind: a.kind, chronologyName: chron.name, perspective: chron.perspective, instructions: a.instructions,
     entityName, issueName, facts: input, passages,
   });
-  return { ...out, factsVersion };
+  return { ...out, factsVersion, factIds: selected.map((f) => f.id) }; // Phase 8 - H: factIds
 }
 
 export type { FactRow as ChronologyFactRow };

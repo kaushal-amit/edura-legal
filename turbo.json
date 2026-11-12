@@ -42,7 +42,8 @@
     "METRICS_TOKEN",
     "COLLAB_*",
     "LOG_LEVEL",
-    "CI"
+    "CI",
+    "NODE_OPTIONS"
   ],
   "tasks": {
     "build": {

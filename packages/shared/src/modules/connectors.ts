@@ -43,6 +43,9 @@ export interface ConnectorToolDTO {
   requiresConfirmation: boolean;
   /** The name the model sees: mcp__<slug>__<tool>. */
   exposedName: string;
+  // Phase 8 — S: description pinning. `blocked`: allowed, but its description changed since approval (not offered to the model).
+  approved?: boolean;
+  blocked?: boolean;
 }
 
 export interface ConnectorDTO {
@@ -58,6 +61,10 @@ export interface ConnectorDTO {
   tools: ConnectorToolDTO[];
   lastError: string | null;
   lastTestedAt: string | null;
+  /** Phase 8 — S: groups that may use this connector (empty = everyone in the workspace). */
+  groupIds?: string[];
+  /** Phase 8 — S: allowed tools blocked because their description changed since an admin approved it. */
+  blockedTools?: string[];
   createdAt: string;
   updatedAt: string;
 }

@@ -199,7 +199,8 @@ export const messages = pgTable('messages', {
 export const grids = pgTable('grids', {
   id: id(),
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
+  /** Phase 8 — G: null for a standalone review table over loose files (rows reference files directly). */
+  projectId: uuid('project_id').references(() => projects.id, { onDelete: 'cascade' }),
   ownerId: uuid('owner_id').notNull().references(() => users.id),
   name: text('name').notNull(),
   createdAt: createdAt(),
@@ -305,6 +306,9 @@ export const libraryItems = pgTable('library_items', {
   /** published => visible to the whole workspace */
   published: boolean('published').notNull().default(false),
   useCount: integer('use_count').notNull().default(0),
+  /** Phase 8 — G: 'prompt' | 'example' (unified Library) and practice-area tags. */
+  kind: text('kind').notNull().default('prompt'),
+  practiceAreas: jsonb('practice_areas').$type<string[]>().notNull().default([]),
   createdAt: createdAt(),
 });
 
@@ -321,13 +325,21 @@ export const memories = pgTable('memories', {
 export const shares = pgTable('shares', {
   id: id(),
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
-  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document'>().notNull(),
+  // Phase 8 — P: 'custom_agent' / 'playbook' rows hold group and workspace grants (their user grants keep their own tables).
+  resourceType: text('resource_type').$type<'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document' | 'custom_agent' | 'playbook'>().notNull(),
   resourceId: uuid('resource_id').notNull(),
-  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** Phase 8 — P: set for principal 'user' rows only; null for group / workspace grants. */
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
   permission: text('permission').$type<SharePermission>().notNull(),
   grantedBy: uuid('granted_by').notNull().references(() => users.id),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex('shares_uq').on(t.resourceType, t.resourceId, t.userId)]);
+  // Phase 8 — P: the grantee. A trigger keeps principal_id = user_id on 'user' rows (migration 0008_phase8).
+  principalType: text('principal_type').$type<'user' | 'group' | 'workspace'>().notNull().default('user'),
+  principalId: uuid('principal_id'),
+  /** Phase 8 — P: custom-agent level (run / view / edit / full) on 'custom_agent' rows. */
+  level: text('level'),
+}, (t) => [uniqueIndex('shares_uq').on(t.resourceType, t.resourceId, t.userId),
+  uniqueIndex('shares_principal_uq').on(t.resourceType, t.resourceId, t.principalType, t.principalId)]); // Phase 8 — P
 
 // ───────────────────────── Knowledge cache & audit ─────────────────────────
 
@@ -366,5 +378,8 @@ export const usageEvents = pgTable('usage_events', {
   inputTokens: integer('input_tokens').notNull().default(0),
   outputTokens: integer('output_tokens').notNull().default(0),
   latencyMs: real('latency_ms'),
+  /** Phase 8 — M: cost attribution (null when the call had no matter context). */
+  matterId: uuid('matter_id'),
+  clientMatterId: uuid('client_matter_id'),
   createdAt: createdAt(),
 }, (t) => [index('usage_ws_time_idx').on(t.workspaceId, t.createdAt)]);

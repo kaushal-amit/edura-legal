@@ -1,5 +1,6 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 /** Service worker and install UI. Mounted once in the signed-in app layout. Production only, unless NEXT_PUBLIC_ENABLE_SW=1. */
@@ -23,6 +24,9 @@ function rememberDismissed(): void {
 }
 
 export function PwaRegistrar() {
+  const t = useTranslations('pwa');
+  const tRef = useRef(t);
+  tRef.current = t;
   useEffect(() => {
     if (!swEnabled() || !('serviceWorker' in navigator)) return;
 
@@ -38,11 +42,11 @@ export function PwaRegistrar() {
     navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
 
     const offerUpdate = () => {
-      toast('A new version of Edura is ready', {
+      toast(tRef.current('updateReady'), {
         id: 'sw-update',
         duration: Infinity,
         action: {
-          label: 'Reload',
+          label: tRef.current('reload'),
           onClick: () => reg?.waiting?.postMessage({ type: 'SKIP_WAITING' }),
         },
       });
@@ -74,11 +78,11 @@ export function PwaRegistrar() {
     const onPrompt = (e: Event) => {
       e.preventDefault();
       deferred = e as BeforeInstallPromptEvent;
-      toast('Install Edura for quick access', {
+      toast(tRef.current('installPrompt'), {
         id: 'pwa-install',
         duration: 15000,
         action: {
-          label: 'Install',
+          label: tRef.current('install'),
           onClick: () => {
             const ev = deferred;
             if (!ev) return;
@@ -93,7 +97,7 @@ export function PwaRegistrar() {
     };
     const onInstalled = () => {
       rememberDismissed();
-      toast.success('Edura is installed');
+      toast.success(tRef.current('installed'));
     };
     window.addEventListener('beforeinstallprompt', onPrompt);
     window.addEventListener('appinstalled', onInstalled);

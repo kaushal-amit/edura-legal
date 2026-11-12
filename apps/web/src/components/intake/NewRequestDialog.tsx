@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,6 +20,7 @@ export function NewRequestDialog({
   types: IntakeTypeDTO[];
   defaultTypeId?: string;
 }) {
+  const t = useTranslations('intake.newDialog');
   const router = useRouter();
   const qc = useQueryClient();
   const active = useMemo(() => types.filter((t) => t.active), [types]);
@@ -42,8 +44,8 @@ export function NewRequestDialog({
     if (!list) return;
     const next = [...files];
     for (const f of Array.from(list)) {
-      if (f.size > INTAKE_MAX_FILE_BYTES_CLIENT) { setError(`${f.name} is larger than 25 MB`); continue; }
-      if (next.length >= INTAKE_MAX_FILES_CLIENT) { setError(`Attach at most ${INTAKE_MAX_FILES_CLIENT} files`); break; }
+      if (f.size > INTAKE_MAX_FILE_BYTES_CLIENT) { setError(t('fileTooLarge', { name: f.name })); continue; }
+      if (next.length >= INTAKE_MAX_FILES_CLIENT) { setError(t('tooManyFiles', { count: INTAKE_MAX_FILES_CLIENT })); break; }
       next.push(f);
     }
     setFiles(next);
@@ -55,8 +57,8 @@ export function NewRequestDialog({
 
   const submit = async () => {
     setError(null);
-    if (!type) { setError('Choose a request type'); return; }
-    if (!title.trim()) { setError('Add a short title'); return; }
+    if (!type) { setError(t('chooseType')); return; }
+    if (!title.trim()) { setError(t('addTitle')); return; }
     setBusy(true);
     try {
       const res = await api.upload<IntakeSubmitResultDTO>('/intake/requests', files, {
@@ -65,13 +67,13 @@ export function NewRequestDialog({
         description: description.trim(),
         answers: JSON.stringify(answersPayload(type.fields, answers)),
       });
-      toast.success(`Request ${res.reference} sent to Legal`);
+      toast.success(t('sent', { ref: res.reference }));
       await qc.invalidateQueries({ queryKey: ['intake'] });
       onOpenChange(false);
       reset();
       router.push(`/intake/${res.id}`);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'The request could not be sent');
+      setError(e instanceof ApiError ? e.message : t('sendFailed'));
     } finally {
       setBusy(false);
     }
@@ -79,30 +81,30 @@ export function NewRequestDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
-      <DialogContent title="New request" description="Tell Legal what you need. Missing details are asked for automatically." className="max-w-2xl">
+      <DialogContent title={t('title')} description={t('description')} className="max-w-2xl">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
-          <Field label="Request type" htmlFor="intake-new-type">
+          <Field label={t('requestType')} htmlFor="intake-new-type">
             <Select id="intake-new-type" value={typeId} onChange={(e) => pickType(e.target.value)} required>
-              <option value="">Choose a type…</option>
+              <option value="">{t('chooseTypeOption')}</option>
               {active.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </Select>
           </Field>
           {type?.description && <p className="text-xs text-fg-muted">{type.description}</p>}
-          <Field label="Title" htmlFor="intake-new-title">
-            <Input id="intake-new-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="e.g. NDA with Northwind for the pilot" />
+          <Field label={t('titleLabel')} htmlFor="intake-new-title">
+            <Input id="intake-new-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={t('titlePlaceholder')} />
           </Field>
-          <Field label="Details" htmlFor="intake-new-desc" hint="What is the situation, and what do you need by when?">
+          <Field label={t('details')} htmlFor="intake-new-desc" hint={t('detailsHint')}>
             <Textarea id="intake-new-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={10000} />
           </Field>
           {type && <DynamicFields fields={type.fields} values={answers} onChange={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))} idPrefix="intake-new" />}
           <div>
             <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-fg-muted">
-              <span>Attachments</span>
-              <span>Up to {INTAKE_MAX_FILES_CLIENT} files, 25 MB each</span>
+              <span>{t('attachments')}</span>
+              <span>{t('upTo', { count: INTAKE_MAX_FILES_CLIENT })}</span>
             </div>
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius)] border border-dashed border-border-strong px-3 py-2 text-sm text-fg-muted hover:bg-surface-2 focus-within:ring-2 focus-within:ring-[var(--ring)]">
               <Paperclip className="h-4 w-4" aria-hidden />
-              <span>Add files</span>
+              <span>{t('addFiles')}</span>
               <input type="file" multiple className="sr-only" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
             </label>
             {files.length > 0 && (
@@ -110,7 +112,7 @@ export function NewRequestDialog({
                 {files.map((f, i) => (
                   <li key={`${f.name}-${i}`} className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5 text-sm">
                     <span className="truncate">{f.name} <span className="text-fg-subtle">({formatBytes(f.size)})</span></span>
-                    <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="rounded p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
+                    <button type="button" aria-label={t('removeFile', { name: f.name })} onClick={() => setFiles(files.filter((_, j) => j !== i))} className="rounded p-1 text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </li>
@@ -120,8 +122,8 @@ export function NewRequestDialog({
           </div>
           {error && <p role="alert" className="text-sm text-negative">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={busy} disabled={!type}>Send request</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
+            <Button type="submit" loading={busy} disabled={!type}>{t('send')}</Button>
           </div>
         </form>
       </DialogContent>

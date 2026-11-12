@@ -185,7 +185,8 @@ export function WebSearchNotice({ o, context }: { o: AssistOptionsState; context
 export type ContextMention =
   | { kind: 'project'; id: string; name: string; sub: string | null }
   | { kind: 'file'; id: string; name: string; sub: string | null }
-  | { kind: 'source'; id: KnowledgeSourceId; name: string; sub: string | null };
+  | { kind: 'source'; id: KnowledgeSourceId; name: string; sub: string | null }
+  | { kind: 'grid'; id: string; name: string; sub: string | null }; // Phase 8 — G: review tables
 
 export function useContextMentionItems(query: string | null, enabled: boolean): ContextMention[] {
   const on = enabled && query !== null;
@@ -194,7 +195,7 @@ export function useContextMentionItems(query: string | null, enabled: boolean): 
   const q = (query ?? '').toLowerCase();
   const files = useQuery({
     queryKey: ['mention-files', q],
-    queryFn: () => api.get<GlobalSearchDTO>(`/search?types=file&limit=6&q=${encodeURIComponent(q)}`),
+    queryFn: () => api.get<GlobalSearchDTO>(`/search?types=file,grid&limit=6&q=${encodeURIComponent(q)}`), // Phase 8 — G: + grids
     enabled: on && q.length >= 2,
     staleTime: 15_000,
   });
@@ -207,6 +208,8 @@ export function useContextMentionItems(query: string | null, enabled: boolean): 
       .map((p) => ({ kind: 'project', id: p.id, name: p.name, sub: null }));
     const fil: ContextMention[] = (files.data?.groups.find((g) => g.type === 'file')?.items ?? [])
       .map((f) => ({ kind: 'file', id: f.id, name: f.title, sub: f.subtitle }));
-    return [...proj, ...fil, ...src];
+    const grd: ContextMention[] = (files.data?.groups.find((g) => g.type === 'grid')?.items ?? []).slice(0, 4)
+      .map((g) => ({ kind: 'grid', id: g.id, name: g.title, sub: g.subtitle })); // Phase 8 — G
+    return [...proj, ...grd, ...fil, ...src];
   }, [on, q, sources.data, projects.data, files.data]);
 }

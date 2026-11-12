@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ import { agentKeys } from './hooks';
 export function RunPanel({ agentId, fields, test, title, description }: {
   agentId: string; fields: CustomAgentInputField[]; test?: boolean; title: string; description: string;
 }) {
+  const t = useTranslations('agentBuilder.run');
   const qc = useQueryClient();
   const [values, setValues] = useState<IntakeAnswerState>(() => emptyAnswers(fields));
   const [task, setTask] = useState('');
@@ -36,7 +38,7 @@ export function RunPanel({ agentId, fields, test, title, description }: {
       setStarted(res);
       qc.invalidateQueries({ queryKey: agentKeys.runs(agentId) });
       qc.invalidateQueries({ queryKey: ['agent-runs'] });
-      toast.success(`Run started (version ${res.version})`);
+      toast.success(t('started', { version: res.version }));
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -51,12 +53,12 @@ export function RunPanel({ agentId, fields, test, title, description }: {
         <p className="text-sm text-fg-muted">{description}</p>
       </div>
       <DynamicFields fields={fields} values={values} onChange={(k, v) => setValues((s) => ({ ...s, [k]: v }))} idPrefix={`run-${agentId}`} />
-      <Field label="Task" htmlFor={`run-task-${agentId}`} hint="What to do this time. Leave empty to use the agent's description.">
+      <Field label={t('task')} htmlFor={`run-task-${agentId}`} hint={t('taskHint')}>
         <Textarea id={`run-task-${agentId}`} rows={3} value={task} maxLength={20_000} onChange={(e) => setTask(e.target.value)} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={() => void start()} loading={busy}>{test ? 'Run test' : 'Start run'}</Button>
-        <span className="text-xs text-fg-subtle">You approve the plan before anything runs.</span>
+        <Button type="button" onClick={() => void start()} loading={busy}>{test ? t('runTest') : t('startRun')}</Button>
+        <span className="text-xs text-fg-subtle">{t('approveHint')}</span>
       </div>
       {started && <RunPreview runId={started.runId} />}
     </Card>
@@ -65,6 +67,7 @@ export function RunPanel({ agentId, fields, test, title, description }: {
 
 /** Live summary of a started run with a link to the full run page (plan approval, questions, sources). */
 function RunPreview({ runId }: { runId: string }) {
+  const t = useTranslations('agentBuilder.run');
   const [cite, setCite] = useState<Citation | null>(null);
   const run = useQuery({
     queryKey: ['agent-run', runId],
@@ -76,9 +79,9 @@ function RunPreview({ runId }: { runId: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface-2/40 p-3" aria-live="polite">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm"><RunStatusBadge status={r.status} /><span className="text-fg-muted">{r.plan.length} steps</span></div>
+        <div className="flex items-center gap-2 text-sm"><RunStatusBadge status={r.status} /><span className="text-fg-muted">{t('stepsCount', { count: r.plan.length })}</span></div>
         <Link href={`/agents/${runId}`} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">
-          {r.status === 'awaiting_approval' ? 'Review and approve the plan' : r.status === 'awaiting_input' ? 'Answer the agent' : 'Open run'}
+          {r.status === 'awaiting_approval' ? t('reviewApprove') : r.status === 'awaiting_input' ? t('answerAgent') : t('openRun')}
           <ExternalLink className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>

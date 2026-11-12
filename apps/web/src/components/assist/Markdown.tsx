@@ -1,5 +1,6 @@
 'use client';
 import { memo, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { citationLocation, type Citation, type VerificationState } from '@edura/shared';
@@ -32,12 +33,14 @@ export function citationLabel(c: Citation): string {
 
 /** Numbered superscript chip, coloured by verification state. */
 export function CitationChip({ citation, onClick, className }: { citation: Citation; onClick?: () => void; className?: string }) {
+  const t = useTranslations('assist');
+  const verification = t(`verification.${citation.verification}`);
   return (
     <button
       type="button"
       onClick={onClick}
-      title={`${citationLabel(citation)} · ${VERIFICATION_LABEL[citation.verification]}`}
-      aria-label={`Citation ${citation.index}: ${citationLabel(citation)}. ${VERIFICATION_LABEL[citation.verification]}`}
+      title={`${citationLabel(citation)} · ${verification}`}
+      aria-label={t('citationAria', { index: citation.index, label: citationLabel(citation), verification })}
       className={cn(
         'mx-px inline-flex h-[17px] min-w-[17px] -translate-y-[3px] items-center justify-center rounded px-1 align-baseline text-[10.5px] font-semibold leading-none tabular-nums ring-1 ring-transparent transition-shadow',
         CHIP_TONE[citation.verification],

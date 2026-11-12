@@ -1,14 +1,14 @@
 'use client';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { useTranslations } from 'next-intl';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, Layers, Pencil, Plus, RotateCw, Star, Trash2 } from 'lucide-react';
+import { ChevronDown, Languages, Layers, Maximize2, Pencil, Plus, RotateCw, Star, Trash2 } from 'lucide-react';
 import type { GridCellDTO, GridColumnDTO, GridDetailDTO, GridMemberDTO, GridRowDTO } from '@edura/shared';
 import { CellMarkIcons, FlagBar } from '@/components/grid-p7/CellState';
 import type { MarkMap, RowMetaMap } from '@/components/grid-p7/overlay';
 import { FileIcon, Menu, MenuItem, MenuSeparator } from '@/components/vault/shared';
 import { cn } from '@/lib/utils';
-import { COLUMN_TYPE_LABELS } from './ColumnEditor';
 import { CellContent, cellKey } from './cells';
 
 const DOC_W = 280;
@@ -38,11 +38,21 @@ export interface ReviewGridProps {
   onCellSelect?: (cell: GridCellDTO, e: React.MouseEvent) => boolean;
   onToggleStar?: (row: GridRowDTO) => void;
   onGroupRow?: (row: GridRowDTO) => void;
+  // Phase 8 — G: large-grid paging, full-screen row previewer, per-column answer language.
+  /** Called when the user scrolls near the last loaded row (load the next page). */
+  onEndReached?: () => void;
+  onPreviewRow?: (row: GridRowDTO) => void;
+  onColumnLanguage?: (col: GridColumnDTO) => void;
+  /** Column id → answer language code (shown in the header). */
+  columnLanguages?: Map<string, string>;
 }
 
 export function ReviewGrid(props: ReviewGridProps) {
   const { grid, cellMap, selectedCellId, canEdit, onCellClick, onOpenFile, onEditColumn, onRerunColumn, onDeleteColumn, onAddColumn } = props;
   const { marks, rowMeta, members, selectedIds, visibleRowIds, onCellSelect, onToggleStar, onGroupRow } = props;
+  const { onEndReached, onPreviewRow, onColumnLanguage, columnLanguages } = props; // Phase 8 — G
+  const t = useTranslations('grid.review');
+  const tg = useTranslations('grid');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const rows = useMemo(
@@ -56,7 +66,7 @@ export function ReviewGrid(props: ReviewGridProps) {
       {
         id: '__doc',
         size: DOC_W,
-        header: () => <span className="px-3 text-xs font-medium text-fg-muted">Document</span>,
+        header: () => <span className="px-3 text-xs font-medium text-fg-muted">{t('document')}</span>,
         cell: ({ row }) => {
           const meta = rowMeta?.get(row.original.id);
           const assignee = meta?.assigneeId ? members?.find((m) => m.id === meta.assigneeId) : undefined;
@@ -82,13 +92,19 @@ export function ReviewGrid(props: ReviewGridProps) {
                 </span>
               </button>
               {onToggleStar && (
-                <button type="button" onClick={() => onToggleStar(row.original)} aria-pressed={!!meta?.starred} aria-label={meta?.starred ? 'Unstar row' : 'Star row'}
+                <button type="button" onClick={() => onToggleStar(row.original)} aria-pressed={!!meta?.starred} aria-label={meta?.starred ? t('unstarRow') : t('starRow')}
                   className={cn('shrink-0 rounded p-1', meta?.starred ? 'text-amber-500' : 'text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100')}>
                   <Star className={cn('h-3.5 w-3.5', meta?.starred && 'fill-current')} />
                 </button>
               )}
+              {onPreviewRow && (
+                <button type="button" onClick={() => onPreviewRow(row.original)} aria-label={t('openRowPreview')} title={t('openRowPreview')}
+                  className="shrink-0 rounded p-1 text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
+              )}
               {onGroupRow && canEdit && (
-                <button type="button" onClick={() => onGroupRow(row.original)} aria-label="Group files into this row"
+                <button type="button" onClick={() => onGroupRow(row.original)} aria-label={t('groupFiles')}
                   className="mr-1 shrink-0 rounded p-1 text-fg-subtle opacity-0 hover:text-fg group-hover/doc:opacity-100 focus-visible:opacity-100">
                   <Layers className="h-3.5 w-3.5" />
                 </button>
@@ -105,19 +121,21 @@ export function ReviewGrid(props: ReviewGridProps) {
             <div className="min-w-0 flex-1" title={col.prompt}>
               <div className="truncate text-xs font-medium text-fg">{col.title}</div>
             </div>
-            <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{COLUMN_TYPE_LABELS[col.type]}</span>
+            {columnLanguages?.get(col.id) && <span className="shrink-0 rounded bg-accent-soft px-1 py-px text-[10px] uppercase text-accent" title={t('answerLanguage')}>{columnLanguages.get(col.id)}</span>}
+            <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{tg(`columnType.${col.type}`)}</span>
             {canEdit && (
               <Menu
                 trigger={
-                  <button type="button" aria-label={`Column options: ${col.title}`} className="shrink-0 rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg">
+                  <button type="button" aria-label={t('columnOptions', { title: col.title })} className="shrink-0 rounded p-1 text-fg-subtle hover:bg-surface-3 hover:text-fg">
                     <ChevronDown className="h-3.5 w-3.5" />
                   </button>
                 }
               >
-                <MenuItem icon={<Pencil />} onSelect={() => onEditColumn(col)}>Edit column</MenuItem>
-                <MenuItem icon={<RotateCw />} onSelect={() => onRerunColumn(col)}>Rerun column</MenuItem>
+                <MenuItem icon={<Pencil />} onSelect={() => onEditColumn(col)}>{t('editColumn')}</MenuItem>
+                <MenuItem icon={<RotateCw />} onSelect={() => onRerunColumn(col)}>{t('rerunColumn')}</MenuItem>
+                {onColumnLanguage && <MenuItem icon={<Languages />} onSelect={() => onColumnLanguage(col)}>{t('answerLanguageMenu')}</MenuItem>}
                 <MenuSeparator />
-                <MenuItem icon={<Trash2 />} danger onSelect={() => onDeleteColumn(col)}>Delete column</MenuItem>
+                <MenuItem icon={<Trash2 />} danger onSelect={() => onDeleteColumn(col)}>{t('deleteColumn')}</MenuItem>
               </Menu>
             )}
           </div>
@@ -148,7 +166,7 @@ export function ReviewGrid(props: ReviewGridProps) {
       })),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gridCols, cellMap, selectedCellId, canEdit, marks, rowMeta, members, selectedIds],
+    [gridCols, cellMap, selectedCellId, canEdit, marks, rowMeta, members, selectedIds, onPreviewRow, onColumnLanguage, columnLanguages, t, tg],
   );
 
   const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel(), getRowId: (r) => r.id });
@@ -160,6 +178,11 @@ export function ReviewGrid(props: ReviewGridProps) {
     overscan: 12,
   });
   const totalWidth = DOC_W + gridCols.length * COL_W + (canEdit ? ADD_W : 0);
+  // Phase 8 — G: ask for the next page when the last rendered row is within 20 of the loaded end.
+  const lastIndex = virtualizer.getVirtualItems().at(-1)?.index ?? -1;
+  useEffect(() => {
+    if (onEndReached && tableRows.length > 0 && lastIndex >= tableRows.length - 20) onEndReached();
+  }, [onEndReached, lastIndex, tableRows.length]);
 
   return (
     <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto border-t border-border bg-surface" role="grid" aria-rowcount={rows.length} aria-colcount={gridCols.length + 1}>
@@ -179,7 +202,7 @@ export function ReviewGrid(props: ReviewGridProps) {
           {canEdit && (
             <div style={{ width: ADD_W }} className="flex shrink-0 items-center px-2">
               <button type="button" onClick={onAddColumn} className="flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-fg-muted hover:bg-surface-3 hover:text-fg">
-                <Plus className="h-3.5 w-3.5" />Add column
+                <Plus className="h-3.5 w-3.5" />{t('addColumn')}
               </button>
             </div>
           )}

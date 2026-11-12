@@ -7,6 +7,7 @@ import {
   ChevronLeft, Columns3, FileSignature, FolderClosed, KanbanSquare, LayoutTemplate, MoreHorizontal, Pencil, Plus, Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type {
   MatterContractDTO, MatterDetailDTO, MatterStatus, MatterTaskDTO, MatterTaskStatus, ProjectDTO,
 } from '@edura/shared';
@@ -14,15 +15,19 @@ import { CommentThread } from '@/components/comments/CommentThread';
 import { MatterBoard, type BoardView } from '@/components/matters/MatterBoard';
 import { MATTER_STATUS, MatterStatusBadge } from '@/components/matters/meta';
 import { TaskDrawer } from '@/components/matters/TaskDrawer';
+import { MatterFactsTab } from '@/components/matters/MatterFactsTab'; // Phase 8 - H
 import { Badge, Button, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
 import { ErrorNote, Menu, MenuItem, MenuSeparator, TabBar, errMsg, timeAgo } from '@/components/vault/shared';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
-type Tab = 'board' | 'contracts' | 'discussion';
+type Tab = 'board' | 'contracts' | 'facts' | 'discussion'; // Phase 8 - H: facts
 
 export default function MatterPage() {
+  const tn = useTranslations('matters.detail');
+  const tm = useTranslations('matters.meta');
   const { matterId } = useParams<{ matterId: string }>();
   const router = useRouter();
   const params = useSearchParams();
@@ -66,13 +71,13 @@ export default function MatterPage() {
     },
     onSuccess: (u, { body }) => {
       setLocalTask(u);
-      if (body.status === 'in_review') toast.success('Sent for review', { description: u.reviewer ? `${u.reviewer.name} has been notified.` : undefined });
+      if (body.status === 'in_review') toast.success(tn('sentForReview'), { description: u.reviewer ? tn('notified', { name: u.reviewer.name }) : undefined });
       qc.invalidateQueries({ queryKey: ['matter', matterId] });
       qc.invalidateQueries({ queryKey: ['my-tasks'] });
     },
     onError: (e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(['matter', matterId], ctx.prev);
-      toast.error(errMsg(e, 'Could not update the task'));
+      toast.error(errMsg(e, tn('taskUpdateError')));
     },
   });
 
@@ -85,27 +90,27 @@ export default function MatterPage() {
       });
       qc.invalidateQueries({ queryKey: ['matter', matterId] });
     } catch (e) {
-      toast.error(errMsg(e, 'Could not add the task'));
+      toast.error(errMsg(e, tn('taskAddError')));
       throw e;
     }
   };
 
   const setStatus = useMutation({
     mutationFn: (status: MatterStatus) => api.patch<MatterDetailDTO>('/matters/' + matterId, { status }),
-    onSuccess: (d) => { qc.setQueryData(['matter', matterId], d); qc.invalidateQueries({ queryKey: ['matters'] }); toast.success(`Matter ${MATTER_STATUS[d.status].label.toLowerCase()}`); },
-    onError: (e) => toast.error(errMsg(e, 'Could not update the matter')),
+    onSuccess: (d) => { qc.setQueryData(['matter', matterId], d); qc.invalidateQueries({ queryKey: ['matters'] }); toast.success(tn('matterStatusChanged', { status: tm(`matterStatus.${MATTER_STATUS[d.status].key}`).toLowerCase() })); },
+    onError: (e) => toast.error(errMsg(e, tn('matterUpdateError'))),
   });
   const remove = useMutation({
     mutationFn: () => api.del('/matters/' + matterId),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['matters'] }); toast.success('Matter deleted'); router.push('/matters'); },
-    onError: (e) => toast.error(errMsg(e, 'Could not delete the matter')),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['matters'] }); toast.success(tn('matterDeleted')); router.push('/matters'); },
+    onError: (e) => toast.error(errMsg(e, tn('matterDeleteError'))),
   });
 
   if (matter.isError) {
     return (
       <div className="px-4 sm:px-8 py-10">
-        <EmptyState title="Matter unavailable" description={errMsg(matter.error, 'This matter could not be loaded.')}
-          action={<Link href="/matters"><Button variant="secondary">Back to Matters</Button></Link>} />
+        <EmptyState title={tn('unavailable')} description={errMsg(matter.error, tn('loadError'))}
+          action={<Link href="/matters"><Button variant="secondary">{tn('backToMatters')}</Button></Link>} />
       </div>
     );
   }
@@ -113,7 +118,7 @@ export default function MatterPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="border-b border-border px-4 sm:px-8 pb-4 pt-5">
-        <Link href="/matters" className="mb-2 inline-flex items-center gap-1 rounded text-[12px] text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Matters</Link>
+        <Link href="/matters" className="mb-2 inline-flex items-center gap-1 rounded text-[12px] text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{tn('matters')}</Link>
         {!m ? (
           <div className="space-y-2"><Skeleton className="h-8 w-80" /><Skeleton className="h-4 w-60" /></div>
         ) : (
@@ -122,35 +127,36 @@ export default function MatterPage() {
               <h1 className="font-display text-[28px] leading-tight">{m.name}</h1>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-fg-muted">
                 <MatterStatusBadge status={m.status} />
-                <span>{m.clientName || 'No client'}</span>
+                <span>{m.clientName || tn('noClient')}</span>
                 {m.matterNumber && <span>#{m.matterNumber}</span>}
                 {m.projectId ? (
                   isGuest ? <span className="flex items-center gap-1"><FolderClosed className="h-3.5 w-3.5" />{m.projectName}</span>
-                    : <Link href={`/vault/${m.projectId}`} className="flex items-center gap-1 text-accent hover:underline"><FolderClosed className="h-3.5 w-3.5" />{m.projectName ?? 'Project'}</Link>
-                ) : <span className="text-fg-subtle">No linked project</span>}
-                <span>{m.counts.done}/{m.counts.total} done</span>
-                {m.counts.overdue > 0 && <Badge tone="negative">{m.counts.overdue} overdue</Badge>}
-                <span className="text-fg-subtle">Updated {timeAgo(m.updatedAt)}</span>
+                    : <Link href={`/vault/${m.projectId}`} className="flex items-center gap-1 text-accent hover:underline"><FolderClosed className="h-3.5 w-3.5" />{m.projectName ?? tn('project')}</Link>
+                ) : <span className="text-fg-subtle">{tn('noLinkedProject')}</span>}
+                <span>{tn('doneCount', { done: m.counts.done, total: m.counts.total })}</span>
+                {m.counts.overdue > 0 && <Badge tone="negative">{tn('overdueCount', { count: m.counts.overdue })}</Badge>}
+                <span className="text-fg-subtle">{tn('updated', { time: timeAgo(m.updatedAt) })}</span>
               </div>
               {m.description && <p className="mt-2 max-w-3xl text-[13px] text-fg-muted">{m.description}</p>}
             </div>
             <div className="flex items-center gap-2">
               {m.canEdit && (
-                <Select value={m.status} onChange={(e) => setStatus.mutate(e.target.value as MatterStatus)} aria-label="Matter status" className="w-32">
-                  <option value="open">Open</option>
-                  <option value="on_hold">On hold</option>
-                  <option value="closed">Closed</option>
+                <Select value={m.status} onChange={(e) => setStatus.mutate(e.target.value as MatterStatus)} aria-label={tn('matterStatus')} className="w-32">
+                  <option value="open">{tm('matterStatus.open')}</option>
+                  <option value="on_hold">{tm('matterStatus.onHold')}</option>
+                  <option value="closed">{tm('matterStatus.closed')}</option>
                 </Select>
               )}
-              {m.canEdit && <Button variant="secondary" onClick={() => setPhaseOpen(true)}><Plus className="h-4 w-4" />Phase</Button>}
+              {canManage && <ShareButtonP8 resourceType="matter" resourceId={m.id} title={m.name} />}
+              {m.canEdit && <Button variant="secondary" onClick={() => setPhaseOpen(true)}><Plus className="h-4 w-4" />{tn('phase')}</Button>}
               {(m.canEdit || !isGuest) && (
-                <Menu trigger={<Button variant="ghost" size="icon" aria-label="Matter actions"><MoreHorizontal className="h-4 w-4" /></Button>}>
-                  {m.canEdit && <MenuItem icon={<Pencil />} onSelect={() => setEditOpen(true)}>Edit details</MenuItem>}
-                  {!isGuest && me.data?.role !== 'viewer' && <MenuItem icon={<LayoutTemplate />} onSelect={() => setTemplateOpen(true)}>Save as template</MenuItem>}
+                <Menu trigger={<Button variant="ghost" size="icon" aria-label={tn('matterActions')}><MoreHorizontal className="h-4 w-4" /></Button>}>
+                  {m.canEdit && <MenuItem icon={<Pencil />} onSelect={() => setEditOpen(true)}>{tn('editDetails')}</MenuItem>}
+                  {!isGuest && me.data?.role !== 'viewer' && <MenuItem icon={<LayoutTemplate />} onSelect={() => setTemplateOpen(true)}>{tn('saveAsTemplate')}</MenuItem>}
                   {canManage && (
                     <>
                       <MenuSeparator />
-                      <MenuItem danger icon={<Trash2 />} onSelect={() => { if (confirm(`Delete “${m.name}” and all its tasks?`)) remove.mutate(); }}>Delete matter</MenuItem>
+                      <MenuItem danger icon={<Trash2 />} onSelect={() => { if (confirm(tn('confirmDelete', { name: m.name }))) remove.mutate(); }}>{tn('deleteMatter')}</MenuItem>
                     </>
                   )}
                 </Menu>
@@ -163,13 +169,13 @@ export default function MatterPage() {
       <div className="flex items-center justify-between border-b border-border pr-8">
         <TabBar
           className="border-b-0"
-          tabs={[{ id: 'board', label: 'Board', count: m?.tasks.length }, { id: 'contracts', label: 'Contracts' }, { id: 'discussion', label: 'Discussion' }]}
+          tabs={[{ id: 'board', label: tn('tabBoard'), count: m?.tasks.length }, { id: 'contracts', label: tn('tabContracts') }, ...(isGuest ? [] : [{ id: 'facts' as const, label: tn('tabFacts') }]), { id: 'discussion', label: tn('tabDiscussion') }]}
           value={tab}
           onChange={setTab}
         />
         {tab === 'board' && (
-          <div role="radiogroup" aria-label="Board columns" className="flex rounded-[var(--radius)] border border-border p-0.5">
-            {([['phase', 'By phase', Columns3], ['status', 'By status', KanbanSquare]] as const).map(([id, label, Icon]) => (
+          <div role="radiogroup" aria-label={tn('boardColumns')} className="flex rounded-[var(--radius)] border border-border p-0.5">
+            {([['phase', tn('byPhase'), Columns3], ['status', tn('byStatus'), KanbanSquare]] as const).map(([id, label, Icon]) => (
               <button key={id} type="button" role="radio" aria-checked={view === id} onClick={() => setView(id)}
                 className={cn('flex items-center gap-1.5 rounded px-2.5 py-1 text-[12px] font-medium', view === id ? 'bg-surface-3 text-fg' : 'text-fg-muted hover:text-fg')}>
                 <Icon className="h-3.5 w-3.5" />{label}
@@ -183,7 +189,7 @@ export default function MatterPage() {
         !m ? (
           <div className="flex gap-3 px-4 sm:px-8 pt-4">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 w-[280px] rounded-lg" />)}</div>
         ) : m.tasks.length === 0 && !m.canEdit ? (
-          <EmptyState title="No tasks yet" description="Tasks will appear here as the matter team plans the work." />
+          <EmptyState title={tn('noTasks')} description={tn('noTasksDescription')} />
         ) : (
           <MatterBoard
             matter={m}
@@ -196,6 +202,7 @@ export default function MatterPage() {
         )
       )}
       {tab === 'contracts' && <ContractsTab matterId={matterId} isGuest={isGuest} />}
+      {tab === 'facts' && !isGuest && <MatterFactsTab matterId={matterId} canEdit={canManage} />}{/* Phase 8 - H */}
       {tab === 'discussion' && (
         <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
           <div className="max-w-2xl"><CommentThread resourceType="matter" resourceId={matterId} /></div>
@@ -211,15 +218,16 @@ export default function MatterPage() {
 }
 
 function ContractsTab({ matterId, isGuest }: { matterId: string; isGuest: boolean }) {
+  const tn = useTranslations('matters.detail');
   const q = useQuery({ queryKey: ['matter-contracts', matterId], queryFn: () => api.get<MatterContractDTO[]>(`/matters/${matterId}/contracts`) });
   return (
     <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
       {q.isLoading ? <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
         : q.isError ? <ErrorNote error={q.error} onRetry={() => q.refetch()} />
           : !q.data!.length ? (
-            <EmptyState icon={<FileSignature className="h-8 w-8" />} title="No contracts on this matter"
-              description="Contracts uploaded for review with this matter selected appear here."
-              action={!isGuest ? <Link href="/contracts"><Button variant="secondary">Go to Contracts</Button></Link> : undefined} />
+            <EmptyState icon={<FileSignature className="h-8 w-8" />} title={tn('noContracts')}
+              description={tn('noContractsDescription')}
+              action={!isGuest ? <Link href="/contracts"><Button variant="secondary">{tn('goToContracts')}</Button></Link> : undefined} />
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
               {q.data!.map((c) => (
@@ -228,7 +236,7 @@ function ContractsTab({ matterId, isGuest }: { matterId: string; isGuest: boolea
                     <FileSignature className="h-4 w-4 shrink-0 text-fg-subtle" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-medium">{c.title}</span>
-                      <span className="block truncate text-[12px] text-fg-muted">{[c.counterparty, c.contractType].filter(Boolean).join(' · ') || 'No counterparty'}</span>
+                      <span className="block truncate text-[12px] text-fg-muted">{[c.counterparty, c.contractType].filter(Boolean).join(' · ') || tn('noCounterparty')}</span>
                     </span>
                     <Badge>{c.status.replace(/_/g, ' ')}</Badge>
                     <span className="text-[12px] text-fg-subtle">{timeAgo(c.updatedAt)}</span>
@@ -242,6 +250,8 @@ function ContractsTab({ matterId, isGuest }: { matterId: string; isGuest: boolea
 }
 
 function EditMatterDialog({ open, onOpenChange, matter }: { open: boolean; onOpenChange: (o: boolean) => void; matter: MatterDetailDTO }) {
+  const tn = useTranslations('matters.detail');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const [name, setName] = useState(matter.name);
   const [clientName, setClientName] = useState(matter.clientName);
@@ -256,29 +266,29 @@ function EditMatterDialog({ open, onOpenChange, matter }: { open: boolean; onOpe
     mutationFn: () => api.patch<MatterDetailDTO>('/matters/' + matter.id, {
       name: name.trim(), clientName: clientName.trim(), matterNumber: matterNumber.trim() || null, description, projectId: projectId || null,
     }),
-    onSuccess: (d) => { qc.setQueryData(['matter', matter.id], d); qc.invalidateQueries({ queryKey: ['matters'] }); toast.success('Matter updated'); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, 'Could not update the matter')),
+    onSuccess: (d) => { qc.setQueryData(['matter', matter.id], d); qc.invalidateQueries({ queryKey: ['matters'] }); toast.success(tn('matterUpdated')); onOpenChange(false); },
+    onError: (e) => toast.error(errMsg(e, tn('matterUpdateError'))),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Edit matter">
+      <DialogContent title={tn('editMatter')}>
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label="Name" htmlFor="em-name"><Input id="em-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} /></Field>
+          <Field label={tn('name')} htmlFor="em-name"><Input id="em-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} /></Field>
           <div className="grid grid-cols-3 gap-3">
-            <Field label="Client" htmlFor="em-client" className="col-span-2"><Input id="em-client" value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} /></Field>
-            <Field label="Matter number" htmlFor="em-num"><Input id="em-num" value={matterNumber} onChange={(e) => setMatterNumber(e.target.value)} maxLength={80} /></Field>
+            <Field label={tn('client')} htmlFor="em-client" className="col-span-2"><Input id="em-client" value={clientName} onChange={(e) => setClientName(e.target.value)} maxLength={200} /></Field>
+            <Field label={tn('matterNumber')} htmlFor="em-num"><Input id="em-num" value={matterNumber} onChange={(e) => setMatterNumber(e.target.value)} maxLength={80} /></Field>
           </div>
-          <Field label="Description" htmlFor="em-desc"><Textarea id="em-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} /></Field>
-          <Field label="Linked Vault project" htmlFor="em-project">
+          <Field label={tn('description')} htmlFor="em-desc"><Textarea id="em-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} /></Field>
+          <Field label={tn('linkedProject')} htmlFor="em-project">
             <Select id="em-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-              <option value="">No project</option>
+              <option value="">{tn('noProject')}</option>
               {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              {matter.projectId && !projects.data?.some((p) => p.id === matter.projectId) && <option value={matter.projectId}>{matter.projectName ?? 'Current project'}</option>}
+              {matter.projectId && !projects.data?.some((p) => p.id === matter.projectId) && <option value={matter.projectId}>{matter.projectName ?? tn('currentProject')}</option>}
             </Select>
           </Field>
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>Save</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tc('save')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -287,22 +297,24 @@ function EditMatterDialog({ open, onOpenChange, matter }: { open: boolean; onOpe
 }
 
 function AddPhaseDialog({ open, onOpenChange, matterId }: { open: boolean; onOpenChange: (o: boolean) => void; matterId: string }) {
+  const tn = useTranslations('matters.detail');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const [title, setTitle] = useState('');
   useEffect(() => { if (open) setTitle(''); }, [open]);
   const add = useMutation({
     mutationFn: () => api.post(`/matters/${matterId}/phases`, { title: title.trim() }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['matter', matterId] }); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, 'Could not add the phase')),
+    onError: (e) => toast.error(errMsg(e, tn('phaseAddError'))),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Add phase" description="Phases are the board's columns, in order.">
+      <DialogContent title={tn('addPhase')} description={tn('addPhaseDescription')}>
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add.mutate(); }}>
-          <Field label="Title" htmlFor="ph-title"><Input id="ph-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus maxLength={200} placeholder="e.g. Negotiation" /></Field>
+          <Field label={tn('title')} htmlFor="ph-title"><Input id="ph-title" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus maxLength={200} placeholder={tn('phasePlaceholder')} /></Field>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={add.isPending} disabled={!title.trim()}>Add phase</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" loading={add.isPending} disabled={!title.trim()}>{tn('addPhase')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -311,24 +323,26 @@ function AddPhaseDialog({ open, onOpenChange, matterId }: { open: boolean; onOpe
 }
 
 function SaveTemplateDialog({ open, onOpenChange, matter }: { open: boolean; onOpenChange: (o: boolean) => void; matter: MatterDetailDTO }) {
+  const tn = useTranslations('matters.detail');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  useEffect(() => { if (open) { setName(`${matter.templateName ?? matter.name} (template)`); setDescription(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (open) { setName(tn('templateDefaultName', { name: matter.templateName ?? matter.name })); setDescription(''); } }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
     mutationFn: () => api.post(`/matters/${matter.id}/save-template`, { name: name.trim(), description: description.trim() || undefined }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['matter-templates'] }); toast.success('Template saved'); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, 'Could not save the template')),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['matter-templates'] }); toast.success(tn('templateSaved')); onOpenChange(false); },
+    onError: (e) => toast.error(errMsg(e, tn('templateSaveError'))),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Save as template" description="Phases and tasks are saved; due dates become days from the matter's start. Assignees are not saved.">
+      <DialogContent title={tn('saveAsTemplate')} description={tn('saveTemplateDescription')}>
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label="Template name" htmlFor="st-name"><Input id="st-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} /></Field>
-          <Field label="Description" htmlFor="st-desc"><Textarea id="st-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} /></Field>
+          <Field label={tn('templateName')} htmlFor="st-name"><Input id="st-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} /></Field>
+          <Field label={tn('description')} htmlFor="st-desc"><Textarea id="st-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} /></Field>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>Save template</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tn('saveTemplate')}</Button>
           </div>
         </form>
       </DialogContent>

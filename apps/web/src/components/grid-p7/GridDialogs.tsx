@@ -43,7 +43,14 @@ export function GroupFilesDialog({ grid, row, overlay, open, onOpenChange, onSav
   onOpenChange: (o: boolean) => void; onSaved: (o: GridOverlayDTO) => void;
 }) {
   const t = useTranslations('gridP7');
-  const filesQ = useQuery({ queryKey: ['project-files', grid.projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${grid.projectId}/files`), enabled: open });
+  // Phase 8 — G: a standalone table (no project) groups the documents that are already its rows.
+  const filesQ = useQuery({
+    queryKey: ['project-files', grid.projectId ?? `grid:${grid.id}`],
+    queryFn: () => (grid.projectId
+      ? api.get<FileDTO[]>(`/projects/${grid.projectId}/files`)
+      : Promise.resolve(grid.rows.map((r) => ({ id: r.fileId, name: r.fileName, status: 'ready' }) as FileDTO))),
+    enabled: open,
+  });
   const [picked, setPicked] = useState<string[]>([]);
   useEffect(() => { if (open) setPicked([]); }, [open]);
   const grouped = row ? overlay?.rows.find((r) => r.rowId === row.id)?.groupFiles ?? [] : [];

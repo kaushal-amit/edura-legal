@@ -145,9 +145,10 @@ export class WatchController {
   async createProfile(@Auth() auth: AuthContext, @ZBody(CreateWatchProfileSchema) body: z.infer<typeof CreateWatchProfileSchema>): Promise<WatchProfileDTO> {
     notGuest(auth);
     await this.assertFeedsVisible(auth, body.feedIds);
+    const gapProjectIds = await this.gapProjects(auth, body.gapProjectIds); // Phase 8 - H
     const [row] = await getDb().insert(watchProfiles).values({
       workspaceId: auth.workspace.id, ownerId: auth.user.id, name: body.name, description: body.description,
-      feedIds: [...new Set(body.feedIds)], digest: body.digest,
+      feedIds: [...new Set(body.feedIds)], digest: body.digest, metadata: gapProjectIds.length ? { gapProjectIds } : {},
     }).returning();
     await this.audit.log(auth, 'watch.profile_update', { type: 'watch_profile', id: row!.id }, { op: 'create', feeds: body.feedIds.length });
     await safeEnqueue({ action: 'score', profileId: row!.id });
@@ -168,9 +169,14 @@ export class WatchController {
       // Items from newly added feeds must be scored, so reset the watermark.
       (patch as Record<string, unknown>).metadata = sql`${watchProfiles.metadata} - 'scoredThrough'`;
     }
-    const [row] = Object.keys(patch).length
+    let [row] = Object.keys(patch).length
       ? await getDb().update(watchProfiles).set({ ...patch }).where(eq(watchProfiles.id, profile.id)).returning()
       : [profile];
+    if (body.gapProjectIds !== undefined) { // Phase 8 - H: projects searched for gap findings
+      const gapProjectIds = await this.gapProjects(auth, body.gapProjectIds);
+      [row] = await getDb().update(watchProfiles).set({ metadata: sql`jsonb_set(${watchProfiles.metadata}, '{gapProjectIds}', ${JSON.stringify(gapProjectIds)}::jsonb, true)` })
+        .where(eq(watchProfiles.id, profile.id)).returning();
+    }
     await this.audit.log(auth, 'watch.profile_update', { type: 'watch_profile', id }, { op: 'update', fields: Object.keys(patch).filter((k) => k !== 'metadata') });
     if (feedsChanged || body.description !== undefined) await safeEnqueue({ action: 'score', profileId: profile.id });
     const counts = await countMatches([profile.id]);
@@ -193,6 +199,13 @@ export class WatchController {
       .limit(1);
     if (!profile) throw new NotFoundException('Profile not found');
     return profile;
+  }
+
+  /** Phase 8 - H: the caller must be able to read every project used for gap analysis. */
+  private async gapProjects(auth: AuthContext, ids: string[] | undefined): Promise<string[]> {
+    const unique = [...new Set(ids ?? [])];
+    for (const id of unique) await this.access.project(auth, id, 'view');
+    return unique;
   }
 
   private async assertFeedsVisible(auth: AuthContext, feedIds: string[]): Promise<void> {

@@ -1,12 +1,14 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, FileSearch, Hand, MessageSquareReply, PenLine, Sparkles, Table2, Wrench, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileSearch, Hand, MessageSquareReply, PenLine, RotateCcw, SkipForward, Sparkles, Table2, Wrench, type LucideIcon } from 'lucide-react';
 import type { AgentStepDTO, PlanStep } from '@edura/shared';
 import { Spinner } from '@/components/ui';
 
 const KIND_ICONS: Record<string, LucideIcon> = {
   retrieve: FileSearch, search: FileSearch, tool: Wrench, analyze: Sparkles, llm: Sparkles, grid: Table2,
   draft: PenLine, question: Hand, ask_user: Hand, checkpoint: Hand, answer: MessageSquareReply, input: MessageSquareReply,
+  retry: RotateCcw, skip_request: SkipForward, // Phase 8 — F
 };
 
 function formatDuration(ms: number | null): string | null {
@@ -37,15 +39,16 @@ function outputText(output: unknown): string | null {
 
 /** Chronological log of what the agent did, grouped under the plan step it belongs to. */
 export function StepLog({ steps, plan, activity }: { steps: AgentStepDTO[]; plan: PlanStep[]; activity?: string | null }) {
+  const t = useTranslations('agentsL.log');
   const ordered = [...steps].sort((a, b) => a.ordinal - b.ordinal);
   const titleOf = new Map(plan.map((p, i) => [p.id, `${i + 1}. ${p.title}`]));
   let lastPlan: string | null | undefined;
 
   return (
     <div>
-      <h2 className="mb-2 text-sm font-medium">Activity</h2>
+      <h2 className="mb-2 text-sm font-medium">{t('activity')}</h2>
       {ordered.length === 0 && !activity ? (
-        <p className="text-sm text-fg-subtle">Nothing has run yet.</p>
+        <p className="text-sm text-fg-subtle">{t('nothingYet')}</p>
       ) : (
         <ol className="space-y-1">
           {ordered.map((s) => {

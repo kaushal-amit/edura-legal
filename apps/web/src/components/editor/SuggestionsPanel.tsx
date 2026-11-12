@@ -1,5 +1,6 @@
 'use client';
 import { useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import type { Editor } from '@tiptap/react';
 import { Check, GitPullRequestArrow, X } from 'lucide-react';
 import { Button, EmptyState } from '@/components/ui';
@@ -11,6 +12,7 @@ const authorKey = (s: Pick<SuggestionInfo, 'authorId' | 'authorName'>) => s.auth
 export function SuggestionsPanel({ editor, suggestions, canEdit, onResolved }: {
   editor: Editor | null; suggestions: SuggestionInfo[]; canEdit: boolean; onResolved(): void;
 }) {
+  const t = useTranslations('editor.suggestions');
   const groups = useMemo(() => {
     const m = new Map<string, { name: string; items: SuggestionInfo[] }>();
     for (const s of suggestions) {
@@ -33,24 +35,24 @@ export function SuggestionsPanel({ editor, suggestions, canEdit, onResolved }: {
   };
 
   if (!suggestions.length) {
-    return <div className="p-3"><EmptyState icon={<GitPullRequestArrow className="h-6 w-6" />} title="No pending suggestions" description="Turn on Suggesting to propose changes others can accept or reject." /></div>;
+    return <div className="p-3"><EmptyState icon={<GitPullRequestArrow className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} /></div>;
   }
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
       {canEdit && (
         <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => act(true, () => true)}><Check className="h-3.5 w-3.5" /> Accept all</Button>
-          <Button size="sm" variant="ghost" onClick={() => act(false, () => true)}><X className="h-3.5 w-3.5" /> Reject all</Button>
+          <Button size="sm" variant="secondary" onClick={() => act(true, () => true)}><Check className="h-3.5 w-3.5" /> {t('acceptAll')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => act(false, () => true)}><X className="h-3.5 w-3.5" /> {t('rejectAll')}</Button>
         </div>
       )}
       {groups.map(([k, g]) => (
-        <section key={k} aria-label={`Suggestions by ${g.name}`}>
+        <section key={k} aria-label={t('byAuthor', { name: g.name })}>
           <header className="mb-2 flex items-center justify-between gap-2">
             <h3 className="truncate text-xs font-semibold">{g.name} <span className="font-normal text-fg-muted">· {g.items.length}</span></h3>
             {canEdit && (
               <div className="flex shrink-0 gap-1">
-                <Button size="sm" variant="ghost" onClick={() => act(true, byAuthor(k))} aria-label={`Accept all by ${g.name}`}><Check className="h-3.5 w-3.5" /> All</Button>
-                <Button size="sm" variant="ghost" onClick={() => act(false, byAuthor(k))} aria-label={`Reject all by ${g.name}`}><X className="h-3.5 w-3.5" /> All</Button>
+                <Button size="sm" variant="ghost" onClick={() => act(true, byAuthor(k))} aria-label={t('acceptAllBy', { name: g.name })}><Check className="h-3.5 w-3.5" /> {t('all')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => act(false, byAuthor(k))} aria-label={t('rejectAllBy', { name: g.name })}><X className="h-3.5 w-3.5" /> {t('all')}</Button>
               </div>
             )}
           </header>
@@ -58,13 +60,13 @@ export function SuggestionsPanel({ editor, suggestions, canEdit, onResolved }: {
             {g.items.map((s) => (
               <li key={`${s.kind}:${s.id}`} className="rounded-md border border-border bg-surface p-2 text-sm">
                 <button type="button" className="block w-full text-left" onClick={() => focus(s)}>
-                  <span className="mr-1 text-[11px] font-medium uppercase text-fg-subtle">{s.kind === 'insert' ? 'Add' : 'Delete'}</span>
+                  <span className="mr-1 text-[11px] font-medium uppercase text-fg-subtle">{s.kind === 'insert' ? t('add') : t('delete')}</span>
                   <span className={s.kind === 'insert' ? 'text-positive' : 'text-negative line-through'}>{s.text.length > 160 ? `${s.text.slice(0, 160)}…` : s.text}</span>
                 </button>
                 {canEdit && (
                   <div className="mt-1 flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => act(true, byId(s))}><Check className="h-3.5 w-3.5" /> Accept</Button>
-                    <Button size="sm" variant="ghost" onClick={() => act(false, byId(s))}><X className="h-3.5 w-3.5" /> Reject</Button>
+                    <Button size="sm" variant="ghost" onClick={() => act(true, byId(s))}><Check className="h-3.5 w-3.5" /> {t('accept')}</Button>
+                    <Button size="sm" variant="ghost" onClick={() => act(false, byId(s))}><X className="h-3.5 w-3.5" /> {t('reject')}</Button>
                   </div>
                 )}
               </li>

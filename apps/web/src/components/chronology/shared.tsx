@@ -2,6 +2,7 @@
 import type {
   ChronologyFactStatus, ChronologyInconsistencyKind, ChronologySignificance, ChronologySourceStatus, ChronologyStatusValue,
 } from '@edura/shared';
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -17,54 +18,58 @@ export function when(iso: string | null | undefined): string {
   try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; }
 }
 
-const STATUS_META: Record<ChronologyStatusValue, { label: string; tone: Tone }> = {
-  idle: { label: 'Not started', tone: 'neutral' },
-  extracting: { label: 'Extracting facts', tone: 'accent' },
-  analyzing: { label: 'Analysing', tone: 'accent' },
-  ready: { label: 'Ready', tone: 'positive' },
-  failed: { label: 'Failed', tone: 'negative' },
+const STATUS_META: Record<ChronologyStatusValue, { key: string; tone: Tone }> = {
+  idle: { key: 'idle', tone: 'neutral' },
+  extracting: { key: 'extracting', tone: 'accent' },
+  analyzing: { key: 'analyzing', tone: 'accent' },
+  ready: { key: 'ready', tone: 'positive' },
+  failed: { key: 'failed', tone: 'negative' },
 };
 export function ChronologyStatusBadge({ status }: { status: ChronologyStatusValue }) {
+  const t = useTranslations('chronologies.shared');
   const m = STATUS_META[status] ?? STATUS_META.idle;
-  return <Badge tone={m.tone}>{m.label}</Badge>;
+  return <Badge tone={m.tone}>{t(`status.${m.key}`)}</Badge>;
 }
 
-export const SIGNIFICANCE_META: Record<ChronologySignificance, { label: string; tone: Tone; dot: string }> = {
-  key: { label: 'Key', tone: 'negative', dot: 'bg-negative' },
-  relevant: { label: 'Relevant', tone: 'accent', dot: 'bg-accent' },
-  background: { label: 'Background', tone: 'neutral', dot: 'bg-fg-subtle' },
+export const SIGNIFICANCE_META: Record<ChronologySignificance, { key: string; tone: Tone; dot: string }> = {
+  key: { key: 'key', tone: 'negative', dot: 'bg-negative' },
+  relevant: { key: 'relevant', tone: 'accent', dot: 'bg-accent' },
+  background: { key: 'background', tone: 'neutral', dot: 'bg-fg-subtle' },
 };
 export function SignificanceBadge({ value, className }: { value: ChronologySignificance; className?: string }) {
+  const t = useTranslations('chronologies.shared');
   const m = SIGNIFICANCE_META[value];
-  return <Badge tone={m.tone} className={className}><span className={cn('h-1.5 w-1.5 rounded-full', m.dot)} aria-hidden />{m.label}</Badge>;
+  return <Badge tone={m.tone} className={className}><span className={cn('h-1.5 w-1.5 rounded-full', m.dot)} aria-hidden />{t(`significance.${m.key}`)}</Badge>;
 }
 
-export const FACT_STATUS_META: Record<ChronologyFactStatus, { label: string; tone: Tone }> = {
-  proposed: { label: 'Proposed', tone: 'caution' },
-  accepted: { label: 'Accepted', tone: 'positive' },
-  rejected: { label: 'Rejected', tone: 'neutral' },
+export const FACT_STATUS_META: Record<ChronologyFactStatus, { key: string; tone: Tone }> = {
+  proposed: { key: 'proposed', tone: 'caution' },
+  accepted: { key: 'accepted', tone: 'positive' },
+  rejected: { key: 'rejected', tone: 'neutral' },
 };
 export function FactStatusBadge({ value }: { value: ChronologyFactStatus }) {
+  const t = useTranslations('chronologies.shared');
   const m = FACT_STATUS_META[value];
-  return <Badge tone={m.tone}>{m.label}</Badge>;
+  return <Badge tone={m.tone}>{t(`factStatus.${m.key}`)}</Badge>;
 }
 
-export const INCONSISTENCY_META: Record<ChronologyInconsistencyKind, { label: string; tone: Tone }> = {
-  conflict: { label: 'Conflict', tone: 'negative' },
-  date_mismatch: { label: 'Date mismatch', tone: 'caution' },
-  gap: { label: 'Gap', tone: 'neutral' },
-  challenge: { label: 'Challenges an accepted fact', tone: 'negative' },
+export const INCONSISTENCY_META: Record<ChronologyInconsistencyKind, { key: string; tone: Tone }> = {
+  conflict: { key: 'conflict', tone: 'negative' },
+  date_mismatch: { key: 'dateMismatch', tone: 'caution' },
+  gap: { key: 'gap', tone: 'neutral' },
+  challenge: { key: 'challenge', tone: 'negative' },
 };
 
-const SOURCE_META: Record<ChronologySourceStatus, { label: string; tone: Tone }> = {
-  pending: { label: 'Pending', tone: 'neutral' },
-  extracting: { label: 'Extracting', tone: 'accent' },
-  done: { label: 'Done', tone: 'positive' },
-  failed: { label: 'Failed', tone: 'negative' },
+const SOURCE_META: Record<ChronologySourceStatus, { key: string; tone: Tone }> = {
+  pending: { key: 'pending', tone: 'neutral' },
+  extracting: { key: 'extracting', tone: 'accent' },
+  done: { key: 'done', tone: 'positive' },
+  failed: { key: 'failed', tone: 'negative' },
 };
 export function SourceStatusBadge({ status }: { status: ChronologySourceStatus }) {
+  const t = useTranslations('chronologies.shared');
   const m = SOURCE_META[status];
-  return <Badge tone={m.tone}>{m.label}</Badge>;
+  return <Badge tone={m.tone}>{t(`sourceStatus.${m.key}`)}</Badge>;
 }
 
 /** Text without the "(mock) " prefix the offline model adds (kept for the badge only). */

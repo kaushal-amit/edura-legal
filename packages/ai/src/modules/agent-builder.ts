@@ -2,6 +2,7 @@
 // Custom-agent runs execute in ../agents (map step, nudges); this module is the public surface.
 export {
   agentAccessFor as customAgentAccessFor,
+  agentShareLevels as customAgentShareLevels, // Phase 8 — P
   agentConfig as customAgentConfig,
   agentConfigAt as customAgentConfigAt,
   agentHistory as customAgentHistory,

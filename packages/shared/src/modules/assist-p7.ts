@@ -45,6 +45,10 @@ export const SourceFilterValuesSchema = z.object({
   forms: z.array(z.string().trim().min(1).max(20)).max(20).optional(),
   /** Web search: restrict to these domains. */
   domains: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+  /** Phase 8 — G: web search ranks results from these domains first. */
+  preferredDomains: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  /** Phase 8 — G: web search never returns results from these domains. */
+  blockedDomains: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
 }).strict();
 export type SourceFilterValues = z.infer<typeof SourceFilterValuesSchema>;
 
@@ -52,7 +56,7 @@ export type SourceFilterValues = z.infer<typeof SourceFilterValuesSchema>;
 export const SOURCE_FILTER_FIELDS: Record<KnowledgeSourceId, (keyof SourceFilterValues)[]> = {
   courtlistener: ['court', 'dateFrom', 'dateTo'],
   edgar: ['forms', 'dateFrom', 'dateTo'],
-  web: ['domains', 'dateFrom', 'dateTo'],
+  web: ['domains', 'dateFrom', 'dateTo', 'preferredDomains', 'blockedDomains'], // Phase 8 — G: domain preferences
   eurlex: ['dateFrom', 'dateTo'],
   ecfr: ['dateFrom', 'dateTo'],
   uk_legislation: ['dateFrom', 'dateTo'],

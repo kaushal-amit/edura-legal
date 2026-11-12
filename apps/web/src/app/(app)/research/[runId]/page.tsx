@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -33,6 +34,7 @@ async function download(path: string, fallback: string) {
 }
 
 export default function ResearchRunPage() {
+  const t = useTranslations('research.run');
   const { runId: id } = useParams<{ runId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -63,41 +65,41 @@ export default function ResearchRunPage() {
     else if (ev.type === 'research.status') {
       void qc.invalidateQueries({ queryKey: key });
       void qc.invalidateQueries({ queryKey: ['research-runs'] });
-      if (ev.status === 'failed') toast.error(String(ev.error ?? 'The research failed'));
-      if (ev.status === 'done') { setStreamed(''); toast.success('Report ready'); }
+      if (ev.status === 'failed') toast.error(String(ev.error ?? t('failed')));
+      if (ev.status === 'done') { setStreamed(''); toast.success(t('reportReady')); }
     }
   }, !!run && ['planning', 'awaiting_approval', 'running'].includes(run.status));
 
   const onDone = (r: ResearchRunDTO) => { qc.setQueryData(key, r); void qc.invalidateQueries({ queryKey: ['research-runs'] }); };
   const save = useMutation({
     mutationFn: (a: { plan: ResearchPlanEdit; budget: Partial<ResearchBudget> }) => api.patch<ResearchRunDTO>(`/research/${id}/plan`, a),
-    onSuccess: (r) => { onDone(r); toast.success('Plan saved'); },
-    onError: (e) => toast.error(errText(e, 'Could not save the plan')),
+    onSuccess: (r) => { onDone(r); toast.success(t('planSaved')); },
+    onError: (e) => toast.error(errText(e, t('saveFailed'))),
   });
   const approve = useMutation({
     mutationFn: (a: { plan: ResearchPlanEdit; budget: Partial<ResearchBudget> }) => api.post<ResearchRunDTO>(`/research/${id}/approve`, a),
     onSuccess: (r) => { setStreamed(''); onDone(r); },
-    onError: (e) => toast.error(errText(e, 'Could not start the research')),
+    onError: (e) => toast.error(errText(e, t('startFailed'))),
   });
   const cancel = useMutation({
     mutationFn: () => api.post<ResearchRunDTO>(`/research/${id}/cancel`),
-    onSuccess: (r) => { onDone(r); toast.success('Research cancelled'); },
-    onError: (e) => toast.error(errText(e, 'Could not cancel')),
+    onSuccess: (r) => { onDone(r); toast.success(t('cancelled')); },
+    onError: (e) => toast.error(errText(e, t('cancelFailed'))),
   });
   const replan = useMutation({
     mutationFn: () => api.post<ResearchRunDTO>(`/research/${id}/replan`),
     onSuccess: onDone,
-    onError: (e) => toast.error(errText(e, 'Could not plan again')),
+    onError: (e) => toast.error(errText(e, t('replanFailed'))),
   });
   const toThread = useMutation({
     mutationFn: () => api.post<{ threadId: string }>(`/research/${id}/thread`),
     onSuccess: (r) => router.push(`/t/${r.threadId}`),
-    onError: (e) => toast.error(errText(e, 'Could not open the report in Assist')),
+    onError: (e) => toast.error(errText(e, t('openAssistFailed'))),
   });
 
   if (q.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-8 w-1/2" /><Skeleton className="h-64 w-full" /></div>;
   if (q.isError || !run) {
-    return <EmptyState title="Research not found" description={q.error instanceof Error ? q.error.message : undefined} action={<Link href="/research"><Button variant="secondary">Back to research</Button></Link>} />;
+    return <EmptyState title={t('notFound')} description={q.error instanceof Error ? q.error.message : undefined} action={<Link href="/research"><Button variant="secondary">{t('backToResearch')}</Button></Link>} />;
   }
 
   const enabled = new Set((config.data?.sources ?? []).filter((s) => s.enabled && s.configured).map((s) => s.id as ResearchSourceId));
@@ -108,7 +110,7 @@ export default function ResearchRunPage() {
     <div className="flex h-full min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="border-b border-border px-4 py-4 sm:px-8">
-          <Link href="/research" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Research</Link>
+          <Link href="/research" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('research')}</Link>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
               <h1 className="font-display text-2xl leading-tight">{run.title}</h1>
@@ -116,24 +118,24 @@ export default function ResearchRunPage() {
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
                 <ResearchStatusBadge status={run.status} />
                 {run.jurisdictions.length > 0 && <span>{run.jurisdictions.join(', ')}</span>}
-                <span>{[...run.sources.map((s) => SOURCE_LABEL[s]), ...run.projects.map((p) => `Vault: ${p.name}`)].join(' · ')}</span>
-                <span>{run.usage.searches} / {run.budget.maxSearches} searches</span>
+                <span>{[...run.sources.map((s) => SOURCE_LABEL[s]), ...run.projects.map((p) => t('vaultProject', { name: p.name }))].join(' · ')}</span>
+                <span>{t('searchesUsed', { used: run.usage.searches, max: run.budget.maxSearches })}</span>
               </div>
             </div>
             {run.status === 'done' && (
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="sm" loading={exporting} onClick={async () => {
                   setExporting(true);
-                  try { await download(`/research/${id}/export`, 'research.docx'); } catch (e) { toast.error(errText(e, 'Export failed')); } finally { setExporting(false); }
-                }}>{!exporting && <Download className="h-3.5 w-3.5" />}Export .docx</Button>
-                <Button variant="secondary" size="sm" loading={toThread.isPending} onClick={() => toThread.mutate()}>{!toThread.isPending && <MessageSquare className="h-3.5 w-3.5" />}Continue in Assist</Button>
+                  try { await download(`/research/${id}/export`, 'research.docx'); } catch (e) { toast.error(errText(e, t('exportFailed'))); } finally { setExporting(false); }
+                }}>{!exporting && <Download className="h-3.5 w-3.5" />}{t('exportDocx')}</Button>
+                <Button variant="secondary" size="sm" loading={toThread.isPending} onClick={() => toThread.mutate()}>{!toThread.isPending && <MessageSquare className="h-3.5 w-3.5" />}{t('continueInAssist')}</Button>
                 {run.citeCheckId
-                  ? <Link href={`/research/cite-checks/${run.citeCheckId}`}><Button variant="secondary" size="sm"><Scale className="h-3.5 w-3.5" />View cite check</Button></Link>
-                  : <CiteCheckButton sourceKind="research" sourceId={run.id} label="Cite check report" />}
+                  ? <Link href={`/research/cite-checks/${run.citeCheckId}`}><Button variant="secondary" size="sm"><Scale className="h-3.5 w-3.5" />{t('viewCiteCheck')}</Button></Link>
+                  : <CiteCheckButton sourceKind="research" sourceId={run.id} label={t('citeCheckReport')} />}
               </div>
             )}
             {(run.status === 'running' || run.status === 'planning') && (
-              <Button variant="ghost" size="sm" onClick={() => cancel.mutate()} loading={cancel.isPending}><X className="h-3.5 w-3.5" />Cancel</Button>
+              <Button variant="ghost" size="sm" onClick={() => cancel.mutate()} loading={cancel.isPending}><X className="h-3.5 w-3.5" />{t('cancel')}</Button>
             )}
           </div>
         </header>
@@ -146,7 +148,7 @@ export default function ResearchRunPage() {
           ))}
 
           {run.status === 'planning' && (
-            <Card className="flex items-center gap-3 p-5 text-sm text-fg-muted"><Spinner />Drafting a research plan…</Card>
+            <Card className="flex items-center gap-3 p-5 text-sm text-fg-muted"><Spinner />{t('drafting')}</Card>
           )}
 
           {run.status === 'awaiting_approval' && (
@@ -161,13 +163,13 @@ export default function ResearchRunPage() {
 
           {run.status === 'running' && (
             <>
-              <section aria-label="Progress" className="space-y-2">
-                <h2 className="flex items-center gap-2 text-sm font-medium"><Spinner className="h-4 w-4" />Researching</h2>
+              <section aria-label={t('progress')} className="space-y-2">
+                <h2 className="flex items-center gap-2 text-sm font-medium"><Spinner className="h-4 w-4" />{t('researching')}</h2>
                 <PlanProgress plan={run.plan} />
               </section>
               {streamed && (
                 <Card className="p-4 sm:p-6" aria-live="polite">
-                  <p className="mb-2 text-xs text-fg-subtle">Writing the report… citations appear when it is verified.</p>
+                  <p className="mb-2 text-xs text-fg-subtle">{t('writing')}</p>
                   <Markdown content={streamed} citations={[]} onCite={() => undefined} />
                 </Card>
               )}
@@ -180,7 +182,7 @@ export default function ResearchRunPage() {
                 <Markdown content={run.report} citations={run.citations} onCite={setCite} />
               </Card>
               <details className="rounded-md border border-border p-3">
-                <summary className="cursor-pointer text-sm font-medium">Plan and searches ({run.usage.searches})</summary>
+                <summary className="cursor-pointer text-sm font-medium">{t('planAndSearches', { count: run.usage.searches })}</summary>
                 <div className="mt-3"><PlanProgress plan={run.plan} /></div>
               </details>
             </>
@@ -188,9 +190,9 @@ export default function ResearchRunPage() {
 
           {(run.status === 'failed' || run.status === 'cancelled') && (
             <Card className="space-y-3 p-5">
-              <p className="text-sm">{run.status === 'failed' ? `The research failed${run.error ? `: ${run.error}` : '.'}` : 'This research was cancelled.'}</p>
+              <p className="text-sm">{run.status === 'failed' ? (run.error ? t('failedWithError', { error: run.error }) : t('failedPlain')) : t('wasCancelled')}</p>
               {run.plan.length > 0 && <PlanProgress plan={run.plan} />}
-              <Button variant="secondary" size="sm" onClick={() => replan.mutate()} loading={replan.isPending}><RotateCcw className="h-3.5 w-3.5" />Plan again</Button>
+              <Button variant="secondary" size="sm" onClick={() => replan.mutate()} loading={replan.isPending}><RotateCcw className="h-3.5 w-3.5" />{t('planAgain')}</Button>
             </Card>
           )}
         </div>

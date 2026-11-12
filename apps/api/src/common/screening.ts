@@ -9,7 +9,8 @@ import type { AuthContext } from './types.js';
  * Phase 2 — owned by the Spaces agent. AccessService calls these for EVERY resource check
  * (threads, projects, files via project, grids, workflows, matters, contracts, spaces).
  */
-export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document';
+export type ScreenedType = 'thread' | 'project' | 'grid' | 'workflow' | 'matter' | 'contract' | 'space' | 'chronology' | 'intake_request' | 'document'
+  | 'custom_agent' | 'playbook'; // Phase 8 — P: space resources (walls do not list them, so wallBlocks is false unless one does)
 
 // ───────────────────────── Ethical walls ─────────────────────────
 
@@ -130,7 +131,9 @@ export async function wallScreenedIds(auth: AuthContext, type: ScreenedType): Pr
  */
 export async function spacePermission(auth: AuthContext, type: ScreenedType, resourceId: string): Promise<SharePermission | null> {
   const db = getDb();
-  if (type === 'workflow' || type === 'intake_request' || type === 'chronology' || type === 'document') return null; // not shared through spaces
+  // Phase 8 — P: workflows and documents are space resources; custom agents and playbooks resolve their space grants
+  // in their own modules (internalSpaceGrants), since guests never reach them.
+  if (type === 'intake_request' || type === 'chronology' || type === 'custom_agent' || type === 'playbook') return null; // not shared through spaces
   if (type === 'space') {
     const [m] = await db.select({ role: spaceMembers.role }).from(spaceMembers)
       .innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
@@ -139,7 +142,7 @@ export async function spacePermission(auth: AuthContext, type: ScreenedType, res
       ))
       .limit(1);
     if (!m) return null;
-    return m.role === 'host' ? 'edit' : 'view';
+    return m.role === 'host' || m.role === 'space_admin' ? 'edit' : 'view'; // Phase 8 — P: space_admin
   }
   const rows = await db.select({ permission: spaceResources.permission, role: spaceMembers.role, spaceMeta: spaces.metadata }).from(spaceResources)
     .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
@@ -159,7 +162,7 @@ export async function spacePermission(auth: AuthContext, type: ScreenedType, res
 }
 
 /** Ids of resources of a type the caller reaches through approved space shares (for list endpoints). */
-export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'workflow' | 'intake_request' | 'chronology' | 'document'>): Promise<Map<string, SharePermission>> {
+export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedType, 'space' | 'intake_request' | 'chronology'>): Promise<Map<string, SharePermission>> {
   const rows = await getDb().select({ id: spaceResources.resourceId, permission: spaceResources.permission, role: spaceMembers.role, spaceMeta: spaces.metadata }).from(spaceResources)
     .innerJoin(spaces, eq(spaces.id, spaceResources.spaceId))
     .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaceResources.spaceId), eq(spaceMembers.userId, auth.user.id)))

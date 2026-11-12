@@ -131,7 +131,7 @@ export const GridHomeQuerySchema = z.object({
   projectId: z.string().uuid().optional(),
 });
 export interface GridHomeItemDTO {
-  id: string; name: string; projectId: string; projectName: string;
+  id: string; name: string; /** Phase 8 — G: null for a standalone table */ projectId: string | null; projectName: string | null;
   ownerId: string; ownerName: string;
   rowCount: number; columnCount: number; updatedAt: string;
   starred: boolean; sharedWithMe: boolean;

@@ -113,7 +113,7 @@ The smoke test checks one complete pass through Phase 1:
 
 ## Local demo account
 
-The local database has a test account, created during development: `demo@edura.test` / `edura-demo-2026`. It is for local use only.
+The local development database has a test account: `demo@edura.test` / `Northwind-Briefing-2026`. It is for local use only. (A fresh database has no accounts: sign up, or create this one with `POST /api/auth/signup`. Passwords need at least 12 characters and must not contain the email address.)
 
 ### Office add-ins
 

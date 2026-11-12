@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { Copy, Download, Trash2, Users } from 'lucide-react';
 import type { MemberDTO, TeamsInstallationDTO } from '@edura/shared';
 import { api } from '@/lib/api';
@@ -12,6 +13,7 @@ import { Badge, Button, Card, Checkbox, Field, Input, Select, Skeleton, Switch }
 import { copyText } from './EmailChannelCard';
 
 export function TeamsCard() {
+  const t = useTranslations('integrationsL.teams');
   const qc = useQueryClient();
   const inst = useQuery({ queryKey: ['teams', 'installation'], queryFn: () => api.get<TeamsInstallationDTO>('/teams/installation') });
   const members = useQuery({ queryKey: ['admin', 'members'], queryFn: () => api.get<{ members: MemberDTO[] }>('/admin/members') });
@@ -38,12 +40,12 @@ export function TeamsCard() {
       tenantId: tenantId.trim(), botAppId: botAppId.trim(), ...(botSecret.trim() ? { botSecret: botSecret.trim() } : {}),
       actingUserId: actingUserId || null, defaultProjectIds: projectIds, enabled,
     }),
-    onSuccess: (r) => { setBotSecret(''); qc.setQueryData(['teams', 'installation'], r); toast.success('Teams saved'); },
+    onSuccess: (r) => { setBotSecret(''); qc.setQueryData(['teams', 'installation'], r); toast.success(t('saved')); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const remove = useMutation({
     mutationFn: () => api.del('/teams/installation'),
-    onSuccess: () => { toast.success('Teams disconnected'); qc.invalidateQueries({ queryKey: ['teams'] }); },
+    onSuccess: () => { toast.success(t('disconnected')); qc.invalidateQueries({ queryKey: ['teams'] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -56,47 +58,46 @@ export function TeamsCard() {
           <div className="flex flex-wrap items-center gap-2">
             <Users className="h-4 w-4 text-fg-muted" aria-hidden />
             <h3 className="font-display text-lg leading-tight">Microsoft Teams</h3>
-            {d && <Badge tone={d.configured ? (d.enabled ? 'positive' : 'neutral') : 'neutral'}>{d.configured ? (d.enabled ? 'Connected' : 'Paused') : 'Not connected'}</Badge>}
+            {d && <Badge tone={d.configured ? (d.enabled ? 'positive' : 'neutral') : 'neutral'}>{d.configured ? (d.enabled ? t('connected') : t('paused')) : t('notConnected')}</Badge>}
           </div>
           <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-fg-muted">
-            Mention the bot in a channel or chat to get a cited Assist answer in the thread, or start with “request:” to open an Intake request.
-            Answers use the access of the user the bot acts as.
+            {t('description')}
           </p>
         </div>
-        {d?.configured && <Button size="sm" variant="ghost" onClick={() => { if (confirm('Disconnect Teams? The bot stops answering.')) remove.mutate(); }}><Trash2 className="h-4 w-4" /> Disconnect</Button>}
+        {d?.configured && <Button size="sm" variant="ghost" onClick={() => { if (confirm(t('disconnectConfirm'))) remove.mutate(); }}><Trash2 className="h-4 w-4" /> {t('disconnect')}</Button>}
       </div>
       {inst.isLoading && <div className="p-4"><Skeleton className="h-40 rounded-md" /></div>}
       {inst.isError && <p className="p-4 text-sm text-negative">{errorMessage(inst.error)}</p>}
       {d && (
         <form className="grid gap-4 p-4 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Field
-            label="Messaging endpoint" htmlFor="teams-url" className="md:col-span-2"
+            label={t('messagingEndpoint')} htmlFor="teams-url" className="md:col-span-2"
             hint={d.endpointIsHttps
-              ? 'Paste this into your Azure Bot → Configuration → Messaging endpoint, and enable the Microsoft Teams channel.'
-              : 'Azure Bot Service only calls HTTPS endpoints: set API_PUBLIC_URL to the public https:// address of the API.'}
+              ? t('endpointHint')
+              : t('endpointHttpsHint')}
           >
             <div className="flex gap-2">
               <Input id="teams-url" readOnly value={d.messagingEndpoint} className="font-mono text-xs" />
-              <Button type="button" variant="outline" aria-label="Copy URL" onClick={() => copyText(d.messagingEndpoint, 'URL copied')}><Copy className="h-4 w-4" /></Button>
+              <Button type="button" variant="outline" aria-label={t('copyUrl')} onClick={() => copyText(d.messagingEndpoint, t('urlCopied'), t('copyFailed'))}><Copy className="h-4 w-4" /></Button>
             </div>
           </Field>
-          <Field label="Directory (tenant) ID" htmlFor="teams-tenant" hint="Single-tenant bot registration in your Microsoft Entra tenant.">
+          <Field label={t('tenantId')} htmlFor="teams-tenant" hint={t('tenantIdHint')}>
             <Input id="teams-tenant" autoComplete="off" placeholder="00000000-0000-0000-0000-000000000000" value={tenantId} onChange={(e) => setTenantId(e.target.value)} />
           </Field>
-          <Field label="Microsoft App ID" htmlFor="teams-app" hint="From the Azure Bot resource → Configuration.">
+          <Field label={t('appId')} htmlFor="teams-app" hint={t('appIdHint')}>
             <Input id="teams-app" autoComplete="off" placeholder="00000000-0000-0000-0000-000000000000" value={botAppId} onChange={(e) => setBotAppId(e.target.value)} />
           </Field>
-          <Field label="Client secret" htmlFor="teams-secret" hint={d.configured ? 'Configured. Paste a new one to replace it.' : 'A client secret of the bot\'s app registration (Certificates & secrets).'}>
-            <Input id="teams-secret" type="password" autoComplete="off" placeholder={d.configured ? '•••••••• configured' : 'Secret value'} value={botSecret} onChange={(e) => setBotSecret(e.target.value)} />
+          <Field label={t('clientSecret')} htmlFor="teams-secret" hint={d.configured ? t('configuredHint') : t('clientSecretHint')}>
+            <Input id="teams-secret" type="password" autoComplete="off" placeholder={d.configured ? t('configuredPlaceholder') : t('secretValue')} value={botSecret} onChange={(e) => setBotSecret(e.target.value)} />
           </Field>
-          <Field label="Acts as" htmlFor="teams-acting" hint="Answers only use what this person can read.">
+          <Field label={t('actsAs')} htmlFor="teams-acting" hint={t('actsAsHint')}>
             <Select id="teams-acting" value={actingUserId} onChange={(e) => setActingUserId(e.target.value)}>
-              <option value="">Choose a member…</option>
+              <option value="">{t('chooseMember')}</option>
               {eligible.map((m) => <option key={m.userId} value={m.userId}>{m.name} ({m.email})</option>)}
             </Select>
           </Field>
           <fieldset className="md:col-span-2">
-            <legend className="mb-1.5 text-xs font-medium text-fg-muted">Default Vault projects for answers</legend>
+            <legend className="mb-1.5 text-xs font-medium text-fg-muted">{t('defaultProjects')}</legend>
             {projects.isLoading && <Skeleton className="h-10" />}
             <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto rounded-md border border-border p-2">
               {(projects.data ?? []).map((p) => (
@@ -105,28 +106,28 @@ export function TeamsCard() {
                   <span className="truncate">{p.name}</span>
                 </label>
               ))}
-              {projects.data?.length === 0 && <p className="text-xs text-fg-muted">No projects yet.</p>}
+              {projects.data?.length === 0 && <p className="text-xs text-fg-muted">{t('noProjects')}</p>}
             </div>
           </fieldset>
           <div className="flex items-center justify-between gap-2 md:col-span-2">
-            <label className="flex items-center gap-2 text-sm"><Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Bot enabled" /> Bot enabled</label>
+            <label className="flex items-center gap-2 text-sm"><Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('botEnabled')} /> {t('botEnabled')}</label>
             <div className="flex items-center gap-3">
-              <p className="text-xs text-fg-muted">{d.lastActivityAt ? `Last activity ${new Date(d.lastActivityAt).toLocaleString()}` : 'No activity yet.'}</p>
-              <Button type="submit" loading={save.isPending}>{d.configured ? 'Save' : 'Connect Teams'}</Button>
+              <p className="text-xs text-fg-muted">{d.lastActivityAt ? t('lastActivity', { when: new Date(d.lastActivityAt).toLocaleString() }) : t('noActivity')}</p>
+              <Button type="submit" loading={save.isPending}>{d.configured ? t('save') : t('connectTeams')}</Button>
             </div>
           </div>
           {d.configured && (
             <div className="flex flex-wrap items-end gap-2 rounded-md border border-border p-3 md:col-span-2">
-              <Field label="App name in Teams" htmlFor="teams-name" className="min-w-48 flex-1">
+              <Field label={t('appName')} htmlFor="teams-name" className="min-w-48 flex-1">
                 <Input id="teams-name" maxLength={30} value={appName} onChange={(e) => setAppName(e.target.value)} />
               </Field>
               <a
                 href={api.url(`/teams/manifest?name=${encodeURIComponent(appName.trim() || 'Edura Legal')}`)} download
                 className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-[var(--radius)] border border-border-strong px-3.5 text-sm font-medium text-fg hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
               >
-                <Download className="h-4 w-4" aria-hidden /> Download app package
+                <Download className="h-4 w-4" aria-hidden /> {t('downloadPackage')}
               </a>
-              <p className="w-full text-xs text-fg-muted">Upload the .zip in Teams admin center (Manage apps → Upload) or with “Upload a custom app”, then add the bot to a team or chat.</p>
+              <p className="w-full text-xs text-fg-muted">{t('uploadHint')}</p>
             </div>
           )}
         </form>

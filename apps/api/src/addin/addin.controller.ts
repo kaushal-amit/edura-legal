@@ -24,6 +24,13 @@ import {
   type AddinAlternativesDTO, type AddinWordAgentDTO, type AddinWordAgentRunDTO,
 } from '@edura/shared';
 import { assertUuid } from '../common/access.service.js';
+// Phase 8 — W
+import {
+  AddinAlternativesP8Schema, AddinDraftReplyP8Schema, AddinEditFeedbackSchema, AddinOutlookAgentRunSchema, AddinPresetSchema, AddinReviewDraftSchema,
+  AddinSuggestionsP8Schema, AddinTemplatePrefillSchema, AddinTemplateScanSchema, ADDIN_OUTLOOK_MAX_ATTACHMENT_BYTES, findTemplatePlaceholders,
+  type AddinOutlookAgentRunDTO, type AddinPresetResultDTO, type AddinReviewDraftDTO, type AddinSuggestionsP8DTO, type AddinTemplatePrefillDTO,
+  type AddinTemplateScanDTO, type KnowledgeSourceId, type MemorySuggestionDTO, DEFAULT_WORKSPACE_SETTINGS,
+} from '@edura/shared';
 import { buildAddinEml, emlFileName } from './eml.js';
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -75,8 +82,30 @@ export class AddinController {
 
   private modelFailure(e: unknown, what: string): never {
     if (e instanceof HttpException) throw e;
+    // Phase 8 — W: DLP blocks (422), usage limits (429) and validation errors raised in the AI layer keep their status.
+    const status = (e as { status?: unknown }).status;
+    if (typeof status === 'number' && status >= 400 && status < 500) throw new HttpException((e as Error).message, status);
     this.logger.error(`${what} failed: ${(e as Error).stack ?? e}`);
     throw new BadGatewayException(`The assistant could not ${what}. Please try again.`);
+  }
+
+  /**
+   * Phase 8 — W: resolves what a prompt is grounded in. Projects and knowledge sources go through the same check as an
+   * Assist turn (AccessService.assertContext: readable projects, sources enabled for the workspace); the style and model are
+   * validated like Assist's (a style the user cannot see, or a model that is not allowed, falls back to none / Auto, and the
+   * response says what was applied). Memory and the organisation context are added by the AI layer.
+   */
+  private async context(
+    auth: AuthContext,
+    c: { projectIds?: string[]; sources?: KnowledgeSourceId[]; styleId?: string | null; model?: string | null },
+    query: string,
+  ) {
+    const projectIds = [...new Set(c.projectIds ?? [])];
+    const sources = [...new Set(c.sources ?? [])];
+    await this.access.assertContext(auth, { projectIds, sources, fileIds: [] });
+    return ai().resolveAddinContext({
+      workspaceId: auth.workspace.id, userId: auth.user.id, query, projectIds, sources, styleId: c.styleId ?? undefined, model: c.model ?? undefined,
+    });
   }
 
   // ───────────────────────── Word ─────────────────────────
@@ -85,7 +114,9 @@ export class AddinController {
   @AllowViewer()
   @Post('word/suggestions')
   @HttpCode(200)
-  async suggestions(@Auth() auth: AuthContext, @ZBody(AddinSuggestionsSchema) body: z.infer<typeof AddinSuggestionsSchema>): Promise<AddinSuggestionsDTO> {
+  async suggestions(@Auth() auth: AuthContext, @ZBody(AddinSuggestionsP8Schema) body: z.infer<typeof AddinSuggestionsP8Schema>): Promise<AddinSuggestionsP8DTO> {
+    // Phase 8 — W: same access checks as Assist (projects, knowledge sources), the chosen style and model, memory and organisation context.
+    const resolved = await this.context(auth, body, `${body.instruction}\n${body.text.slice(0, 1500)}`);
     let playbook: { name: string; rules: { title: string; standardPosition: string; fallbackPositions: string[]; redFlags: string[]; guidance: string }[] } | null = null;
     if (body.playbookId) {
       const p = await this.contractsSvc.playbook(auth, body.playbookId, 'view');
@@ -98,7 +129,8 @@ export class AddinController {
       };
     }
     try {
-      return await ai().suggestAddinEdits({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook });
+      const out = await ai().suggestAddinEdits({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook, extra: resolved.extra });
+      return { ...out, applied: resolved.applied };
     } catch (e) {
       this.modelFailure(e, 'suggest edits');
     }
@@ -118,10 +150,11 @@ export class AddinController {
   @AllowViewer()
   @Post('word/alternatives')
   @HttpCode(200)
-  async alternatives(@Auth() auth: AuthContext, @ZBody(AddinAlternativesSchema) body: z.infer<typeof AddinAlternativesSchema>): Promise<AddinAlternativesDTO> {
+  async alternatives(@Auth() auth: AuthContext, @ZBody(AddinAlternativesP8Schema) body: z.infer<typeof AddinAlternativesP8Schema>): Promise<AddinAlternativesDTO> {
+    const resolved = await this.context(auth, body, `${body.instruction}\n${body.text.slice(0, 1500)}`);
     const playbook = await this.playbookContext(auth, body.playbookId);
     try {
-      const out = await ai().suggestAddinAlternatives({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook, count: body.count });
+      const out = await ai().suggestAddinAlternatives({ ...this.ctx(auth), text: body.text, scope: body.scope, instruction: body.instruction, playbook, count: body.count, extra: resolved.extra });
       await this.audit.log(auth, 'addin.alternatives', null, { scope: body.scope, suggestions: out.suggestions.length, count: body.count });
       return out;
     } catch (e) {
@@ -147,6 +180,19 @@ export class AddinController {
   @Post('word/agents/:id/run')
   @HttpCode(200)
   async runWordAgent(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(AddinWordAgentRunSchema) body: z.infer<typeof AddinWordAgentRunSchema>): Promise<AddinWordAgentRunDTO> {
+    const { row, version, config, inputs } = await this.agentToRun(auth, id, body.inputs);
+    const resolved = await this.context(auth, {}, `${body.task}\n${body.text.slice(0, 1500)}`);
+    try {
+      const out = await ai().runWordCustomAgent({ ...this.ctx(auth), config, inputs, task: body.task, text: body.text, scope: body.scope, extra: resolved.extra });
+      await this.audit.log(auth, 'addin.agent_run', { type: 'custom_agent', id: row.id }, { version, scope: body.scope, chars: body.text.length });
+      return { agentId: row.id, agentName: config.name, version, markdown: out.markdown, passages: out.passages };
+    } catch (e) {
+      this.modelFailure(e, 'run the agent');
+    }
+  }
+
+  /** The agent the caller may run, its version and validated inputs (shared by the Word and Outlook runs). */
+  private async agentToRun(auth: AuthContext, id: string, rawInputs: Record<string, string | boolean>) {
     assertUuid(id, 'Agent');
     if (!ai().customAgentRoleMayRun(auth.role)) throw new ForbiddenException('Your role cannot run agents');
     const [row] = await getDb().select().from(customAgents).where(and(eq(customAgents.id, id), eq(customAgents.workspaceId, auth.workspace.id))).limit(1);
@@ -156,20 +202,14 @@ export class AddinController {
     if (row.archived) throw new ConflictException('This agent is archived');
     const version = ai().customAgentVersionToRun(row, access);
     const config = ai().customAgentConfigAt(row, version) ?? ai().customAgentConfig(row);
-    const { inputs, errors } = ai().normaliseCustomAgentInputs(config.inputs, body.inputs);
+    const { inputs, errors } = ai().normaliseCustomAgentInputs(config.inputs, rawInputs);
     if (errors.length) throw new BadRequestException(errors.join('; '));
     const missing = ai().customAgentRequiredInputs(config).filter((k) => !inputs[k]);
     if (missing.length) {
       const labels = missing.map((k) => config.inputs.find((f) => f.key === k)?.label ?? k);
       throw new BadRequestException(`Fill in: ${labels.join(', ')}`);
     }
-    try {
-      const out = await ai().runWordCustomAgent({ ...this.ctx(auth), config, inputs, task: body.task, text: body.text, scope: body.scope });
-      await this.audit.log(auth, 'addin.agent_run', { type: 'custom_agent', id: row.id }, { version, scope: body.scope, chars: body.text.length });
-      return { agentId: row.id, agentName: config.name, version, markdown: out.markdown, passages: out.passages };
-    } catch (e) {
-      this.modelFailure(e, 'run the agent');
-    }
+    return { row, version, config, inputs };
   }
 
   /**
@@ -212,6 +252,73 @@ export class AddinController {
     return { contractId: created.contractId, fileId: created.fileId };
   }
 
+  // ───────────────────────── Phase 8 — W: Word presets and templates ─────────────────────────
+
+  /**
+   * Preset actions over the document or selection: proofread, translate, redact, convert to template, fill template.
+   * Everything comes back as suggestions the pane applies as tracked changes. Read-only (nothing is stored).
+   */
+  @AllowViewer()
+  @Post('word/preset')
+  @HttpCode(200)
+  async preset(@Auth() auth: AuthContext, @ZBody(AddinPresetSchema) body: z.infer<typeof AddinPresetSchema>): Promise<AddinPresetResultDTO> {
+    if (body.preset === 'translate' && !body.language) throw new BadRequestException('Choose a language to translate into');
+    const modelBacked = body.preset === 'proofread' || body.preset === 'translate' || body.preset === 'to_template';
+    const resolved = await this.context(auth, modelBacked ? body : {}, `${body.preset} ${body.instruction ?? ''}\n${body.text.slice(0, 1500)}`);
+    try {
+      const out = await ai().runAddinPreset({ ...this.ctx(auth), input: body, extra: resolved.extra, applied: resolved.applied });
+      await this.audit.log(auth, 'addin.preset', null, {
+        preset: body.preset, scope: body.scope, chars: body.text.length, suggestions: out.suggestions.length,
+        ...(body.preset === 'redact' ? { entities: out.entities?.reduce((n, e) => n + e.count, 0) ?? 0 } : {}),
+      });
+      return out;
+    } catch (e) {
+      this.modelFailure(e, `run ${body.preset.replace('_', ' ')}`);
+    }
+  }
+
+  /** The placeholders in a template ([Party A], {{Effective Date}}). Deterministic. */
+  @AllowViewer()
+  @Post('word/template/scan')
+  @HttpCode(200)
+  async templateScan(@ZBody(AddinTemplateScanSchema) body: z.infer<typeof AddinTemplateScanSchema>): Promise<AddinTemplateScanDTO> {
+    return { placeholders: findTemplatePlaceholders(body.text) };
+  }
+
+  /** Values for a template's placeholders read from a Vault file the caller can view (never stored). */
+  @AllowViewer()
+  @Post('word/template/prefill')
+  @HttpCode(200)
+  async templatePrefill(@Auth() auth: AuthContext, @ZBody(AddinTemplatePrefillSchema) body: z.infer<typeof AddinTemplatePrefillSchema>): Promise<AddinTemplatePrefillDTO> {
+    const found = await this.access.file(auth, body.fileId, 'view');
+    const file = ('file' in found ? found.file : found) as { id: string; name: string };
+    const resolved = await this.context(auth, { styleId: body.styleId, model: body.model }, body.placeholders.join(' '));
+    try {
+      const labels = [...new Set(body.placeholders)];
+      const out = await ai().prefillAddinTemplate({ ...this.ctx(auth), labels, fileId: file.id, fileName: file.name, extra: resolved.extra });
+      await this.audit.log(auth, 'addin.template_prefill', { type: 'file', id: file.id }, { placeholders: labels.length, found: Object.keys(out.values).length });
+      return { fileName: out.fileName, values: out.values, found: Object.keys(out.values).length };
+    } catch (e) {
+      this.modelFailure(e, 'read the file');
+    }
+  }
+
+  /**
+   * Edits the user accepted in an add-in. When a lasting preference shows (a cue in the instruction, or the same wording swap
+   * repeated) a pending "Remember this?" suggestion is stored; the pane accepts or dismisses it through /memory-p7/suggestions.
+   */
+  @Post('edit-feedback')
+  @HttpCode(200)
+  async editFeedback(@Auth() auth: AuthContext, @ZBody(AddinEditFeedbackSchema) body: z.infer<typeof AddinEditFeedbackSchema>): Promise<{ suggestion: MemorySuggestionDTO | null }> {
+    const suggestion = await ai().analyzeAddinEditFeedback({
+      workspaceId: auth.workspace.id, userId: auth.user.id, input: body,
+      settings: { ...DEFAULT_WORKSPACE_SETTINGS, ...(auth.workspace.settings ?? {}) },
+    });
+    await this.audit.log(auth, 'addin.edit_feedback', null, { host: body.host, preset: body.preset ?? null, edits: body.edits.length, suggested: Boolean(suggestion) });
+    if (suggestion) await this.audit.log(auth, 'memory.suggest', { type: 'memory_suggestion', id: suggestion.id }, { category: suggestion.category, source: 'addin' });
+    return { suggestion };
+  }
+
   // ───────────────────────── Outlook ─────────────────────────
 
   @AllowViewer()
@@ -229,11 +336,13 @@ export class AddinController {
   @AllowViewer()
   @Post('outlook/draft-reply')
   @HttpCode(200)
-  async draftReply(@Auth() auth: AuthContext, @ZBody(AddinDraftReplySchema) body: z.infer<typeof AddinDraftReplySchema>): Promise<AddinDraftReplyDTO> {
+  async draftReply(@Auth() auth: AuthContext, @ZBody(AddinDraftReplyP8Schema) body: z.infer<typeof AddinDraftReplyP8Schema>): Promise<AddinDraftReplyDTO> {
     const projectIds = [...new Set(body.projectIds)];
     for (const id of projectIds) await this.access.project(auth, id, 'view');
+    // Phase 8 — W: knowledge sources, writing style, model, memory and organisation context (the Vault projects are searched by the reply itself).
+    const resolved = await this.context(auth, { sources: body.sources, styleId: body.styleId, model: body.model }, `${body.email.subject}\n${body.instruction ?? ''}`);
     try {
-      return await ai().draftAddinReply({ ...this.ctx(auth), email: body.email, instruction: body.instruction ?? null, projectIds });
+      return await ai().draftAddinReply({ ...this.ctx(auth), email: body.email, instruction: body.instruction ?? null, projectIds, extra: resolved.extra });
     } catch (e) {
       this.modelFailure(e, 'draft a reply');
     }
@@ -299,5 +408,73 @@ export class AddinController {
       await store(name, a.mimetype || 'application/octet-stream', a.buffer, 'attachment');
     }
     return { files: saved, skipped };
+  }
+
+  // ───────────────────────── Phase 8 — W: Outlook agents and draft review ─────────────────────────
+
+  /** Text-based custom agents the caller can run on an email (same list as Word). */
+  @Get('outlook/agents')
+  async outlookAgents(@Auth() auth: AuthContext): Promise<AddinWordAgentDTO[]> {
+    return this.wordAgents(auth);
+  }
+
+  /**
+   * Runs a text-based custom agent on the open email and its attachments' text (nothing is stored).
+   * multipart: `payload` (JSON: email, task, inputs) + attachments in `files`; or JSON `{email, task, inputs, attachments: [{name, contentBase64}]}`.
+   */
+  @Post('outlook/agents/:id/run')
+  @HttpCode(200)
+  @UseInterceptors(UploadFiles())
+  async runOutlookAgent(
+    @Auth() auth: AuthContext, @Param('id') id: string,
+    @UploadedFiles() uploaded: Express.Multer.File[] | undefined,
+    @Body() raw: Record<string, unknown>,
+  ): Promise<AddinOutlookAgentRunDTO> {
+    let json: unknown = raw;
+    let attachments: Express.Multer.File[] = uploaded ?? [];
+    if (typeof raw.payload === 'string') {
+      try { json = JSON.parse(raw.payload); } catch { throw new BadRequestException('payload: must be JSON'); }
+    } else if (Array.isArray(raw.attachments)) {
+      attachments = raw.attachments.slice(0, ADDIN_MAX_ATTACHMENTS).map((a) => {
+        const o = a as { name?: unknown; contentBase64?: unknown };
+        return asUpload(String(o.name ?? 'attachment'), 'application/octet-stream', decodeBase64(String(o.contentBase64 ?? ''), String(o.name ?? 'attachment')));
+      });
+    }
+    const body = parse(AddinOutlookAgentRunSchema, json);
+    if (body.email.body.length > ADDIN_MAX_TEXT_CHARS) throw new BadRequestException('The email is too long');
+    if (attachments.length > ADDIN_MAX_ATTACHMENTS) throw new BadRequestException(`Send at most ${ADDIN_MAX_ATTACHMENTS} attachments`);
+    const { row, version, config, inputs } = await this.agentToRun(auth, id, body.inputs);
+
+    const read: { name: string; text: string }[] = [];
+    const skipped: AddinOutlookAgentRunDTO['attachmentsSkipped'] = [];
+    for (const a of attachments) {
+      const name = uploadName(a);
+      if (a.buffer.length > ADDIN_OUTLOOK_MAX_ATTACHMENT_BYTES) { skipped.push({ name, reason: `Larger than ${Math.round(ADDIN_OUTLOOK_MAX_ATTACHMENT_BYTES / 1048576)} MB` }); continue; }
+      const r = await ai().attachmentText(name, a.buffer);
+      if ('text' in r) read.push({ name, text: r.text }); else skipped.push({ name, reason: r.skipped });
+    }
+    const resolved = await this.context(auth, {}, `${body.task}\n${body.email.subject}\n${body.email.body.slice(0, 1500)}`);
+    try {
+      const out = await ai().runOutlookCustomAgent({ ...this.ctx(auth), config, inputs, task: body.task, email: body.email, attachments: read, extra: resolved.extra });
+      await this.audit.log(auth, 'addin.outlook_agent_run', { type: 'custom_agent', id: row.id }, { version, attachments: read.length, skipped: skipped.length, chars: body.email.body.length });
+      return { agentId: row.id, agentName: config.name, version, markdown: out.markdown, passages: out.passages, attachmentsRead: read.map((r) => r.name), attachmentsSkipped: skipped };
+    } catch (e) {
+      this.modelFailure(e, 'run the agent');
+    }
+  }
+
+  /** A first-pass review of a draft being composed (placeholders, attachments, recipients, sensitive data, commitments, tone). Read-only. */
+  @AllowViewer()
+  @Post('outlook/review-draft')
+  @HttpCode(200)
+  async reviewDraft(@Auth() auth: AuthContext, @ZBody(AddinReviewDraftSchema) body: z.infer<typeof AddinReviewDraftSchema>): Promise<AddinReviewDraftDTO> {
+    const resolved = await this.context(auth, body, `${body.email.subject}\n${body.email.body.slice(0, 1500)}`);
+    try {
+      const out = await ai().reviewAddinDraft({ ...this.ctx(auth), email: body.email, attachmentNames: body.attachmentNames, instruction: body.instruction ?? null, extra: resolved.extra });
+      await this.audit.log(auth, 'addin.review_draft', null, { issues: out.issues.length, high: out.issues.filter((i) => i.severity === 'high').length });
+      return { ...out, applied: resolved.applied };
+    } catch (e) {
+      this.modelFailure(e, 'review the draft');
+    }
   }
 }

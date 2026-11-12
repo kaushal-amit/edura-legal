@@ -3,7 +3,7 @@
 import {
   and, asc, eq, files, getDb, gridCells, gridColumnConfigs, gridColumns, gridRowFiles, gridRows, gridSettings, inArray, sql,
 } from '@edura/db';
-import type { ColumnTypeSuggestionDTO, GridColumnType } from '@edura/shared';
+import { GRID_ANSWER_LANGUAGE_NAMES, type ColumnTypeSuggestionDTO, type GridColumnType } from '@edura/shared';
 
 /**
  * SQL guard: the grid cell (the unaliased "grid_cells" table of the statement) is neither verified nor locked.
@@ -103,6 +103,15 @@ export function p7CellContext(instructions?: string | null, deps?: { title: stri
   return out;
 }
 
+/** Phase 8 — G: the instruction for a column's answer language, from grid_column_configs.metadata. */
+const BLANK_LINE = '\n\n';
+export function columnLanguageLine(metadata: unknown): string | null {
+  const code = (metadata as { answerLanguage?: unknown } | null | undefined)?.answerLanguage;
+  if (typeof code !== 'string' || !(code in GRID_ANSWER_LANGUAGE_NAMES)) return null;
+  const name = GRID_ANSWER_LANGUAGE_NAMES[code as keyof typeof GRID_ANSWER_LANGUAGE_NAMES];
+  return `Write this column's answer (value and rationale) in ${name}, whatever the document's language. Keep exact quotes in their original language.`;
+}
+
 export interface CellContext {
   instructions: string | null;
   groupFiles: { id: string; name: string }[];
@@ -119,7 +128,7 @@ export async function loadCellContext(cellId: string): Promise<CellContext> {
     db.select({ instructions: gridSettings.instructions }).from(gridSettings).where(eq(gridSettings.gridId, cell.gridId)).limit(1),
     db.select({ id: files.id, name: files.name }).from(gridRowFiles).innerJoin(files, eq(files.id, gridRowFiles.fileId))
       .where(eq(gridRowFiles.rowId, cell.rowId)).orderBy(asc(gridRowFiles.ordinal), asc(gridRowFiles.createdAt)),
-    db.select({ dependsOn: gridColumnConfigs.dependsOn }).from(gridColumnConfigs).where(eq(gridColumnConfigs.columnId, cell.columnId)).limit(1),
+    db.select({ dependsOn: gridColumnConfigs.dependsOn, metadata: gridColumnConfigs.metadata }).from(gridColumnConfigs).where(eq(gridColumnConfigs.columnId, cell.columnId)).limit(1),
   ]);
   const depIds = (config[0]?.dependsOn ?? []).filter((d) => d !== cell.columnId);
   let dependencies: CellContext['dependencies'] = [];
@@ -130,8 +139,10 @@ export async function loadCellContext(cellId: string): Promise<CellContext> {
       .orderBy(asc(gridColumns.ordinal));
     dependencies = rows.map((r) => ({ title: r.title, value: r.status === 'done' || r.status === 'edited' ? r.value : null }));
   }
+  // Phase 8 — G: per-column answer language (grid_column_configs.metadata.answerLanguage).
+  const language = columnLanguageLine(config[0]?.metadata);
   return {
-    instructions: settings[0]?.instructions?.trim() || null,
+    instructions: [settings[0]?.instructions?.trim(), language].filter(Boolean).join(BLANK_LINE) || null,
     groupFiles: group.filter((g) => g.id !== cell.primaryFileId),
     dependencies,
   };

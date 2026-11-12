@@ -1,5 +1,11 @@
 import { extractDocxAnnotated, sheetToCellMarkdown } from './parse-office.js';
+import type { ParseOptions } from './hooks.js';
+import { describeOfficeImages, parseDoc, parseImageDocument, parsePpt, parsePst } from './parse-legacy.js';
+import { parsePdfDocument } from './parse-pdf.js';
+import { decryptOoxml, isEncryptedOffice } from './protect.js';
 import type { ParsedDocument, ParsedPage } from './types.js';
+
+export type { ParseOptions } from './hooks.js';
 
 /** Normalizes newlines / NULs without changing the meaning of offsets computed afterwards. */
 function clean(s: string): string {
@@ -43,26 +49,29 @@ function decodeEntities(s: string): string {
 
 // ───────────── individual parsers ─────────────
 
-async function parsePdf(buf: Buffer): Promise<ParsedDocument> {
-  const { getDocumentProxy, extractText, getMeta } = await import('unpdf');
-  const pdf = await getDocumentProxy(new Uint8Array(buf));
-  const { totalPages, text } = await extractText(pdf, { mergePages: false });
-  let info: Record<string, unknown> = {};
-  try {
-    const meta = await getMeta(pdf);
-    info = (meta?.info ?? {}) as Record<string, unknown>;
-  } catch { /* metadata is optional */ }
-  const joined = joinPages(text);
-  const metadata: Record<string, unknown> = {
-    pageCount: totalPages,
-    title: typeof info.Title === 'string' && info.Title ? info.Title : undefined,
-    author: typeof info.Author === 'string' && info.Author ? info.Author : undefined,
-  };
-  if (!joined.text.replace(/\s/g, '').length) metadata.needsOcr = true;
-  return { ...joined, metadata };
+async function parseDocx(buf: Buffer, opts: ParseOptions = {}): Promise<ParsedDocument> {
+  const doc = await parseDocxText(buf);
+  // Phase 8 — I: pictures and charts in the document are described by the vision model (when one is registered).
+  const imgs = await officeImages(buf, 'docx', opts);
+  if (imgs?.all.length) {
+    doc.text = `${doc.text}\n\n${imgs.all.join('\n')}`;
+    doc.metadata.visionDescribed = imgs.all.length;
+  }
+  return doc;
 }
 
-async function parseDocx(buf: Buffer): Promise<ParsedDocument> {
+async function officeImages(buf: Buffer, kind: 'docx' | 'pptx', opts: ParseOptions) {
+  if (opts.vision === false || opts.ocr === false) return null;
+  const { getImageDescriber } = await import('./hooks.js');
+  if (!getImageDescriber()) return null;
+  try {
+    const JSZipMod: any = await import('jszip');
+    const zip = await (JSZipMod.default ?? JSZipMod).loadAsync(buf);
+    return await describeOfficeImages(zip, kind, opts);
+  } catch { return null; }
+}
+
+async function parseDocxText(buf: Buffer): Promise<ParsedDocument> {
   // Phase 7 F3: tracked changes and comments are kept as annotated text ([+ins+] [-del-] [Comment (Author): ...]).
   try {
     const annotated = await extractDocxAnnotated(buf);
@@ -225,7 +234,7 @@ async function parseMsg(buf: Buffer): Promise<ParsedDocument> {
   return single(`${header}\n\n${body}`, { subject: data.subject, from: data.senderEmail, date, attachments });
 }
 
-async function parsePptx(buf: Buffer): Promise<ParsedDocument> {
+async function parsePptx(buf: Buffer, opts: ParseOptions = {}): Promise<ParsedDocument> {
   const JSZipMod: any = await import('jszip');
   const JSZip = JSZipMod.default ?? JSZipMod;
   const zip = await JSZip.loadAsync(buf);
@@ -241,39 +250,43 @@ async function parsePptx(buf: Buffer): Promise<ParsedDocument> {
     const n = texts.length + 1;
     texts.push(`Slide ${n}\n${paras.join('\n')}`);
   }
-  const joined = joinPages(texts);
-  return { ...joined, metadata: { slideCount: slideFiles.length } };
-}
-
-async function parseImage(buf: Buffer, signal?: AbortSignal): Promise<ParsedDocument> {
-  let worker: any;
-  // Aborting (e.g. a caller's timeout) terminates the OCR worker instead of leaving it running.
-  const onAbort = () => { void worker?.terminate?.().catch?.(() => undefined); };
-  signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    if (signal?.aborted) throw new Error('aborted');
-    const tess: any = await import('tesseract.js');
-    const createWorker = tess.createWorker ?? tess.default?.createWorker;
-    worker = await createWorker('eng');
-    if (signal?.aborted) throw new Error('aborted');
-    const { data } = await worker.recognize(buf);
-    const text: string = data?.text ?? '';
-    if (!text.trim()) throw new Error('no text recognized');
-    return single(text, { ocr: true, ocrConfidence: data?.confidence });
-  } catch (e) {
-    throw new Error(`OCR failed for image: ${(e as Error).message ?? e}`);
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
-    await worker?.terminate?.().catch?.(() => undefined);
+  // Phase 8 — I: pictures and charts on slides are described by the vision model, on the slide they sit on.
+  const imgs = await officeImages(buf, 'pptx', opts);
+  if (imgs) {
+    for (const [slide, lines] of imgs.perSlide) if (texts[slide - 1] !== undefined) texts[slide - 1] += `\n${lines.join('\n')}`;
+    if (imgs.all.length) texts.push(`Images\n${imgs.all.join('\n')}`);
   }
+  const joined = joinPages(texts);
+  const described = imgs ? [...imgs.perSlide.values()].flat().length + imgs.all.length : 0;
+  return { ...joined, metadata: { slideCount: slideFiles.length, ...(described ? { visionDescribed: described } : {}) } };
 }
 
-/** Parses a document buffer by file extension into plain text + page ranges. */
-export async function parseDocument(buffer: Buffer, ext: string, opts: { signal?: AbortSignal } = {}): Promise<ParsedDocument> {
+/**
+ * Parses a document buffer by file extension into plain text + page ranges.
+ * Phase 8 — I: scanned PDFs and images are OCR'd, protected PDF/Office files are opened with `opts.password`
+ * (never stored; PasswordError when missing or wrong), and .doc, .ppt, .pst and .gif are supported.
+ */
+export async function parseDocument(buffer: Buffer, ext: string, opts: ParseOptions = {}): Promise<ParsedDocument> {
   const e = ext.toLowerCase().replace(/^\./, '');
+  const o: ParseOptions = { ...opts, fileName: opts.fileName ?? `file.${e}` };
+  let buf = buffer;
+  let unlocked = false;
+  if ((e === 'docx' || e === 'xlsx' || e === 'pptx') && isEncryptedOffice(buf)) {
+    buf = await decryptOoxml(buf, o.password, o.fileName!);
+    unlocked = true;
+  }
+  const res = await parseByExt(buf, e, o);
+  if (unlocked) res.metadata.passwordProtected = true;
+  return res;
+}
+
+async function parseByExt(buffer: Buffer, e: string, opts: ParseOptions): Promise<ParsedDocument> {
   switch (e) {
-    case 'pdf': return parsePdf(buffer);
-    case 'docx': return parseDocx(buffer);
+    case 'pdf': return parsePdfDocument(buffer, opts);
+    case 'docx': return parseDocx(buffer, opts);
+    case 'doc': return parseDoc(buffer);
+    case 'ppt': return parsePpt(buffer);
+    case 'pst': return parsePst(buffer, opts);
     case 'rtf': return parseRtf(buffer);
     case 'txt':
     case 'md': return single(decodeUtf8(buffer));
@@ -286,12 +299,13 @@ export async function parseDocument(buffer: Buffer, ext: string, opts: { signal?
     case 'xlsx': return parseSheet(buffer, e);
     case 'eml': return parseEml(buffer);
     case 'msg': return parseMsg(buffer);
-    case 'pptx': return parsePptx(buffer);
+    case 'pptx': return parsePptx(buffer, opts);
     case 'png':
     case 'jpg':
     case 'jpeg':
+    case 'gif':
     case 'tif':
-    case 'tiff': return parseImage(buffer, opts.signal);
+    case 'tiff': return parseImageDocument(buffer, e, opts);
     default: throw new Error(`Unsupported file type: .${e}`);
   }
 }

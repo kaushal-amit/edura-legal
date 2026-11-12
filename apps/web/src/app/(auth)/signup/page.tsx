@@ -2,20 +2,24 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
-import type { MeDTO } from '@edura/shared';
+import { useTranslations } from 'next-intl';
+import { passwordProblem, type MeDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { Button, Field, Input } from '@/components/ui';
+import { NewPasswordField } from '@/components/security-p8/MfaParts';
 
 export default function SignupPage() {
   const qc = useQueryClient();
+  const t = useTranslations('securityP8.password');
   const [form, setForm] = useState({ name: '', workspaceName: '', email: '', password: '' });
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  const passwordShort = form.password.length > 0 && form.password.length < 8;
-  const valid = form.name.trim() && form.workspaceName.trim() && form.email.trim() && form.password.length >= 8;
+  // Phase 8 — S: the same password policy as the API (length, breached list, no email or name).
+  const weak = passwordProblem(form.password, { email: form.email.trim(), name: form.name.trim() });
+  const valid = form.name.trim() && form.workspaceName.trim() && form.email.trim() && form.password && !weak;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -49,9 +53,7 @@ export default function SignupPage() {
       <Field label="Work email" htmlFor="email">
         <Input id="email" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
       </Field>
-      <Field label="Password" htmlFor="password" hint={passwordShort ? <span className="text-negative">Use at least 8 characters.</span> : 'At least 8 characters.'}>
-        <Input id="password" type="password" autoComplete="new-password" required minLength={8} value={form.password} onChange={set('password')} aria-invalid={passwordShort} />
-      </Field>
+      <NewPasswordField id="password" label={t('label')} value={form.password} onChange={(v) => setForm((f) => ({ ...f, password: v }))} email={form.email.trim()} name={form.name.trim()} />
       {error && <p role="alert" className="rounded-md bg-negative-soft px-3 py-2 text-[13px] text-negative">{error}</p>}
       <Button type="submit" size="lg" loading={loading} disabled={!valid} className="mt-1 justify-center">
         Create workspace

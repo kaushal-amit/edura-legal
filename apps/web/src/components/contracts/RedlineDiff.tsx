@@ -1,5 +1,6 @@
 'use client';
 import { useMemo } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 
 export type DiffPart = { kind: 'same' | 'del' | 'ins'; text: string };
@@ -35,14 +36,15 @@ export function wordDiff(a: string, b: string): DiffPart[] {
 
 /** Tracked-changes style view: deletions struck in red, insertions underlined in green. */
 export function RedlineDiff({ original, revised, className }: { original: string | null; revised: string; className?: string }) {
+  const t = useTranslations('contracts.redline');
   const parts = useMemo(() => (original ? wordDiff(original, revised) : [{ kind: 'ins' as const, text: revised }]), [original, revised]);
   return (
     <div className={cn('whitespace-pre-wrap rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5 text-[13px] leading-relaxed', className)}>
       {parts.map((p, i) =>
         p.kind === 'same' ? <span key={i}>{p.text}</span>
           : p.kind === 'del'
-            ? <del key={i} className="bg-negative-soft text-negative decoration-negative/70" aria-label={`Deleted: ${p.text}`}>{p.text}</del>
-            : <ins key={i} className="bg-positive-soft text-positive no-underline [text-decoration-line:underline] decoration-positive/60" aria-label={`Inserted: ${p.text}`}>{p.text}</ins>,
+            ? <del key={i} className="bg-negative-soft text-negative decoration-negative/70" aria-label={t('deleted', { text: p.text })}>{p.text}</del>
+            : <ins key={i} className="bg-positive-soft text-positive no-underline [text-decoration-line:underline] decoration-positive/60" aria-label={t('inserted', { text: p.text })}>{p.text}</ins>,
       )}
     </div>
   );

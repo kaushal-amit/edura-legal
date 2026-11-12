@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Scale } from 'lucide-react';
@@ -21,12 +22,13 @@ export interface CiteCheckButtonProps extends Omit<ButtonProps, 'onClick'> {
 
 /** Start a cite check and open its page (for menu items: `onSelect={() => start({ sourceKind: 'file', sourceId })}`). */
 export function useStartCiteCheck() {
+  const t = useTranslations('citator.button');
   const router = useRouter();
   const qc = useQueryClient();
   const m = useMutation({
     mutationFn: (a: { sourceKind: CiteCheckSourceKind; sourceId?: string; text?: string; title?: string }) => api.post<CiteCheckDTO>('/citator/checks', a),
     onSuccess: (c) => { void qc.invalidateQueries({ queryKey: ['cite-checks'] }); router.push(`/research/cite-checks/${c.id}`); },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not start the cite check'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('startFailed')),
   });
   return { start: m.mutate, pending: m.isPending };
 }
@@ -35,7 +37,8 @@ export function useStartCiteCheck() {
  * "Cite check" action for Assist answers and drafts (sourceKind 'message'), Vault files ('file'), research
  * reports ('research') or any text. Starts a check and opens its page.
  */
-export function CiteCheckButton({ sourceKind, sourceId, text, title, label = 'Cite check', onCreated, variant = 'secondary', size = 'sm', ...rest }: CiteCheckButtonProps) {
+export function CiteCheckButton({ sourceKind, sourceId, text, title, label, onCreated, variant = 'secondary', size = 'sm', ...rest }: CiteCheckButtonProps) {
+  const t = useTranslations('citator.button');
   const router = useRouter();
   const qc = useQueryClient();
   const start = useMutation({
@@ -45,11 +48,11 @@ export function CiteCheckButton({ sourceKind, sourceId, text, title, label = 'Ci
       if (onCreated) onCreated(c);
       else router.push(`/research/cite-checks/${c.id}`);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not start the cite check'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('startFailed')),
   });
   return (
     <Button variant={variant} size={size} loading={start.isPending} onClick={() => start.mutate()} {...rest}>
-      {!start.isPending && <Scale className="h-3.5 w-3.5" aria-hidden />}{label}
+      {!start.isPending && <Scale className="h-3.5 w-3.5" aria-hidden />}{label ?? t('citeCheck')}
     </Button>
   );
 }

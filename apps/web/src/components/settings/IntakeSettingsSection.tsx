@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type {
   IntakeConditionDTO, IntakeFieldDTO, IntakeFieldType, IntakePortalDTO, IntakePriorityLevel,
   IntakeRouteKind, IntakeRuleDTO, IntakeTypeDTO, PlaybookDTO, WorkflowDTO,
@@ -11,21 +12,14 @@ import {
   Badge, Button, Card, Checkbox, Dialog, DialogContent, Field, Input, Label, Select, Skeleton, Switch, Textarea,
 } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { PRIORITY_LABEL, ROUTE_LABEL, conditionFieldLabel } from '@/components/intake/format';
 import { useIntakeMembers, useIntakePortal, useIntakeRules, useIntakeTypes } from '@/components/intake/hooks';
 
 
-const FIELD_TYPES: Array<{ value: IntakeFieldType; label: string }> = [
-  { value: 'text', label: 'Short text' },
-  { value: 'textarea', label: 'Long text' },
-  { value: 'select', label: 'Choice' },
-  { value: 'date', label: 'Date' },
-  { value: 'number', label: 'Number' },
-  { value: 'checkbox', label: 'Yes / no' },
-  { value: 'file', label: 'File upload' },
+const FIELD_TYPES: Array<{ value: IntakeFieldType }> = [
+  { value: 'text' }, { value: 'textarea' }, { value: 'select' }, { value: 'date' }, { value: 'number' }, { value: 'checkbox' }, { value: 'file' },
 ];
 
-const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong');
+const errText = (e: unknown, ti: ReturnType<typeof useTranslations>) => (e instanceof ApiError ? e.message : ti('somethingWrong'));
 
 export function IntakeSettingsSection() {
   return (
@@ -40,6 +34,7 @@ export function IntakeSettingsSection() {
 // ───────────── portal ─────────────
 
 function PortalCard() {
+  const ti = useTranslations('settingsL.intake');
   const qc = useQueryClient();
   const portal = useIntakePortal();
   const [form, setForm] = useState<{ enabled: boolean; slug: string; title: string; intro: string; domains: string } | null>(null);
@@ -62,9 +57,9 @@ function PortalCard() {
       });
       setForm(toForm(saved));
       await qc.invalidateQueries({ queryKey: ['intake', 'portal'] });
-      toast.success('Portal saved');
+      toast.success(ti('portalSaved'));
     } catch (e) {
-      toast.error(errText(e));
+      toast.error(errText(e, ti));
     } finally {
       setBusy(false);
     }
@@ -75,40 +70,40 @@ function PortalCard() {
   return (
     <Card className="p-5">
       <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg">Public request portal</h3>
-        {form && <Badge tone={form.enabled ? 'positive' : 'neutral'}>{form.enabled ? 'On' : 'Off'}</Badge>}
+        <h3 className="font-display text-lg">{ti('portalTitle')}</h3>
+        {form && <Badge tone={form.enabled ? 'positive' : 'neutral'}>{form.enabled ? ti('on') : ti('off')}</Badge>}
       </div>
-      <p className="mb-4 text-sm text-fg-muted">Lets people without a seat send a request to Legal and follow it by a private link. No email is sent; the link is the only way back.</p>
+      <p className="mb-4 text-sm text-fg-muted">{ti('portalDescription')}</p>
       {!form ? <Skeleton className="h-40 w-full" /> : (
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="flex items-center justify-between gap-3 sm:col-span-2">
-            <Label htmlFor="portal-enabled" className="text-sm text-fg">Accept requests through the portal</Label>
+            <Label htmlFor="portal-enabled" className="text-sm text-fg">{ti('portalAccept')}</Label>
             <Switch id="portal-enabled" checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
           </div>
-          <Field label="Link name" htmlFor="portal-slug" hint="Letters, numbers and single hyphens.">
+          <Field label={ti('linkName')} htmlFor="portal-slug" hint={ti('linkNameHint')}>
             <Input id="portal-slug" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} maxLength={60} />
           </Field>
-          <Field label="Public link" htmlFor="portal-link">
+          <Field label={ti('publicLink')} htmlFor="portal-link">
             <div className="flex gap-2">
               <Input id="portal-link" readOnly value={link} className="font-mono text-xs" />
-              <Button type="button" variant="secondary" aria-label="Copy the public link" onClick={() => {
-                void navigator.clipboard?.writeText(link).then(() => toast.success('Link copied'), () => toast.error('Could not copy the link'));
+              <Button type="button" variant="secondary" aria-label={ti('copyLink')} onClick={() => {
+                void navigator.clipboard?.writeText(link).then(() => toast.success(ti('linkCopied')), () => toast.error(ti('linkCopyFailed')));
               }}>
                 <Copy className="h-4 w-4" aria-hidden />
               </Button>
             </div>
           </Field>
-          <Field label="Title" htmlFor="portal-title">
+          <Field label={ti('titleLabel')} htmlFor="portal-title">
             <Input id="portal-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} />
           </Field>
-          <Field label="Allowed email domains" htmlFor="portal-domains" hint="Leave empty to accept any address. One domain per line or comma-separated.">
+          <Field label={ti('allowedDomains')} htmlFor="portal-domains" hint={ti('allowedDomainsHint')}>
             <Textarea id="portal-domains" rows={2} value={form.domains} onChange={(e) => setForm({ ...form, domains: e.target.value })} placeholder="client.example.com" />
           </Field>
-          <Field label="Introduction" htmlFor="portal-intro" className="sm:col-span-2">
+          <Field label={ti('introduction')} htmlFor="portal-intro" className="sm:col-span-2">
             <Textarea id="portal-intro" rows={2} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} maxLength={1000} />
           </Field>
           <div className="sm:col-span-2 flex justify-end">
-            <Button type="submit" loading={busy}>Save portal</Button>
+            <Button type="submit" loading={busy}>{ti('savePortal')}</Button>
           </div>
         </form>
       )}
@@ -175,28 +170,29 @@ function keyFor(label: string, taken: Set<string>): string {
 }
 
 function TypesCard() {
+  const ti = useTranslations('settingsL.intake');
   const qc = useQueryClient();
   const types = useIntakeTypes();
   const [editing, setEditing] = useState<IntakeTypeDTO | 'new' | null>(null);
 
   const remove = async (t: IntakeTypeDTO) => {
-    if (!window.confirm(`Delete the "${t.name}" type? Its requests stay, without a type.`)) return;
+    if (!window.confirm(ti('deleteTypeConfirm', { name: t.name }))) return;
     try {
       await api.del(`/intake/types/${t.id}`);
-      toast.success('Type deleted');
+      toast.success(ti('typeDeleted'));
       await qc.invalidateQueries({ queryKey: ['intake'] });
     } catch (e) {
-      toast.error(errText(e));
+      toast.error(errText(e, ti));
     }
   };
 
   return (
     <Card className="p-5">
       <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg">Request types</h3>
-        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />New type</Button>
+        <h3 className="font-display text-lg">{ti('typesTitle')}</h3>
+        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />{ti('newType')}</Button>
       </div>
-      <p className="mb-4 text-sm text-fg-muted">What people can ask for, the details each needs, and where the request goes once triaged.</p>
+      <p className="mb-4 text-sm text-fg-muted">{ti('typesDescription')}</p>
       {types.isLoading ? <Skeleton className="h-32 w-full" /> : (
         <ul className="divide-y divide-border">
           {(types.data ?? []).map((t) => (
@@ -204,16 +200,16 @@ function TypesCard() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{t.name}</span>
-                  {!t.active && <Badge>Inactive</Badge>}
-                  {!t.public && <Badge>Internal only</Badge>}
+                  {!t.active && <Badge>{ti('inactive')}</Badge>}
+                  {!t.public && <Badge>{ti('internalOnly')}</Badge>}
                 </div>
                 <div className="text-xs text-fg-muted">
-                  {ROUTE_LABEL[t.route.kind]}{t.slaHours ? ` · ${t.slaHours}h target` : ''} · {t.fields.length} {t.fields.length === 1 ? 'field' : 'fields'} · {t.openCount} open
+                  {ti(`routes.${t.route.kind}`)}{t.slaHours ? ` · ${ti('hoursTarget', { hours: t.slaHours })}` : ''} · {ti('fieldCount', { count: t.fields.length })} · {ti('openCount', { count: t.openCount })}
                 </div>
               </div>
               <div className="flex gap-1.5">
-                <Button size="sm" variant="secondary" onClick={() => setEditing(t)} aria-label={`Edit ${t.name}`}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</Button>
-                <Button size="sm" variant="ghost" onClick={() => void remove(t)} aria-label={`Delete ${t.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+                <Button size="sm" variant="secondary" onClick={() => setEditing(t)} aria-label={ti('editName', { name: t.name })}><Pencil className="h-3.5 w-3.5" aria-hidden />{ti('edit')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => void remove(t)} aria-label={ti('deleteName', { name: t.name })}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
               </div>
             </li>
           ))}
@@ -231,6 +227,8 @@ function TypesCard() {
 }
 
 function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: () => void }) {
+  const ti = useTranslations('settingsL.intake');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const members = useIntakeMembers();
   const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
@@ -250,7 +248,7 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
 
   const save = async () => {
     setErr(null);
-    if (!form.name.trim()) { setErr('Give the type a name'); return; }
+    if (!form.name.trim()) { setErr(ti('errTypeName')); return; }
     const taken = new Set<string>();
     const fields: IntakeFieldDTO[] = form.fields.map((f) => {
       const label = f.label.trim();
@@ -261,7 +259,7 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
       if (f.help.trim()) base.help = f.help.trim();
       return base;
     });
-    if (fields.some((f) => !f.label)) { setErr('Every field needs a label'); return; }
+    if (fields.some((f) => !f.label)) { setErr(ti('errFieldLabel')); return; }
     const route = {
       kind: form.routeKind,
       ...(form.workflowId && form.routeKind === 'agent' ? { workflowId: form.workflowId } : {}),
@@ -284,11 +282,11 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
     try {
       if (type) await api.patch(`/intake/types/${type.id}`, body);
       else await api.post('/intake/types', body);
-      toast.success(type ? 'Type saved' : 'Type created');
+      toast.success(type ? ti('typeSaved') : ti('typeCreated'));
       await qc.invalidateQueries({ queryKey: ['intake'] });
       onClose();
     } catch (e) {
-      setErr(errText(e));
+      setErr(errText(e, ti));
     } finally {
       setBusy(false);
     }
@@ -296,53 +294,53 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent title={type ? `Edit ${type.name}` : 'New request type'} description="Fields are what the requester answers. Anything required that is missing is asked for by triage." className="max-w-3xl">
+      <DialogContent title={type ? ti('editTitle', { name: type.name }) : ti('newRequestType')} description={ti('typeDialogDescription')} className="max-w-3xl">
         <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name" htmlFor="type-name">
+            <Field label={ti('name')} htmlFor="type-name">
               <Input id="type-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
             </Field>
-            <Field label="Sort order" htmlFor="type-sort" hint="Lower numbers appear first.">
+            <Field label={ti('sortOrder')} htmlFor="type-sort" hint={ti('sortOrderHint')}>
               <Input id="type-sort" type="number" min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
             </Field>
-            <Field label="Description" htmlFor="type-desc" className="sm:col-span-2" hint="Shown to requesters on the portal.">
+            <Field label={ti('descriptionLabel')} htmlFor="type-desc" className="sm:col-span-2" hint={ti('descriptionHint')}>
               <Textarea id="type-desc" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
             </Field>
             <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="type-public" className="text-sm text-fg">Offer on the public portal</Label>
+              <Label htmlFor="type-public" className="text-sm text-fg">{ti('offerPublic')}</Label>
               <Switch id="type-public" checked={form.public} onCheckedChange={(v) => setForm({ ...form, public: v })} />
             </div>
             <div className="flex items-center justify-between gap-3">
-              <Label htmlFor="type-active" className="text-sm text-fg">Active</Label>
+              <Label htmlFor="type-active" className="text-sm text-fg">{ti('active')}</Label>
               <Switch id="type-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
             </div>
-            <Field label="Target turnaround (hours)" htmlFor="type-sla" hint="Requests past it are escalated to urgent.">
+            <Field label={ti('turnaround')} htmlFor="type-sla" hint={ti('turnaroundHint')}>
               <Input id="type-sla" type="number" min={1} value={form.slaHours} onChange={(e) => setForm({ ...form, slaHours: e.target.value })} />
             </Field>
           </div>
 
           <fieldset className="space-y-3 rounded-lg border border-border p-4">
-            <legend className="px-1 text-sm font-medium">Where it goes once triaged</legend>
+            <legend className="px-1 text-sm font-medium">{ti('whereGoes')}</legend>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Route" htmlFor="type-route">
+              <Field label={ti('route')} htmlFor="type-route">
                 <Select id="type-route" value={form.routeKind} onChange={(e) => setForm({ ...form, routeKind: e.target.value as IntakeRouteKind })}>
-                  <option value="lawyer">{ROUTE_LABEL.lawyer} (assign and notify)</option>
-                  <option value="agent">{ROUTE_LABEL.agent} (approved workflow)</option>
-                  <option value="contract_review">{ROUTE_LABEL.contract_review} (attached contract)</option>
+                  <option value="lawyer">{ti('routeLawyerLong')}</option>
+                  <option value="agent">{ti('routeAgentLong')}</option>
+                  <option value="contract_review">{ti('routeContractLong')}</option>
                 </Select>
               </Field>
               {form.routeKind === 'agent' && (
-                <Field label="Workflow" htmlFor="type-workflow">
+                <Field label={ti('workflow')} htmlFor="type-workflow">
                   <Select id="type-workflow" value={form.workflowId} onChange={(e) => setForm({ ...form, workflowId: e.target.value })}>
-                    <option value="">Choose a workflow…</option>
+                    <option value="">{ti('chooseWorkflow')}</option>
                     {(workflows.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                   </Select>
                 </Field>
               )}
               {form.routeKind === 'contract_review' && (
-                <Field label="Playbook" htmlFor="type-playbook" hint="Without one, the contract is stored and not reviewed automatically.">
+                <Field label={ti('playbook')} htmlFor="type-playbook" hint={ti('playbookHint')}>
                   <Select id="type-playbook" value={form.playbookId} onChange={(e) => setForm({ ...form, playbookId: e.target.value })}>
-                    <option value="">No playbook</option>
+                    <option value="">{ti('noPlaybook')}</option>
                     {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                   </Select>
                 </Field>
@@ -350,18 +348,18 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
               {form.routeKind === 'agent' && (
                 <div className="flex items-center gap-2.5 self-end">
                   <Checkbox id="type-autorun" checked={form.autoRun} onCheckedChange={(v) => setForm({ ...form, autoRun: v === true })} />
-                  <Label htmlFor="type-autorun" className="text-sm text-fg">Start the run without waiting for approval</Label>
+                  <Label htmlFor="type-autorun" className="text-sm text-fg">{ti('autoRun')}</Label>
                 </div>
               )}
-              <Field label="Default owner" htmlFor="type-owner">
+              <Field label={ti('defaultOwner')} htmlFor="type-owner">
                 <Select id="type-owner" value={form.defaultAssigneeId} onChange={(e) => setForm({ ...form, defaultAssigneeId: e.target.value })}>
-                  <option value="">No default</option>
+                  <option value="">{ti('noDefault')}</option>
                   {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </Select>
               </Field>
-              <Field label="Default reviewer" htmlFor="type-reviewer">
+              <Field label={ti('defaultReviewer')} htmlFor="type-reviewer">
                 <Select id="type-reviewer" value={form.defaultReviewerId} onChange={(e) => setForm({ ...form, defaultReviewerId: e.target.value })}>
-                  <option value="">No default</option>
+                  <option value="">{ti('noDefault')}</option>
                   {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </Select>
               </Field>
@@ -370,39 +368,39 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
 
           <fieldset className="space-y-3">
             <div className="flex items-center justify-between">
-              <legend className="text-sm font-medium">Fields</legend>
+              <legend className="text-sm font-medium">{ti('fields')}</legend>
               <Button type="button" size="sm" variant="secondary" onClick={() => setForm((f) => ({ ...f, fields: [...f.fields, { key: '', label: '', type: 'text', required: false, options: '', help: '' }] }))}>
-                <Plus className="h-3.5 w-3.5" aria-hidden />Add field
+                <Plus className="h-3.5 w-3.5" aria-hidden />{ti('addField')}
               </Button>
             </div>
-            {form.fields.length === 0 && <p className="text-sm text-fg-muted">No fields. Requesters will only give a title and details.</p>}
+            {form.fields.length === 0 && <p className="text-sm text-fg-muted">{ti('noFields')}</p>}
             <ol className="space-y-3">
               {form.fields.map((f, i) => (
                 <li key={i} className="rounded-lg border border-border p-3">
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
-                    <Field label={`Label ${i + 1}`} htmlFor={`field-label-${i}`}>
+                    <Field label={ti('labelN', { n: i + 1 })} htmlFor={`field-label-${i}`}>
                       <Input id={`field-label-${i}`} value={f.label} onChange={(e) => setField(i, { label: e.target.value })} maxLength={120} />
                     </Field>
-                    <Field label="Type" htmlFor={`field-type-${i}`}>
+                    <Field label={ti('type')} htmlFor={`field-type-${i}`}>
                       <Select id={`field-type-${i}`} value={f.type} onChange={(e) => setField(i, { type: e.target.value as IntakeFieldType })}>
-                        {FIELD_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                        {FIELD_TYPES.map((ft) => <option key={ft.value} value={ft.value}>{ti(`fieldTypes.${ft.value}`)}</option>)}
                       </Select>
                     </Field>
                   </div>
                   {f.type === 'select' && (
-                    <Field label="Options (one per line)" htmlFor={`field-opts-${i}`} className="mt-3">
+                    <Field label={ti('optionsLabel')} htmlFor={`field-opts-${i}`} className="mt-3">
                       <Textarea id={`field-opts-${i}`} rows={3} value={f.options} onChange={(e) => setField(i, { options: e.target.value })} />
                     </Field>
                   )}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                     <label className="flex items-center gap-2 text-sm">
-                      <Checkbox checked={f.required} onCheckedChange={(v) => setField(i, { required: v === true })} aria-label={`${f.label || 'Field'} is required`} />
-                      Required
+                      <Checkbox checked={f.required} onCheckedChange={(v) => setField(i, { required: v === true })} aria-label={ti('fieldRequired', { label: f.label || ti('fieldFallback') })} />
+                      {ti('required')}
                     </label>
                     <div className="flex gap-1">
-                      <Button type="button" size="icon" variant="ghost" aria-label="Move field up" onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label="Move field down" onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label="Remove field" onClick={() => setForm((x) => ({ ...x, fields: x.fields.filter((_, j) => j !== i) }))}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={ti('moveUp')} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={ti('moveDown')} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></Button>
+                      <Button type="button" size="icon" variant="ghost" aria-label={ti('removeField')} onClick={() => setForm((x) => ({ ...x, fields: x.fields.filter((_, j) => j !== i) }))}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
                     </div>
                   </div>
                 </li>
@@ -412,8 +410,8 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
 
           {err && <p role="alert" className="text-sm text-negative">{err}</p>}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={busy}>Save type</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
+            <Button type="submit" loading={busy}>{ti('saveType')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -438,14 +436,13 @@ interface RuleForm {
   escalateTo: string[];
 }
 
-const OPS: Array<{ value: IntakeConditionDTO['op']; label: string }> = [
-  { value: 'equals', label: 'is' },
-  { value: 'not_equals', label: 'is not' },
-  { value: 'contains', label: 'contains' },
-  { value: 'in', label: 'is one of' },
-  { value: 'gt', label: 'is greater than' },
-  { value: 'lt', label: 'is less than' },
+const OPS: Array<{ value: IntakeConditionDTO['op'] }> = [
+  { value: 'equals' }, { value: 'not_equals' }, { value: 'contains' }, { value: 'in' }, { value: 'gt' }, { value: 'lt' },
 ];
+
+const COND_FIELD_KEYS: Record<string, string> = {
+  type: 'condType', priority: 'condPriority', title: 'condTitle', 'requester.email': 'condRequesterEmail', 'requester.domain': 'condRequesterDomain',
+};
 
 function ruleToForm(r: IntakeRuleDTO): RuleForm {
   return {
@@ -466,20 +463,22 @@ function conditionValue(c: ConditionForm): string | number | boolean | string[] 
   return c.value.trim();
 }
 
-function ruleSummary(r: IntakeRuleDTO, names: Map<string, string>): string {
+function ruleSummary(r: IntakeRuleDTO, names: Map<string, string>, ti: ReturnType<typeof useTranslations>): string {
+  const fieldLabel = (field: string) => (COND_FIELD_KEYS[field] ? ti(COND_FIELD_KEYS[field]!) : field.startsWith('answers.') ? ti('condAnswer', { key: field.slice('answers.'.length) }) : field);
   const when = r.conditions.length
-    ? r.conditions.map((c) => `${conditionFieldLabel(c.field)} ${OPS.find((o) => o.value === c.op)?.label ?? c.op} ${Array.isArray(c.value) ? c.value.join(', ') : String(c.value)}`).join(' and ')
-    : 'always';
+    ? r.conditions.map((c) => `${fieldLabel(c.field)} ${OPS.some((o) => o.value === c.op) ? ti(`ops.${c.op}`) : c.op} ${Array.isArray(c.value) ? c.value.join(', ') : String(c.value)}`).join(` ${ti('and')} `)
+    : ti('always');
   const then: string[] = [];
-  if (r.action.assigneeId) then.push(`assign to ${names.get(r.action.assigneeId) ?? 'a team member'}`);
-  if (r.action.reviewerId) then.push(`review by ${names.get(r.action.reviewerId) ?? 'a team member'}`);
-  if (r.action.priority) then.push(`priority ${PRIORITY_LABEL[r.action.priority].toLowerCase()}`);
-  if (r.action.route) then.push(`route to ${ROUTE_LABEL[r.action.route.kind].toLowerCase()}`);
-  if (r.action.escalateTo.length) then.push('escalate');
-  return `${when} → ${then.join(', ') || 'no change'}`;
+  if (r.action.assigneeId) then.push(ti('thenAssign', { name: names.get(r.action.assigneeId) ?? ti('aTeamMember') }));
+  if (r.action.reviewerId) then.push(ti('thenReview', { name: names.get(r.action.reviewerId) ?? ti('aTeamMember') }));
+  if (r.action.priority) then.push(ti('thenPriority', { priority: ti(`priorities.${r.action.priority}`).toLowerCase() }));
+  if (r.action.route) then.push(ti('thenRoute', { route: ti(`routes.${r.action.route.kind}`).toLowerCase() }));
+  if (r.action.escalateTo.length) then.push(ti('thenEscalate'));
+  return `${when} → ${then.join(', ') || ti('noChange')}`;
 }
 
 function RulesCard() {
+  const ti = useTranslations('settingsL.intake');
   const qc = useQueryClient();
   const rules = useIntakeRules();
   const types = useIntakeTypes();
@@ -488,25 +487,25 @@ function RulesCard() {
   const names = new Map((members.data ?? []).map((m) => [m.id, m.name]));
 
   const remove = async (r: IntakeRuleDTO) => {
-    if (!window.confirm(`Delete the rule "${r.name}"?`)) return;
+    if (!window.confirm(ti('deleteRuleConfirm', { name: r.name }))) return;
     try {
       await api.del(`/intake/rules/${r.id}`);
-      toast.success('Rule deleted');
+      toast.success(ti('ruleDeleted'));
       await qc.invalidateQueries({ queryKey: ['intake', 'rules'] });
     } catch (e) {
-      toast.error(errText(e));
+      toast.error(errText(e, ti));
     }
   };
 
   return (
     <Card className="p-5">
       <div className="mb-1 flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg">Routing rules</h3>
-        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />New rule</Button>
+        <h3 className="font-display text-lg">{ti('rulesTitle')}</h3>
+        <Button size="sm" onClick={() => setEditing('new')}><Plus className="h-3.5 w-3.5" aria-hidden />{ti('newRule')}</Button>
       </div>
-      <p className="mb-4 text-sm text-fg-muted">Checked in priority order (lowest number first). The first rule that matches decides the owner, priority and route. Type defaults apply when no rule matches.</p>
+      <p className="mb-4 text-sm text-fg-muted">{ti('rulesDescription')}</p>
       {rules.isLoading ? <Skeleton className="h-24 w-full" /> : !rules.data?.length ? (
-        <p className="text-sm text-fg-muted">No rules yet.</p>
+        <p className="text-sm text-fg-muted">{ti('noRules')}</p>
       ) : (
         <ul className="divide-y divide-border">
           {rules.data.map((r) => (
@@ -515,14 +514,14 @@ function RulesCard() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{r.name}</span>
                   <Badge>#{r.priority}</Badge>
-                  <Badge>{r.typeName ?? 'All types'}</Badge>
-                  {!r.active && <Badge>Off</Badge>}
+                  <Badge>{r.typeName ?? ti('allTypes')}</Badge>
+                  {!r.active && <Badge>{ti('off')}</Badge>}
                 </div>
-                <p className="mt-1 text-xs text-fg-muted">{ruleSummary(r, names)}</p>
+                <p className="mt-1 text-xs text-fg-muted">{ruleSummary(r, names, ti)}</p>
               </div>
               <div className="flex gap-1.5">
-                <Button size="sm" variant="secondary" onClick={() => setEditing(r)} aria-label={`Edit rule ${r.name}`}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</Button>
-                <Button size="sm" variant="ghost" onClick={() => void remove(r)} aria-label={`Delete rule ${r.name}`}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+                <Button size="sm" variant="secondary" onClick={() => setEditing(r)} aria-label={ti('editRule', { name: r.name })}><Pencil className="h-3.5 w-3.5" aria-hidden />{ti('edit')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => void remove(r)} aria-label={ti('deleteRule', { name: r.name })}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
               </div>
             </li>
           ))}
@@ -544,6 +543,8 @@ function RulesCard() {
 function RuleDialog({
   rule, types, members, onClose,
 }: { rule: IntakeRuleDTO | null; types: IntakeTypeDTO[]; members: Array<{ id: string; name: string }>; onClose: () => void }) {
+  const ti = useTranslations('settingsL.intake');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const [form, setForm] = useState<RuleForm>(() => (rule ? ruleToForm(rule) : blankRule()));
   const [busy, setBusy] = useState(false);
@@ -555,9 +556,9 @@ function RuleDialog({
 
   const save = async () => {
     setErr(null);
-    if (!form.name.trim()) { setErr('Give the rule a name'); return; }
+    if (!form.name.trim()) { setErr(ti('errRuleName')); return; }
     const priority = Number(form.priority);
-    if (!Number.isInteger(priority) || priority < 0) { setErr('Priority must be a whole number, lowest first'); return; }
+    if (!Number.isInteger(priority) || priority < 0) { setErr(ti('errPriority')); return; }
     const conditions = form.conditions.filter((c) => c.field.trim());
     const body = {
       name: form.name.trim(),
@@ -577,11 +578,11 @@ function RuleDialog({
     try {
       if (rule) await api.patch(`/intake/rules/${rule.id}`, body);
       else await api.post('/intake/rules', body);
-      toast.success(rule ? 'Rule saved' : 'Rule created');
+      toast.success(rule ? ti('ruleSaved') : ti('ruleCreated'));
       await qc.invalidateQueries({ queryKey: ['intake', 'rules'] });
       onClose();
     } catch (e) {
-      setErr(errText(e));
+      setErr(errText(e, ti));
     } finally {
       setBusy(false);
     }
@@ -589,91 +590,91 @@ function RuleDialog({
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent title={rule ? `Edit ${rule.name}` : 'New routing rule'} className="max-w-2xl">
+      <DialogContent title={rule ? ti('editTitle', { name: rule.name }) : ti('newRoutingRule')} className="max-w-2xl">
         <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Name" htmlFor="rule-name" className="sm:col-span-2">
+            <Field label={ti('name')} htmlFor="rule-name" className="sm:col-span-2">
               <Input id="rule-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
             </Field>
-            <Field label="Priority" htmlFor="rule-priority" hint="Lower runs first.">
+            <Field label={ti('priority')} htmlFor="rule-priority" hint={ti('priorityHint')}>
               <Input id="rule-priority" type="number" min={0} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />
             </Field>
-            <Field label="Applies to" htmlFor="rule-type">
+            <Field label={ti('appliesTo')} htmlFor="rule-type">
               <Select id="rule-type" value={form.typeId} onChange={(e) => setForm({ ...form, typeId: e.target.value })}>
-                <option value="">All types</option>
+                <option value="">{ti('allTypes')}</option>
                 {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>
             </Field>
             <div className="flex items-center justify-between gap-3 self-end">
-              <Label htmlFor="rule-active" className="text-sm text-fg">Active</Label>
+              <Label htmlFor="rule-active" className="text-sm text-fg">{ti('active')}</Label>
               <Switch id="rule-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
             </div>
           </div>
 
           <fieldset className="space-y-3 rounded-lg border border-border p-4">
-            <legend className="px-1 text-sm font-medium">When all of these are true</legend>
-            {form.conditions.length === 0 && <p className="text-xs text-fg-muted">No conditions: the rule applies to every request it covers.</p>}
+            <legend className="px-1 text-sm font-medium">{ti('whenAll')}</legend>
+            {form.conditions.length === 0 && <p className="text-xs text-fg-muted">{ti('noConditions')}</p>}
             {form.conditions.map((c, i) => (
               <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1.2fr)_150px_minmax(0,1fr)_auto]">
                 <Input
-                  aria-label={`Condition ${i + 1} field`}
+                  aria-label={ti('conditionField', { n: i + 1 })}
                   list={`rule-fields-${i}`}
                   value={c.field}
-                  placeholder="requester.domain or answers.key"
+                  placeholder={ti('conditionFieldPlaceholder')}
                   onChange={(e) => setCond(i, { field: e.target.value })}
                 />
                 <datalist id={`rule-fields-${i}`}>
                   {[...fieldOptions, ...typeFields.map((f) => `answers.${f.key}`)].map((o) => <option key={o} value={o} />)}
                 </datalist>
-                <Select aria-label={`Condition ${i + 1} operator`} value={c.op} onChange={(e) => setCond(i, { op: e.target.value as IntakeConditionDTO['op'] })}>
-                  {OPS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                <Select aria-label={ti('conditionOperator', { n: i + 1 })} value={c.op} onChange={(e) => setCond(i, { op: e.target.value as IntakeConditionDTO['op'] })}>
+                  {OPS.map((o) => <option key={o.value} value={o.value}>{ti(`ops.${o.value}`)}</option>)}
                 </Select>
                 <Input
-                  aria-label={`Condition ${i + 1} value`}
+                  aria-label={ti('conditionValue', { n: i + 1 })}
                   value={c.value}
-                  placeholder={c.op === 'in' ? 'Comma-separated' : 'Value'}
+                  placeholder={c.op === 'in' ? ti('commaSeparated') : ti('value')}
                   onChange={(e) => setCond(i, { value: e.target.value })}
                 />
-                <Button type="button" size="icon" variant="ghost" aria-label={`Remove condition ${i + 1}`} onClick={() => setForm((f) => ({ ...f, conditions: f.conditions.filter((_, j) => j !== i) }))}>
+                <Button type="button" size="icon" variant="ghost" aria-label={ti('removeCondition', { n: i + 1 })} onClick={() => setForm((f) => ({ ...f, conditions: f.conditions.filter((_, j) => j !== i) }))}>
                   <Trash2 className="h-3.5 w-3.5" aria-hidden />
                 </Button>
               </div>
             ))}
             <Button type="button" size="sm" variant="secondary" onClick={() => setForm((f) => ({ ...f, conditions: [...f.conditions, { field: 'requester.domain', op: 'equals', value: '' }] }))}>
-              <Plus className="h-3.5 w-3.5" aria-hidden />Add condition
+              <Plus className="h-3.5 w-3.5" aria-hidden />{ti('addCondition')}
             </Button>
           </fieldset>
 
           <fieldset className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2">
-            <legend className="px-1 text-sm font-medium">Then</legend>
-            <Field label="Assign to" htmlFor="rule-assignee">
+            <legend className="px-1 text-sm font-medium">{ti('then')}</legend>
+            <Field label={ti('assignTo')} htmlFor="rule-assignee">
               <Select id="rule-assignee" value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>
-                <option value="">Leave as is</option>
+                <option value="">{ti('leaveAsIs')}</option>
                 {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </Select>
             </Field>
-            <Field label="Reviewer" htmlFor="rule-reviewer">
+            <Field label={ti('reviewer')} htmlFor="rule-reviewer">
               <Select id="rule-reviewer" value={form.reviewerId} onChange={(e) => setForm({ ...form, reviewerId: e.target.value })}>
-                <option value="">Leave as is</option>
+                <option value="">{ti('leaveAsIs')}</option>
                 {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </Select>
             </Field>
-            <Field label="Set priority" htmlFor="rule-setpriority">
+            <Field label={ti('setPriority')} htmlFor="rule-setpriority">
               <Select id="rule-setpriority" value={form.setPriority} onChange={(e) => setForm({ ...form, setPriority: e.target.value as '' | IntakePriorityLevel })}>
-                <option value="">Leave as is</option>
-                {(Object.keys(PRIORITY_LABEL) as IntakePriorityLevel[]).map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+                <option value="">{ti('leaveAsIs')}</option>
+                {(['low', 'normal', 'high', 'urgent'] as IntakePriorityLevel[]).map((p) => <option key={p} value={p}>{ti(`priorities.${p}`)}</option>)}
               </Select>
             </Field>
-            <Field label="Route to" htmlFor="rule-route" hint="Uses the type's workflow or playbook.">
+            <Field label={ti('routeTo')} htmlFor="rule-route" hint={ti('routeToHint')}>
               <Select id="rule-route" value={form.routeKind} onChange={(e) => setForm({ ...form, routeKind: e.target.value as '' | IntakeRouteKind })}>
-                <option value="">Leave as is</option>
-                <option value="lawyer">{ROUTE_LABEL.lawyer}</option>
-                <option value="agent">{ROUTE_LABEL.agent}</option>
-                <option value="contract_review">{ROUTE_LABEL.contract_review}</option>
+                <option value="">{ti('leaveAsIs')}</option>
+                <option value="lawyer">{ti('routes.lawyer')}</option>
+                <option value="agent">{ti('routes.agent')}</option>
+                <option value="contract_review">{ti('routes.contract_review')}</option>
               </Select>
             </Field>
             <fieldset className="sm:col-span-2">
-              <legend className="mb-1.5 text-xs font-medium text-fg-muted">Also escalate to</legend>
+              <legend className="mb-1.5 text-xs font-medium text-fg-muted">{ti('alsoEscalate')}</legend>
               <div className="flex flex-wrap gap-3">
                 {members.map((m) => (
                   <label key={m.id} className="flex items-center gap-2 text-sm">
@@ -690,8 +691,8 @@ function RuleDialog({
 
           {err && <p role="alert" className="text-sm text-negative">{err}</p>}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={busy}>Save rule</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
+            <Button type="submit" loading={busy}>{ti('saveRule')}</Button>
           </div>
         </form>
       </DialogContent>

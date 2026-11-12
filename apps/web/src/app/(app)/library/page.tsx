@@ -12,6 +12,13 @@ import { cn } from '@/lib/utils';
 import {
   Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, Skeleton, Switch, Textarea, Tooltip,
 } from '@/components/ui';
+// Phase 8 — G (G15): unified Library (All view, kinds, practice areas, templates).
+import { useTranslations } from 'next-intl';
+import { FileText } from 'lucide-react';
+import { PRACTICE_AREAS } from '@edura/shared';
+import {
+  LibraryAllView, LibraryTabs, PracticeAreaFilter, UploadTemplateDialog, parseAreas, useLibraryAll, type LibraryTab,
+} from '@/components/library-p8/LibraryAll';
 
 function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value);
@@ -34,6 +41,13 @@ export default function LibraryPage() {
   const [viewing, setViewing] = useState<LibraryItemDTO | null>(null);
   const [deleting, setDeleting] = useState<LibraryItemDTO | null>(null);
   const q = useDebounced(search.trim());
+  // Phase 8 — G: kind tabs (prompts keep the original view), practice-area filter, template upload.
+  const tp8 = useTranslations('libraryP8');
+  const [tab, setTab] = useState<LibraryTab>('all');
+  const [practiceArea, setPracticeArea] = useState('');
+  const [uploadingTemplate, setUploadingTemplate] = useState(false);
+  const all = useLibraryAll(tab === 'prompt' ? 'all' : tab, q, practiceArea);
+  const counts = useLibraryAll('all', '', '').data;
 
   const items = useQuery({
     queryKey: ['library', { q, tag }],
@@ -83,9 +97,10 @@ export default function LibraryPage() {
     <div className="flex min-h-full flex-col">
       <PageHeader
         title="Library"
-        subtitle="Saved prompts you and your workspace can reuse."
+        subtitle={tp8('subtitle')}
         actions={canCreate && (
           <>
+            <Button variant="outline" onClick={() => setUploadingTemplate(true)}><FileText className="h-4 w-4" /> {tp8('templates.button')}</Button>
             <Button variant="outline" onClick={() => setImporting(true)}><FileUp className="h-4 w-4" /> Import CSV</Button>
             <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New prompt</Button>
           </>
@@ -93,6 +108,8 @@ export default function LibraryPage() {
       />
 
       <div className="flex flex-col gap-3 px-4 pt-5 sm:px-8">
+        <LibraryTabs value={tab} onChange={setTab} counts={counts?.counts} />
+        <PracticeAreaFilter value={practiceArea} onChange={setPracticeArea} areas={counts?.practiceAreas ?? []} />
         <div className="relative max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search prompts" aria-label="Search prompts" className="pl-9 pr-8" />
@@ -102,7 +119,7 @@ export default function LibraryPage() {
             </button>
           )}
         </div>
-        {tags.length > 0 && (
+        {tab === 'prompt' && tags.length > 0 && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by tag">
             {['', ...tags].map((t) => (
               <button
@@ -122,6 +139,12 @@ export default function LibraryPage() {
         )}
       </div>
 
+      {tab !== 'prompt' ? (
+        <div className="flex-1 px-4 pb-10 pt-5 sm:px-8">
+          <LibraryAllView data={all.data} loading={all.isLoading} error={all.error} onRetry={() => all.refetch()}
+            onUsePrompt={(body, id) => { api.post(`/library/${id}/use`).catch(() => undefined); queue(body); router.push('/'); }} />
+        </div>
+      ) : (
       <div className="flex-1 px-4 pb-10 pt-5 sm:px-8">
         {items.isLoading && (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -185,7 +208,10 @@ export default function LibraryPage() {
         )}
       </div>
 
+      )}
+
       {creating && <CreatePromptDialog onClose={() => setCreating(false)} />}
+      {uploadingTemplate && <UploadTemplateDialog onClose={() => setUploadingTemplate(false)} />}
       {importing && <ImportCsvDialog onClose={() => setImporting(false)} />}
 
       {viewing && (
@@ -229,15 +255,19 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
   const [body, setBody] = useState('');
   const [tagText, setTagText] = useState('');
   const [published, setPublished] = useState(false);
+  const [kind, setKind] = useState<'prompt' | 'example'>('prompt'); // Phase 8 — G
+  const [areaText, setAreaText] = useState('');
+  const tp8 = useTranslations('libraryP8');
   const tags = useMemo(() => parseTags(tagText), [tagText]);
   const tagError = tags.length > 20 ? 'Use at most 20 tags.' : tags.some((t) => t.length > 40) ? 'Each tag can be at most 40 characters.' : null;
   const valid = title.trim() && body.trim() && !tagError;
 
   const create = useMutation({
-    mutationFn: () => api.post<LibraryItemDTO>('/library', { title: title.trim(), body: body.trim(), tags, published }),
+    mutationFn: () => api.post<LibraryItemDTO>('/library', { title: title.trim(), body: body.trim(), tags, published, kind, practiceAreas: parseAreas(areaText) }),
     onSuccess: () => {
       toast.success('Prompt saved');
       qc.invalidateQueries({ queryKey: ['library'] });
+      qc.invalidateQueries({ queryKey: ['library-all'] });
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -253,6 +283,16 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
           <Field label="Prompt" htmlFor="lib-body" hint={`${body.length.toLocaleString()} / 20,000 characters`}>
             <Textarea id="lib-body" rows={8} maxLength={20_000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write the instructions exactly as you would type them into Assist." />
           </Field>
+          <Field label={tp8('itemKind')} htmlFor="lib-kind">
+            <select id="lib-kind" value={kind} onChange={(e) => setKind(e.target.value as 'prompt' | 'example')} className="h-9 rounded-md border border-border bg-surface px-2 text-sm">
+              <option value="prompt">{tp8('kinds.prompt')}</option>
+              <option value="example">{tp8('kinds.example')}</option>
+            </select>
+          </Field>
+          <Field label={tp8('practiceArea')} htmlFor="lib-areas" hint={tp8('practiceAreasHint')}>
+            <Input id="lib-areas" value={areaText} onChange={(e) => setAreaText(e.target.value)} list="lib-practice-areas" placeholder={PRACTICE_AREAS[1]} />
+          </Field>
+          <datalist id="lib-practice-areas">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
           <Field label="Tags" htmlFor="lib-tags" hint={tagError ? <span className="text-negative">{tagError}</span> : 'Separate tags with commas.'}>
             <Input id="lib-tags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="m&a, diligence" />
           </Field>

@@ -11,3 +11,9 @@ export { activeEmbeddingTarget, targetForModel, embedWith, LOCAL_MULTILINGUAL_EM
 export { ftsVector } from './ingest.js';
 // Phase 7 — C: recycle bin purge/sweep helpers
 export { purgeFileById, purgeProjectById, sweepRecycleBin, sweepProjectRetention, retentionPreview, recycleDaysFor, RECYCLE_DEFAULT_DAYS as RECYCLE_DEFAULT_DAYS_RT } from './recycle.js';
+// Phase 8 — I: OCR languages, vision hook, protected files, legacy formats
+export { setImageDescriber, getImageDescriber, type ImageDescriber, type DescribeImageArgs, type ParseOptions } from './hooks.js';
+export { PasswordError, checkProtection, type ProtectionState } from './protect.js';
+export { openOcr, tessdataDir, tesseractCodes, isOcrLanguage } from './ocr.js';
+export { parsePst, parsePpt, parseDoc, toPng, type PstReader } from './parse-legacy.js';
+export { applyPdfMarkup } from './parse-pdf.js';

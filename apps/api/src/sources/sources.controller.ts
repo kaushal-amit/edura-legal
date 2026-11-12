@@ -16,11 +16,15 @@ export class SourcesController {
   constructor(private readonly audit: AuditService) {}
 
   @Get()
-  list(@Auth() auth: AuthContext): SourceDTO[] {
+  async list(@Auth() auth: AuthContext): Promise<SourceDTO[]> {
     const enabled = auth.workspace.settings?.enabledSources ?? [];
-    return sources().listSources().map((s) => ({
+    const list = sources().listSources();
+    // Phase 8 — S (Q7): reachability (cached 10 minutes in the sources package), so pickers show an outage as unavailable.
+    const health = await Promise.all(list.map((s) => sources().sourceHealth(s.id).catch(() => ({ ok: true, message: null }))));
+    return list.map((s, i) => ({
       id: s.id, name: s.name, description: s.description, jurisdiction: s.jurisdiction,
       enabled: enabled.includes(s.id), configured: s.configured(),
+      reachable: health[i]!.ok, issue: health[i]!.message,
     }));
   }
 

@@ -49,6 +49,12 @@ import { VaultP7Module } from './vault-p7/vault-p7.module.js';
 import { FilesP7Module } from './files-p7/files-p7.module.js';
 import { GridsP7Module } from './grids/grids-p7.module.js';
 import { AssistP7Module } from './assist-p7/assist-p7.module.js';
+import { P8MModule } from './p8-m/p8-m.module.js';
+import { GridsP8Module } from './grids/grids-p8.module.js';
+import { AssistP8Module } from './assist-p8/assist-p8.module.js';
+import { LibraryP8Module } from './library/library-p8.module.js';
+import { OfficeP8Module } from './office-p8/office-p8.module.js';
+import { WorkflowsP8Module } from './workflows-p8/workflows-p8.module.js';
 
 @Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
@@ -85,7 +91,7 @@ export class HealthModule {}
     ChronologiesModule, IntakeModule, AddinModule, ScansModule,
     ResearchModule, CitatorModule, AgentBuilderModule, ChannelsModule, DmsModule, SlackModule,
     GraphModule, EvalsModule, TeamsModule, MailModule, SecurityModule, ObservabilityHealthModule, PublicApiModule,
-    DocumentsModule, AdminP7Module, VaultP7Module, FilesP7Module, GridsP7Module, AssistP7Module,
+    DocumentsModule, AdminP7Module, VaultP7Module, FilesP7Module, GridsP7Module, AssistP7Module, P8MModule, GridsP8Module, AssistP8Module, LibraryP8Module, OfficeP8Module, WorkflowsP8Module,
   ],
 })
 export class AppModule {}

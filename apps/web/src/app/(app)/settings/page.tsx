@@ -1,7 +1,7 @@
 'use client';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AppWindow, BadgeCheck, BarChart3, Cable, Code2, Globe, Palette, Sparkles, ToggleRight, HardDrive, Mail, Webhook, ShieldCheck, Brain, Inbox, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users } from 'lucide-react';
+import { AppWindow, BadgeCheck, BarChart3, Building2, Cable, FileType2, Code2, Globe, Palette, Sparkles, ToggleRight, HardDrive, Mail, Webhook, ShieldCheck, Brain, Inbox, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users } from 'lucide-react';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { useFeatureFlags } from '@/lib/features';
 import { FEATURE_DEFINITIONS, type FeatureKey } from '@edura/shared';
@@ -28,14 +28,21 @@ import { LanguageSection } from '@/components/settings/LanguageSection';
 import { ExperienceSection, FeaturesSection } from '@/components/settings/AdminP7Sections';
 import { MemoryGroupsPanel } from '@/components/files-p7/MemoryGroupsPanel';
 import { AssistSettingsSection } from '@/components/settings/AssistSettingsSection';
+import { EmailPrefsSection } from '@/components/settings/EmailPrefsSection';
+import { OrgContextSection } from '@/components/settings/OrgContextSection';
+import { AccountSecuritySection } from '@/components/security-p8/AccountSecuritySection';
+import { ExportSettingsPanel } from '@/components/office-p8/ExportSettingsPanel';
 
 const TABS = [
   { id: 'profile', label: 'settings.tabs.profile', icon: UserRound, admin: false },
   { id: 'memory', label: 'settings.tabs.memory', icon: Brain, admin: false },
+  { id: 'account-security', label: 'securityP8.tabs.account', icon: ShieldCheck, admin: false },
   { id: 'addins', label: 'settings.tabs.addins', icon: AppWindow, admin: false },
   { id: 'dms', label: 'settings.tabs.dms', icon: HardDrive, admin: false },
   { id: 'mailboxes', label: 'settings.tabs.mailboxes', icon: Mail, admin: false },
   { id: 'language', label: 'settings.tabs.language', icon: Globe, admin: false },
+  { id: 'email', label: 'emailP8.title', icon: Mail, admin: false },
+  { id: 'export', label: 'officeP8.settings.tab', icon: FileType2, admin: false },
   { id: 'members', label: 'settings.tabs.members', icon: Users, admin: true },
   { id: 'workspace', label: 'settings.tabs.workspace', icon: SlidersHorizontal, admin: true },
   { id: 'audit', label: 'settings.tabs.audit', icon: ScrollText, admin: true },
@@ -53,6 +60,7 @@ const TABS = [
   { id: 'features', label: 'adminP7.tabs.features', icon: ToggleRight, admin: true },
   { id: 'experience', label: 'adminP7.tabs.experience', icon: Palette, admin: true },
   { id: 'assist', label: 'assistP7.settings.tab', icon: Sparkles, admin: true },
+  { id: 'org-context', label: 'orgContextP8.tab', icon: Building2, admin: true, feature: 'organisation_context' },
   { id: 'memory-policy', label: 'filesP7.tabs.memoryPolicy', icon: Brain, admin: true },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -137,6 +145,10 @@ function Settings() {
             {tab === 'experience' && <ExperienceSection />}
             {tab === 'memory-policy' && <MemoryGroupsPanel />}
             {tab === 'assist' && <AssistSettingsSection />}
+            {tab === 'email' && <EmailPrefsSection />}
+            {tab === 'account-security' && <AccountSecuritySection />}
+            {tab === 'export' && <ExportSettingsPanel />}
+            {tab === 'org-context' && <OrgContextSection />}
           </div>
         </div>
       </div>

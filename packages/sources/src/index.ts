@@ -55,6 +55,14 @@ const healthCache = new Map<KnowledgeSourceId, { at: number; value: Promise<Sour
 /** Whether a public source is reachable right now (cached for 10 minutes; never throws). */
 export function sourceHealth(id: KnowledgeSourceId): Promise<SourceHealth> {
   const url = HEALTH_URLS[id];
+  // Phase 8 — S: tests simulate an outage with SOURCES_HEALTH_CHECK=fail:<id>,<id> (no network involved).
+  const forced = /^fail:(.*)$/.exec(process.env.SOURCES_HEALTH_CHECK ?? '');
+  if (forced) {
+    const down = forced[1]!.split(',').map((s) => s.trim());
+    return Promise.resolve(down.includes(id)
+      ? { ok: false, message: 'The service is refusing automated requests from this server (bot protection). Searches return nothing until it allows access.', checkedAt: new Date().toISOString() }
+      : { ok: true, message: null, checkedAt: new Date().toISOString() });
+  }
   // Tests (and air-gapped deployments) turn the live probe off.
   if (process.env.SOURCES_HEALTH_CHECK === 'off') return Promise.resolve({ ok: true, message: null, checkedAt: new Date().toISOString() });
   if (!url) return Promise.resolve({ ok: true, message: null, checkedAt: new Date().toISOString() });

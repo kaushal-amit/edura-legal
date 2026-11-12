@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Check, Copy, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { Button, Dialog, DialogContent } from '@/components/ui';
 
 export const fmtDateTime = (iso: string | null | undefined) =>
@@ -22,22 +23,24 @@ export function fmtRelative(iso: string | null | undefined): string {
 export const th = 'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wide text-fg-subtle';
 export const td = 'px-3 py-2.5 align-middle text-[13px]';
 
-export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+export function CopyButton({ value, label }: { value: string; label?: string }) {
+  const t = useTranslations('developer');
   const [done, setDone] = useState(false);
   return (
     <Button
       type="button" size="sm" variant="secondary"
       onClick={async () => {
-        try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); } catch { toast.error('Copy failed: select the text and copy it'); }
+        try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); } catch { toast.error(t('copyFailed')); }
       }}
     >
-      {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? 'Copied' : label}
+      {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? t('copied') : (label ?? t('copy'))}
     </Button>
   );
 }
 
 /** A secret shown exactly once, with a copy button and a clear warning. */
 export function SecretOnceDialog({ open, onClose, title, secret, hint }: { open: boolean; onClose: () => void; title: string; secret: string; hint: string }) {
+  const t = useTranslations('developer');
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent title={title} description={hint}>
@@ -47,8 +50,8 @@ export function SecretOnceDialog({ open, onClose, title, secret, hint }: { open:
             <code className="min-w-0 flex-1 select-all break-all font-mono text-[12.5px]" data-testid="secret-once">{secret}</code>
             <CopyButton value={secret} />
           </div>
-          <p className="text-[12px] text-caution">You won&apos;t be able to see this again. Store it in your secret manager now.</p>
-          <div className="flex justify-end"><Button onClick={onClose}>Done</Button></div>
+          <p className="text-[12px] text-caution">{t('secretOnce')}</p>
+          <div className="flex justify-end"><Button onClick={onClose}>{t('done')}</Button></div>
         </div>
       </DialogContent>
     </Dialog>

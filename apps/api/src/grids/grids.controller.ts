@@ -9,7 +9,8 @@ import {
 import { channel, enqueueGrid } from '@edura/queue';
 import {
   AddColumnSchema, CreateGridSchema, EditCellSchema, GridAskSchema, GridColumnInputSchema, ProposeColumnsSchema,
-  type GridCellDTO, type GridColumnInput, type GridDetailDTO, type GridSummaryDTO, type StreamEvent,
+  GRID_PAGE_SIZE_DEFAULT, GRID_PAGE_THRESHOLD, // Phase 8 — G
+  type GridCellDTO, type GridColumnInput, type GridDetailDTO, type GridRowDTO, type GridSummaryDTO, type StreamEvent,
   type WorkflowDTO, type WorkflowDefinition,
 } from '@edura/shared';
 import { AccessService, assertUuid } from '../common/access.service.js';
@@ -21,11 +22,14 @@ import { Auth, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
 import { exportTable, loadExportData, renderExport } from './grid-export.js'; // Phase 7 — B
 import { assertCellWritable, cellNotProtected, groupedFileIds } from './grid-guards.js'; // Phase 7 — B
+import { gridRowsPage } from './grid-pages.js'; // Phase 8 — G
 
 const UpdateColumnSchema = GridColumnInputSchema.partial();
 const RunGridSchema = z.object({ cellIds: z.array(z.string().uuid()).max(10_000).optional() });
 const PublishWorkflowSchema = z.object({ name: z.string().min(1).max(200), description: z.string().max(2000).default('') });
 const MAX_GRID_COLUMNS = 100;
+/** Phase 8 — G: rows of a standalone table created in one call. */
+const MAX_STANDALONE_ROWS = 2000;
 
 type GridRow = typeof grids.$inferSelect;
 
@@ -48,22 +52,47 @@ export class GridsController {
     return getDb().update(grids).set({ updatedAt: new Date() }).where(eq(grids.id, gridId));
   }
 
-  private async detail(grid: GridRow): Promise<GridDetailDTO> {
+  /**
+   * Phase 8 — G: with `paged`, a grid larger than GRID_PAGE_THRESHOLD rows returns only its first page of rows (and
+   * their cells) plus `paged.nextCursor`; small grids and the default call keep returning the whole grid.
+   */
+  private async detail(grid: GridRow, opts: { paged?: boolean } = {}): Promise<GridDetailDTO> {
     const db = getDb();
-    const [columns, rows, cells, readyFiles] = await Promise.all([
+    const [columns, readyFiles, [counted]] = await Promise.all([
       db.select().from(gridColumns).where(eq(gridColumns.gridId, grid.id)).orderBy(asc(gridColumns.ordinal)),
-      db.select({ id: gridRows.id, ordinal: gridRows.ordinal, fileId: gridRows.fileId, fileName: files.name })
-        .from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId))
-        .where(and(eq(gridRows.gridId, grid.id), isNull(files.deletedAt))) /* Phase 7 — C */.orderBy(asc(gridRows.ordinal)),
-      db.select().from(gridCells).where(eq(gridCells.gridId, grid.id)),
-      db.select({ id: files.id }).from(files).where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt))),
+      // Phase 8 — G: a standalone grid has no project to sync new files from.
+      grid.projectId
+        ? db.select({ id: files.id }).from(files).where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
+        : Promise.resolve([] as { id: string }[]),
+      db.select({ n: sql<number>`count(*)::int` }).from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId))
+        .where(and(eq(gridRows.gridId, grid.id), isNull(files.deletedAt))),
     ]);
-    const inGrid = new Set([...rows.map((r) => r.fileId), ...(await groupedFileIds(grid.id))]); // Phase 7 — B: grouped files
+    const totalRows = Number(counted?.n ?? 0);
+    const paged = opts.paged && totalRows > GRID_PAGE_THRESHOLD;
+    let rows: GridRowDTO[]; let cells: (typeof gridCells.$inferSelect)[]; let nextCursor: string | null = null;
+    if (paged) {
+      const page = await gridRowsPage(grid.id, null, GRID_PAGE_SIZE_DEFAULT);
+      rows = page.rows; cells = page.cells; nextCursor = page.nextCursor;
+    } else {
+      [rows, cells] = await Promise.all([
+        db.select({ id: gridRows.id, ordinal: gridRows.ordinal, fileId: gridRows.fileId, fileName: files.name })
+          .from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId))
+          .where(and(eq(gridRows.gridId, grid.id), isNull(files.deletedAt))) /* Phase 7 — C */.orderBy(asc(gridRows.ordinal)),
+        db.select().from(gridCells).where(eq(gridCells.gridId, grid.id)),
+      ]);
+    }
+    let newFileCount = 0;
+    if (readyFiles.length) {
+      const inGridRows = await db.select({ fileId: gridRows.fileId }).from(gridRows).where(eq(gridRows.gridId, grid.id));
+      const inGrid = new Set([...inGridRows.map((r) => r.fileId), ...(await groupedFileIds(grid.id))]); // Phase 7 — B: grouped files
+      newFileCount = readyFiles.filter((f) => !inGrid.has(f.id)).length;
+    }
     return {
       id: grid.id, projectId: grid.projectId, name: grid.name,
-      rowCount: rows.length, columnCount: columns.length, updatedAt: iso(grid.updatedAt),
+      rowCount: totalRows, columnCount: columns.length, updatedAt: iso(grid.updatedAt),
       columns: columns.map(toColumnDTO), rows, cells: cells.map(toCellDTO),
-      newFileCount: readyFiles.filter((f) => !inGrid.has(f.id)).length,
+      newFileCount,
+      ...(paged ? { paged: { pageSize: GRID_PAGE_SIZE_DEFAULT, nextCursor, totalRows } } : {}),
     };
   }
 
@@ -109,8 +138,14 @@ export class GridsController {
     @Auth() auth: AuthContext,
     @ZBody(ProposeColumnsSchema) body: z.infer<typeof ProposeColumnsSchema>,
   ): Promise<GridColumnInput[]> {
-    await this.access.project(auth, body.projectId, 'view');
-    if (body.fileIds?.length) await this.assertProjectFiles(body.projectId, body.fileIds);
+    if (body.projectId) {
+      await this.access.project(auth, body.projectId, 'view');
+      if (body.fileIds?.length) await this.assertProjectFiles(body.projectId, body.fileIds);
+    } else {
+      // Phase 8 — G: standalone table over loose files.
+      if (!body.fileIds?.length) throw new BadRequestException('Give a projectId or the fileIds of the documents');
+      await this.access.assertFiles(auth, body.fileIds);
+    }
     return ai().proposeGridColumns({ workspaceId: auth.workspace.id, projectId: body.projectId, fileIds: body.fileIds, goal: body.goal });
   }
 
@@ -126,13 +161,20 @@ export class GridsController {
 
   @Post('grids')
   async create(@Auth() auth: AuthContext, @ZBody(CreateGridSchema) body: z.infer<typeof CreateGridSchema>): Promise<GridDetailDTO> {
-    await this.access.project(auth, body.projectId, 'edit');
     const db = getDb();
-
     let fileIds: string[];
-    if (body.fileIds && body.fileIds.length > 0) {
+    if (!body.projectId) {
+      // Phase 8 — G: a standalone review table over loose files the caller can read (thread attachments, other files).
+      if (auth.role === 'viewer' || auth.role === 'guest') throw new ForbiddenException('Your role cannot create review tables');
+      if (!body.fileIds?.length) throw new BadRequestException('A standalone review table needs fileIds (or give a projectId)');
+      fileIds = [...new Set(body.fileIds)];
+      if (fileIds.length > MAX_STANDALONE_ROWS) throw new BadRequestException(`A standalone review table can have at most ${MAX_STANDALONE_ROWS} documents`);
+      await this.access.assertFiles(auth, fileIds);
+    } else if (body.fileIds && body.fileIds.length > 0) {
+      await this.access.project(auth, body.projectId, 'edit');
       fileIds = await this.assertProjectFiles(body.projectId, body.fileIds);
     } else {
+      await this.access.project(auth, body.projectId, 'edit');
       const ready = await db.select({ id: files.id }).from(files)
         .where(and(eq(files.projectId, body.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
         .orderBy(asc(files.name), asc(files.createdAt));
@@ -149,7 +191,7 @@ export class GridsController {
 
     const grid = await db.transaction(async (tx) => {
       const [g] = await tx.insert(grids)
-        .values({ workspaceId: auth.workspace.id, projectId: body.projectId, ownerId: auth.user.id, name: body.name.trim() })
+        .values({ workspaceId: auth.workspace.id, projectId: body.projectId ?? null, ownerId: auth.user.id, name: body.name.trim() })
         .returning();
       const cols = columns.length
         ? await tx.insert(gridColumns).values(columns.map((c, i) => ({
@@ -166,15 +208,15 @@ export class GridsController {
 
     await this.enqueue(grid.id);
     await this.audit.log(auth, 'grid.create', { type: 'grid', id: grid.id }, {
-      projectId: body.projectId, name: grid.name, rows: fileIds.length, columns: columns.length, proposedColumns: !body.columns?.length,
+      projectId: body.projectId ?? null, standalone: !body.projectId, name: grid.name, rows: fileIds.length, columns: columns.length, proposedColumns: !body.columns?.length,
     });
     return this.detail(grid);
   }
 
   @Get('grids/:id')
-  async get(@Auth() auth: AuthContext, @Param('id') id: string): Promise<GridDetailDTO> {
+  async get(@Auth() auth: AuthContext, @Param('id') id: string, @Query('paged') paged?: string): Promise<GridDetailDTO> {
     const { grid } = await this.access.grid(auth, id, 'view');
-    return this.detail(grid);
+    return this.detail(grid, { paged: paged === '1' || paged === 'true' }); // Phase 8 — G: large-grid paging
   }
 
   @Delete('grids/:id')
@@ -321,11 +363,13 @@ export class GridsController {
   async sync(@Auth() auth: AuthContext, @Param('id') id: string): Promise<GridDetailDTO> {
     const { grid } = await this.access.grid(auth, id, 'edit');
     const db = getDb();
+    const projectId = grid.projectId;
+    if (!projectId) return this.reload(id); // Phase 8 — G: standalone tables have no project files to sync
     const cellIds = await db.transaction(async (tx) => {
       const existing = await tx.select({ fileId: gridRows.fileId, ordinal: gridRows.ordinal }).from(gridRows).where(eq(gridRows.gridId, id));
       const have = new Set([...existing.map((r) => r.fileId), ...(await groupedFileIds(id))]); // Phase 7 — B: grouped files
       const ready = await tx.select({ id: files.id }).from(files)
-        .where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
+        .where(and(eq(files.projectId, projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
         .orderBy(asc(files.createdAt));
       const missing = ready.filter((f) => !have.has(f.id));
       if (missing.length === 0) return [];

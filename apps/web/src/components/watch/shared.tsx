@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { formatDistanceToNowStrict } from 'date-fns';
 import type { WatchRelevance } from '@edura/shared';
 import { Badge } from '@/components/ui';
@@ -25,6 +26,7 @@ export const RELEVANCE_LABEL: Record<WatchRelevance, string> = { high: 'High', m
 
 /** High red, medium amber, low grey (the Watch convention). */
 export function RelevanceChip({ relevance }: { relevance: WatchRelevance }) {
+  const t = useTranslations('watchL.shared');
   const tone = relevance === 'high' ? 'negative' : relevance === 'medium' ? 'caution' : 'neutral';
-  return <Badge tone={tone}>{RELEVANCE_LABEL[relevance]}</Badge>;
+  return <Badge tone={tone}>{t('relevance.' + relevance)}</Badge>;
 }

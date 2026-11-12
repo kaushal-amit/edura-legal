@@ -202,7 +202,7 @@ export async function runGridExport(id: string, log: (msg: string) => void = () 
   if (!e) return false;
   const [grid] = await db.select({ id: grids.id, name: grids.name, projectId: grids.projectId }).from(grids).where(eq(grids.id, e.gridId)).limit(1);
   const gridName = grid?.name ?? 'grid';
-  const link = grid ? `/vault/${grid.projectId}/grids/${grid.id}` : '/vault';
+  const link = grid ? (grid.projectId ? `/vault/${grid.projectId}/grids/${grid.id}` : `/grids/${grid.id}`) : '/vault'; // Phase 8 — G: standalone tables
   try {
     if (!grid) throw new Error('grid no longer exists');
     const d = await loadExportData(grid.id);

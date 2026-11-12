@@ -4,6 +4,7 @@ import type { KnowledgeSourceId, QueryContext, SourceFilterValues, WorkspaceSett
 import { describeFilters, getSource, searchWithFilters, type SourceResult } from '@edura/sources';
 import { formatCitable, type CitationRegistry } from '../citations.js';
 import type { LoopTool } from './loop.js';
+import { applyDomainPrefs, describeDomainPrefs, hasDomainPrefs, webQueryWithPrefs, type DomainPrefs } from '../assist-p8/domains.js'; // Phase 8 — G
 
 export interface DocScope {
   workspaceId: string;
@@ -37,9 +38,13 @@ export async function searchDocuments(scope: DocScope, registry: CitationRegistr
 /** Persist source results to source_snippets (so citations stay resolvable) and register them. */
 export async function searchKnowledgeSource(
   workspaceId: string, registry: CitationRegistry, sourceId: KnowledgeSourceId, query: string, limit = 5, filters?: SourceFilterValues,
+  domainPrefs?: DomainPrefs, // Phase 8 — G: preferred / blocked web domains
 ) {
   // Phase 7 (A3): a saved source filter narrows the search (native parameters + post-filter).
-  const results: SourceResult[] = await searchWithFilters(getSource(sourceId), query, filters, { limit });
+  const prefs = sourceId === 'web' && hasDomainPrefs(domainPrefs) ? domainPrefs : null;
+  const results: SourceResult[] = prefs
+    ? applyDomainPrefs(await searchWithFilters(getSource(sourceId), webQueryWithPrefs(query, prefs), filters, { limit: Math.min(limit * 2, 10) }), prefs).slice(0, limit)
+    : await searchWithFilters(getSource(sourceId), query, filters, { limit });
   if (!results.length) return [];
   const rows = await getDb().insert(sourceSnippets).values(results.map((r) => ({
     workspaceId,
@@ -69,6 +74,8 @@ export function makeAssistTools(a: {
   registry: CitationRegistry;
   /** Phase 7 (A3): saved filter applied per source this turn. */
   filters?: Map<KnowledgeSourceId, { name: string; filters: SourceFilterValues }>;
+  /** Phase 8 — G: preferred / blocked web domains (workspace + applied web filter). */
+  domainPrefs?: DomainPrefs;
 }): LoopTool[] {
   const tools: LoopTool[] = [];
   const { scope, registry } = a;
@@ -140,7 +147,7 @@ export function makeAssistTools(a: {
     tools.push({
       def: {
         name: 'search_source',
-        description: `Search a public legal knowledge source. Available: ${a.sources.map((s) => `${s} (${getSource(s).name}: ${getSource(s).description})`).join('; ')}. Use short keyword queries (statute names, legal concepts, party names) rather than full sentences.${a.filters?.size ? ` Saved filters are applied automatically: ${[...a.filters].map(([s, f]) => `${s} — "${f.name}" (${describeFilters(f.filters)})`).join('; ')}.` : ''}`,
+        description: `Search a public legal knowledge source. Available: ${a.sources.map((s) => `${s} (${getSource(s).name}: ${getSource(s).description})`).join('; ')}. Use short keyword queries (statute names, legal concepts, party names) rather than full sentences.${a.filters?.size ? ` Saved filters are applied automatically: ${[...a.filters].map(([s, f]) => `${s} — "${f.name}" (${describeFilters(f.filters)})`).join('; ')}.` : ''}${a.sources.includes('web') && hasDomainPrefs(a.domainPrefs) ? ` Web domain preferences are applied automatically (${describeDomainPrefs(a.domainPrefs)}).` : ''}`,
         input_schema: {
           type: 'object',
           properties: {
@@ -156,7 +163,7 @@ export function makeAssistTools(a: {
         const query = String(input.query ?? '').trim();
         if (!a.sources.includes(source)) return { content: `Source "${source}" is not enabled for this query.`, summary: 'Source not enabled', isError: true };
         if (!query) return { content: 'Empty query.', summary: 'Empty query', isError: true };
-        const items = await searchKnowledgeSource(scope.workspaceId, registry, source, query, 5, a.filters?.get(source)?.filters);
+        const items = await searchKnowledgeSource(scope.workspaceId, registry, source, query, 5, a.filters?.get(source)?.filters, a.domainPrefs);
         if (!items.length) return { content: `No results from ${getSource(source).name}.`, summary: 'No results', count: 0 };
         return {
           content: items.map((i) => formatCitable(i, 2000)).join('\n\n'),

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { OBLIGATION_STATUSES, type Citation, type ObligationDTO, type ObligationStatus } from '@edura/shared';
 import { Badge, Select } from '@/components/ui';
 import { Markdown } from '@/components/assist/Markdown';
@@ -19,26 +20,27 @@ export function ObligationsTable({ rows, showContract, canEdit, queryKey, onCite
   rows: ObligationDTO[]; showContract?: boolean; canEdit: boolean; queryKey: readonly unknown[];
   onCite: (c: Citation, all: Citation[]) => void;
 }) {
+  const t = useTranslations('contracts.obligationsTable');
   const qc = useQueryClient();
   const update = useMutation({
     mutationFn: (v: { id: string; status: ObligationStatus }) => api.patch<ObligationDTO>(`/obligations/${v.id}`, { status: v.status }),
     onSuccess: (o) => {
       qc.setQueryData<ObligationDTO[]>(queryKey, (list) => list?.map((x) => (x.id === o.id ? o : x)));
-      toast.success('Obligation updated');
+      toast.success(t('updated'));
     },
-    onError: (e) => toast.error(errText(e, 'Could not update the obligation')),
+    onError: (e) => toast.error(errText(e, t('updateError'))),
   });
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
       <table className="w-full min-w-[820px] text-left text-[13px]">
         <thead className="bg-surface-2 text-xs text-fg-muted">
           <tr>
-            {showContract && <th className="px-3 py-2 font-medium">Contract</th>}
-            <th className="px-3 py-2 font-medium">Party</th>
-            <th className="px-3 py-2 font-medium">Obligation</th>
-            <th className="px-3 py-2 font-medium">Category</th>
-            <th className="px-3 py-2 font-medium">Due / timing</th>
-            <th className="px-3 py-2 font-medium">Status</th>
+            {showContract && <th className="px-3 py-2 font-medium">{t('colContract')}</th>}
+            <th className="px-3 py-2 font-medium">{t('colParty')}</th>
+            <th className="px-3 py-2 font-medium">{t('colObligation')}</th>
+            <th className="px-3 py-2 font-medium">{t('colCategory')}</th>
+            <th className="px-3 py-2 font-medium">{t('colDue')}</th>
+            <th className="px-3 py-2 font-medium">{t('colStatus')}</th>
           </tr>
         </thead>
         <tbody>
@@ -57,10 +59,10 @@ export function ObligationsTable({ rows, showContract, canEdit, queryKey, onCite
               </td>
               <td className="px-3 py-2">
                 {canEdit ? (
-                  <Select value={o.status} onChange={(e) => update.mutate({ id: o.id, status: e.target.value as ObligationStatus })} className="h-7 w-24 text-xs" aria-label="Obligation status">
-                    {OBLIGATION_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <Select value={o.status} onChange={(e) => update.mutate({ id: o.id, status: e.target.value as ObligationStatus })} className="h-7 w-24 text-xs" aria-label={t('statusAria')}>
+                    {OBLIGATION_STATUSES.map((s) => <option key={s} value={s}>{t(`statuses.${s}`)}</option>)}
                   </Select>
-                ) : <Badge>{o.status}</Badge>}
+                ) : <Badge>{t(`statuses.${o.status}`)}</Badge>}
               </td>
             </tr>
           ))}

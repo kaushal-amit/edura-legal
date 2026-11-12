@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Inbox, Search } from 'lucide-react';
@@ -26,6 +27,7 @@ export function ItemsPane({
   selectedMatchId: string | null;
   onSelect: (item: WatchItemDTO) => void;
 }) {
+  const t = useTranslations('watchL.items');
   const [searchDraft, setSearchDraft] = useState(filters.q);
 
   const items = useInfiniteQuery({
@@ -45,7 +47,7 @@ export function ItemsPane({
   const rows = items.data?.pages.flatMap((pg) => pg.items) ?? [];
 
   return (
-    <section aria-label="Items" className="flex min-h-0 flex-col">
+    <section aria-label={t('items')} className="flex min-h-0 flex-col">
       <form
         className="mb-3 flex flex-wrap items-center gap-2"
         onSubmit={(e) => { e.preventDefault(); onFiltersChange({ ...filters, q: searchDraft.trim() }); }}
@@ -53,47 +55,47 @@ export function ItemsPane({
         <div className="relative min-w-[180px] flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle" />
           <Input
-            aria-label="Search items"
+            aria-label={t('searchItems')}
             value={searchDraft}
             onChange={(e) => setSearchDraft(e.target.value)}
-            placeholder="Search titles and summaries"
+            placeholder={t('searchPlaceholder')}
             className="pl-8"
           />
         </div>
-        <Select aria-label="Relevance" value={filters.relevance} onChange={(e) => onFiltersChange({ ...filters, relevance: e.target.value as ItemFilters['relevance'] })} className="w-36">
-          <option value="">Any relevance</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
+        <Select aria-label={t('relevance')} value={filters.relevance} onChange={(e) => onFiltersChange({ ...filters, relevance: e.target.value as ItemFilters['relevance'] })} className="w-36">
+          <option value="">{t('anyRelevance')}</option>
+          <option value="high">{t('high')}</option>
+          <option value="medium">{t('medium')}</option>
+          <option value="low">{t('low')}</option>
         </Select>
-        <Select aria-label="Status" value={filters.status} onChange={(e) => onFiltersChange({ ...filters, status: e.target.value as ItemFilters['status'] })} className="w-36">
-          <option value="">Not dismissed</option>
-          <option value="new">Unread</option>
-          <option value="read">Read</option>
-          <option value="saved">Saved</option>
-          <option value="dismissed">Dismissed</option>
+        <Select aria-label={t('status')} value={filters.status} onChange={(e) => onFiltersChange({ ...filters, status: e.target.value as ItemFilters['status'] })} className="w-36">
+          <option value="">{t('notDismissed')}</option>
+          <option value="new">{t('unread')}</option>
+          <option value="read">{t('read')}</option>
+          <option value="saved">{t('saved')}</option>
+          <option value="dismissed">{t('dismissed')}</option>
         </Select>
       </form>
 
       {items.isLoading && <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-20 w-full rounded-lg" />)}</div>}
 
       {items.isError && (
-        <EmptyState title="Items could not be loaded" description="Try again in a moment." action={<Button variant="outline" onClick={() => items.refetch()}>Retry</Button>} />
+        <EmptyState title={t('loadFailed')} description={t('loadFailedDesc')} action={<Button variant="outline" onClick={() => items.refetch()}>{t('retry')}</Button>} />
       )}
 
       {items.data && rows.length === 0 && (
         <EmptyState
           icon={<Inbox className="h-7 w-7" />}
-          title={filters.q || filters.relevance || filters.status !== '' ? 'Nothing matches these filters' : 'No items yet'}
+          title={filters.q || filters.relevance || filters.status !== '' ? t('noMatch') : t('noItems')}
           description={
             filters.q || filters.relevance || filters.status !== ''
-              ? 'Clear the filters to see more.'
-              : 'Feeds are checked every 30 minutes. New items that match this profile appear here with a relevance label and a one-line reason.'
+              ? t('clearFilters')
+              : t('noItemsDesc')
           }
         />
       )}
 
-      <ul className="flex flex-col gap-2" aria-label="Matched items">
+      <ul className="flex flex-col gap-2" aria-label={t('matchedItems')}>
         {rows.map((r) => {
           const selected = r.matchId === selectedMatchId;
           const unread = r.status === 'new';
@@ -115,11 +117,11 @@ export function ItemsPane({
                   <span className="ml-auto shrink-0 tabular-nums">{shortDate(r.item.publishedAt ?? r.item.fetchedAt)}</span>
                 </span>
                 <span className={cn('text-[14px] leading-snug', unread ? 'font-semibold text-fg' : 'font-medium text-fg-muted')}>
-                  {unread && <span className="mr-1.5 inline-block h-1.5 w-1.5 translate-y-[-2px] rounded-full bg-accent" aria-label="Unread" />}
+                  {unread && <span className="mr-1.5 inline-block h-1.5 w-1.5 translate-y-[-2px] rounded-full bg-accent" aria-label={t('unreadLabel')} />}
                   {r.item.title}
                 </span>
                 {r.rationale && <span className="line-clamp-2 text-[12.5px] text-fg-muted">{r.rationale}</span>}
-                {r.status === 'saved' && <span className="text-[11px] font-medium text-positive">Saved to Vault</span>}
+                {r.status === 'saved' && <span className="text-[11px] font-medium text-positive">{t('savedToVault')}</span>}
               </button>
             </li>
           );
@@ -128,7 +130,7 @@ export function ItemsPane({
 
       {items.hasNextPage && (
         <div className="mt-3 flex justify-center">
-          <Button variant="outline" loading={items.isFetchingNextPage} onClick={() => items.fetchNextPage()}>Load more</Button>
+          <Button variant="outline" loading={items.isFetchingNextPage} onClick={() => items.fetchNextPage()}>{t('loadMore')}</Button>
         </div>
       )}
     </section>

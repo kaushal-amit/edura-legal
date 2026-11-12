@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { FilePlus2, FileText, FileUp, Search } from 'lucide-react';
 import type { DocumentDetailDTO, DocumentSummaryDTO } from '@edura/shared';
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, PageHeader, Select, Skeleton } from '@/components/ui';
@@ -16,6 +17,8 @@ const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ?
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' });
 
 function NewDocumentDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
+  const t = useTranslations('documents.new');
+  const tc = useTranslations('common');
   const router = useRouter();
   const qc = useQueryClient();
   const [title, setTitle] = useState('');
@@ -26,39 +29,39 @@ function NewDocumentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   const matterList = Array.isArray(matters.data) ? matters.data : [];
   const create = useMutation({
     mutationFn: () => api.post<DocumentDetailDTO>('/documents', {
-      title: title.trim() || 'Untitled document', ...(matterId ? { matterId } : {}), ...(projectId ? { projectId } : {}),
+      title: title.trim() || t('untitled'), ...(matterId ? { matterId } : {}), ...(projectId ? { projectId } : {}),
     }),
     onSuccess: (d) => { void qc.invalidateQueries({ queryKey: ['documents'] }); onOpenChange(false); router.push(`/documents/${d.id}`); },
-    onError: (e) => toast.error(err(e, 'Could not create the document')),
+    onError: (e) => toast.error(err(e, t('createError'))),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="New document" description="Link it to a matter or Vault project so the team can open it and cited drafts can use its sources." className="w-[min(560px,calc(100vw-32px))]">
+      <DialogContent title={t('title')} description={t('description')} className="w-[min(560px,calc(100vw-32px))]">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-          <Field label="Title" htmlFor="doc-title">
-            <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Advice memo" maxLength={300} autoFocus />
+          <Field label={t('titleLabel')} htmlFor="doc-title">
+            <Input id="doc-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('titlePlaceholder')} maxLength={300} autoFocus />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Matter (optional)" htmlFor="doc-matter">
+            <Field label={t('matterOptional')} htmlFor="doc-matter">
               <Select id="doc-matter" value={matterId} onChange={(e) => {
                 setMatterId(e.target.value);
                 const m = matterList.find((x) => x.id === e.target.value);
                 if (m?.projectId && !projectId) setProjectId(m.projectId);
               }} disabled={!matterList.length}>
-                <option value="">None</option>
+                <option value="">{t('none')}</option>
                 {matterList.map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
               </Select>
             </Field>
-            <Field label="Vault project (optional)" htmlFor="doc-project">
+            <Field label={t('projectOptional')} htmlFor="doc-project">
               <Select id="doc-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">None</option>
+                <option value="">{t('none')}</option>
                 {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
           </div>
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={create.isPending}>Create</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" loading={create.isPending}>{t('create')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -67,6 +70,7 @@ function NewDocumentDialog({ open, onOpenChange }: { open: boolean; onOpenChange
 }
 
 export default function DocumentsPage() {
+  const t = useTranslations('documents');
   const me = useMe();
   const router = useRouter();
   const qc = useQueryClient();
@@ -89,21 +93,21 @@ export default function DocumentsPage() {
       if (!res.ok) throw new ApiError(res.status, String((body as { message?: string }).message ?? res.statusText));
       return body as DocumentDetailDTO;
     },
-    onSuccess: (d) => { void qc.invalidateQueries({ queryKey: ['documents'] }); toast.success('Imported with tracked changes and comments'); router.push(`/documents/${d.id}`); },
-    onError: (e) => toast.error(err(e, 'Could not import the file')),
+    onSuccess: (d) => { void qc.invalidateQueries({ queryKey: ['documents'] }); toast.success(t('imported')); router.push(`/documents/${d.id}`); },
+    onError: (e) => toast.error(err(e, t('importError'))),
   });
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Documents"
-        subtitle="Draft together in real time, with comments, suggestions and version history."
+        title={t('title')}
+        subtitle={t('subtitle')}
         actions={canCreate ? (
           <div className="flex gap-2">
             <input ref={fileRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) importDocx.mutate(f); e.target.value = ''; }} />
-            <Button variant="secondary" onClick={() => fileRef.current?.click()} loading={importDocx.isPending}><FileUp className="h-4 w-4" /><span className="hidden sm:inline">Import .docx</span></Button>
-            <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" /><span className="hidden sm:inline">New document</span><span className="sm:hidden">New</span></Button>
+            <Button variant="secondary" onClick={() => fileRef.current?.click()} loading={importDocx.isPending}><FileUp className="h-4 w-4" /><span className="hidden sm:inline">{t('importDocx')}</span></Button>
+            <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" /><span className="hidden sm:inline">{t('newDocument')}</span><span className="sm:hidden">{t('newShort')}</span></Button>
           </div>
         ) : undefined}
       />
@@ -111,19 +115,19 @@ export default function DocumentsPage() {
         {(list.data?.length ?? 0) > 0 && (
           <div className="relative mb-4 w-full max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, matter, project or text" className="pl-8" aria-label="Search documents" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchAria')} />
           </div>
         )}
         {list.isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36 w-full" />)}</div>
         ) : list.isError ? (
-          <EmptyState title="Could not load documents" description={list.error instanceof Error ? list.error.message : undefined} action={<Button variant="secondary" onClick={() => list.refetch()}>Retry</Button>} />
+          <EmptyState title={t('loadError')} description={list.error instanceof Error ? list.error.message : undefined} action={<Button variant="secondary" onClick={() => list.refetch()}>{t('retry')}</Button>} />
         ) : !rows.length ? (
           <EmptyState
             icon={<FileText className="h-8 w-8" />}
-            title={list.data?.length ? 'No matching documents' : 'No documents yet'}
-            description={list.data?.length ? 'Try a different search.' : 'Create a document or import a Word file. Tracked changes come in as suggestions and Word comments as threads.'}
-            action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" />New document</Button> : undefined}
+            title={list.data?.length ? t('noMatches') : t('noDocuments')}
+            description={list.data?.length ? t('tryDifferentSearch') : t('emptyDescription')}
+            action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><FilePlus2 className="h-4 w-4" />{t('newDocument')}</Button> : undefined}
           />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -133,16 +137,16 @@ export default function DocumentsPage() {
                   <Card className="flex h-full flex-col gap-2 p-4 transition-colors hover:bg-surface-2">
                     <div className="flex items-start justify-between gap-2">
                       <h2 className="min-w-0 truncate font-display text-lg leading-snug">{d.title}</h2>
-                      {d.permission === 'view' && <Badge>View only</Badge>}
+                      {d.permission === 'view' && <Badge>{t('viewOnly')}</Badge>}
                     </div>
-                    <p className="line-clamp-2 text-xs text-fg-muted">{d.excerpt || 'Empty document'}</p>
+                    <p className="line-clamp-2 text-xs text-fg-muted">{d.excerpt || t('emptyDocument')}</p>
                     <div className="space-y-0.5 text-xs text-fg-muted">
-                      {d.matterName && <div className="truncate">Matter: <span className="text-fg">{d.matterName}</span></div>}
-                      {d.projectName && <div className="truncate">Project: <span className="text-fg">{d.projectName}</span></div>}
+                      {d.matterName && <div className="truncate">{t('matterLabel')} <span className="text-fg">{d.matterName}</span></div>}
+                      {d.projectName && <div className="truncate">{t('projectLabel')} <span className="text-fg">{d.projectName}</span></div>}
                     </div>
                     <div className="mt-auto flex items-center justify-between text-xs text-fg-muted">
                       <span>{d.ownerName}</span>
-                      <span>Updated {when(d.updatedAt)}</span>
+                      <span>{t('updated', { date: when(d.updatedAt) })}</span>
                     </div>
                   </Card>
                 </Link>

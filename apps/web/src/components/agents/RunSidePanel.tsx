@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useMemo } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -23,6 +24,7 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 
 /** Right-hand panel of the run view: Progress checklist, Context, Properties. */
 export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDetailDTO; liveCitations: Citation[]; onCite: (c: Citation, all: Citation[]) => void }) {
+  const t = useTranslations('agentsL.side');
   const me = useMe();
   const hasProjects = (run.context?.projectIds?.length ?? 0) > 0;
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: hasProjects });
@@ -50,10 +52,10 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
   const noScope = !sources.length && !projectIds.length && !fileIds.length;
 
   return (
-    <aside className="w-[320px] shrink-0 overflow-auto border-l border-border bg-surface" aria-label="Run details">
-      <Section title="Progress" count={run.plan.length ? undefined : 0}>
+    <aside className="w-[320px] shrink-0 overflow-auto border-l border-border bg-surface" aria-label={t('runDetails')}>
+      <Section title={t('progress')} count={run.plan.length ? undefined : 0}>
         {run.plan.length === 0 ? (
-          <p className="text-[13px] text-fg-subtle">{run.status === 'planning' ? 'The plan is being prepared…' : 'No plan.'}</p>
+          <p className="text-[13px] text-fg-subtle">{run.status === 'planning' ? t('planPreparing') : t('noPlan')}</p>
         ) : (
           <>
             <div className="mb-3 flex items-center gap-2">
@@ -74,24 +76,24 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
         )}
       </Section>
 
-      <Section title="Context">
+      <Section title={t('context')}>
         <div className="space-y-3 text-[13px]">
           <div>
-            <div className="mb-1 text-xs text-fg-subtle">Scope</div>
+            <div className="mb-1 text-xs text-fg-subtle">{t('scope')}</div>
             {noScope ? (
-              <p className="text-fg-muted">No sources or projects were selected.</p>
+              <p className="text-fg-muted">{t('noScope')}</p>
             ) : (
               <ul className="space-y-1">
                 {projectIds.map((id) => (
                   <li key={id}>
                     <Link href={'/vault/' + id} className="flex items-center gap-2 rounded hover:text-accent">
                       <FolderClosed className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />
-                      <span className="truncate">{projects.data?.find((p) => p.id === id)?.name ?? 'Vault project'}</span>
+                      <span className="truncate">{projects.data?.find((p) => p.id === id)?.name ?? t('vaultProject')}</span>
                     </Link>
                   </li>
                 ))}
                 {fileIds.length > 0 && (
-                  <li className="flex items-center gap-2"><FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{fileIds.length} selected file{fileIds.length === 1 ? '' : 's'}</li>
+                  <li className="flex items-center gap-2"><FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{t('selectedFiles', { count: fileIds.length })}</li>
                 )}
                 {sources.map((s: KnowledgeSourceId) => (
                   <li key={s} className="flex items-center gap-2"><Library className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{SOURCE_LABELS[s] ?? s}</li>
@@ -100,9 +102,9 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
             )}
           </div>
           <div>
-            <div className="mb-1 text-xs text-fg-subtle">Cited in the output</div>
+            <div className="mb-1 text-xs text-fg-subtle">{t('cited')}</div>
             {used.length === 0 ? (
-              <p className="text-fg-muted">{run.status === 'completed' ? 'No sources were cited.' : 'Sources appear here as they are cited.'}</p>
+              <p className="text-fg-muted">{run.status === 'completed' ? t('noneCited') : t('citedHint')}</p>
             ) : (
               <ul className="space-y-0.5">
                 {used.map((u, i) => (
@@ -120,24 +122,24 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
         </div>
       </Section>
 
-      <Section title="Properties">
+      <Section title={t('properties')}>
         <dl className="space-y-2 text-[13px]">
-          <Row label="Status"><RunStatusBadge status={run.status} /></Row>
-          <Row label="Model">
+          <Row label={t('status')}><RunStatusBadge status={run.status} /></Row>
+          <Row label={t('model')}>
             {models.length
               ? models.join(', ')
               : tier
                 ? `${MODEL_TIER_LABELS[tier].label}${me.data?.models?.[tier] ? ` (${me.data.models[tier]})` : ''}`
-                : me.data?.mockLlm ? 'Mock model' : 'Default'}
+                : me.data?.mockLlm ? t('mockModel') : t('default')}
           </Row>
-          <Row label="Workflow">
+          <Row label={t('workflow')}>
             {run.workflowId ? (
-              <Link href={'/workflows/' + run.workflowId} className="text-accent underline-offset-2 hover:underline">{workflow.data?.name ?? 'View workflow'}</Link>
-            ) : 'Ad hoc task'}
+              <Link href={'/workflows/' + run.workflowId} className="text-accent underline-offset-2 hover:underline">{workflow.data?.name ?? t('viewWorkflow')}</Link>
+            ) : t('adHoc')}
           </Row>
-          {run.threadId && <Row label="Thread"><Link href={'/t/' + run.threadId} className="text-accent underline-offset-2 hover:underline">Open thread</Link></Row>}
-          <Row label="Started">{timeAgo(run.createdAt)}</Row>
-          <Row label="Updated">{timeAgo(run.updatedAt)}</Row>
+          {run.threadId && <Row label={t('thread')}><Link href={'/t/' + run.threadId} className="text-accent underline-offset-2 hover:underline">{t('openThread')}</Link></Row>}
+          <Row label={t('started')}>{timeAgo(run.createdAt)}</Row>
+          <Row label={t('updated')}>{timeAgo(run.updatedAt)}</Row>
         </dl>
       </Section>
     </aside>

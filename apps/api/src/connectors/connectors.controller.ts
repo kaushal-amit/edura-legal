@@ -1,9 +1,10 @@
 import {
-  BadRequestException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post,
+  BadRequestException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Put,
 } from '@nestjs/common';
 import type { z } from 'zod';
-import { and, asc, connectors, eq, getDb } from '@edura/db';
+import { and, asc, connectors, eq, getDb, groups, inArray, memberships, notifications } from '@edura/db';
 import {
+  ApproveConnectorToolsSchema, ConnectorGroupsSchema, // Phase 8 — S
   CreateConnectorSchema, UpdateConnectorSchema, connectorExposedToolName,
   type ConnectorAvailableDTO, type ConnectorDTO, type ConnectorTestResultDTO,
 } from '@edura/shared';
@@ -24,15 +25,20 @@ export function toConnectorDTO(r: ConnectorRow, slug: string): ConnectorDTO {
   const allowed = new Set(r.allowedTools ?? []);
   const confirm = new Set(r.confirmTools ?? []);
   const meta = (r.metadata ?? {}) as { lastTestedAt?: string };
+  // Phase 8 — S: description pinning.
+  const blocked = new Set<string>(ai().blockedConnectorTools(r));
+  const pins = r.approvedToolHashes ?? {};
   return {
     id: r.id, name: r.name, slug, url: r.url, enabled: r.enabled,
     hasAuth: Boolean(r.authEncrypted && r.authEncrypted.length),
     allowedTools: [...allowed], confirmTools: [...confirm].filter((t) => allowed.has(t)),
     tools: (r.toolsCache ?? []).map((t) => ({
-      name: t.name, description: t.description ?? '', inputSchema: t.inputSchema ?? null,
+      name: t.name, description: ai().sanitizeConnectorText(t.description ?? ''), inputSchema: t.inputSchema ?? null,
       allowed: allowed.has(t.name), requiresConfirmation: allowed.has(t.name) && confirm.has(t.name),
       exposedName: connectorExposedToolName(slug, t.name),
+      approved: allowed.has(t.name) && !!pins[t.name] && !blocked.has(t.name), blocked: blocked.has(t.name),
     })),
+    groupIds: r.groupIds ?? [], blockedTools: [...blocked],
     lastError: r.lastError, lastTestedAt: meta.lastTestedAt ?? null,
     createdAt: iso(r.createdAt)!, updatedAt: iso(r.updatedAt)!,
   };
@@ -77,7 +83,9 @@ export class ConnectorsController {
   @Get('available')
   async available(@Auth() auth: AuthContext): Promise<ConnectorAvailableDTO[]> {
     const all = await this.rows(auth.workspace.id);
-    const bindings = ai().connectorBindingsFor(all, all);
+    // Phase 8 — S: only connectors the caller's groups may use.
+    const usable: Set<string> = await ai().connectorGroupFilter(all, auth.user.id);
+    const bindings = ai().connectorBindingsFor(all.filter((r) => usable.has(r.id)), all);
     const byConnector = new Map<string, ConnectorAvailableDTO>();
     for (const b of bindings) {
       let c = byConnector.get(b.connectorId);
@@ -142,6 +150,11 @@ export class ConnectorsController {
     confirm = [...new Set(confirm)].filter((t) => allowed.includes(t));
     patch.allowedTools = allowed;
     patch.confirmTools = confirm;
+    // Phase 8 — S: newly allowed tools are pinned at their current description; tools still allowed keep their pin
+    // (a blocked tool is re-approved only through POST :id/approve); disallowed tools lose it.
+    const prior = patch.url ? {} : (row.approvedToolHashes ?? {});
+    const kept = Object.fromEntries(Object.entries(prior).filter(([t]) => allowed.includes(t)));
+    patch.approvedToolHashes = ai().pinConnectorTools(toolsCache, allowed.filter((t) => !kept[t]), kept);
     await getDb().update(connectors).set(patch).where(and(eq(connectors.id, id), eq(connectors.workspaceId, auth.workspace.id)));
     await this.audit.log(auth, 'connector.update', { type: 'connector', id }, {
       fields: Object.keys(body).filter((k) => (body as Record<string, unknown>)[k] !== undefined),
@@ -175,10 +188,16 @@ export class ConnectorsController {
       const tools = await ai().listConnectorMcpTools({ url: row.url, authorization: authValue });
       const known = new Set(tools.map((t) => t.name));
       const allowed = (row.allowedTools ?? []).filter((t) => known.has(t));
+      // Phase 8 — S: compare each allowed tool's description with its pin; changed tools are blocked until re-approved.
+      const wasBlocked = new Set<string>(ai().blockedConnectorTools(row));
+      const { changed, pins } = ai().diffConnectorToolPins(allowed, tools, row.approvedToolHashes ?? {}) as { changed: string[]; pins: Record<string, string> };
       await getDb().update(connectors).set({
         toolsCache: tools, lastError: null, allowedTools: allowed, confirmTools: (row.confirmTools ?? []).filter((t) => allowed.includes(t)),
+        approvedToolHashes: pins,
         metadata: { ...(row.metadata ?? {}), lastTestedAt }, updatedAt: new Date(),
       }).where(eq(connectors.id, id));
+      const fresh = changed.filter((t) => !wasBlocked.has(t));
+      if (fresh.length) await this.alertChanged(auth, row, fresh);
       ok = true;
     } catch (err) {
       error = err instanceof Error && err.name === 'ConnectorUrlError' ? err.message : ai().connectorErrorMessage(err, authValue);
@@ -187,5 +206,53 @@ export class ConnectorsController {
     const connector = await this.dto(auth, id);
     await this.audit.log(auth, 'connector.update', { type: 'connector', id }, { op: 'test', ok, tools: connector.tools.length });
     return { ok, error, durationMs: Date.now() - t0, connector };
+  }
+
+  // ───────────── Phase 8 — S: governance ─────────────
+
+  /** Changed tool descriptions: audit event and an in-app alert to every owner and admin. */
+  private async alertChanged(auth: AuthContext, row: ConnectorRow, tools: string[]): Promise<void> {
+    await this.audit.log(auth, 'connector.tool_changed', { type: 'connector', id: row.id }, { connector: row.name, tools });
+    const admins = await getDb().select({ userId: memberships.userId }).from(memberships)
+      .where(and(eq(memberships.workspaceId, auth.workspace.id), inArray(memberships.role, ['owner', 'admin'])));
+    if (!admins.length) return;
+    await getDb().insert(notifications).values(admins.map((a) => ({
+      workspaceId: auth.workspace.id, userId: a.userId, kind: 'connector.tool_changed',
+      title: `${row.name}: ${tools.length === 1 ? `the tool "${tools[0]}" changed` : `${tools.length} tools changed`}`,
+      body: 'The connector server changed how these tools describe themselves. They are blocked until an admin reviews and re-approves them.',
+      link: '/settings?tab=connectors',
+    }))).catch(() => undefined);
+  }
+
+  /** Re-approve tools (after reviewing a changed description): pins them at the current description and unblocks them. */
+  @Post(':id/approve')
+  @Roles('owner', 'admin')
+  @HttpCode(200)
+  async approve(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(ApproveConnectorToolsSchema) body: z.infer<typeof ApproveConnectorToolsSchema>): Promise<ConnectorDTO> {
+    const { row } = await this.load(auth, id);
+    const allowed = new Set(row.allowedTools ?? []);
+    const bad = body.tools.filter((t) => !allowed.has(t));
+    if (bad.length) throw new BadRequestException(`Allow these tools first: ${bad.slice(0, 5).join(', ')}`);
+    const pins = ai().pinConnectorTools(row.toolsCache ?? [], body.tools, row.approvedToolHashes ?? {});
+    await getDb().update(connectors).set({ approvedToolHashes: pins, updatedAt: new Date() })
+      .where(and(eq(connectors.id, id), eq(connectors.workspaceId, auth.workspace.id)));
+    await this.audit.log(auth, 'connector.tool_approve', { type: 'connector', id }, { connector: row.name, tools: body.tools });
+    return this.dto(auth, id);
+  }
+
+  /** Per-group enablement: only members of these groups may use the connector (empty = everyone). */
+  @Put(':id/groups')
+  @Roles('owner', 'admin')
+  async setGroups(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(ConnectorGroupsSchema) body: z.infer<typeof ConnectorGroupsSchema>): Promise<ConnectorDTO> {
+    const { row } = await this.load(auth, id);
+    const ids = [...new Set(body.groupIds)];
+    if (ids.length) {
+      const found = await getDb().select({ id: groups.id }).from(groups).where(and(eq(groups.workspaceId, auth.workspace.id), inArray(groups.id, ids)));
+      if (found.length !== ids.length) throw new BadRequestException('Unknown group');
+    }
+    await getDb().update(connectors).set({ groupIds: ids, updatedAt: new Date() })
+      .where(and(eq(connectors.id, id), eq(connectors.workspaceId, auth.workspace.id)));
+    await this.audit.log(auth, 'connector.groups_update', { type: 'connector', id }, { connector: row.name, groupIds: ids });
+    return this.dto(auth, id);
   }
 }

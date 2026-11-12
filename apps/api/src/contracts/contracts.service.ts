@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, matters, playbookMembers, playbookRules, playbooks, sql, users,
+  and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, internalSpaceGrants, matters, playbookMembers, playbookRules, playbooks, sql, users,
 } from '@edura/db';
 import { channel, enqueueContract, enqueuePrecedent, publish } from '@edura/queue';
 import {
@@ -130,7 +130,18 @@ export class ContractsService {
     if (!ids.length) return new Map();
     const rows = await getDb().select({ id: playbookMembers.playbookId, role: playbookMembers.role }).from(playbookMembers)
       .where(and(eq(playbookMembers.userId, auth.user.id), inArray(playbookMembers.playbookId, ids)));
-    return new Map(rows.map((r) => [r.id, r.role]));
+    const out = new Map(rows.map((r) => [r.id, r.role]));
+    // Phase 8 — P: group / workspace-wide grants (shares rows of type 'playbook') and approved space shares to
+    // internal space members. Guests never reach playbooks. The strongest role wins.
+    if (auth.role === 'guest') return out;
+    const [granted, viaSpace] = await Promise.all([
+      this.access.sharedPermissions(auth, 'playbook', ids),
+      internalSpaceGrants(auth.workspace.id, auth.user.id, 'playbook', ids),
+    ]);
+    for (const src of [granted, viaSpace]) {
+      for (const [id, p] of src) if (out.get(id) !== 'editor') out.set(id, p === 'edit' ? 'editor' : 'viewer');
+    }
+    return out;
   }
 
   canSeePlaybook(auth: AuthContext, p: PlaybookRow, role?: 'editor' | 'viewer' | null): boolean {

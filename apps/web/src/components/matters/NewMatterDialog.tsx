@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Bot, FileStack, LayoutTemplate, Sparkles, Square } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type {
   MatterDetailDTO, MatterPlanDraftDTO, MatterTemplateDTO, MatterTemplateDefinitionDTO, ProjectDTO,
 } from '@edura/shared';
@@ -14,6 +15,7 @@ type Source = 'template' | 'ai' | 'blank';
 type ProjectMode = 'none' | 'existing' | 'new';
 
 export function PlanPreview({ definition, className }: { definition: MatterTemplateDefinitionDTO; className?: string }) {
+  const tn = useTranslations('matters.newMatterDialog');
   return (
     <ol className={cn('space-y-3', className)}>
       {definition.phases.map((p, i) => (
@@ -26,10 +28,10 @@ export function PlanPreview({ definition, className }: { definition: MatterTempl
                 <span className="min-w-0 flex-1">
                   {t.title}
                   {t.workflowName && <span className="ml-1.5 text-[11px] text-accent">· {t.workflowName}</span>}
-                  {t.assigneeType === 'client' && <span className="ml-1.5 text-[11px] text-caution">· client</span>}
-                  {t.reviewGate && <span className="ml-1.5 text-[11px] text-fg-subtle">· review</span>}
+                  {t.assigneeType === 'client' && <span className="ml-1.5 text-[11px] text-caution">· {tn('clientTag')}</span>}
+                  {t.reviewGate && <span className="ml-1.5 text-[11px] text-fg-subtle">· {tn('reviewTag')}</span>}
                 </span>
-                {t.dueOffsetDays !== undefined && <span className="shrink-0 text-[11px] text-fg-subtle">day {t.dueOffsetDays}</span>}
+                {t.dueOffsetDays !== undefined && <span className="shrink-0 text-[11px] text-fg-subtle">{tn('dayN', { day: t.dueOffsetDays })}</span>}
               </li>
             ))}
           </ul>
@@ -42,6 +44,8 @@ export function PlanPreview({ definition, className }: { definition: MatterTempl
 export function NewMatterDialog({ open, onOpenChange, onCreated }: {
   open: boolean; onOpenChange: (o: boolean) => void; onCreated: (m: MatterDetailDTO) => void;
 }) {
+  const tn = useTranslations('matters.newMatterDialog');
+  const tc = useTranslations('common');
   const [source, setSource] = React.useState<Source>('template');
   const [templateId, setTemplateId] = React.useState<string | null>(null);
   const [name, setName] = React.useState('');
@@ -69,7 +73,7 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
       setPlan(p);
       if (!name.trim()) setName(p.name);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not draft a plan'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : tn('draftError')),
   });
 
   const create = useMutation({
@@ -82,11 +86,11 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
       ...(projectMode === 'new' ? { createProject: true } : {}),
     }),
     onSuccess: (m) => {
-      toast.success('Matter created');
+      toast.success(tn('created'));
       onOpenChange(false);
       onCreated(m);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not create the matter'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : tn('createError')),
   });
 
   const canCreate = name.trim().length > 0
@@ -111,31 +115,31 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="New matter" description="Start from a template, let AI draft a plan, or begin blank." className="w-[min(760px,calc(100vw-32px))]">
+      <DialogContent title={tn('title')} description={tn('description')} className="w-[min(760px,calc(100vw-32px))]">
         <form
           onSubmit={(e) => { e.preventDefault(); if (canCreate) create.mutate(); }}
           className="flex flex-col gap-4"
         >
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <Field label="Matter name" htmlFor="m-name" className="sm:col-span-3">
-              <Input id="m-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Acme / Beta acquisition" required maxLength={200} autoFocus />
+            <Field label={tn('matterName')} htmlFor="m-name" className="sm:col-span-3">
+              <Input id="m-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={tn('matterNamePlaceholder')} required maxLength={200} autoFocus />
             </Field>
-            <Field label="Client" htmlFor="m-client" className="sm:col-span-2">
-              <Input id="m-client" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Client name" maxLength={200} />
+            <Field label={tn('client')} htmlFor="m-client" className="sm:col-span-2">
+              <Input id="m-client" value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder={tn('clientName')} maxLength={200} />
             </Field>
-            <Field label="Matter number" htmlFor="m-number">
-              <Input id="m-number" value={matterNumber} onChange={(e) => setMatterNumber(e.target.value)} placeholder="Optional" maxLength={80} />
+            <Field label={tn('matterNumber')} htmlFor="m-number">
+              <Input id="m-number" value={matterNumber} onChange={(e) => setMatterNumber(e.target.value)} placeholder={tn('optional')} maxLength={80} />
             </Field>
           </div>
 
-          <div role="radiogroup" aria-label="Plan source" className="flex gap-2">
-            {sourceBtn('template', 'Template', <LayoutTemplate className="h-4 w-4" />)}
-            {sourceBtn('ai', 'Draft with AI', <Sparkles className="h-4 w-4" />)}
-            {sourceBtn('blank', 'Blank', <FileStack className="h-4 w-4" />)}
+          <div role="radiogroup" aria-label={tn('planSource')} className="flex gap-2">
+            {sourceBtn('template', tn('sourceTemplate'), <LayoutTemplate className="h-4 w-4" />)}
+            {sourceBtn('ai', tn('sourceAi'), <Sparkles className="h-4 w-4" />)}
+            {sourceBtn('blank', tn('sourceBlank'), <FileStack className="h-4 w-4" />)}
           </div>
 
           {source === 'template' && (
-            <div className="grid max-h-[300px] grid-cols-1 gap-2 overflow-auto pr-1 sm:grid-cols-2" role="radiogroup" aria-label="Template">
+            <div className="grid max-h-[300px] grid-cols-1 gap-2 overflow-auto pr-1 sm:grid-cols-2" role="radiogroup" aria-label={tn('template')}>
               {templates.isLoading ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-24" />)
                 : (templates.data ?? []).map((t) => (
                   <button
@@ -151,35 +155,35 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-[13px]">{t.name}</span>
-                      <Badge tone={t.system ? 'neutral' : 'accent'}>{t.system ? t.practiceArea : 'Workspace'}</Badge>
+                      <Badge tone={t.system ? 'neutral' : 'accent'}>{t.system ? t.practiceArea : tn('workspace')}</Badge>
                     </div>
                     <p className="mt-1 line-clamp-2 text-[12px] text-fg-muted">{t.description}</p>
-                    <p className="mt-1.5 text-[11px] text-fg-subtle">{t.phaseCount} phases · {t.taskCount} tasks · {t.agentTaskCount} agent</p>
+                    <p className="mt-1.5 text-[11px] text-fg-subtle">{tn('templateCounts', { phases: t.phaseCount, tasks: t.taskCount, agents: t.agentTaskCount })}</p>
                   </button>
                 ))}
             </div>
           )}
           {source === 'template' && selected && (
             <details className="rounded-lg border border-border bg-surface-2/50 px-3 py-2">
-              <summary className="cursor-pointer text-[12px] font-medium text-fg-muted">Preview “{selected.name}”</summary>
+              <summary className="cursor-pointer text-[12px] font-medium text-fg-muted">{tn('preview', { name: selected.name })}</summary>
               <PlanPreview definition={selected.definition} className="mt-2" />
             </details>
           )}
 
           {source !== 'template' && (
-            <Field label={source === 'ai' ? 'Describe the matter' : 'Description'} htmlFor="m-desc" hint={source === 'ai' ? 'Plain language is fine: parties, what the client needs, deadlines, documents involved.' : undefined}>
+            <Field label={source === 'ai' ? tn('describeMatter') : tn('descriptionLabel')} htmlFor="m-desc" hint={source === 'ai' ? tn('describeHint') : undefined}>
               <Textarea id="m-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={6000}
-                placeholder={source === 'ai' ? 'e.g. Our client Orion Ltd received an SEC subpoena about revenue recognition. Respond within 30 days; documents are in their finance system.' : 'Optional'} />
+                placeholder={source === 'ai' ? tn('describePlaceholder') : tn('optional')} />
             </Field>
           )}
           {source === 'ai' && (
             <div className="flex flex-col gap-3">
               <div className="flex items-end gap-2">
-                <Field label="Practice area (optional)" htmlFor="m-pa" className="flex-1">
-                  <Input id="m-pa" value={practiceArea} onChange={(e) => setPracticeArea(e.target.value)} placeholder="e.g. Litigation" maxLength={120} />
+                <Field label={tn('practiceArea')} htmlFor="m-pa" className="flex-1">
+                  <Input id="m-pa" value={practiceArea} onChange={(e) => setPracticeArea(e.target.value)} placeholder={tn('practiceAreaPlaceholder')} maxLength={120} />
                 </Field>
                 <Button type="button" variant="secondary" onClick={() => draft.mutate()} loading={draft.isPending} disabled={description.trim().length < 10}>
-                  <Sparkles className="h-4 w-4" />{plan ? 'Redraft' : 'Draft plan'}
+                  <Sparkles className="h-4 w-4" />{plan ? tn('redraft') : tn('draftPlan')}
                 </Button>
               </div>
               {plan && (
@@ -192,16 +196,16 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
             </div>
           )}
 
-          <Field label="Vault project" htmlFor="m-project" hint="Agent tasks use the linked project's documents as context.">
+          <Field label={tn('vaultProject')} htmlFor="m-project" hint={tn('vaultProjectHint')}>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Select id="m-project" value={projectMode} onChange={(e) => setProjectMode(e.target.value as ProjectMode)} className="sm:w-56">
-                <option value="new">Create a new project</option>
-                <option value="existing">Link an existing project</option>
-                <option value="none">No project</option>
+                <option value="new">{tn('projectNew')}</option>
+                <option value="existing">{tn('projectExisting')}</option>
+                <option value="none">{tn('projectNone')}</option>
               </Select>
               {projectMode === 'existing' && (
-                <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label="Project" className="flex-1">
-                  <option value="">{projects.isLoading ? 'Loading…' : 'Choose a project'}</option>
+                <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label={tn('project')} className="flex-1">
+                  <option value="">{projects.isLoading ? tn('loading') : tn('chooseProject')}</option>
                   {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               )}
@@ -209,8 +213,8 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
           </Field>
 
           <div className="flex justify-end gap-2 border-t border-border pt-4">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={create.isPending} disabled={!canCreate}>Create matter</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" loading={create.isPending} disabled={!canCreate}>{tn('createMatter')}</Button>
           </div>
         </form>
       </DialogContent>

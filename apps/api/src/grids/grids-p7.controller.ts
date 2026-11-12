@@ -50,7 +50,7 @@ export class GridsP7Controller {
       rowCount: sql<number>`(select count(*)::int from grid_rows r where r.grid_id = "grids"."id")`,
       columnCount: sql<number>`(select count(*)::int from grid_columns c where c.grid_id = "grids"."id")`,
     }).from(grids)
-      .innerJoin(projects, eq(projects.id, grids.projectId))
+      .leftJoin(projects, eq(projects.id, grids.projectId)) // Phase 8 — G: standalone tables have no project
       .innerJoin(users, eq(users.id, grids.ownerId))
       .where(and(
         eq(grids.workspaceId, auth.workspace.id), isNull(projects.deletedAt),
@@ -62,9 +62,9 @@ export class GridsP7Controller {
     const [stars, mine] = await Promise.all([
       db.select({ gridId: gridStars.gridId }).from(gridStars).where(and(eq(gridStars.userId, auth.user.id), inArray(gridStars.gridId, rows.map((r) => r.id)))),
       db.select({ type: shares.resourceType, id: shares.resourceId }).from(shares).where(and(
-        eq(shares.userId, auth.user.id),
+        this.access.principalMatch(auth), // Phase 8 — P: user, group and workspace grants
         or(and(eq(shares.resourceType, 'grid'), inArray(shares.resourceId, rows.map((r) => r.id))),
-          and(eq(shares.resourceType, 'project'), inArray(shares.resourceId, [...new Set(rows.map((r) => r.projectId))]))),
+          and(eq(shares.resourceType, 'project'), inArray(shares.resourceId, [...new Set(rows.map((r) => r.projectId).filter((p): p is string => !!p))]))), // Phase 8 — G
       )),
     ]);
     const starred = new Set(stars.map((s) => s.gridId));
@@ -79,7 +79,7 @@ export class GridsP7Controller {
           id: r.id, name: r.name, projectId: r.projectId, projectName: r.projectName, ownerId: r.ownerId, ownerName: r.ownerName,
           rowCount: Number(r.rowCount), columnCount: Number(r.columnCount), updatedAt: iso(r.updatedAt),
           starred: starred.has(r.id),
-          sharedWithMe: r.ownerId !== auth.user.id && (sharedIds.has(`grid:${r.id}`) || sharedIds.has(`project:${r.projectId}`)),
+          sharedWithMe: r.ownerId !== auth.user.id && (sharedIds.has(`grid:${r.id}`) || (!!r.projectId && sharedIds.has(`project:${r.projectId}`))),
           permission: p,
         };
         return item;
@@ -319,6 +319,7 @@ export class GridsP7Controller {
   ): Promise<GridOverlayDTO> {
     const { grid } = await this.access.grid(auth, id, 'edit');
     assertUuid(rowId, 'Row');
+    if (!grid.projectId) await this.access.assertFiles(auth, body.fileIds); // Phase 8 — G: standalone table: files the caller can read
     const cells = await this.svc.groupFiles(grid, rowId, body.fileIds);
     await this.svc.enqueue(id, cells);
     await this.svc.touch(id);

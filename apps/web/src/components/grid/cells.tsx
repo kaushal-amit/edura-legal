@@ -1,23 +1,25 @@
 'use client';
 import { AlertCircle, Pencil } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import type { GridCellDTO, GridColumnType, Verdict } from '@edura/shared';
 import { cn } from '@/lib/utils';
 
 export const cellKey = (rowId: string, columnId: string) => rowId + ':' + columnId;
 
-const VERDICT_STYLES: Record<Verdict, { chip: string; dot: string; label: string }> = {
-  positive: { chip: 'bg-positive-soft text-positive', dot: 'bg-positive', label: 'Favourable' },
-  caution: { chip: 'bg-caution-soft text-caution', dot: 'bg-caution', label: 'Needs attention' },
-  negative: { chip: 'bg-negative-soft text-negative', dot: 'bg-negative', label: 'Adverse' },
-  neutral: { chip: 'bg-surface-2 text-fg-muted', dot: 'bg-fg-subtle', label: 'Neutral' },
+const VERDICT_STYLES: Record<Verdict, { chip: string; dot: string }> = {
+  positive: { chip: 'bg-positive-soft text-positive', dot: 'bg-positive' },
+  caution: { chip: 'bg-caution-soft text-caution', dot: 'bg-caution' },
+  negative: { chip: 'bg-negative-soft text-negative', dot: 'bg-negative' },
+  neutral: { chip: 'bg-surface-2 text-fg-muted', dot: 'bg-fg-subtle' },
 };
 
 export function VerdictChip({ verdict, children, className }: { verdict: Verdict; children?: React.ReactNode; className?: string }) {
+  const t = useTranslations('grid.cells');
   const s = VERDICT_STYLES[verdict] ?? VERDICT_STYLES.neutral;
   return (
     <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', s.chip, className)}>
       <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', s.dot)} />
-      <span className="truncate">{children ?? s.label}</span>
+      <span className="truncate">{children ?? t(`verdict.${VERDICT_STYLES[verdict] ? verdict : 'neutral'}`)}</span>
     </span>
   );
 }
@@ -26,12 +28,13 @@ export function VerdictChip({ verdict, children, className }: { verdict: Verdict
 const CHIP_TYPES: GridColumnType[] = ['yes_no', 'classification'];
 
 export function CellContent({ cell, type }: { cell: GridCellDTO | undefined; type: GridColumnType }) {
+  const t = useTranslations('grid.cells');
   if (!cell || cell.status === 'pending') {
-    return <span className="text-xs text-fg-subtle">Queued</span>;
+    return <span className="text-xs text-fg-subtle">{t('queued')}</span>;
   }
   if (cell.status === 'running') {
     return (
-      <div className="w-full space-y-1.5" aria-label="Analysing">
+      <div className="w-full space-y-1.5" aria-label={t('analysing')}>
         <div className="grid-shimmer h-2.5 w-11/12 rounded" />
         <div className="grid-shimmer h-2.5 w-7/12 rounded" />
       </div>
@@ -41,7 +44,7 @@ export function CellContent({ cell, type }: { cell: GridCellDTO | undefined; typ
     return (
       <span className="flex items-center gap-1.5 text-xs text-negative" title={cell.error ?? undefined}>
         <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-        <span className="line-clamp-2">{cell.error || 'Could not analyse'}</span>
+        <span className="line-clamp-2">{cell.error || t('analyseError')}</span>
       </span>
     );
   }
@@ -51,7 +54,7 @@ export function CellContent({ cell, type }: { cell: GridCellDTO | undefined; typ
     <div className="flex min-w-0 flex-1 items-start gap-1.5">
       <div className="min-w-0 flex-1">
         {!value ? (
-          <span className="text-fg-subtle">{type === 'manual' ? '—' : 'Not found'}</span>
+          <span className="text-fg-subtle">{type === 'manual' ? '—' : t('notFound')}</span>
         ) : asChip ? (
           <VerdictChip verdict={cell.verdict!}>{value}</VerdictChip>
         ) : (
@@ -63,7 +66,7 @@ export function CellContent({ cell, type }: { cell: GridCellDTO | undefined; typ
           </>
         )}
       </div>
-      {cell.status === 'edited' && <Pencil className="mt-0.5 h-3 w-3 shrink-0 text-fg-subtle" aria-label="Edited manually" />}
+      {cell.status === 'edited' && <Pencil className="mt-0.5 h-3 w-3 shrink-0 text-fg-subtle" aria-label={t('editedManually')} />}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   agentRuns, and, chronologies, chronologySources, contracts, contractVersions, eq, files, getDb, grids, inArray, intakeRequests,
-  memberships, projects, shares, threads, users, workflows, isNull } from '@edura/db';
+  memberships, projects, sharePrincipalMatch, shares, threads, users, workflows, isNull } from '@edura/db';
 import type { QueryContext, SharePermission } from '@edura/shared';
 import { spacePermission, wallBlocks, type ScreenedType } from './screening.js';
 import { isAdminRole, type AuthContext } from './types.js';
@@ -28,11 +28,21 @@ function satisfies(p: Permission, need: Need): boolean {
 /** Resource access rule: owner, or a `shares` row, or workspace admin/owner. */
 @Injectable()
 export class AccessService {
-  private async sharePermission(type: ShareType, resourceId: string, userId: string): Promise<SharePermission | null> {
-    const [row] = await getDb().select({ permission: shares.permission }).from(shares)
-      .where(and(eq(shares.resourceType, type), eq(shares.resourceId, resourceId), eq(shares.userId, userId)))
-      .limit(1);
-    return row?.permission ?? null;
+  /**
+   * Phase 8 — P: the best share grant for the caller: their own user row, any group they belong to (read live),
+   * or a workspace-wide grant (never for guests). Ethical walls are checked before this in resolve().
+   */
+  private async sharePermission(auth: AuthContext, type: ShareType, resourceId: string): Promise<SharePermission | null> {
+    const rows = await getDb().select({ permission: shares.permission }).from(shares)
+      .where(and(eq(shares.resourceType, type), eq(shares.resourceId, resourceId), this.principalMatch(auth)))
+      .limit(20);
+    if (!rows.length) return null;
+    return rows.some((r) => r.permission === 'edit') ? 'edit' : 'view';
+  }
+
+  /** Phase 8 — P: SQL condition for the share rows that apply to the caller (user, groups, workspace). */
+  principalMatch(auth: Pick<AuthContext, 'workspace' | 'user' | 'role'>) {
+    return sharePrincipalMatch(auth.workspace.id, auth.user.id, { guest: auth.role === 'guest' });
   }
 
   /**
@@ -45,7 +55,7 @@ export class AccessService {
     if (await wallBlocks(auth, type as ScreenedType, resourceId)) return null;
     if (ownerId && ownerId === auth.user.id) return 'owner';
     if (isAdminRole(auth.role)) return 'admin';
-    const shared = await this.sharePermission(type, resourceId, auth.user.id);
+    const shared = await this.sharePermission(auth, type, resourceId);
     const viaSpace = await spacePermission(auth, type as ScreenedType, resourceId);
     if (shared === 'edit' || viaSpace === 'edit') return 'edit';
     return shared ?? viaSpace;
@@ -151,11 +161,12 @@ export class AccessService {
     const [grid] = await getDb().select().from(grids)
       .where(and(eq(grids.id, id), eq(grids.workspaceId, auth.workspace.id))).limit(1);
     if (!grid) throw new NotFoundException('Grid not found');
-    // Phase 7 — C: grids of a recycled project are hidden.
-    const [recycled] = await getDb().select({ d: projects.deletedAt }).from(projects).where(eq(projects.id, grid.projectId)).limit(1);
+    // Phase 7 — C: grids of a recycled project are hidden. Phase 8 — G: a standalone grid (no project) has no fallback.
+    const [recycled] = grid.projectId
+      ? await getDb().select({ d: projects.deletedAt }).from(projects).where(eq(projects.id, grid.projectId)).limit(1) : [];
     if (recycled?.d) throw new NotFoundException('Grid not found');
     let p = await this.resolve(auth, 'grid', id, grid.ownerId);
-    if (!p || !satisfies(p, need)) {
+    if (grid.projectId && (!p || !satisfies(p, need))) {
       const viaProject = await this.project(auth, grid.projectId, 'view').catch(() => null);
       const pp = viaProject?.permission ?? null;
       if (pp && (!p || satisfies(pp, need))) p = pp;
@@ -197,6 +208,7 @@ export class AccessService {
     if (blocked.length) throw new BadRequestException(`Knowledge source not enabled for this workspace: ${blocked.join(', ')}`);
     for (const projectId of context.projectIds ?? []) await this.project(auth, projectId, 'view');
     await this.assertFiles(auth, context.fileIds ?? []);
+    for (const gridId of new Set(context.gridIds ?? [])) await this.grid(auth, gridId, 'view'); // Phase 8 — G
   }
 
   async assertFiles(auth: AuthContext, fileIds: string[]): Promise<void> {
@@ -227,11 +239,20 @@ export class AccessService {
     return target;
   }
 
-  /** Ids of resources of a type shared with the caller. */
+  /** Ids of resources of a type shared with the caller (directly, through a group, or workspace-wide). */
   async sharedIds(auth: AuthContext, type: ShareType): Promise<string[]> {
-    const rows = await getDb().select({ id: shares.resourceId }).from(shares)
-      .where(and(eq(shares.workspaceId, auth.workspace.id), eq(shares.resourceType, type), eq(shares.userId, auth.user.id)));
-    return rows.map((r) => r.id);
+    return [...(await this.sharedPermissions(auth, type)).keys()];
+  }
+
+  /** Phase 8 — P: resource id → best share permission for the caller (for list endpoints). */
+  async sharedPermissions(auth: AuthContext, type: ShareType | 'custom_agent' | 'playbook', ids?: string[]): Promise<Map<string, SharePermission>> {
+    if (ids && !ids.length) return new Map();
+    const rows = await getDb().select({ id: shares.resourceId, permission: shares.permission }).from(shares)
+      .where(and(eq(shares.workspaceId, auth.workspace.id), eq(shares.resourceType, type), this.principalMatch(auth),
+        ids ? inArray(shares.resourceId, ids) : undefined));
+    const out = new Map<string, SharePermission>();
+    for (const r of rows) if (out.get(r.id) !== 'edit') out.set(r.id, r.permission);
+    return out;
   }
 
   /** Which of these resource ids have at least one share row. */

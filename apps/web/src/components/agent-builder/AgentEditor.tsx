@@ -1,9 +1,10 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, FileText, FolderLock, Globe, ScrollText, X } from 'lucide-react';
 import {
-  CUSTOM_AGENT_CONFIRM_ACTIONS, CUSTOM_AGENT_CONFIRM_LABELS, CUSTOM_AGENT_HANDLE_RE, CUSTOM_AGENT_MAX_WORKERS, customAgentHandleFrom,
+  CUSTOM_AGENT_CONFIRM_ACTIONS, CUSTOM_AGENT_HANDLE_RE, CUSTOM_AGENT_MAX_WORKERS, customAgentHandleFrom,
   type CustomAgentConfig, type CustomAgentConfirmAction, type FileDTO, type KnowledgeSourceId,
 } from '@edura/shared';
 import { Button, Card, Checkbox, Field, Input, Select, Switch, Textarea } from '@/components/ui';
@@ -30,6 +31,7 @@ export function AgentEditor({
   initial: CustomAgentConfig | null; initialHandle?: string; readOnly?: boolean; saving?: boolean; isNew?: boolean;
   onSave: (payload: AgentSavePayload) => void | Promise<void>;
 }) {
+  const t = useTranslations('agentBuilder.editor');
   const [cfg, setCfg] = useState<CustomAgentConfig>(initial ?? EMPTY);
   const [drafts, setDrafts] = useState<FieldDraft[]>((initial?.inputs ?? []).map(toDraft));
   const [handle, setHandle] = useState(initialHandle ?? '');
@@ -42,9 +44,9 @@ export function AgentEditor({
 
   async function submit() {
     setErr(null);
-    if (!cfg.name.trim()) { setErr('Give the agent a name'); return; }
-    if (handle && !CUSTOM_AGENT_HANDLE_RE.test(handle)) { setErr('Handles use 2-40 lowercase letters, digits and hyphens'); return; }
-    const { fields, error } = fromDrafts(drafts);
+    if (!cfg.name.trim()) { setErr(t('nameRequired')); return; }
+    if (handle && !CUSTOM_AGENT_HANDLE_RE.test(handle)) { setErr(t('handleInvalid')); return; }
+    const { fields, error } = fromDrafts(drafts, t);
     if (error) { setErr(error); return; }
     const keys = new Set(fields.map((f) => f.key));
     await onSave({
@@ -62,18 +64,18 @@ export function AgentEditor({
   return (
     <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <Card className={section}>
-        <h2 className={legend}>Basics</h2>
+        <h2 className={legend}>{t('basics')}</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Name" htmlFor="ab-name">
-            <Input id="ab-name" value={cfg.name} disabled={readOnly} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder="Supplier contract review" />
+          <Field label={t('name')} htmlFor="ab-name">
+            <Input id="ab-name" value={cfg.name} disabled={readOnly} maxLength={120} onChange={(e) => set({ name: e.target.value })} placeholder={t('namePlaceholder')} />
           </Field>
-          <Field label="Handle" htmlFor="ab-handle" hint={derived ? <>Mention it in Assist as <code>@{derived}</code></> : 'Used to @-mention the agent in Assist'}>
-            <Input id="ab-handle" value={handle} disabled={readOnly} maxLength={40} placeholder={derived || 'supplier-review'} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+          <Field label={t('handle')} htmlFor="ab-handle" hint={derived ? t.rich('mentionHint', { handle: derived, code: (c) => <code>{c}</code> }) : t('mentionHintEmpty')}>
+            <Input id="ab-handle" value={handle} disabled={readOnly} maxLength={40} placeholder={derived || t('handlePlaceholder')} onChange={(e) => setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
           </Field>
-          <Field label="Description" htmlFor="ab-desc" className="sm:col-span-2" hint="What it is for. Used to suggest the agent when an Assist prompt matches.">
+          <Field label={t('description')} htmlFor="ab-desc" className="sm:col-span-2" hint={t('descriptionHint')}>
             <Textarea id="ab-desc" rows={2} value={cfg.description} disabled={readOnly} maxLength={2000} onChange={(e) => set({ description: e.target.value })} />
           </Field>
-          <Field label="Instructions" htmlFor="ab-instr" className="sm:col-span-2" hint="The goal, what to check, and how to judge it. Refer to inputs as {{key}}.">
+          <Field label={t('instructions')} htmlFor="ab-instr" className="sm:col-span-2" hint={t('instructionsHint')}>
             <Textarea id="ab-instr" rows={8} value={cfg.instructions} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ instructions: e.target.value })} />
           </Field>
         </div>
@@ -81,36 +83,36 @@ export function AgentEditor({
 
       <Card className={section}>
         <div>
-          <h2 className={legend}>Inputs</h2>
-          <p className="text-sm text-fg-muted">What the runner fills in. Required inputs that are missing are asked for when the run starts.</p>
+          <h2 className={legend}>{t('inputs')}</h2>
+          <p className="text-sm text-fg-muted">{t('inputsHint')}</p>
         </div>
         <FieldsEditor fields={drafts} onChange={setDrafts} disabled={readOnly} />
       </Card>
 
       <Card className={section}>
         <div>
-          <h2 className={legend}>Knowledge</h2>
-          <p className="text-sm text-fg-muted">Context every run gets. Each runner only receives the projects and files they can open themselves.</p>
+          <h2 className={legend}>{t('knowledge')}</h2>
+          <p className="text-sm text-fg-muted">{t('knowledgeHint')}</p>
         </div>
         <KnowledgePicker value={cfg.knowledge} onChange={(knowledge) => set({ knowledge })} disabled={readOnly} />
       </Card>
 
       <Card className={section}>
         <div>
-          <h2 className={legend}>Output template</h2>
-          <p className="text-sm text-fg-muted">A Markdown outline of the deliverable. Headings become its sections, in this order.</p>
+          <h2 className={legend}>{t('outputTemplate')}</h2>
+          <p className="text-sm text-fg-muted">{t('outputTemplateHint')}</p>
         </div>
-        <Textarea aria-label="Output template" rows={8} className="font-mono text-[13px]" value={cfg.outputTemplate} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ outputTemplate: e.target.value })} />
+        <Textarea aria-label={t('outputTemplate')} rows={8} className="font-mono text-[13px]" value={cfg.outputTemplate} disabled={readOnly} maxLength={20_000} onChange={(e) => set({ outputTemplate: e.target.value })} />
       </Card>
 
       <Card className={section}>
         <div>
-          <h2 className={legend}>Nudges</h2>
-          <p className="text-sm text-fg-muted">The agent pauses and asks, using the same question card as other agent runs.</p>
+          <h2 className={legend}>{t('nudges')}</h2>
+          <p className="text-sm text-fg-muted">{t('nudgesHint')}</p>
         </div>
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Always ask for these inputs if missing</legend>
-          {fieldKeys.length === 0 && <p className="text-xs text-fg-subtle">Save inputs first; then choose which ones are critical.</p>}
+          <legend className="text-sm font-medium">{t('alwaysAsk')}</legend>
+          {fieldKeys.length === 0 && <p className="text-xs text-fg-subtle">{t('saveInputsFirst')}</p>}
           {fieldKeys.map((d) => (
             <label key={d.key} className="flex items-center gap-2 text-sm">
               <Checkbox
@@ -118,19 +120,19 @@ export function AgentEditor({
                 disabled={readOnly || d.required}
                 onCheckedChange={(v) => set({ nudges: { ...cfg.nudges, requiredInputs: v === true ? [...cfg.nudges.requiredInputs, d.key] : cfg.nudges.requiredInputs.filter((k) => k !== d.key) } })}
               />
-              {d.label || d.key}{d.required && <span className="text-xs text-fg-subtle">(required field)</span>}
+              {d.label || d.key}{d.required && <span className="text-xs text-fg-subtle">{t('requiredField')}</span>}
             </label>
           ))}
         </fieldset>
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Confirm before</legend>
+          <legend className="text-sm font-medium">{t('confirmBefore')}</legend>
           {CUSTOM_AGENT_CONFIRM_ACTIONS.map((a: CustomAgentConfirmAction) => (
             <label key={a} className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={cfg.nudges.confirmBefore.includes(a)} disabled={readOnly}
                 onCheckedChange={(v) => set({ nudges: { ...cfg.nudges, confirmBefore: v === true ? [...cfg.nudges.confirmBefore, a] : cfg.nudges.confirmBefore.filter((x) => x !== a) } })}
               />
-              {CUSTOM_AGENT_CONFIRM_LABELS[a]}
+              {t('confirm.' + a)}
             </label>
           ))}
         </fieldset>
@@ -139,22 +141,22 @@ export function AgentEditor({
       <Card className={section}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className={legend}>Parallel mode</h2>
-            <p className="text-sm text-fg-muted">Review each document in scope separately and at the same time, then merge the results into the output template.</p>
+            <h2 className={legend}>{t('parallel')}</h2>
+            <p className="text-sm text-fg-muted">{t('parallelHint')}</p>
           </div>
-          <Switch aria-label="Parallel mode" checked={cfg.parallel.enabled} disabled={readOnly} onCheckedChange={(v) => set({ parallel: { ...cfg.parallel, enabled: v } })} />
+          <Switch aria-label={t('parallel')} checked={cfg.parallel.enabled} disabled={readOnly} onCheckedChange={(v) => set({ parallel: { ...cfg.parallel, enabled: v } })} />
         </div>
         {cfg.parallel.enabled && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Documents at a time" htmlFor="ab-workers">
+            <Field label={t('documentsAtATime')} htmlFor="ab-workers">
               <Select id="ab-workers" value={String(cfg.parallel.maxWorkers)} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, maxWorkers: Number(e.target.value) } })}>
                 {Array.from({ length: CUSTOM_AGENT_MAX_WORKERS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
               </Select>
             </Field>
-            <Field label="Split the work by" htmlFor="ab-split">
+            <Field label={t('splitBy')} htmlFor="ab-split">
               <Select id="ab-split" value={cfg.parallel.splitBy} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, splitBy: e.target.value as 'document' | 'none' } })}>
-                <option value="document">Document</option>
-                <option value="none">Don&apos;t split (single analysis)</option>
+                <option value="document">{t('document')}</option>
+                <option value="none">{t('dontSplit')}</option>
               </Select>
             </Field>
           </div>
@@ -164,10 +166,10 @@ export function AgentEditor({
       {!readOnly && (
         <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 border-t border-border bg-bg/95 px-1 py-3 backdrop-blur sm:flex-row sm:items-center">
           {!isNew && (
-            <Input aria-label="What changed (optional)" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="What changed? (optional, shown in the version history)" className="sm:flex-1" />
+            <Input aria-label={t('whatChangedAria')} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={t('whatChanged')} className="sm:flex-1" />
           )}
           {err && <p role="alert" className="text-sm text-negative sm:mr-auto">{err}</p>}
-          <Button type="submit" loading={saving} className="sm:ml-auto">{isNew ? 'Create agent' : 'Save new version'}</Button>
+          <Button type="submit" loading={saving} className="sm:ml-auto">{isNew ? t('createAgent') : t('saveNewVersion')}</Button>
         </div>
       )}
     </form>
@@ -175,6 +177,7 @@ export function AgentEditor({
 }
 
 function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConfig['knowledge']; onChange: (k: CustomAgentConfig['knowledge']) => void; disabled?: boolean }) {
+  const t = useTranslations('agentBuilder.editor');
   const projects = useProjects();
   const sources = useSources();
   const books = usePlaybooks();
@@ -192,17 +195,17 @@ function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConf
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <div>
-        <p className={heading}><FolderLock className="h-3.5 w-3.5" />Vault projects and files</p>
-        {projects.isLoading && <p className="px-2 text-xs text-fg-subtle">Loading…</p>}
-        {projects.data?.length === 0 && <p className="px-2 text-xs text-fg-subtle">No projects you can open.</p>}
+        <p className={heading}><FolderLock className="h-3.5 w-3.5" />{t('vaultProjectsFiles')}</p>
+        {projects.isLoading && <p className="px-2 text-xs text-fg-subtle">{t('loading')}</p>}
+        {projects.data?.length === 0 && <p className="px-2 text-xs text-fg-subtle">{t('noProjects')}</p>}
         <div className="max-h-72 overflow-y-auto">
           {projects.data?.map((p) => (
             <div key={p.id}>
               <div className={row}>
-                <Checkbox checked={value.projectIds.includes(p.id)} disabled={disabled || (!value.projectIds.includes(p.id) && value.projectIds.length >= 10)} onCheckedChange={() => toggle('projectIds', p.id)} aria-label={`Use all of ${p.name}`} />
+                <Checkbox checked={value.projectIds.includes(p.id)} disabled={disabled || (!value.projectIds.includes(p.id) && value.projectIds.length >= 10)} onCheckedChange={() => toggle('projectIds', p.id)} aria-label={t('useAllOf', { name: p.name })} />
                 <button type="button" className="flex min-w-0 flex-1 items-center justify-between gap-2 text-left" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
                   <span className="truncate">{p.name}</span>
-                  <span className="flex items-center text-[11px] text-fg-subtle">Files <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open === p.id && 'rotate-90')} /></span>
+                  <span className="flex items-center text-[11px] text-fg-subtle">{t('files')} <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open === p.id && 'rotate-90')} /></span>
                 </button>
               </div>
               {open === p.id && (
@@ -211,13 +214,13 @@ function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConf
             </div>
           ))}
         </div>
-        {hidden > 0 && <p className="mt-1 px-2 text-xs text-fg-subtle">{hidden} project{hidden === 1 ? '' : 's'} you cannot open {hidden === 1 ? 'is' : 'are'} kept.</p>}
+        {hidden > 0 && <p className="mt-1 px-2 text-xs text-fg-subtle">{t('hiddenProjects', { count: hidden })}</p>}
         {value.fileIds.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5 px-2">
             {value.fileIds.map((id) => (
               <span key={id} className="inline-flex max-w-[220px] items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pl-1.5 pr-0.5 text-xs text-fg-muted">
-                <FileText className="h-3 w-3 shrink-0" /><span className="truncate">{fileNames[id] ?? 'Document'}</span>
-                {!disabled && <button type="button" aria-label="Remove file" onClick={() => toggle('fileIds', id)} className="rounded p-0.5 hover:bg-surface-3"><X className="h-3 w-3" /></button>}
+                <FileText className="h-3 w-3 shrink-0" /><span className="truncate">{fileNames[id] ?? t('document')}</span>
+                {!disabled && <button type="button" aria-label={t('removeFile')} onClick={() => toggle('fileIds', id)} className="rounded p-0.5 hover:bg-surface-3"><X className="h-3 w-3" /></button>}
               </span>
             ))}
           </div>
@@ -225,21 +228,21 @@ function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConf
       </div>
       <div className="space-y-4">
         <div>
-          <p className={heading}><Globe className="h-3.5 w-3.5" />Public sources</p>
+          <p className={heading}><Globe className="h-3.5 w-3.5" />{t('publicSources')}</p>
           {sources.data?.map((s) => {
             const unavailable = !s.enabled || !s.configured;
             return (
               <label key={s.id} className={cn(row, unavailable && 'opacity-55')}>
                 <Checkbox checked={value.sources.includes(s.id)} disabled={disabled || (unavailable && !value.sources.includes(s.id))} onCheckedChange={() => toggleSource(s.id)} />
-                <span>{s.name}{unavailable && <span className="ml-1 text-xs text-fg-subtle">({!s.enabled ? 'disabled' : 'not configured'})</span>}</span>
+                <span>{s.name}{unavailable && <span className="ml-1 text-xs text-fg-subtle">({!s.enabled ? t('disabled') : t('notConfigured')})</span>}</span>
               </label>
             );
           })}
         </div>
         <div>
-          <p className={heading}><ScrollText className="h-3.5 w-3.5" />Playbooks</p>
-          {books.data?.length === 0 && <p className="px-2 text-xs text-fg-subtle">No playbooks yet.</p>}
-          {books.isError && <p className="px-2 text-xs text-fg-subtle">Playbooks are not available to you.</p>}
+          <p className={heading}><ScrollText className="h-3.5 w-3.5" />{t('playbooks')}</p>
+          {books.data?.length === 0 && <p className="px-2 text-xs text-fg-subtle">{t('noPlaybooks')}</p>}
+          {books.isError && <p className="px-2 text-xs text-fg-subtle">{t('playbooksUnavailable')}</p>}
           {books.data?.map((b) => (
             <label key={b.id} className={row}>
               <Checkbox checked={value.playbookIds.includes(b.id)} disabled={disabled || (!value.playbookIds.includes(b.id) && value.playbookIds.length >= 5)} onCheckedChange={() => toggle('playbookIds', b.id)} />
@@ -253,12 +256,13 @@ function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConf
 }
 
 function ProjectFilePicker({ projectId, selected, disabled, onToggle }: { projectId: string; selected: string[]; disabled?: boolean; onToggle: (f: FileDTO) => void }) {
+  const t = useTranslations('agentBuilder.editor');
   const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`) });
   const shown = useMemo(() => (files.data ?? []).slice(0, 100), [files.data]);
   return (
     <div className="mb-1 ml-7 mr-2 max-h-44 overflow-y-auto rounded-md border border-border bg-surface-2/50 p-1.5">
-      {files.isLoading && <p className="px-1 text-xs text-fg-subtle">Loading…</p>}
-      {files.data?.length === 0 && <p className="px-1 text-xs text-fg-subtle">No files.</p>}
+      {files.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
+      {files.data?.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noFiles')}</p>}
       {shown.map((f) => (
         <label key={f.id} className="flex items-center gap-2 rounded px-1 py-1 text-xs hover:bg-surface-2">
           <Checkbox checked={selected.includes(f.id)} disabled={disabled} onCheckedChange={() => onToggle(f)} />

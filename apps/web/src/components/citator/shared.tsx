@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { CASE_TREATMENT_LABELS, CITE_FLAG_LABELS, type CaseTreatmentValue, type CiteFlag } from '@edura/shared';
 import { Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui';
@@ -14,11 +15,12 @@ export const FLAG_META: Record<CiteFlag, { label: string; tone: Tone; dot: strin
 };
 
 export function FlagBadge({ flag, className }: { flag: CiteFlag; className?: string }) {
+  const t = useTranslations('citator.shared');
   const m = FLAG_META[flag] ?? FLAG_META.grey;
   return (
     <Badge tone={m.tone} className={className}>
       <span className={cn('h-2 w-2 rounded-full', m.dot)} aria-hidden />
-      {m.label}
+      {t('flag.' + (FLAG_META[flag] ? flag : 'grey'))}
     </Badge>
   );
 }
@@ -29,7 +31,8 @@ const TREATMENT_TONE: Record<CaseTreatmentValue, Tone> = {
 };
 
 export function TreatmentBadge({ treatment }: { treatment: CaseTreatmentValue }) {
-  return <Badge tone={TREATMENT_TONE[treatment] ?? 'neutral'}>{CASE_TREATMENT_LABELS[treatment] ?? treatment}</Badge>;
+  const t = useTranslations('citator.shared');
+  return <Badge tone={TREATMENT_TONE[treatment] ?? 'neutral'}>{CASE_TREATMENT_LABELS[treatment] ? t('treatment.' + treatment) : treatment}</Badge>;
 }
 
 /** The "AI-assessed" note shown with every flag and treatment. */

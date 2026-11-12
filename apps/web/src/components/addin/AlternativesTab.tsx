@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { Badge, Button, Select, Textarea } from '@/components/ui';
 import { addinApi, addinErrorMessage } from './api';
 import { DiffPreview, Notice, SectionTitle } from './ui';
+import { ContextPicker, contextFields, useAddinContext } from './p8-context'; // Phase 8 — W
 import { applyWordEdit, readWordText, selectQuoteInWord, wordCapabilities } from './word-host';
 
 type Row = { status: 'pending' | 'applying' | 'applied' | 'failed'; chosen?: number; message?: string };
@@ -26,13 +27,14 @@ export function AlternativesTab() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ scope: 'selection' | 'document'; items: AddinAlternativeSuggestionDTO[]; dropped: number } | null>(null);
   const [rows, setRows] = useState<Record<string, Row>>({});
+  const [ctx, setCtx] = useAddinContext('word'); // Phase 8 — W
 
   async function suggest() {
     setError(null); setBusy(true);
     try {
       const text = await readWordText(scope);
       if (!text.trim()) { setError(scope === 'selection' ? t('word.selectFirst') : t('word.empty')); return; }
-      const r = await addinApi.post<AddinAlternativesDTO>('/addin/word/alternatives', { text, scope, instruction, count, playbookId: playbookId || null });
+      const r = await addinApi.post<AddinAlternativesDTO>('/addin/word/alternatives', { text, scope, instruction, count, playbookId: playbookId || null, ...contextFields(ctx) });
       setResult({ scope, items: r.suggestions, dropped: r.dropped }); setRows({});
       if (!r.suggestions.length) toast.message(t('word.noChanges'));
     } catch (e) {
@@ -75,6 +77,7 @@ export function AlternativesTab() {
             <option value="3">{t('word.optionsN', { n: 3 })}</option>
           </Select>
         </div>
+        <ContextPicker value={ctx} onChange={setCtx} />
         <Button type="submit" loading={busy} disabled={!instruction.trim()}><Columns3 className="h-4 w-4" />{t('word.suggestAlternatives')}</Button>
       </form>
       {error && <Notice tone="error">{error}</Notice>}

@@ -38,6 +38,12 @@ export function HarnessFrame({ kind, children }: { kind: 'word' | 'outlook'; chi
               }} />
             {kind === 'word' ? 'Simulate Word without WordApi 1.4' : 'Simulate Outlook without Mailbox 1.8'}
           </label>
+          {kind === 'outlook' && mail && (
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={mail.composeMode} className="accent-[var(--accent)]" onChange={(e) => { mail.composeMode = e.target.checked; mail.store.emit(); mail.fireItemChanged(); }} />
+              Compose mode (a new message)
+            </label>
+          )}
           {kind === 'word' && doc && <Button size="sm" variant="ghost" onClick={() => doc.reset()}><RotateCcw className="h-3.5 w-3.5" />Reset document</Button>}
           <Button size="sm" variant="ghost" onClick={() => { try { localStorage.removeItem(ADDIN_TOKEN_STORAGE_KEY); } catch { /* */ } location.reload(); }}>Forget add-in token</Button>
         </div>
@@ -173,6 +179,33 @@ function ChangeLog({ entries, title }: { entries: HarnessLogEntry[]; title: stri
 // ───────────────────────── Outlook ─────────────────────────
 
 function MailView({ mail }: { mail: FakeMailbox }) {
+  if (mail.composeMode) {
+    return (
+      <div className="mx-auto flex max-w-3xl flex-col gap-4">
+        <article aria-label="Simulated draft" className="rounded-md border border-border bg-surface p-5 shadow-card">
+          <p className="text-[12px] font-semibold uppercase tracking-wide text-accent">New message (compose)</p>
+          <label className="mt-2 block text-[12px] text-fg-muted">Subject
+            <input className="mt-0.5 block w-full rounded border border-border bg-bg px-2 py-1 text-[14px] text-fg" value={mail.composeSubject}
+              onChange={(e) => { mail.composeSubject = e.target.value; mail.store.emit(); }} />
+          </label>
+          <label className="mt-2 block text-[12px] text-fg-muted">To (comma separated emails)
+            <input className="mt-0.5 block w-full rounded border border-border bg-bg px-2 py-1 text-[14px] text-fg" value={mail.composeTo.map((t) => t.emailAddress).join(', ')}
+              onChange={(e) => { mail.composeTo = e.target.value.split(',').map((x) => x.trim()).filter(Boolean).map((x) => ({ displayName: x, emailAddress: x })); mail.store.emit(); }} />
+          </label>
+          <label className="mt-2 flex items-center gap-2 text-[12px] text-fg-muted">
+            <input type="checkbox" checked={mail.composeAttachments.length > 0} className="accent-[var(--accent)]"
+              onChange={(e) => { mail.composeAttachments = e.target.checked ? [{ name: 'Draft amendment.docx' }] : []; mail.store.emit(); }} />
+            Draft has an attachment
+          </label>
+          <label className="mt-2 block text-[12px] text-fg-muted">Body
+            <textarea className="mt-0.5 block h-48 w-full rounded border border-border bg-bg px-2 py-1 font-sans text-[14px] text-fg" value={mail.composeBody}
+              onChange={(e) => { mail.composeBody = e.target.value; mail.store.emit(); }} />
+          </label>
+        </article>
+        <ChangeLog entries={mail.log} title="Add-in activity" />
+      </div>
+    );
+  }
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       <article aria-label="Simulated email" className="rounded-md border border-border bg-surface p-5 shadow-card">
@@ -198,6 +231,16 @@ function MailView({ mail }: { mail: FakeMailbox }) {
           <iframe title="Reply body" sandbox="" srcDoc={mail.replyHtml} className="h-72 w-full rounded border border-border bg-white" />
         </section>
       )}
+      {mail.newMessages.map((m, i) => (
+        <section key={i} aria-label="New message window" className="rounded-md border border-accent/40 bg-surface p-3 shadow-card">
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="text-[12px] font-semibold uppercase tracking-wide text-accent">New message (displayNewMessageForm)</h2>
+            <Button size="sm" variant="ghost" onClick={() => { mail.newMessages = mail.newMessages.filter((_, j) => j !== i); mail.store.emit(); }}>Discard</Button>
+          </div>
+          <p className="mb-2 text-[12.5px] text-fg-muted">Subject: {m.subject || '(none)'} · To: {m.to.join(', ') || '(none)'}</p>
+          <iframe title="New message body" sandbox="" srcDoc={m.htmlBody} className="h-60 w-full rounded border border-border bg-white" />
+        </section>
+      ))}
       <ChangeLog entries={mail.log} title="Add-in activity" />
     </div>
   );

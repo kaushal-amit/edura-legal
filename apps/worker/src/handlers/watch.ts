@@ -6,7 +6,7 @@ import {
 } from '@edura/db';
 import { channel, enqueueWatch, publish, tryLock, type WatchJob } from '@edura/queue';
 import {
-  fetchWatchFeed, parseWatchFeed, scoreWatchItems, summarizeWatchDigest, WATCH_SCORE_BATCH,
+  fetchWatchFeed, parseWatchFeed, profileGapProjects, runWatchGapForMatch, scoreWatchItems, summarizeWatchDigest, WATCH_SCORE_BATCH,
 } from '@edura/ai';
 import type { ModelTier, WatchDigest, WatchRelevance } from '@edura/shared';
 
@@ -43,7 +43,12 @@ function tiersOf(settings: unknown): ModelTier[] | undefined {
 // ───────────────────────── process ─────────────────────────
 
 export async function process(job: Job<WatchJob>): Promise<void> {
-  const { action, feedId, profileId } = job.data;
+  const { action, feedId, profileId, matchId } = job.data;
+  if (action === 'gap') { // Phase 8 - H: gap analysis of one relevant match
+    if (!matchId) throw new Error('gap job without matchId');
+    await runWatchGapForMatch(matchId);
+    return;
+  }
   if (action === 'fetch') {
     if (!feedId) throw new Error('fetch job without feedId');
     await fetchFeed(feedId);
@@ -176,6 +181,13 @@ export async function scoreProfile(profileId: string): Promise<void> {
         rationale: r.rationale,
       }))).onConflictDoNothing({ target: [watchMatches.profileId, watchMatches.itemId] }).returning({ id: watchMatches.id, itemId: watchMatches.itemId });
       matched += inserted.length;
+      // Phase 8 - H: relevant items get a gap analysis against the profile's policy / contract projects.
+      if (profileGapProjects(profile.metadata).length) {
+        const relevantIds = new Set(keep.filter((r) => r.relevance !== 'low').map((r) => r.id));
+        for (const m of inserted.filter((x) => relevantIds.has(x.itemId))) {
+          await enqueueWatch({ action: 'gap', matchId: m.id }).catch((err) => log.warn({ matchId: m.id, err: errMsg(err) }, 'could not enqueue gap analysis'));
+        }
+      }
       for (const r of keep) {
         if (r.relevance !== 'high') continue;
         const title = batch.find((c) => c.id === r.id)?.title ?? '';

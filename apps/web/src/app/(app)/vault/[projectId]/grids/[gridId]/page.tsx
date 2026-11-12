@@ -28,30 +28,51 @@ import { ExportDialog, ExportReadyBanner, GroupFilesDialog, InstructionsDialog }
 import { TableActionsPanel } from '@/components/grid-p7/TableActionsPanel';
 import { EMPTY_FILTER, useGridOverlay, type RowFilter } from '@/components/grid-p7/overlay';
 import type { GridRowDTO } from '@edura/shared';
+// Phase 8 — G
+import { FolderTree } from 'lucide-react';
+import { ColumnLanguageDialog, GroupFolderDialog, useColumnLanguages } from '@/components/grid-p8/GridP8Dialogs';
+import { RowPreviewer } from '@/components/grid-p8/RowPreviewer';
+import { fetchGridDetail, useGridPaging } from '@/components/grid-p8/paging';
+import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 type CellEvent = { rowId: string; columnId: string } & Partial<Pick<GridCellDTO, 'status' | 'value' | 'verdict' | 'citations'>>;
 
 export default function GridPage() {
-  const { projectId, gridId } = useParams<{ projectId: string; gridId: string }>();
+  // Phase 8 — G: also served at /grids/[gridId] for standalone tables (no projectId in the route).
+  const params = useParams<{ projectId?: string; gridId: string }>();
+  const gridId = params.gridId;
   const qc = useQueryClient();
   const key = useMemo(() => ['grid', gridId] as const, [gridId]);
 
   const gridQ = useQuery({
     queryKey: key,
-    queryFn: () => api.get<GridDetailDTO>('/grids/' + gridId),
+    // Phase 8 — G: large grids arrive page by page (fetchGridDetail keeps already-loaded pages on refetch).
+    queryFn: () => fetchGridDetail(gridId, qc.getQueryData<GridDetailDTO>(key)),
     // Safety net behind the live stream while work is in flight.
-    refetchInterval: (q) => (q.state.data?.cells.some((c) => c.status === 'pending' || c.status === 'running') ? 12_000 : false),
+    refetchInterval: (q) => (!q.state.data?.paged && q.state.data?.cells.some((c) => c.status === 'pending' || c.status === 'running') ? 12_000 : false),
   });
-  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.get<ProjectDTO>('/projects/' + projectId) });
   const grid = gridQ.data;
+  // Phase 8 — G: the grid's own projectId (null for a standalone table); the route's while loading.
+  const projectId = grid ? grid.projectId ?? undefined : params.projectId;
+  const standalone = !!grid && !grid.projectId;
+  const backHref = projectId ? `/vault/${projectId}?tab=grids` : '/grids';
+  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.get<ProjectDTO>('/projects/' + projectId), enabled: !!projectId });
+  const paging = useGridPaging(gridId, key);
+  const [previewRowId, setPreviewRowId] = useState<string | null>(null);
+  const [languageColumn, setLanguageColumn] = useState<GridColumnDTO | null>(null);
+  const [groupFolderOpen, setGroupFolderOpen] = useState(false);
+  const columnLangs = useColumnLanguages(gridId, !!grid?.columns.length);
+  const columnLanguages = useMemo(() => new Map((columnLangs.data?.columns ?? []).filter((c) => c.language).map((c) => [c.columnId, c.language!])), [columnLangs.data]);
   // Phase 7 — B: overlay (marks, rows, settings), multi-select, filters, panels.
   const t = useTranslations('gridP7');
+  const tp8 = useTranslations('gridP8');
   const router = useRouter();
   const search = useSearchParams();
   const me = useMe();
   const p7 = useGridOverlay(gridId);
   const overlay = p7.overlay;
   const canEdit = overlay ? overlay.permission !== 'view' : !!project.data && project.data.permission !== 'view';
+  const loadMore = grid?.paged?.nextCursor ? () => { void paging.loadMore(); } : undefined; // Phase 8 — G
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<RowFilter>(() => ({ ...EMPTY_FILTER, assignee: search.get('assignee') === 'me' ? 'me' : '' }));
   const [instructionsOpen, setInstructionsOpen] = useState(false);
@@ -108,9 +129,12 @@ export default function GridPage() {
       return { ...g, cells };
     });
     // Rationale and error text are not part of the event; pick them up with a debounced refetch.
-    if (unknown || settled) {
+    // Phase 8 — G: in a paged grid, events for rows not loaded yet are ignored, and refetches (which reload every
+    // loaded page) are spaced out.
+    const pagedNow = !!qc.getQueryData<GridDetailDTO>(key)?.paged;
+    if ((unknown && !pagedNow) || settled) {
       if (refetchTimer.current) clearTimeout(refetchTimer.current);
-      refetchTimer.current = setTimeout(() => qc.invalidateQueries({ queryKey: key }), unknown ? 300 : 1500);
+      refetchTimer.current = setTimeout(() => qc.invalidateQueries({ queryKey: key }), pagedNow ? 5000 : unknown ? 300 : 1500);
     }
   }, [qc, key]);
 
@@ -224,7 +248,7 @@ export default function GridPage() {
         <EmptyState
           title="Review grid unavailable"
           description={errMsg(gridQ.error, 'This grid could not be loaded.')}
-          action={<Link href={`/vault/${projectId}?tab=grids`}><Button variant="secondary">Back to project</Button></Link>}
+          action={<Link href={backHref}><Button variant="secondary">{projectId ? 'Back to project' : 'All review tables'}</Button></Link>}
         />
       </div>
     );
@@ -238,13 +262,14 @@ export default function GridPage() {
       {/* Toolbar */}
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-6 py-3">
         <div className="min-w-0 flex-1">
-          <Link href={`/vault/${projectId}?tab=grids`} className="inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg">
-            <ChevronLeft className="h-3.5 w-3.5" />{project.data?.name ?? 'Project'}
+          <Link href={backHref} className="inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg">
+            <ChevronLeft className="h-3.5 w-3.5" />{standalone ? tp8('standalone.back') : project.data?.name ?? 'Project'}
           </Link>
           {grid ? (
             <div className="flex items-center gap-3">
               <h1 className="truncate font-display text-[22px]">{grid.name}</h1>
-              <span className="shrink-0 text-xs text-fg-subtle">{grid.rows.length} documents · {grid.columns.length} columns</span>
+              <span className="shrink-0 text-xs text-fg-subtle">{grid.paged ? tp8('paging.loaded', { loaded: grid.rows.length, total: grid.paged.totalRows }) : `${grid.rows.length} documents`} · {grid.columns.length} columns</span>
+              {standalone && <span className="shrink-0 rounded bg-surface-3 px-1.5 py-px text-[10px] text-fg-muted">{tp8('standalone.badge')}</span>}
               {stats.total > 0 && (
                 <span className="flex shrink-0 items-center gap-2 text-xs text-fg-muted" aria-live="polite">
                   {stats.active > 0 ? (
@@ -272,7 +297,12 @@ export default function GridPage() {
                 {!run.isPending && <RotateCw className="h-3.5 w-3.5" />}Retry failed
               </Button>
             )}
-            {canEdit && (
+            {canEdit && !standalone && (
+              <Button variant="secondary" size="sm" onClick={() => setGroupFolderOpen(true)} title={tp8('groupFolder.title')}>
+                <FolderTree className="h-3.5 w-3.5" />{tp8('groupFolder.button')}
+              </Button>
+            )}
+            {canEdit && !standalone && (
               <Button variant="secondary" size="sm" loading={sync.isPending} onClick={() => sync.mutate()} title="Add project files that are not yet in this grid">
                 {!sync.isPending && <RefreshCw className="h-3.5 w-3.5" />}Sync
                 {grid.newFileCount > 0 && <span className="rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-accent-fg">{grid.newFileCount}</span>}
@@ -284,6 +314,7 @@ export default function GridPage() {
             <Button variant="secondary" size="sm" onClick={() => setInstructionsOpen(true)} title={overlay?.instructions || undefined}>
               <ScrollText className="h-3.5 w-3.5" />{t('instructions.button')}{overlay?.instructions ? ' •' : ''}
             </Button>
+            {(overlay?.permission === 'owner' || overlay?.permission === 'admin') && <ShareButtonP8 resourceType="grid" resourceId={gridId} title={grid.name} />}{/* Phase 8 — P */}
             <Button variant="secondary" size="sm" onClick={() => setExportOpen(true)}><Download className="h-3.5 w-3.5" />Export</Button>
             <ExportMenu source={{ kind: 'grid', gridId }} projectId={projectId} />
             {canEdit && overlay?.features.table_actions && (
@@ -308,7 +339,7 @@ export default function GridPage() {
         <RowFilterBar value={filter} onChange={setFilter} members={overlay?.members ?? []} meId={me.data?.user.id}
           shown={visibleRowIds ? visibleRowIds.size : grid.rows.length} total={grid.rows.length} />
       )}
-      {exportId && <ExportReadyBanner gridId={gridId} exportId={exportId} onDismiss={() => router.replace(`/vault/${projectId}/grids/${gridId}`)} />}
+      {exportId && <ExportReadyBanner gridId={gridId} exportId={exportId} onDismiss={() => router.replace(projectId ? `/vault/${projectId}/grids/${gridId}` : `/grids/${gridId}`)} />}
       {selectedIds.size > 0 && (
         <div className="flex flex-col">
           <BulkBar
@@ -343,8 +374,8 @@ export default function GridPage() {
             <EmptyState
               icon={<Table2 className="h-8 w-8" />}
               title="No documents in this grid"
-              description="Add processed files to the project, then sync to bring them in as rows."
-              action={canEdit && <Button loading={sync.isPending} onClick={() => sync.mutate()}><RefreshCw className="h-4 w-4" />Sync files</Button>}
+              description={standalone ? tp8('standalone.empty') : 'Add processed files to the project, then sync to bring them in as rows.'}
+              action={canEdit && !standalone && <Button loading={sync.isPending} onClick={() => sync.mutate()}><RefreshCw className="h-4 w-4" />Sync files</Button>}
             />
           </div>
         ) : grid.columns.length === 0 ? (
@@ -371,6 +402,10 @@ export default function GridPage() {
             onCellSelect={onCellSelect}
             onToggleStar={canEdit ? toggleRowStar : undefined}
             onGroupRow={setGroupRow}
+            onEndReached={loadMore}
+            onPreviewRow={(r) => setPreviewRowId(r.id)}
+            onColumnLanguage={canEdit ? setLanguageColumn : undefined}
+            columnLanguages={columnLanguages}
             onOpenFile={setOpenFile}
             onAddColumn={() => setColumnDialog({ open: true, column: null })}
             onEditColumn={(column) => setColumnDialog({ open: true, column })}
@@ -417,6 +452,17 @@ export default function GridPage() {
             onSaved={(o) => { p7.set(o); qc.invalidateQueries({ queryKey: key }); }} />
         </>
       )}
+      {/* Phase 8 — G: row previewer, column language, folder → file groups, paging status */}
+      {grid?.paged?.nextCursor && paging.loadingMore && (
+        <div className="pointer-events-none fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full bg-surface px-3 py-1 text-xs text-fg-muted shadow-card" role="status">
+          <Spinner className="mr-1 inline h-3 w-3" />{tp8('paging.loading')}
+        </div>
+      )}
+      <RowPreviewer gridId={gridId} rowId={previewRowId} onClose={() => setPreviewRowId(null)} onNavigate={setPreviewRowId} />
+      <ColumnLanguageDialog gridId={gridId} column={languageColumn} onOpenChange={(o) => { if (!o) setLanguageColumn(null); }}
+        onSaved={() => { qc.invalidateQueries({ queryKey: key }); columnLangs.refetch(); }} />
+      {projectId && <GroupFolderDialog gridId={gridId} projectId={projectId} open={groupFolderOpen} onOpenChange={setGroupFolderOpen}
+        onDone={() => { qc.invalidateQueries({ queryKey: key }); p7.refresh(); }} />}
       <FileDrawer fileId={openFile} onClose={() => setOpenFile(null)} />
       <SourceOverlay cite={cite} onClose={closeCite} />
     </div>

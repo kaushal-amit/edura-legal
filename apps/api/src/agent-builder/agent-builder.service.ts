@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import {
-  agentRuns, and, customAgents, customAgentShares, desc, eq, getDb, inArray, memberships, ne, notify, playbooks, sql, users, workspaces,
+  agentRuns, and, customAgents, desc, eq, getDb, inArray, memberships, ne, notify, playbooks, sql, users, workspaces,
   type NotificationRow,
 } from '@edura/db';
 import { channel, publish } from '@edura/queue';
@@ -194,9 +194,8 @@ export class AgentBuilderService implements OnModuleInit {
     const db = getDb();
     const rows = await db.select().from(customAgents).where(eq(customAgents.workspaceId, auth.workspace.id)).orderBy(desc(customAgents.updatedAt)).limit(500);
     if (!rows.length) return [];
-    const shares = await db.select().from(customAgentShares)
-      .where(and(inArray(customAgentShares.agentId, rows.map((r) => r.id)), eq(customAgentShares.userId, auth.user.id)));
-    const shareOf = new Map(shares.map((s) => [s.agentId, s.level as CustomAgentShareLevel]));
+    // Phase 8 — P: own, group, workspace-wide and space grants.
+    const shareOf: Map<string, CustomAgentShareLevel> = await ai().customAgentShareLevels(auth.workspace.id, auth.user.id, auth.role, rows.map((r) => r.id));
     const names = await this.names(rows.map((r) => r.ownerId));
     const out: CustomAgentSummaryDTO[] = [];
     for (const row of rows) {

@@ -1,5 +1,6 @@
 // Phase 7 — F: file outputs (.xlsx / .pptx / .pdf), spreadsheet cell citations, Outlook inbox triage, memory confirmation. Owned by agent F.
 import { z } from 'zod';
+import { DocxFormattingPatchSchema } from './office-p8.js'; // Phase 8 — F
 
 // ───────────────────────── Generated files ─────────────────────────
 
@@ -37,8 +38,16 @@ export const ExportSourceSchema = z.discriminatedUnion('kind', [
 ]);
 export type ExportSource = z.infer<typeof ExportSourceSchema>;
 
+/** Phase 8 — F: formats the export endpoint accepts (Word included; EXPORT_FORMATS stays the generated-file menu). */
+export const DOCUMENT_EXPORT_FORMATS = ['docx', ...EXPORT_FORMATS] as const;
+export type DocumentExportFormat = (typeof DOCUMENT_EXPORT_FORMATS)[number];
+export const DOCX_EXPORT_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
 export const ExportGenerateSchema = z.object({
-  format: z.enum(EXPORT_FORMATS),
+  format: z.enum(DOCUMENT_EXPORT_FORMATS),
+  /** Phase 8 — F (.docx only): overrides of the saved formatting, and a Word template (null: none; omitted: the saved default). */
+  formatting: DocxFormattingPatchSchema.optional(),
+  templateId: z.string().uuid().nullish(),
   source: ExportSourceSchema,
   /** Include citations as notes / footnotes / a sources sheet. */
   includeCitations: z.boolean().default(true),

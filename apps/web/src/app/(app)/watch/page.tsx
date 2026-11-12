@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ export default function WatchPage() {
 }
 
 function WatchView() {
+  const t = useTranslations('watchL.page');
   const params = useSearchParams();
   const me = useMe();
   const isAdmin = isAdminRole(me.data?.role);
@@ -35,7 +37,7 @@ function WatchView() {
   if (me.data?.role === 'guest') {
     return (
       <div className="px-4 sm:px-8 py-10">
-        <EmptyState title="Watch is not available to guests" description="Ask a member of your firm if you need a regulatory update shared with you." />
+        <EmptyState title={t('guestTitle')} description={t('guestDesc')} />
       </div>
     );
   }
@@ -48,11 +50,11 @@ function WatchView() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Watch"
-        subtitle="New regulator and court items, scored against what your team tracks."
+        title={t('title')}
+        subtitle={t('subtitle')}
         actions={isAdmin && (
           <Button variant="secondary" onClick={() => setFeedsOpen(true)}>
-            <Settings2 className="h-4 w-4" />Manage feeds
+            <Settings2 className="h-4 w-4" />{t('manageFeeds')}
           </Button>
         )}
       />
@@ -71,8 +73,8 @@ function WatchView() {
         <main className="min-h-0 overflow-auto px-6 py-4">
           {profiles.data && profiles.data.length === 0 && !profiles.isLoading ? (
             <EmptyState
-              title="Start with a profile"
-              description="A profile is a short description of what your team tracks, for example “US privacy rules affecting SaaS clients; FTC enforcement”. Items from the feeds you pick are scored against it, and high matches notify you."
+              title={t('startTitle')}
+              description={t('startDesc')}
             />
           ) : (
             <ItemsPane
@@ -88,7 +90,7 @@ function WatchView() {
         {selected && (
           <aside
             className="fixed inset-y-0 right-0 z-30 flex w-[min(440px,100vw)] flex-col overflow-auto border-l border-border bg-surface p-5 shadow-pop xl:static xl:z-auto xl:w-auto xl:shadow-none"
-            aria-label="Selected item"
+            aria-label={t('selectedItem')}
           >
             <ItemDetail key={selected.matchId} row={selected} onClose={() => setSelected(null)} />
           </aside>

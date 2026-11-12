@@ -137,9 +137,11 @@ export interface ApplyEditInput {
   occurrence?: number;
   /** Selection-scope suggestions look in the current selection first. */
   preferSelection?: boolean;
+  /** Phase 8 — W: replace every occurrence (redactions, placeholder fills) instead of one. Short, single-line originals only. */
+  all?: boolean;
 }
 
-export type ApplyEditResult = { ok: true; tracked: boolean; commented: boolean } | { ok: false; reason: string };
+export type ApplyEditResult = { ok: true; tracked: boolean; commented: boolean; replaced?: number } | { ok: false; reason: string };
 
 /**
  * Replace `original` with `replacement` as a tracked change: turns on Track Changes (WordApi 1.4),
@@ -153,6 +155,18 @@ export async function applyWordEdit(input: ApplyEditInput): Promise<ApplyEditRes
       if (caps.tracking) {
         ctx.document.changeTrackingMode = Word.ChangeTrackingMode.trackAll;
         tracked = true;
+      }
+      if (input.all && !addinSearchPlan(input.original).end) {
+        // Phase 8 — W: every occurrence, in the selection when the edit came from a selection, else the body.
+        const opts = { matchCase: true, ignorePunct: false, ignoreSpace: false } as Word.SearchOptions;
+        const scope = input.preferSelection ? ctx.document.getSelection() : ctx.document.body;
+        const found = scope.search(addinEscapeWordSearch(addinSearchPlan(input.original).start), opts);
+        found.load('items');
+        await ctx.sync();
+        if (!found.items.length) return { ok: false as const, reason: 'The original text was not found. It may have changed since the suggestion was made.' };
+        for (const r of found.items) r.insertText(input.replacement, 'Replace' as Word.InsertLocation.replace);
+        await ctx.sync();
+        return { ok: true as const, tracked, commented: false, replaced: found.items.length };
       }
       let target: Word.Range | null = null;
       if (input.preferSelection) target = await findQuote(ctx, ctx.document.getSelection(), input.original, 0);

@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import type { FileDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
@@ -15,6 +16,7 @@ import { FileDrawer } from '@/components/vault/FileDrawer';
 export default function FileLinkPage() {
   const { fileId } = useParams<{ fileId: string }>();
   const router = useRouter();
+  const t = useTranslations('portal');
   const file = useQuery({ queryKey: ['file', fileId], queryFn: () => api.get<FileDTO>(`/files/${fileId}`), retry: false });
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export default function FileLinkPage() {
     return <div className="flex flex-1 items-center justify-center"><Spinner /></div>;
   }
   if (file.error || !file.data) {
-    return <EmptyState title="File not available" description={file.error ? errorMessage(file.error) : 'This file does not exist or you no longer have access to it.'} />;
+    return <EmptyState title={t('fileNotAvailable')} description={file.error ? errorMessage(file.error) : t('fileNoAccess')} />;
   }
   return <FileDrawer fileId={file.data.id} onClose={() => router.back()} />;
 }

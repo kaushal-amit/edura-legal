@@ -2,18 +2,23 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import {
   CHRONOLOGY_SIGNIFICANCE, type ChronologyFactDTO, type ChronologySignificance, type ChronologySourceDTO,
 } from '@edura/shared';
 import { Button, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
-import { useMe } from '@/lib/hooks';
+
 import { errText, SIGNIFICANCE_META } from './shared';
+import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 /** Add a fact by hand, optionally with an exact passage from one of the sources. */
 export function AddFactDialog({ chronologyId, open, onOpenChange, onCreated }: {
   chronologyId: string; open: boolean; onOpenChange: (v: boolean) => void; onCreated: (f: ChronologyFactDTO) => void;
 }) {
+  const t = useTranslations('chronologies.dialogs');
+  const tc = useTranslations('common');
+  const ts = useTranslations('chronologies.shared');
   const [description, setDescription] = useState('');
   const [dateIso, setDateIso] = useState('');
   const [dateText, setDateText] = useState('');
@@ -32,39 +37,39 @@ export function AddFactDialog({ chronologyId, open, onOpenChange, onCreated }: {
       description: description.trim(), dateIso: dateIso || null, ...(dateText.trim() ? { dateText: dateText.trim() } : {}), significance,
       ...(sourceFileId ? { sourceFileId } : {}), ...(sourceFileId && quote.trim() ? { quote: quote.trim() } : {}),
     }),
-    onSuccess: (f) => { onCreated(f); toast.success('Fact added'); onOpenChange(false); reset(); },
-    onError: (e) => toast.error(errText(e, 'Could not add the fact')),
+    onSuccess: (f) => { onCreated(f); toast.success(t('added')); onOpenChange(false); reset(); },
+    onError: (e) => toast.error(errText(e, t('addError'))),
   });
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
-      <DialogContent title="Add a fact" description="Manual facts are accepted. Paste an exact passage from a source to link it.">
+      <DialogContent title={t('title')} description={t('description')}>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (description.trim() && dateOk) create.mutate(); }}>
-          <Field label="Fact" htmlFor="nf-desc"><Textarea id="nf-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} required /></Field>
+          <Field label={t('fact')} htmlFor="nf-desc"><Textarea id="nf-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} required /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Date (YYYY-MM-DD, YYYY-MM or YYYY)" htmlFor="nf-date" hint={dateOk ? 'Leave empty if undated.' : <span className="text-negative">Use YYYY-MM-DD, YYYY-MM or YYYY</span>}>
+            <Field label={t('dateLabel')} htmlFor="nf-date" hint={dateOk ? t('dateHint') : <span className="text-negative">{t('dateInvalid')}</span>}>
               <Input id="nf-date" value={dateIso} onChange={(e) => setDateIso(e.target.value.trim())} placeholder="2024-03-12" />
             </Field>
-            <Field label="Date as stated (optional)" htmlFor="nf-dtext"><Input id="nf-dtext" value={dateText} onChange={(e) => setDateText(e.target.value)} maxLength={200} placeholder="early March 2024" /></Field>
+            <Field label={t('dateAsStated')} htmlFor="nf-dtext"><Input id="nf-dtext" value={dateText} onChange={(e) => setDateText(e.target.value)} maxLength={200} placeholder={t('dateAsStatedPlaceholder')} /></Field>
           </div>
-          <Field label="Significance" htmlFor="nf-sig">
+          <Field label={t('significance')} htmlFor="nf-sig">
             <Select id="nf-sig" value={significance} onChange={(e) => setSignificance(e.target.value as ChronologySignificance)}>
-              {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{SIGNIFICANCE_META[s].label}</option>)}
+              {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{ts(`significance.${SIGNIFICANCE_META[s].key}`)}</option>)}
             </Select>
           </Field>
-          <Field label="Source (optional)" htmlFor="nf-src">
+          <Field label={t('source')} htmlFor="nf-src">
             <Select id="nf-src" value={sourceFileId} onChange={(e) => setSourceFileId(e.target.value)}>
-              <option value="">No source</option>
+              <option value="">{t('noSource')}</option>
               {(sources.data ?? []).map((s) => <option key={s.fileId} value={s.fileId}>{s.name}</option>)}
             </Select>
           </Field>
           {sourceFileId && (
-            <Field label="Exact passage (optional)" htmlFor="nf-quote" hint="Copied from the document; it is checked against the file text.">
+            <Field label={t('exactPassage')} htmlFor="nf-quote" hint={t('exactPassageHint')}>
               <Textarea id="nf-quote" value={quote} onChange={(e) => setQuote(e.target.value)} rows={2} maxLength={4000} />
             </Field>
           )}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={create.isPending} disabled={!description.trim() || !dateOk}>Add fact</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" loading={create.isPending} disabled={!description.trim() || !dateOk}>{t('addFact')}</Button>
           </div>
         </form>
       </DialogContent>
@@ -72,36 +77,7 @@ export function AddFactDialog({ chronologyId, open, onOpenChange, onCreated }: {
   );
 }
 
-/** Share a chronology with a workspace member (view or edit). */
+/** Share a chronology with a person, a group or everyone in the workspace (Phase 8 — P: the shared picker). */
 export function ShareChronologyDialog({ chronologyId, open, onOpenChange }: { chronologyId: string; open: boolean; onOpenChange: (v: boolean) => void }) {
-  const me = useMe();
-  const [email, setEmail] = useState('');
-  const [permission, setPermission] = useState<'view' | 'edit'>('view');
-  const sharingEnabled = me.data?.settings.sharingEnabled ?? true;
-  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const share = useMutation({
-    mutationFn: () => api.post(`/chronologies/${chronologyId}/share`, { email: email.trim(), permission }),
-    onSuccess: () => { toast.success(`Shared with ${email.trim()}`); setEmail(''); onOpenChange(false); },
-    onError: (e) => toast.error(errText(e, 'Could not share')),
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Share chronology" description="People you share with can read the facts and the source passages they cite.">
-        {!sharingEnabled ? <p className="text-sm text-fg-muted">Sharing is disabled for this workspace.</p> : (
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (valid) share.mutate(); }}>
-            <Field label="Workspace member email" htmlFor="sh-email"><Input id="sh-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-            <Field label="Permission" htmlFor="sh-perm">
-              <Select id="sh-perm" value={permission} onChange={(e) => setPermission(e.target.value as 'view' | 'edit')}>
-                <option value="view">Can view</option><option value="edit">Can edit</option>
-              </Select>
-            </Field>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button type="submit" disabled={!valid} loading={share.isPending}>Share</Button>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
+  return <ShareDialogP8 resourceType="chronology" resourceId={chronologyId} title="" open={open} onOpenChange={onOpenChange} />;
 }

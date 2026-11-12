@@ -1,5 +1,5 @@
 import {
-  ConflictException, Controller, ForbiddenException, Get, HttpCode, Patch, Post, Req, Res, UnauthorizedException,
+  BadRequestException, ConflictException, Controller, ForbiddenException, Get, HttpCode, Patch, Post, Req, Res, UnauthorizedException,
 } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
@@ -8,9 +8,16 @@ import {
   and, asc, auditEvents, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaceExperience, workspaces,
 } from '@edura/db';
 import {
-  DEFAULT_WORKSPACE_SETTINGS, LOCALES, LoginSchema, SignupSchema, SsoDiscoverSchema,
-  type Locale, type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
+  DEFAULT_WORKSPACE_SETTINGS, LOCALES, LoginSchema, SignupSchema, SsoDiscoverSchema, passwordProblem,
+  type Locale, type LoginMfaChallengeDTO, type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
 } from '@edura/shared';
+// Phase 8 — S: rate limits, lockout, password policy, MFA challenge, OIDC home-realm discovery.
+import {
+  TooManyAttemptsException, assertAuthLimit, clearAuthFailures, lockoutRemaining, recordAuthFailure, waitPhrase,
+} from '../security-p8/auth-limits.js';
+import { auditUserEverywhere, issueChallenge, mfaEnabled, mfaRow, workspaceRequiresMfa } from '../security-p8/mfa.service.js';
+import { BCRYPT_COST } from '../security-p8/password.js';
+import { oidcDiscoverUrl, oidcEnforcedDomains } from '../sso/oidc.js';
 import { AuditService } from '../common/audit.service.js';
 import { hashToken, sessionTokenFrom } from '../common/guards.js';
 import { modelsFor, normalizeSettings, usingMockLlm } from '../common/mappers.js';
@@ -58,9 +65,12 @@ export class AuthController {
   ): Promise<MeDTO> {
     const db = getDb();
     const email = body.email.trim().toLowerCase();
+    await assertAuthLimit('signup', clientIp(req)); // Phase 8 — S
+    const weak = passwordProblem(body.password, { email, name: body.name });
+    if (weak) throw new BadRequestException(weak);
     const [existing] = await db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
     if (existing) throw new ConflictException('An account with this email already exists');
-    const passwordHash = await bcrypt.hash(body.password, 10);
+    const passwordHash = await bcrypt.hash(body.password, BCRYPT_COST);
 
     let result: { user: UserRow; workspace: WorkspaceRow; role: WorkspaceRole; invited: boolean };
     try {
@@ -103,22 +113,40 @@ export class AuthController {
     @ZBody(LoginSchema) body: z.infer<typeof LoginSchema>,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<MeDTO> {
+  ): Promise<MeDTO | LoginMfaChallengeDTO> {
     const db = getDb();
     const email = body.email.trim().toLowerCase();
+    const ip = clientIp(req);
+    // Phase 8 — S: per-IP limit, then the per-email lockout (checked before the password, so guessing stops).
+    try {
+      await assertAuthLimit('login', ip);
+    } catch (err) {
+      if (err instanceof TooManyAttemptsException) res.setHeader('Retry-After', String(err.retryAfterSeconds));
+      throw err;
+    }
     const [user] = await db.select().from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
+    const locked = await lockoutRemaining(email);
+    if (locked > 0) {
+      if (user) await auditUserEverywhere(user.id, 'auth.rate_limited', { reason: 'lockout', retryAfterSeconds: locked }, ip);
+      res.setHeader('Retry-After', String(locked));
+      throw new TooManyAttemptsException(`Too many failed sign-in attempts. Try again in ${waitPhrase(locked)}, or reset your password.`, locked, 'lockout');
+    }
     const ok = await bcrypt.compare(body.password, user?.passwordHash ?? DUMMY_HASH);
     if (!user || !user.passwordHash || !ok) {
+      // Unknown emails count too, so a lockout does not reveal which emails exist.
+      const { failures, lockedSeconds } = await recordAuthFailure(email);
       // Recorded for the security dashboard (failed sign-ins), in each workspace the account belongs to.
       if (user) {
         const ms = await db.select({ ws: memberships.workspaceId }).from(memberships).where(eq(memberships.userId, user.id));
         await Promise.all(ms.map((m) => db.insert(auditEvents).values({
           workspaceId: m.ws, userId: user.id, action: 'auth.login', resourceType: 'user', resourceId: user.id,
-          metadata: { outcome: 'failure', reason: 'invalid_password' }, ip: clientIp(req),
+          metadata: { outcome: 'failure', reason: 'invalid_password' }, ip,
         }).catch(() => undefined)));
+        if (lockedSeconds > 0) await auditUserEverywhere(user.id, 'auth.lockout', { failures, lockedSeconds }, ip);
       }
       throw new UnauthorizedException('Invalid email or password');
     }
+    await clearAuthFailures(email);
 
     // A pending invitation for this email is accepted on login; the session opens in that workspace.
     let workspaceId: string | null = null;
@@ -146,9 +174,11 @@ export class AuthController {
     const domain = emailDomain(email);
     let ssoBlocked = false;
     let deactivated = false;
+    const oidcEnforced = await oidcEnforcedDomains(rows.map((r) => r.workspace.id)); // Phase 8 — S
     const allowed = rows.filter((r) => {
       if (r.sso && isInactiveInWorkspace(r.sso.metadata, user.id)) { deactivated = true; return false; }
-      const enforced = !!r.sso && r.sso.enabled && r.sso.enforced && r.sso.emailDomains.includes(domain);
+      const enforced = (!!r.sso && r.sso.enabled && r.sso.enforced && r.sso.emailDomains.includes(domain))
+        || (oidcEnforced.get(r.workspace.id)?.includes(domain) ?? false);
       if (enforced && r.role !== 'owner') { ssoBlocked = true; return false; }
       return true;
     });
@@ -157,6 +187,15 @@ export class AuthController {
       if (ssoBlocked) throw new ForbiddenException(SSO_REQUIRED_MESSAGE);
       if (deactivated) throw new ForbiddenException(DEACTIVATED_MESSAGE);
       throw new UnauthorizedException('This account does not belong to any workspace');
+    }
+
+    // Phase 8 — S: a second factor (enrolled, or required by the workspace) comes before any session.
+    const mfa = await mfaRow(user.id);
+    if (mfaEnabled(mfa) || await workspaceRequiresMfa(chosen.workspace.id)) {
+      const mode = mfaEnabled(mfa) ? 'verify' : 'enrol';
+      const ch = issueChallenge(user.id, chosen.workspace.id, mode);
+      await auditUserEverywhere(user.id, 'auth.mfa_challenge', { outcome: 'issued', mode }, ip, chosen.workspace.id);
+      return { mfaRequired: true, mode, challenge: ch.token, expiresAt: ch.expiresAt };
     }
 
     await startSession(req, res, user.id, chosen.workspace.id);
@@ -180,6 +219,8 @@ export class AuthController {
     const configs = await db.select({ workspaceId: ssoConfigs.workspaceId }).from(ssoConfigs)
       .where(and(eq(ssoConfigs.enabled, true), sql`${ssoConfigs.emailDomains} @> ${JSON.stringify([domain])}::jsonb`));
     let candidates = configs.map((c) => c.workspaceId);
+    // Phase 8 — S: no SAML match → OpenID Connect, with the same domain and membership rules.
+    if (candidates.length === 0) return oidcDiscoverUrl(email, domain);
     if (candidates.length > 1) {
       const [user] = await db.select({ id: users.id }).from(users).where(eq(sql`lower(${users.email})`, email)).limit(1);
       const mine = user

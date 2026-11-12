@@ -17,6 +17,7 @@ import { useSpace, useSpaceAction } from '@/components/spaces/api';
 import { ShareResourceDialog } from '@/components/spaces/ShareResourceDialog';
 import { ActivityTab, MembersTab, ResourcesTab } from '@/components/spaces/SpaceTabs';
 import { PlaceholdersCard, SaveTemplateDialog, SpaceAccessTab } from '@/components/spaces/SpaceP7'; // Phase 7 — G5-G7
+import { SpaceAnalyticsTab, SpaceGuestGroupsCard } from '@/components/spaces/SpaceP8'; // Phase 8 — P
 
 export default function SpacePage() {
   const { spaceId } = useParams<{ spaceId: string }>();
@@ -24,6 +25,7 @@ export default function SpacePage() {
   const qc = useQueryClient();
   const me = useMe();
   const tr = useTranslations('adminP7');
+  const tp = useTranslations('sharingP8'); // Phase 8 — P
   const space = useSpace(spaceId);
   const [tab, setTab] = useState('resources');
   const [shareOpen, setShareOpen] = useState(false);
@@ -68,7 +70,7 @@ export default function SpacePage() {
                 <p className="mt-1 text-sm text-fg-muted">
                   {s.counterpartyName ? `With ${s.counterpartyName}` : 'External collaboration'}
                   {s.requireGuestApproval ? ' · two-sided approval' : ' · host approval only'}
-                  {s.myRole && ` · you are ${s.myRole === 'guest' ? 'a guest' : `a ${s.myRole}`}`}
+                  {s.myRole && ` · you are ${s.myRole === 'guest' ? 'a guest' : `a ${s.myRole === 'space_admin' ? 'space admin' : s.myRole}`}`}
                 </p>
                 {s.description && <p className="mt-2 max-w-3xl text-[13px] text-fg-muted">{s.description}</p>}
               </>
@@ -108,6 +110,7 @@ export default function SpacePage() {
             <TabsTrigger value="members">Members</TabsTrigger>
             <TabsTrigger value="activity">Activity</TabsTrigger>
             {s?.canManage && <TabsTrigger value="access">{tr('access.tab')}</TabsTrigger>}
+            {s?.canManage && <TabsTrigger value="analytics">{tp('analytics.tab')}</TabsTrigger>}
           </TabsList>
         </div>
       </div>
@@ -120,9 +123,13 @@ export default function SpacePage() {
               {!guest && <PlaceholdersCard spaceId={s.id} onShare={canShare ? () => setShareOpen(true) : undefined} />}
               <ResourcesTab space={s} onShare={canShare ? () => setShareOpen(true) : undefined} />
             </TabsContent>
-            <TabsContent value="members"><MembersTab space={s} meId={me.data?.user.id ?? ''} /></TabsContent>
+            <TabsContent value="members">
+              <MembersTab space={s} meId={me.data?.user.id ?? ''} />
+              {s.canManage && <div className="mt-4"><SpaceGuestGroupsCard space={s} /></div>}
+            </TabsContent>
             <TabsContent value="activity"><ActivityTab spaceId={s.id} /></TabsContent>
             {s.canManage && <TabsContent value="access"><SpaceAccessTab space={s} /></TabsContent>}
+            {s.canManage && <TabsContent value="analytics"><SpaceAnalyticsTab space={s} /></TabsContent>}
           </>
         )}
       </div>

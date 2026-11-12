@@ -10,7 +10,8 @@
     "test": "turbo run test",
     "db:up": "docker compose up -d",
     "db:migrate": "pnpm --filter @edura/db migrate",
-    "db:seed": "pnpm --filter @edura/db seed"
+    "db:seed": "pnpm --filter @edura/db seed",
+    "check:i18n": "node scripts/check-i18n.mjs"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

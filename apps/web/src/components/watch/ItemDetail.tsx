@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Check, Copy, EyeOff, FileText, Mail, Save, X } from 'lucide-react';
@@ -8,9 +9,11 @@ import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Skeleton, T
 import { api } from '@/lib/api';
 import { useMe, useProjects } from '@/lib/hooks';
 import { RelevanceChip, errMsg, shortDate } from './shared';
+import { GapAnalysis } from './GapAnalysis'; // Phase 8 - H
 
 /** Right column: one item with its reason, source link, full text and actions. */
 export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () => void }) {
+  const t = useTranslations('watchL.item');
   const qc = useQueryClient();
   const me = useMe();
   const canAct = !!me.data && me.data.role !== 'viewer';
@@ -35,22 +38,22 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
     onSuccess: (_d, next) => {
       setLocalStatus(next);
       refresh();
-      toast.success(next === 'dismissed' ? 'Dismissed' : next === 'read' ? 'Marked as read' : 'Marked as unread');
+      toast.success(next === 'dismissed' ? t('dismissed') : next === 'read' ? t('markedRead') : t('markedUnread'));
       if (next === 'dismissed') onClose();
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not update the item')),
+    onError: (e) => toast.error(errMsg(e, t('updateFailed'))),
   });
 
   return (
-    <article aria-label="Item detail" className="flex min-h-0 flex-col gap-4">
+    <article aria-label={t('itemDetail')} className="flex min-h-0 flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-[11px] text-fg-subtle">
           <RelevanceChip relevance={row.relevance} />
           <Badge>{row.item.feedName}</Badge>
           {row.item.jurisdiction && <Badge>{row.item.jurisdiction}</Badge>}
-          <span className="tabular-nums">Published {shortDate(row.item.publishedAt)}</span>
+          <span className="tabular-nums">{t('published', { date: shortDate(row.item.publishedAt) })}</span>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close item" className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg xl:hidden">
+        <button type="button" onClick={onClose} aria-label={t('closeItem')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg xl:hidden">
           <X className="h-4 w-4" />
         </button>
       </div>
@@ -58,9 +61,11 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
       <h2 className="font-display text-[22px] leading-tight">{row.item.title}</h2>
 
       <section className="rounded-md border border-border bg-surface-2/50 p-3">
-        <h3 className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">Why it matched “{row.profileName}”</h3>
-        <p className="text-[13px] leading-relaxed text-fg-muted">{row.rationale || 'No reason recorded.'}</p>
+        <h3 className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('whyMatched', { profile: row.profileName })}</h3>
+        <p className="text-[13px] leading-relaxed text-fg-muted">{row.rationale || t('noReason')}</p>
       </section>
+
+      <GapAnalysis matchId={row.matchId} canRun={canAct} />{/* Phase 8 - H */}
 
       <a
         href={row.item.url}
@@ -68,7 +73,7 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
         rel="noopener noreferrer"
         className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
       >
-        Open the original source
+        {t('openSource')}
         <span aria-hidden>↗</span>
       </a>
 
@@ -77,7 +82,7 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
       {detail.isLoading && <div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-5/6" /><Skeleton className="h-4 w-2/3" /></div>}
       {detail.data?.content && detail.data.content !== row.item.summary && (
         <details className="group rounded-md border border-border">
-          <summary className="cursor-pointer select-none px-3 py-2 text-[12.5px] font-medium text-fg-muted hover:text-fg">Full text from the feed</summary>
+          <summary className="cursor-pointer select-none px-3 py-2 text-[12.5px] font-medium text-fg-muted hover:text-fg">{t('fullText')}</summary>
           <div className="max-h-72 overflow-auto whitespace-pre-wrap border-t border-border px-3 py-2.5 text-[12.5px] leading-relaxed text-fg-muted">
             {detail.data.content}
           </div>
@@ -89,22 +94,22 @@ export function ItemDetail({ row, onClose }: { row: WatchItemDTO; onClose: () =>
           <div className="flex flex-wrap gap-2">
             {status === 'new' ? (
               <Button variant="secondary" size="sm" onClick={() => setStatus.mutate('read')} loading={setStatus.isPending && setStatus.variables === 'read'}>
-                <Check className="h-3.5 w-3.5" />Mark read
+                <Check className="h-3.5 w-3.5" />{t('markRead')}
               </Button>
             ) : status === 'read' ? (
-              <Button variant="ghost" size="sm" onClick={() => setStatus.mutate('new')}>Mark unread</Button>
+              <Button variant="ghost" size="sm" onClick={() => setStatus.mutate('new')}>{t('markUnread')}</Button>
             ) : null}
             <Button variant="secondary" size="sm" onClick={() => setSaveOpen(true)} disabled={status === 'dismissed'}>
-              <Save className="h-3.5 w-3.5" />Save to Vault
+              <Save className="h-3.5 w-3.5" />{t('saveToVault')}
             </Button>
             <Button variant="secondary" size="sm" onClick={() => setDraftOpen(true)}>
-              <Mail className="h-3.5 w-3.5" />Draft client email
+              <Mail className="h-3.5 w-3.5" />{t('draftEmail')}
             </Button>
             <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setStatus.mutate('dismissed')} loading={setStatus.isPending && setStatus.variables === 'dismissed'}>
-              <EyeOff className="h-3.5 w-3.5" />Dismiss
+              <EyeOff className="h-3.5 w-3.5" />{t('dismiss')}
             </Button>
           </div>
-          {status === 'saved' && <p className="text-xs text-positive">This item is saved to a Vault project.</p>}
+          {status === 'saved' && <p className="text-xs text-positive">{t('savedNote')}</p>}
         </div>
       )}
 
@@ -124,6 +129,7 @@ function SaveToVaultDialog({ open, onOpenChange, item, onSaved }: {
   item: WatchItemDTO;
   onSaved: () => void;
 }) {
+  const t = useTranslations('watchL.item');
   const projects = useProjects(open);
   const writable = (projects.data ?? []).filter((p: ProjectDTO) => p.permission !== 'view');
   const [projectId, setProjectId] = useState('');
@@ -133,30 +139,30 @@ function SaveToVaultDialog({ open, onOpenChange, item, onSaved }: {
   const save = useMutation({
     mutationFn: () => api.post<FileDTO>(`/watch/items/${item.item.id}/save-to-vault`, { projectId }),
     onSuccess: (f) => {
-      toast.success(`Saved "${f.name}" to the Vault. It will be indexed shortly.`);
+      toast.success(t('savedToast', { name: f.name }));
       onSaved();
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not save to the Vault')),
+    onError: (e) => toast.error(errMsg(e, t('saveVaultFailed'))),
   });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Save to Vault" description="The item text is saved as a Markdown file in the project you choose, with its source link and reason.">
+      <DialogContent title={t('saveToVault')} description={t('saveDesc')}>
         {projects.isLoading && <Skeleton className="h-9 w-full" />}
         {projects.data && writable.length === 0 && (
-          <p className="text-sm text-fg-muted">You need edit access to a Vault project first. Create one in Vault, then come back here.</p>
+          <p className="text-sm text-fg-muted">{t('needEditAccess')}</p>
         )}
         {writable.length > 0 && (
           <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (projectId) save.mutate(); }}>
-            <Field label="Project" htmlFor="watch-vault-project">
+            <Field label={t('project')} htmlFor="watch-vault-project">
               <Select id="watch-vault-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                 {writable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" type="button" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button type="submit" loading={save.isPending} disabled={!projectId}><FileText className="h-3.5 w-3.5" />Save</Button>
+              <Button variant="ghost" type="button" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
+              <Button type="submit" loading={save.isPending} disabled={!projectId}><FileText className="h-3.5 w-3.5" />{t('save')}</Button>
             </div>
           </form>
         )}
@@ -166,6 +172,7 @@ function SaveToVaultDialog({ open, onOpenChange, item, onSaved }: {
 }
 
 function DraftEmailDialog({ open, onOpenChange, item }: { open: boolean; onOpenChange: (o: boolean) => void; item: WatchItemDTO }) {
+  const t = useTranslations('watchL.item');
   const [draft, setDraft] = useState<WatchEmailDraftDTO | null>(null);
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -173,7 +180,7 @@ function DraftEmailDialog({ open, onOpenChange, item }: { open: boolean; onOpenC
   const generate = useMutation({
     mutationFn: () => api.post<WatchEmailDraftDTO>(`/watch/items/${item.item.id}/draft-email`, { profileId: item.profileId }),
     onSuccess: (d) => { setDraft(d); setSubject(d.subject); setBody(d.body); },
-    onError: (e) => toast.error(errMsg(e, 'Could not draft the email')),
+    onError: (e) => toast.error(errMsg(e, t('draftFailed'))),
   });
 
   useEffect(() => {
@@ -184,35 +191,35 @@ function DraftEmailDialog({ open, onOpenChange, item }: { open: boolean; onOpenC
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
-      toast.success('Copied to the clipboard');
+      toast.success(t('copied'));
     } catch {
-      toast.error('Could not copy. Select the text and copy it manually.');
+      toast.error(t('copyFailed'));
     }
   };
 
   const saveToLibrary = useMutation({
-    mutationFn: () => api.post('/library', { title: subject.slice(0, 200) || 'Client alert', body, tags: ['watch-alert'], published: false }),
-    onSuccess: () => { toast.success('Saved to Library'); onOpenChange(false); },
-    onError: (e) => toast.error(errMsg(e, 'Could not save to the Library')),
+    mutationFn: () => api.post('/library', { title: subject.slice(0, 200) || t('clientAlert'), body, tags: ['watch-alert'], published: false }),
+    onSuccess: () => { toast.success(t('savedLibrary')); onOpenChange(false); },
+    onError: (e) => toast.error(errMsg(e, t('saveLibraryFailed'))),
   });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Draft client email" description="A short alert based on this item. Review it and replace the bracketed placeholders before sending.">
+      <DialogContent title={t('draftEmail')} description={t('draftDesc')}>
         {generate.isPending && !draft && <div className="space-y-2"><Skeleton className="h-9 w-full" /><Skeleton className="h-48 w-full" /></div>}
         {draft && (
           <div className="flex flex-col gap-3">
-            <Field label="Subject" htmlFor="watch-email-subject">
+            <Field label={t('subject')} htmlFor="watch-email-subject">
               <Input id="watch-email-subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
             </Field>
-            <Field label="Body" htmlFor="watch-email-body">
+            <Field label={t('body')} htmlFor="watch-email-body">
               <Textarea id="watch-email-body" rows={12} value={body} onChange={(e) => setBody(e.target.value)} className="leading-relaxed" />
             </Field>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="ghost" size="sm" onClick={() => generate.mutate()} loading={generate.isPending}>Regenerate</Button>
-              <Button variant="secondary" size="sm" onClick={copy}><Copy className="h-3.5 w-3.5" />Copy</Button>
+              <Button variant="ghost" size="sm" onClick={() => generate.mutate()} loading={generate.isPending}>{t('regenerate')}</Button>
+              <Button variant="secondary" size="sm" onClick={copy}><Copy className="h-3.5 w-3.5" />{t('copy')}</Button>
               <Button variant="outline" size="sm" onClick={() => saveToLibrary.mutate()} loading={saveToLibrary.isPending}>
-                <Archive className="h-3.5 w-3.5" />Save to Library
+                <Archive className="h-3.5 w-3.5" />{t('saveToLibrary')}
               </Button>
             </div>
           </div>

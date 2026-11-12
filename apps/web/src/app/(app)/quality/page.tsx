@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { EmptyState, PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
 import { DashboardPanel } from '@/components/quality/DashboardPanel';
 import { RunsPanel } from '@/components/quality/RunsPanel';
@@ -7,6 +8,7 @@ import { SetsPanel } from '@/components/quality/SetsPanel';
 import { isAdminRole, useMe } from '@/lib/hooks';
 
 export default function QualityPage() {
+  const t = useTranslations('quality.page');
   const me = useMe();
   const admin = isAdminRole(me.data?.role);
   const [tab, setTab] = useState('sets');
@@ -18,20 +20,20 @@ export default function QualityPage() {
   if (!admin) {
     return (
       <div className="px-8 py-10">
-        <EmptyState title="Quality is for workspace admins" description="Ask an owner or admin to run evaluations or review the dashboard." />
+        <EmptyState title={t('adminOnly')} description={t('adminOnlyDescription')} />
       </div>
     );
   }
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader title="Quality" subtitle="Golden sets, evaluation runs and the judge. Visible to owners and admins only." />
+      <PageHeader title={t('title')} subtitle={t('subtitle')} />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="mb-6">
-            <TabsTrigger value="sets">Sets</TabsTrigger>
-            <TabsTrigger value="runs">Runs</TabsTrigger>
-            <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+            <TabsTrigger value="sets">{t('tabSets')}</TabsTrigger>
+            <TabsTrigger value="runs">{t('tabRuns')}</TabsTrigger>
+            <TabsTrigger value="dashboard">{t('tabDashboard')}</TabsTrigger>
           </TabsList>
           <TabsContent value="sets">
             <SetsPanel onStarted={(id) => { setSelectedRun(id); setTab('runs'); }} />

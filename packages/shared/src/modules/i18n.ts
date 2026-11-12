@@ -10,6 +10,8 @@ export const LOCALE_NATIVE_NAMES: Record<Locale, string> = {
   de: 'Deutsch',
   fr: 'Français',
   es: 'Español',
+  it: 'Italiano',
+  pt: 'Português (Brasil)',
 };
 
 /** English names, used inside prompts ("Answer in German."). */
@@ -18,6 +20,8 @@ export const LOCALE_ENGLISH_NAMES: Record<Locale, string> = {
   de: 'German',
   fr: 'French',
   es: 'Spanish',
+  it: 'Italian',
+  pt: 'Brazilian Portuguese',
 };
 
 export function isLocale(value: unknown): value is Locale {

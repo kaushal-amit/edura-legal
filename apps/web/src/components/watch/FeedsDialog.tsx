@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw, Trash2 } from 'lucide-react';
@@ -8,16 +9,19 @@ import { Badge, Button, Dialog, DialogContent, Field, Input, Select, Switch } fr
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg, timeAgo } from './shared';
+import { CatalogueDialog } from './CatalogueDialog'; // Phase 8 - H
 
 const KIND_LABEL: Record<WatchFeedKind, string> = { rss: 'RSS', atom: 'Atom', federal_register: 'Federal Register JSON', json: 'JSON Feed' };
 
 /** Admin-only feed management: built-in feeds are read-only; workspace feeds can be added, paused, refreshed and removed. */
 export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOpenChange: (o: boolean) => void; feeds: WatchFeedDTO[] }) {
+  const t = useTranslations('watchL.feeds');
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [kind, setKind] = useState<WatchFeedKind>('rss');
   const [jurisdiction, setJurisdiction] = useState('');
+  const [catalogueOpen, setCatalogueOpen] = useState(false); // Phase 8 - H
 
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['watch'] });
 
@@ -26,27 +30,27 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
     onSuccess: () => {
       invalidate();
       setName(''); setUrl(''); setJurisdiction(''); setKind('rss');
-      toast.success('Feed added. It will be fetched within a few minutes.');
+      toast.success(t('added'));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not add the feed')),
+    onError: (e) => toast.error(errMsg(e, t('addFailed'))),
   });
 
   const toggle = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) => api.patch<WatchFeedDTO>(`/watch/feeds/${id}`, { enabled }),
     onSuccess: invalidate,
-    onError: (e) => toast.error(errMsg(e, 'Could not update the feed')),
+    onError: (e) => toast.error(errMsg(e, t('updateFailed'))),
   });
 
   const refresh = useMutation({
     mutationFn: (id: string) => api.post(`/watch/feeds/${id}/refresh`),
-    onSuccess: () => toast.success('Refresh queued'),
-    onError: (e) => toast.error(errMsg(e, 'Could not refresh the feed')),
+    onSuccess: () => toast.success(t('refreshQueued')),
+    onError: (e) => toast.error(errMsg(e, t('refreshFailed'))),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/watch/feeds/${id}`),
-    onSuccess: () => { invalidate(); toast.success('Feed removed'); },
-    onError: (e) => toast.error(errMsg(e, 'Could not remove the feed')),
+    onSuccess: () => { invalidate(); toast.success(t('removed')); },
+    onError: (e) => toast.error(errMsg(e, t('removeFailed'))),
   });
 
   const validUrl = /^https:\/\/\S+$/i.test(url.trim());
@@ -54,21 +58,27 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Manage feeds" description="Feeds are fetched every 30 minutes. Failed fetches show the last error here and never stop other feeds." className="max-w-[640px]">
+      <DialogContent title={t('title')} description={t('description')} className="max-w-[640px]">
+        {/* Phase 8 - H: one-click catalogue of public feeds */}
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-border bg-surface-2/50 px-3 py-2">
+          <p className="text-[12.5px] text-fg-muted">{t('catalogueHint')}</p>
+          <Button size="sm" variant="secondary" onClick={() => setCatalogueOpen(true)}>{t('browseCatalogue')}</Button>
+        </div>
+        <CatalogueDialog open={catalogueOpen} onOpenChange={setCatalogueOpen} />
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
           {feeds.map((f) => (
             <li key={f.id} className="flex items-start gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="truncate text-[13px] font-medium">{f.name}</span>
-                  {f.system ? <Badge>Built-in</Badge> : <Badge tone="accent">Workspace</Badge>}
+                  {f.system ? <Badge>{t('builtIn')}</Badge> : <Badge tone="accent">{t('workspace')}</Badge>}
                   {f.jurisdiction && <Badge>{f.jurisdiction}</Badge>}
                   <Badge>{KIND_LABEL[f.kind]}</Badge>
                 </div>
                 <p className={cn('mt-0.5 truncate text-[11.5px]', f.lastError ? 'text-negative' : 'text-fg-subtle')} title={f.lastError ?? f.url}>
                   {f.lastError
-                    ? `Last fetch failed: ${f.lastError}`
-                    : `${f.itemCount} ${f.itemCount === 1 ? 'item' : 'items'} · last fetched ${timeAgo(f.lastFetchedAt)}`}
+                    ? t('lastFailed', { error: f.lastError })
+                    : t('itemsFetched', { count: f.itemCount, when: timeAgo(f.lastFetchedAt) })}
                 </p>
               </div>
               {!f.system && (
@@ -76,16 +86,16 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
                   <Switch
                     checked={f.enabled}
                     onCheckedChange={(v) => toggle.mutate({ id: f.id, enabled: v })}
-                    aria-label={`Enable ${f.name}`}
+                    aria-label={t('enableNamed', { name: f.name })}
                   />
-                  <Button variant="ghost" size="icon" aria-label={`Refresh ${f.name}`} onClick={() => refresh.mutate(f.id)} disabled={!f.enabled}>
+                  <Button variant="ghost" size="icon" aria-label={t('refreshNamed', { name: f.name })} onClick={() => refresh.mutate(f.id)} disabled={!f.enabled}>
                     <RefreshCw className="h-3.5 w-3.5" />
                   </Button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Remove ${f.name}`}
-                    onClick={() => { if (window.confirm(`Remove the feed "${f.name}"? Its items and matches are deleted.`)) remove.mutate(f.id); }}
+                    aria-label={t('removeNamed', { name: f.name })}
+                    onClick={() => { if (window.confirm(t('confirmRemove', { name: f.name }))) remove.mutate(f.id); }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -99,25 +109,25 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
           className="mt-5 flex flex-col gap-3 border-t border-border pt-4"
           onSubmit={(e) => { e.preventDefault(); if (canAdd && !add.isPending) add.mutate(); }}
         >
-          <h3 className="text-[13px] font-medium">Add a feed</h3>
+          <h3 className="text-[13px] font-medium">{t('addFeed')}</h3>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name" htmlFor="watch-feed-name">
-              <Input id="watch-feed-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Regulator news" maxLength={120} />
+            <Field label={t('name')} htmlFor="watch-feed-name">
+              <Input id="watch-feed-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} maxLength={120} />
             </Field>
-            <Field label="Jurisdiction" htmlFor="watch-feed-jur">
-              <Input id="watch-feed-jur" value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} placeholder="US, EU, UK…" maxLength={60} />
+            <Field label={t('jurisdiction')} htmlFor="watch-feed-jur">
+              <Input id="watch-feed-jur" value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)} placeholder={t('jurisdictionPlaceholder')} maxLength={60} />
             </Field>
           </div>
-          <Field label="Feed URL" htmlFor="watch-feed-url" hint={url && !validUrl ? 'Use an https:// address.' : 'Must be https. Private and local addresses are refused.'}>
+          <Field label={t('feedUrl')} htmlFor="watch-feed-url" hint={url && !validUrl ? t('useHttps') : t('mustBeHttps')}>
             <Input id="watch-feed-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.gov/news.rss" />
           </Field>
-          <Field label="Format" htmlFor="watch-feed-kind">
+          <Field label={t('format')} htmlFor="watch-feed-kind">
             <Select id="watch-feed-kind" value={kind} onChange={(e) => setKind(e.target.value as WatchFeedKind)}>
               {(Object.keys(KIND_LABEL) as WatchFeedKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
             </Select>
           </Field>
           <div className="flex justify-end">
-            <Button type="submit" disabled={!canAdd} loading={add.isPending}>Add feed</Button>
+            <Button type="submit" disabled={!canAdd} loading={add.isPending}>{t('addFeedButton')}</Button>
           </div>
         </form>
       </DialogContent>

@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type { EvalRunDTO } from '@edura/shared';
 import { EVAL_FEATURE_LABELS, evalMetricLabel } from '@edura/shared';
 import { Badge, Button, Card, EmptyState, Skeleton } from '@/components/ui';
@@ -17,6 +18,7 @@ const STATUS_TONE: Record<string, 'neutral' | 'accent' | 'positive' | 'caution' 
 
 /** All runs in this workspace, newest first. Active runs refresh on their own and stream progress. */
 export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string | null) => void }) {
+  const t = useTranslations('quality.runs');
   const qc = useQueryClient();
   const runs = useQuery({
     queryKey: ['evals', 'runs'],
@@ -39,7 +41,7 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
   async function cancel(id: string) {
     try {
       await api.post(`/evals/runs/${id}/cancel`);
-      toast.success('Run cancelled. The case in progress will finish.');
+      toast.success(t('cancelled'));
       void qc.invalidateQueries({ queryKey: ['evals'] });
     } catch (err) {
       toast.error(errorMessage(err));
@@ -47,9 +49,9 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
   }
 
   if (runs.isLoading) return <Skeleton className="h-64" />;
-  if (runs.isError) return <EmptyState title="Could not load runs" description={errorMessage(runs.error)} />;
+  if (runs.isError) return <EmptyState title={t('loadError')} description={errorMessage(runs.error)} />;
   if (!runs.data?.length) {
-    return <EmptyState title="No runs yet" description="Start a golden set from the Sets tab. You will see the estimate before anything is sent." />;
+    return <EmptyState title={t('noRuns')} description={t('noRunsDescription')} />;
   }
 
   return (
@@ -57,18 +59,18 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] text-sm">
-            <caption className="sr-only">Eval runs</caption>
+            <caption className="sr-only">{t('caption')}</caption>
             <thead className="bg-surface-2 text-left text-xs text-fg-muted">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">Set</th>
-                <th scope="col" className="px-3 py-2 font-medium">Mode</th>
-                <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Progress</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Headline</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Pass rate</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Cost</th>
-                <th scope="col" className="px-3 py-2 font-medium">Started</th>
-                <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>
+                <th scope="col" className="px-3 py-2 font-medium">{t('colSet')}</th>
+                <th scope="col" className="px-3 py-2 font-medium">{t('colMode')}</th>
+                <th scope="col" className="px-3 py-2 font-medium">{t('colStatus')}</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colProgress')}</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colHeadline')}</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colPassRate')}</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">{t('colCost')}</th>
+                <th scope="col" className="px-3 py-2 font-medium">{t('colStarted')}</th>
+                <th scope="col" className="px-3 py-2"><span className="sr-only">{t('actions')}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -88,7 +90,7 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
                       <div className="font-medium">{r.setName}</div>
                       <div className="text-xs text-fg-subtle">{EVAL_FEATURE_LABELS[r.feature]}</div>
                     </td>
-                    <td className="px-3 py-2 capitalize">{r.mode}{r.mockMode ? <span className="ml-1 text-xs text-fg-subtle">(mock)</span> : null}</td>
+                    <td className="px-3 py-2 capitalize">{r.mode}{r.mockMode ? <span className="ml-1 text-xs text-fg-subtle">{t('mock')}</span> : null}</td>
                     <td className="px-3 py-2"><Badge tone={STATUS_TONE[r.status] ?? 'neutral'}>{r.status.replace('_', ' ')}</Badge></td>
                     <td className="px-3 py-2 text-right tabular-nums">{r.progress.done}/{r.progress.total}</td>
                     <td className="px-3 py-2 text-right tabular-nums" title={primary ? evalMetricLabel(primary) : undefined}>{pct(r.totals.primaryValue)}</td>
@@ -97,7 +99,7 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
                     <td className="px-3 py-2 text-xs text-fg-muted">{new Date(r.createdAt).toLocaleString()}</td>
                     <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       {ACTIVE.includes(r.status) && (
-                        <Button size="sm" variant="outline" onClick={() => void cancel(r.id)}>Cancel</Button>
+                        <Button size="sm" variant="outline" onClick={() => void cancel(r.id)}>{t('cancel')}</Button>
                       )}
                     </td>
                   </tr>

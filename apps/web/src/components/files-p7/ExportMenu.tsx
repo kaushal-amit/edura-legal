@@ -7,7 +7,8 @@ import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { FileDown } from 'lucide-react';
-import { EXPORT_FORMATS, type ExportFormat, type ExportSource, type FileDTO } from '@edura/shared';
+import { EXPORT_FORMATS, type DocumentExportFormat, type DocxFormattingPatch, type ExportSource, type FileDTO } from '@edura/shared';
+import { useExportTemplates } from '@/components/office-p8/ExportSettingsPanel'; // Phase 8 — F
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '@/components/ui/menu';
 import { useFeature } from '@/lib/features';
 import { cn } from '@/lib/utils';
@@ -24,14 +25,18 @@ function fileNameFrom(res: Response, fallback: string): string {
 /** Runs the export: downloads the file, or saves it to a Vault project when `projectId` is given. */
 export function useGenerateExport() {
   const t = useTranslations('filesP7.export');
-  const [busy, setBusy] = useState<ExportFormat | null>(null);
-  async function run(format: ExportFormat, source: ExportSourceInput, opts: { projectId?: string; includeCitations?: boolean } = {}) {
+  const [busy, setBusy] = useState<DocumentExportFormat | null>(null);
+  // Phase 8 — F: Word exports use the saved formatting; `templateId` (null: none) and `formatting` override it.
+  async function run(format: DocumentExportFormat, source: ExportSourceInput, opts: { projectId?: string; includeCitations?: boolean; templateId?: string | null; formatting?: DocxFormattingPatch } = {}) {
     setBusy(format);
     const id = toast.loading(t('working'));
     try {
       const res = await fetch('/api/exports-p7/generate', {
         method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ format, source, includeCitations: opts.includeCitations ?? true, deliver: opts.projectId ? 'vault' : 'download', projectId: opts.projectId ?? null }),
+        body: JSON.stringify({
+          format, source, includeCitations: opts.includeCitations ?? true, deliver: opts.projectId ? 'vault' : 'download', projectId: opts.projectId ?? null,
+          ...(opts.templateId !== undefined ? { templateId: opts.templateId } : {}), ...(opts.formatting ? { formatting: opts.formatting } : {}),
+        }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { message?: string } | null;
@@ -64,18 +69,26 @@ export function ExportMenuItems({ source, draftSource, projectId, separator = tr
   const t = useTranslations('filesP7.export');
   const enabled = useFeature('file_generation');
   const { run, busy } = useGenerateExport();
+  const tw = useTranslations('officeP8.export');
+  const templates = useExportTemplates();
   if (!enabled) return null;
-  const save: Record<ExportFormat, string> = { xlsx: t('saveXlsx'), pptx: t('savePptx'), pdf: t('savePdf') };
+  const save: Record<(typeof EXPORT_FORMATS)[number], string> = { xlsx: t('saveXlsx'), pptx: t('savePptx'), pdf: t('savePdf') };
   return (
     <>
       {separator && <MenuSeparator />}
       <MenuLabel>{t('menu')}</MenuLabel>
+      {/* Phase 8 — F: Word, with the saved formatting, or with one of the Word templates. */}
+      <MenuItem disabled={busy !== null} onSelect={() => void run('docx', source)}>{tw('docx')}</MenuItem>
+      {(templates.data ?? []).slice(0, 5).map((tp) => (
+        <MenuItem key={`tpl-${tp.id}`} disabled={busy !== null} onSelect={() => void run('docx', source, { templateId: tp.id })}>{tw('docxTemplate', { name: tp.name })}</MenuItem>
+      ))}
       {EXPORT_FORMATS.map((f) => (
         <MenuItem key={f} disabled={busy !== null} onSelect={() => void run(f, source)}>{t(f)}</MenuItem>
       ))}
       {draftSource && EXPORT_FORMATS.map((f) => (
         <MenuItem key={`d-${f}`} disabled={busy !== null} onSelect={() => void run(f, draftSource)}>{t('part')}: {t(f)}</MenuItem>
       ))}
+      {projectId && <MenuItem disabled={busy !== null} onSelect={() => void run('docx', source, { projectId })}>{tw('saveDocx')}</MenuItem>}
       {projectId && EXPORT_FORMATS.map((f) => (
         <MenuItem key={`s-${f}`} disabled={busy !== null} onSelect={() => void run(f, source, { projectId })}>{save[f]}</MenuItem>
       ))}

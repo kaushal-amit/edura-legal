@@ -1,7 +1,7 @@
 'use client';
 // Phase 6 — Settings → Language (profile choice for everyone; workspace default and re-embedding for admins).
 // API used (to be added by the API owner, see the Phase 6 report):
-//   PATCH /api/auth/me/locale   { locale: 'en' | 'de' | 'fr' | 'es' | null }   (null = use the workspace default)
+//   PATCH /api/auth/me/locale   { locale: 'en' | 'de' | 'fr' | 'es' | 'it' | 'pt' | null }   (null = use the workspace default)
 //   GET/PUT /api/admin/settings  (existing; WorkspaceSettings.defaultLocale)
 //   POST /api/admin/reembed     {}  → { queued: number, model: string }   (opt-in; enqueues a 'workspace' reembed job)
 import { useState } from 'react';

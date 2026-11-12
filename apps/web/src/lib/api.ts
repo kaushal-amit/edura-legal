@@ -33,11 +33,29 @@ export const api = {
     fetch('/api' + path, { method: 'PATCH', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r)),
   del: <T = void>(path: string) => fetch('/api' + path, { method: 'DELETE', credentials: 'include' }).then((r) => handle<T>(r)),
   /** multipart upload; field name "files" (multiple). */
-  upload: <T>(path: string, files: File[], extra?: Record<string, string>) => {
-    const fd = new FormData();
-    files.forEach((f) => fd.append('files', f));
-    Object.entries(extra ?? {}).forEach(([k, v]) => fd.append(k, v));
-    return fetch('/api' + path, { method: 'POST', credentials: 'include', body: fd }).then((r) => handle<T>(r));
+  upload: async <T>(path: string, files: File[], extra?: Record<string, string>): Promise<T> => {
+    const send = (passwords: Record<string, string>) => {
+      const fd = new FormData();
+      files.forEach((f) => fd.append('files', f));
+      Object.entries(extra ?? {}).forEach(([k, v]) => fd.append(k, v));
+      // Phase 8 — I: passwords of protected files, sent for this request only (the server never stores them).
+      if (Object.keys(passwords).length) fd.append('passwords', JSON.stringify(passwords));
+      return fetch('/api' + path, { method: 'POST', credentials: 'include', body: fd }).then((r) => handle<T>(r));
+    };
+    let passwords: Record<string, string> = {};
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await send(passwords);
+      } catch (e) {
+        const d = e instanceof ApiError ? (e.details as { details?: { code?: string; fileName?: string; fileNames?: string[] } } | undefined)?.details : undefined;
+        const needsPassword = e instanceof ApiError && e.status === 422 && (d?.code === 'password_required' || d?.code === 'password_incorrect');
+        if (!needsPassword || typeof window === 'undefined' || attempt >= 3) throw e;
+        const { askFilePasswords } = await import('./password-prompt');
+        const answer = await askFilePasswords(d?.fileNames ?? (d?.fileName ? [d.fileName] : []), d?.code === 'password_incorrect');
+        if (!answer) throw e; // cancelled
+        passwords = { ...passwords, ...answer };
+      }
+    }
   },
   /** URL for direct downloads (export, file content). */
   url: (path: string) => '/api' + path,

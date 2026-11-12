@@ -12,8 +12,11 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { ErrorNote, Select, Skeleton, TabBar, errMsg, timeAgo } from '@/components/vault/shared';
 
+const STANDALONE = '__standalone'; // Phase 8 — G: filter value for tables without a project
+
 export default function GridsHomePage() {
   const t = useTranslations('gridP7');
+  const tp8 = useTranslations('gridP8'); // Phase 8 — G
   const qc = useQueryClient();
   const [filter, setFilter] = useState<GridHomeFilter>('all');
   const [q, setQ] = useState('');
@@ -23,13 +26,13 @@ export default function GridsHomePage() {
 
   const projects = useMemo(() => {
     const m = new Map<string, string>();
-    for (const g of list.data ?? []) m.set(g.projectId, g.projectName);
+    for (const g of list.data ?? []) if (g.projectId) m.set(g.projectId, g.projectName ?? ''); // Phase 8 — G: standalone tables have none
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [list.data]);
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return (list.data ?? []).filter((g) => (!projectId || g.projectId === projectId)
-      && (!needle || `${g.name} ${g.projectName} ${g.ownerName}`.toLowerCase().includes(needle)));
+    return (list.data ?? []).filter((g) => (!projectId || (projectId === STANDALONE ? !g.projectId : g.projectId === projectId))
+      && (!needle || `${g.name} ${g.projectName ?? ''} ${g.ownerName}`.toLowerCase().includes(needle)));
   }, [list.data, q, projectId]);
 
   const star = useMutation({
@@ -63,6 +66,7 @@ export default function GridsHomePage() {
         </div>
         <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label={t('home.project')} className="w-52">
           <option value="">{t('home.allProjects')}</option>
+          <option value={STANDALONE}>{tp8('standalone.filter')}</option>
           {projects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </Select>
       </div>
@@ -84,12 +88,14 @@ export default function GridsHomePage() {
                 className={cn('rounded p-1', g.starred ? 'text-amber-500' : 'text-fg-subtle hover:text-fg')}>
                 <Star className={cn('h-4 w-4', g.starred && 'fill-current')} />
               </button>
-              <Link href={`/vault/${g.projectId}/grids/${g.id}`} className="flex min-w-0 items-center gap-2 font-medium hover:underline">
+              <Link href={g.projectId ? `/vault/${g.projectId}/grids/${g.id}` : `/grids/${g.id}`} className="flex min-w-0 items-center gap-2 font-medium hover:underline">
                 <Table2 className="h-4 w-4 shrink-0 text-fg-subtle" /><span className="truncate">{g.name}</span>
                 {g.sharedWithMe && <Badge className="shrink-0"><Users className="mr-1 inline h-3 w-3" />{t('home.shared')}</Badge>}
                 {g.permission === 'view' && <Badge className="shrink-0">{t('home.viewOnly')}</Badge>}
               </Link>
-              <Link href={`/vault/${g.projectId}?tab=grids`} className="truncate text-fg-muted hover:text-fg max-md:hidden">{g.projectName}</Link>
+              {g.projectId
+                ? <Link href={`/vault/${g.projectId}?tab=grids`} className="truncate text-fg-muted hover:text-fg max-md:hidden">{g.projectName}</Link>
+                : <span className="truncate text-fg-subtle max-md:hidden">{tp8('standalone.badge')}</span>}
               <span className="truncate text-fg-muted max-md:hidden">{g.ownerName}</span>
               <span className="text-xs tabular-nums text-fg-muted max-md:hidden">{t('home.size', { rows: g.rowCount, cols: g.columnCount })}</span>
               <span className="text-xs text-fg-muted max-md:hidden">{timeAgo(g.updatedAt)}</span>

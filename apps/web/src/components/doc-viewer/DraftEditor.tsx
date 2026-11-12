@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Underline from '@tiptap/extension-underline';
@@ -42,6 +43,7 @@ function toMarkdown(html: string): string {
 }
 
 export function DraftEditor({ threadId, messageId, title, markdown, streaming, onClose, className }: DraftEditorProps) {
+  const t = useTranslations('docViewer.draft');
   const original = useMemo(() => toHtml(markdown), [markdown]);
   const [edited, setEdited] = useState(false);
   const applying = useRef(false);
@@ -70,10 +72,10 @@ export function DraftEditor({ threadId, messageId, title, markdown, streaming, o
       StarterKit,
       Underline,
       Highlight,
-      Placeholder.configure({ placeholder: 'The draft will appear here…' }),
+      Placeholder.configure({ placeholder: t('placeholder') }),
     ],
     editable: !streaming,
-    editorProps: { attributes: { class: 'prose-edura draft-doc min-h-full focus:outline-none', 'aria-label': 'Draft document' } },
+    editorProps: { attributes: { class: 'prose-edura draft-doc min-h-full focus:outline-none', 'aria-label': t('draftDocument') } },
     onUpdate: ({ editor: e }) => {
       if (applying.current || !idRef.current) return;
       setEdited(true);
@@ -115,9 +117,9 @@ export function DraftEditor({ threadId, messageId, title, markdown, streaming, o
       } else {
         await navigator.clipboard.writeText(plain);
       }
-      toast.success('Draft copied with formatting');
+      toast.success(t('copied'));
     } catch {
-      toast.error('Could not copy to the clipboard');
+      toast.error(t('copyFailed'));
     }
   }
 
@@ -125,41 +127,41 @@ export function DraftEditor({ threadId, messageId, title, markdown, streaming, o
     api.url(`/threads/${threadId}/export?${messageId ? `messageId=${encodeURIComponent(messageId)}&` : ''}citations=${withCitations ? 1 : 0}`);
 
   return (
-    <section aria-label="Draft editor" className={cn('flex h-full w-full min-w-0 flex-col border-l border-border bg-surface', className)}>
+    <section aria-label={t('editor')} className={cn('flex h-full w-full min-w-0 flex-col border-l border-border bg-surface', className)}>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-4 pr-2">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium">{title || 'Draft'}</div>
+          <div className="truncate text-[13px] font-medium">{title || t('draft')}</div>
         </div>
-        {streaming && <span className="flex items-center gap-1.5 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" /> Drafting…</span>}
+        {streaming && <span className="flex items-center gap-1.5 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" /> {t('drafting')}</span>}
         {edited && !streaming && (
-          <Tooltip content="Discard unsaved edits and restore the last saved draft">
-            <Button variant="ghost" size="sm" onClick={reset}><RotateCcw className="h-3.5 w-3.5" /> Reset</Button>
+          <Tooltip content={t('resetHint')}>
+            <Button variant="ghost" size="sm" onClick={reset}><RotateCcw className="h-3.5 w-3.5" /> {t('reset')}</Button>
           </Tooltip>
         )}
-        <Tooltip content="Copy with formatting">
-          <Button variant="ghost" size="icon" onClick={copy} aria-label="Copy draft" disabled={!editor}><Copy className="h-4 w-4" /></Button>
+        <Tooltip content={t('copyWithFormatting')}>
+          <Button variant="ghost" size="icon" onClick={copy} aria-label={t('copyDraft')} disabled={!editor}><Copy className="h-4 w-4" /></Button>
         </Tooltip>
         <Menu>
           <MenuTrigger asChild>
             <Button variant="outline" size="sm" disabled={streaming || !messageId}>
-              <Download className="h-3.5 w-3.5" /> Export <ChevronDown className="h-3 w-3 opacity-60" />
+              <Download className="h-3.5 w-3.5" /> {t('export')} <ChevronDown className="h-3 w-3 opacity-60" />
             </Button>
           </MenuTrigger>
           <MenuContent align="end" className="w-60">
-            <MenuItem asChild><a href={exportHref(true)} download>Word (.docx) with citations</a></MenuItem>
-            <MenuItem asChild><a href={exportHref(false)} download>Word (.docx) without citations</a></MenuItem>
+            <MenuItem asChild><a href={exportHref(true)} download>{t('wordWithCitations')}</a></MenuItem>
+            <MenuItem asChild><a href={exportHref(false)} download>{t('wordWithoutCitations')}</a></MenuItem>
           </MenuContent>
         </Menu>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close editor"><X className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t('close')}><X className="h-4 w-4" /></Button>
       </header>
 
       <Toolbar editor={editor} disabled={Boolean(streaming)} />
 
       {edited && !streaming && saveState !== 'idle' && (
         <div className={cn('shrink-0 border-b border-border px-4 py-1.5 text-xs', saveState === 'error' ? 'bg-negative-soft text-negative' : 'bg-surface-2 text-fg-muted')}>
-          {saveState === 'saving' && 'Saving…'}
-          {saveState === 'saved' && 'All changes saved. Export includes your edits.'}
-          {saveState === 'error' && 'Could not save your edits. Copy them before closing.'}
+          {saveState === 'saving' && t('saving')}
+          {saveState === 'saved' && t('saved')}
+          {saveState === 'error' && t('saveError')}
         </div>
       )}
 
@@ -173,6 +175,7 @@ export function DraftEditor({ threadId, messageId, title, markdown, streaming, o
 }
 
 function Toolbar({ editor, disabled }: { editor: Editor | null; disabled: boolean }) {
+  const t = useTranslations('docViewer.draft');
   // Re-render on selection/transaction so active states stay current.
   const [, force] = useState(0);
   useEffect(() => {
@@ -206,22 +209,22 @@ function Toolbar({ editor, disabled }: { editor: Editor | null; disabled: boolea
   const ic = 'h-3.5 w-3.5';
 
   return (
-    <div role="toolbar" aria-label="Formatting" className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border px-3 py-1">
-      {btn('Undo', <Undo2 className={ic} />, false, () => chain().undo().run(), !editor?.can().undo())}
-      {btn('Redo', <Redo2 className={ic} />, false, () => chain().redo().run(), !editor?.can().redo())}
+    <div role="toolbar" aria-label={t('formatting')} className="flex shrink-0 items-center gap-0.5 overflow-x-auto border-b border-border px-3 py-1">
+      {btn(t('undo'), <Undo2 className={ic} />, false, () => chain().undo().run(), !editor?.can().undo())}
+      {btn(t('redo'), <Redo2 className={ic} />, false, () => chain().redo().run(), !editor?.can().redo())}
       {sep}
-      {btn('Heading 1', <Heading1 className={ic} />, is('heading', { level: 1 }), () => chain().toggleHeading({ level: 1 }).run())}
-      {btn('Heading 2', <Heading2 className={ic} />, is('heading', { level: 2 }), () => chain().toggleHeading({ level: 2 }).run())}
-      {btn('Heading 3', <Heading3 className={ic} />, is('heading', { level: 3 }), () => chain().toggleHeading({ level: 3 }).run())}
+      {btn(t('heading1'), <Heading1 className={ic} />, is('heading', { level: 1 }), () => chain().toggleHeading({ level: 1 }).run())}
+      {btn(t('heading2'), <Heading2 className={ic} />, is('heading', { level: 2 }), () => chain().toggleHeading({ level: 2 }).run())}
+      {btn(t('heading3'), <Heading3 className={ic} />, is('heading', { level: 3 }), () => chain().toggleHeading({ level: 3 }).run())}
       {sep}
-      {btn('Bold', <Bold className={ic} />, is('bold'), () => chain().toggleBold().run())}
-      {btn('Italic', <Italic className={ic} />, is('italic'), () => chain().toggleItalic().run())}
-      {btn('Underline', <UnderlineIcon className={ic} />, is('underline'), () => chain().toggleUnderline().run())}
-      {btn('Highlight', <Highlighter className={ic} />, is('highlight'), () => chain().toggleHighlight().run())}
+      {btn(t('bold'), <Bold className={ic} />, is('bold'), () => chain().toggleBold().run())}
+      {btn(t('italic'), <Italic className={ic} />, is('italic'), () => chain().toggleItalic().run())}
+      {btn(t('underline'), <UnderlineIcon className={ic} />, is('underline'), () => chain().toggleUnderline().run())}
+      {btn(t('highlight'), <Highlighter className={ic} />, is('highlight'), () => chain().toggleHighlight().run())}
       {sep}
-      {btn('Bulleted list', <List className={ic} />, is('bulletList'), () => chain().toggleBulletList().run())}
-      {btn('Numbered list', <ListOrdered className={ic} />, is('orderedList'), () => chain().toggleOrderedList().run())}
-      {btn('Quote', <Quote className={ic} />, is('blockquote'), () => chain().toggleBlockquote().run())}
+      {btn(t('bulletedList'), <List className={ic} />, is('bulletList'), () => chain().toggleBulletList().run())}
+      {btn(t('numberedList'), <ListOrdered className={ic} />, is('orderedList'), () => chain().toggleOrderedList().run())}
+      {btn(t('quote'), <Quote className={ic} />, is('blockquote'), () => chain().toggleBlockquote().run())}
     </div>
   );
 }

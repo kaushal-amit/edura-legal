@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -6,7 +7,7 @@ import type { IntakeMemberDTO, IntakeRequestStatus, IntakeRequestSummaryDTO } fr
 import { Badge, EmptyState, Select, Skeleton } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { OPEN_STATUS_OPTIONS, PRIORITY_LABEL, PRIORITY_TONE, STATUS_LABEL, STATUS_TONE, fmtDateTime, slaLabel } from './format';
+import { OPEN_STATUS_OPTIONS, PRIORITY_TONE, STATUS_TONE, fmtDateTime, slaLabel } from './format';
 
 export function QueueList({
   rows, loading, canManage, members, empty,
@@ -17,9 +18,11 @@ export function QueueList({
   members: IntakeMemberDTO[];
   empty: { title: string; description: string };
 }) {
+  const t = useTranslations('intake.queue');
+  const ti = useTranslations('intake');
   if (loading && !rows) {
     return (
-      <div className="space-y-2" aria-busy="true" aria-label="Loading requests">
+      <div className="space-y-2" aria-busy="true" aria-label={t('loading')}>
         {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
       </div>
     );
@@ -29,16 +32,16 @@ export function QueueList({
     <>
       <div className="hidden overflow-hidden rounded-lg border border-border bg-surface md:block">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">Intake requests</caption>
+          <caption className="sr-only">{t('intakeRequests')}</caption>
           <thead className="border-b border-border bg-surface-2 text-xs text-fg-muted">
             <tr>
-              <th scope="col" className="px-3 py-2.5 font-medium">Reference</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Request</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Requester</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Priority</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Assignee</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Updated</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colReference')}</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colRequest')}</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colRequester')}</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colPriority')}</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colStatus')}</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colAssignee')}</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">{t('colUpdated')}</th>
             </tr>
           </thead>
           <tbody>
@@ -49,7 +52,7 @@ export function QueueList({
                 </td>
                 <td className="max-w-[320px] px-3 py-2.5">
                   <Link href={`/intake/${r.id}`} className="block truncate font-medium hover:underline">{r.title}</Link>
-                  <div className="truncate text-xs text-fg-subtle">{r.typeName ?? 'No type yet'}{r.channel === 'portal' ? ' · portal' : ''}</div>
+                  <div className="truncate text-xs text-fg-subtle">{r.typeName ?? t('noTypeYet')}{r.channel === 'portal' ? t('portalSuffix') : ''}</div>
                 </td>
                 <td className="max-w-[180px] truncate px-3 py-2.5 text-fg-muted">{r.requesterName}</td>
                 <td className="px-3 py-2.5">
@@ -59,11 +62,11 @@ export function QueueList({
                   {canManage && r.status !== 'resolved' ? (
                     <QuickStatus row={r} />
                   ) : (
-                    <Badge tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Badge>
+                    <Badge tone={STATUS_TONE[r.status]}>{ti('status.' + r.status)}</Badge>
                   )}
                 </td>
                 <td className="px-3 py-2.5">
-                  {canManage ? <QuickAssign row={r} members={members} /> : <span className="text-fg-muted">{r.assigneeName ?? 'Unassigned'}</span>}
+                  {canManage ? <QuickAssign row={r} members={members} /> : <span className="text-fg-muted">{r.assigneeName ?? t('unassigned')}</span>}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-xs text-fg-muted">{fmtDateTime(r.updatedAt)}</td>
               </tr>
@@ -80,14 +83,14 @@ export function QueueList({
                 <div className="min-w-0">
                   <div className="font-mono text-[11px] text-fg-subtle">{r.reference}</div>
                   <div className="truncate font-medium">{r.title}</div>
-                  <div className="truncate text-xs text-fg-muted">{r.typeName ?? 'No type yet'} · {r.requesterName}</div>
+                  <div className="truncate text-xs text-fg-muted">{r.typeName ?? t('noTypeYet')} · {r.requesterName}</div>
                 </div>
-                <Badge tone={STATUS_TONE[r.status]} className="shrink-0">{STATUS_LABEL[r.status]}</Badge>
+                <Badge tone={STATUS_TONE[r.status]} className="shrink-0">{ti('status.' + r.status)}</Badge>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
                 <PriorityBadge r={r} />
                 {slaLabel(r.slaDueAt, r.slaBreached) && <span className={cn(r.slaBreached && 'text-negative')}>{slaLabel(r.slaDueAt, r.slaBreached)}</span>}
-                <span>· {r.assigneeName ?? 'Unassigned'}</span>
+                <span>· {r.assigneeName ?? t('unassigned')}</span>
               </div>
             </Link>
           </li>
@@ -98,7 +101,8 @@ export function QueueList({
 }
 
 function PriorityBadge({ r }: { r: IntakeRequestSummaryDTO }) {
-  return <Badge tone={PRIORITY_TONE[r.priority]}>{PRIORITY_LABEL[r.priority]}</Badge>;
+  const ti = useTranslations('intake');
+  return <Badge tone={PRIORITY_TONE[r.priority]}>{ti('priority.' + r.priority)}</Badge>;
 }
 
 function PriorityCell({ r }: { r: IntakeRequestSummaryDTO }) {
@@ -112,6 +116,7 @@ function PriorityCell({ r }: { r: IntakeRequestSummaryDTO }) {
 }
 
 function useUpdate(id: string) {
+  const t = useTranslations('intake.queue');
   const qc = useQueryClient();
   return async (body: Record<string, unknown>, done: string) => {
     try {
@@ -119,38 +124,41 @@ function useUpdate(id: string) {
       toast.success(done);
       await qc.invalidateQueries({ queryKey: ['intake'] });
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'Could not update the request');
+      toast.error(e instanceof ApiError ? e.message : t('updateFailed'));
       await qc.invalidateQueries({ queryKey: ['intake'] });
     }
   };
 }
 
 function QuickAssign({ row, members }: { row: IntakeRequestSummaryDTO; members: IntakeMemberDTO[] }) {
+  const t = useTranslations('intake.queue');
   const update = useUpdate(row.id);
   return (
     <Select
-      aria-label={`Assignee for ${row.reference}`}
+      aria-label={t('assigneeFor', { ref: row.reference })}
       className="h-8 w-40 text-xs"
       value={row.assigneeId ?? ''}
-      onChange={(e) => void update({ assigneeId: e.target.value || null }, 'Assignee updated')}
+      onChange={(e) => void update({ assigneeId: e.target.value || null }, t('assigneeUpdated'))}
     >
-      <option value="">Unassigned</option>
+      <option value="">{t('unassigned')}</option>
       {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
     </Select>
   );
 }
 
 function QuickStatus({ row }: { row: IntakeRequestSummaryDTO }) {
+  const t = useTranslations('intake.queue');
+  const ti = useTranslations('intake');
   const update = useUpdate(row.id);
   const options = OPEN_STATUS_OPTIONS.includes(row.status) ? OPEN_STATUS_OPTIONS : [...OPEN_STATUS_OPTIONS, row.status as IntakeRequestStatus];
   return (
     <Select
-      aria-label={`Status for ${row.reference}`}
+      aria-label={t('statusFor', { ref: row.reference })}
       className="h-8 w-44 text-xs"
       value={row.status}
-      onChange={(e) => void update({ status: e.target.value }, 'Status updated')}
+      onChange={(e) => void update({ status: e.target.value }, t('statusUpdated'))}
     >
-      {options.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+      {options.map((s) => <option key={s} value={s}>{ti('status.' + s)}</option>)}
     </Select>
   );
 }

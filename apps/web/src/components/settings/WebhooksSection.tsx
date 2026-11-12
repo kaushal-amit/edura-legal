@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { ArrowLeft, Plus, RefreshCw, RotateCcw, Send, Trash2, Webhook } from 'lucide-react';
 import {
   DOMAIN_EVENT_TYPES,
@@ -19,14 +20,14 @@ const KEY = ['webhooks'];
 const ENDPOINT_TONE = { active: 'positive', failing: 'negative', disabled: 'neutral' } as const;
 const DELIVERY_TONE = { pending: 'neutral', delivered: 'positive', failed: 'caution', dead: 'negative' } as const;
 const EVENT_HELP: Record<string, string> = {
-  'file.ready': 'A file finished processing',
-  'contract.review_completed': 'A contract playbook review finished',
-  'intake.request_created': 'A new intake request arrived',
-  'intake.request_resolved': 'An intake request was resolved',
-  'agent.run_completed': 'An agent run finished',
-  'research.run_completed': 'A research report is ready',
-  'chronology.ready': 'A chronology finished extracting',
-  'document.updated': 'A collaborative document changed',
+  'file.ready': 'fileReady',
+  'contract.review_completed': 'contractReviewCompleted',
+  'intake.request_created': 'intakeRequestCreated',
+  'intake.request_resolved': 'intakeRequestResolved',
+  'agent.run_completed': 'agentRunCompleted',
+  'research.run_completed': 'researchRunCompleted',
+  'chronology.ready': 'chronologyReady',
+  'document.updated': 'documentUpdated',
 };
 
 const VERIFY_SNIPPET = `import { verifyWebhook } from '@edura/sdk';
@@ -43,12 +44,13 @@ app.post('/edura-webhook', express.raw({ type: 'application/json' }), async (req
 });`;
 
 function EventPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const tw = useTranslations('settingsL.webhooks');
   const all = value.includes('*');
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1 text-xs font-medium text-fg-muted">Events</legend>
+      <legend className="mb-1 text-xs font-medium text-fg-muted">{tw('events')}</legend>
       <label className="flex cursor-pointer items-center gap-2 text-[13px]">
-        <Checkbox checked={all} onCheckedChange={(v) => onChange(v === true ? ['*'] : [])} aria-label="All events" />All events, including new types
+        <Checkbox checked={all} onCheckedChange={(v) => onChange(v === true ? ['*'] : [])} aria-label={tw('allEvents')} />{tw('allEventsNew')}
       </label>
       {!all && (
         <div className="grid gap-1.5 sm:grid-cols-2">
@@ -56,7 +58,7 @@ function EventPicker({ value, onChange }: { value: string[]; onChange: (v: strin
             <label key={t} className="flex cursor-pointer items-start gap-2 rounded-md border border-border px-2.5 py-1.5 hover:bg-surface-2">
               <Checkbox className="mt-0.5" checked={value.includes(t)} aria-label={t}
                 onCheckedChange={(v) => onChange(v === true ? [...new Set([...value, t])] : value.filter((x) => x !== t))} />
-              <span><span className="block font-mono text-[12px]">{t}</span><span className="block text-[11.5px] text-fg-muted">{EVENT_HELP[t]}</span></span>
+              <span><span className="block font-mono text-[12px]">{t}</span><span className="block text-[11.5px] text-fg-muted">{EVENT_HELP[t] ? tw(`eventHelp.${EVENT_HELP[t]}`) : undefined}</span></span>
             </label>
           ))}
         </div>
@@ -66,6 +68,7 @@ function EventPicker({ value, onChange }: { value: string[]; onChange: (v: strin
 }
 
 function NewEndpointForm({ onCreated }: { onCreated: (r: WebhookSecretDTO) => void }) {
+  const tw = useTranslations('settingsL.webhooks');
   const qc = useQueryClient();
   const [f, setF] = useState<CreateWebhookEndpointInput>({ url: '', description: '', events: ['*'], enabled: true });
   const create = useMutation({
@@ -75,41 +78,42 @@ function NewEndpointForm({ onCreated }: { onCreated: (r: WebhookSecretDTO) => vo
   });
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-      <Field label="Endpoint URL" htmlFor="wh-url" hint="HTTPS, publicly reachable. Private and internal addresses are refused.">
+      <Field label={tw('endpointUrl')} htmlFor="wh-url" hint={tw('endpointUrlHint')}>
         <Input id="wh-url" type="url" autoFocus placeholder="https://hooks.firm.example/edura" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} />
       </Field>
-      <Field label="Description" htmlFor="wh-desc"><Input id="wh-desc" maxLength={500} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Matter management sync" /></Field>
+      <Field label={tw('descriptionLabel')} htmlFor="wh-desc"><Input id="wh-desc" maxLength={500} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder={tw('descriptionPlaceholder')} /></Field>
       <EventPicker value={f.events} onChange={(events) => setF({ ...f, events: events as CreateWebhookEndpointInput['events'] })} />
-      <div className="flex justify-end"><Button type="submit" loading={create.isPending} disabled={!f.url.trim() || !f.events.length}>Add endpoint</Button></div>
+      <div className="flex justify-end"><Button type="submit" loading={create.isPending} disabled={!f.url.trim() || !f.events.length}>{tw('addEndpoint')}</Button></div>
     </form>
   );
 }
 
 function DeliveryDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const tw = useTranslations('settingsL.webhooks');
   const qc = useQueryClient();
   const d = useQuery({ queryKey: [...KEY, 'delivery', id], queryFn: () => api.get<WebhookDeliveryDTO>(`/webhooks/deliveries/${id}`) });
   const replay = useMutation({
     mutationFn: () => api.post<WebhookDeliveryDTO>(`/webhooks/deliveries/${id}/replay`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY }); toast.success('Replay queued'); onClose(); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: KEY }); toast.success(tw('replayQueued')); onClose(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent title="Delivery" description={d.data ? `${d.data.type} · attempt ${d.data.attempt}` : undefined} className="w-[min(720px,calc(100vw-32px))]">
+      <DialogContent title={tw('delivery')} description={d.data ? `${d.data.type} · ${tw('attemptN', { n: d.data.attempt })}` : undefined} className="w-[min(720px,calc(100vw-32px))]">
         {!d.data ? <Skeleton className="h-40" /> : (
           <div className="flex flex-col gap-3 text-[13px]">
             <div className="flex flex-wrap gap-x-6 gap-y-1">
-              <span>Status <Badge tone={DELIVERY_TONE[d.data.status]}>{d.data.status}</Badge></span>
-              <span>Response <b className="font-medium">{d.data.responseStatus ?? '—'}</b></span>
-              <span>Created {fmtDateTime(d.data.createdAt)}</span>
-              {d.data.nextAttemptAt && <span>Next attempt {fmtDateTime(d.data.nextAttemptAt)}</span>}
+              <span>{tw('status')} <Badge tone={DELIVERY_TONE[d.data.status]}>{tw(`deliveryStatus.${d.data.status}`)}</Badge></span>
+              <span>{tw('response')} <b className="font-medium">{d.data.responseStatus ?? '—'}</b></span>
+              <span>{tw('createdAt', { date: fmtDateTime(d.data.createdAt) })}</span>
+              {d.data.nextAttemptAt && <span>{tw('nextAttempt', { date: fmtDateTime(d.data.nextAttemptAt) })}</span>}
             </div>
             {d.data.error && <p className="text-negative">{d.data.error}</p>}
-            <div><div className="mb-1 text-xs font-medium text-fg-muted">Payload</div><CodeBlock code={JSON.stringify(d.data.payload, null, 2)} /></div>
-            {d.data.responseBody && <div><div className="mb-1 text-xs font-medium text-fg-muted">Response body (first 2 KB)</div><pre className="max-h-40 overflow-auto rounded-md border border-border bg-surface-2 p-3 font-mono text-[12px]">{d.data.responseBody}</pre></div>}
+            <div><div className="mb-1 text-xs font-medium text-fg-muted">{tw('payload')}</div><CodeBlock code={JSON.stringify(d.data.payload, null, 2)} /></div>
+            {d.data.responseBody && <div><div className="mb-1 text-xs font-medium text-fg-muted">{tw('responseBody')}</div><pre className="max-h-40 overflow-auto rounded-md border border-border bg-surface-2 p-3 font-mono text-[12px]">{d.data.responseBody}</pre></div>}
             <div className="flex justify-end gap-2">
-              {d.data.status !== 'pending' && <Button variant="secondary" loading={replay.isPending} onClick={() => replay.mutate()}><RotateCcw className="h-3.5 w-3.5" />Replay</Button>}
-              <Button onClick={onClose}>Close</Button>
+              {d.data.status !== 'pending' && <Button variant="secondary" loading={replay.isPending} onClick={() => replay.mutate()}><RotateCcw className="h-3.5 w-3.5" />{tw('replay')}</Button>}
+              <Button onClick={onClose}>{tw('close')}</Button>
             </div>
           </div>
         )}
@@ -119,6 +123,7 @@ function DeliveryDetail({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 function EndpointDetail({ endpoint, onBack }: { endpoint: WebhookEndpointDTO; onBack: () => void }) {
+  const tw = useTranslations('settingsL.webhooks');
   const qc = useQueryClient();
   const [status, setStatus] = useState('');
   const [openDelivery, setOpenDelivery] = useState<string | null>(null);
@@ -135,7 +140,7 @@ function EndpointDetail({ endpoint, onBack }: { endpoint: WebhookEndpointDTO; on
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
   const test = useMutation({
     mutationFn: () => api.post<WebhookTestResultDTO>(`/webhooks/${endpoint.id}/test`),
-    onSuccess: (r) => { refresh(); if (r.ok) toast.success(`Delivered (HTTP ${r.status}, ${r.durationMs} ms)`); else toast.error(`Test failed: ${r.error}`); },
+    onSuccess: (r) => { refresh(); if (r.ok) toast.success(tw('delivered', { status: r.status ?? 0, ms: r.durationMs ?? 0 })); else toast.error(tw('testFailed', { error: r.error ?? '' })); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const update = useMutation({
@@ -150,57 +155,57 @@ function EndpointDetail({ endpoint, onBack }: { endpoint: WebhookEndpointDTO; on
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/webhooks/${endpoint.id}`),
-    onSuccess: () => { refresh(); toast.success('Endpoint deleted'); onBack(); },
+    onSuccess: () => { refresh(); toast.success(tw('endpointDeleted')); onBack(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const items = deliveries.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
     <div className="flex flex-col gap-4">
-      <button type="button" onClick={onBack} className="inline-flex w-fit items-center gap-1 text-[13px] text-fg-muted hover:text-fg"><ArrowLeft className="h-3.5 w-3.5" />All endpoints</button>
+      <button type="button" onClick={onBack} className="inline-flex w-fit items-center gap-1 text-[13px] text-fg-muted hover:text-fg"><ArrowLeft className="h-3.5 w-3.5" />{tw('allEndpoints')}</button>
       <Card className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="break-all font-mono text-[13px]">{endpoint.url}</div>
             {endpoint.description && <div className="mt-0.5 text-[12.5px] text-fg-muted">{endpoint.description}</div>}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <Badge tone={ENDPOINT_TONE[endpoint.status]}>{endpoint.status}</Badge>
-              {endpoint.failureCount > 0 && <span className="text-[12px] text-fg-muted">{endpoint.failureCount} consecutive failures</span>}
-              {endpoint.rotating && <Badge tone="caution">previous secret valid for 24 h</Badge>}
+              <Badge tone={ENDPOINT_TONE[endpoint.status]}>{tw(`endpointStatus.${endpoint.status}`)}</Badge>
+              {endpoint.failureCount > 0 && <span className="text-[12px] text-fg-muted">{tw('consecutiveFailures', { count: endpoint.failureCount })}</span>}
+              {endpoint.rotating && <Badge tone="caution">{tw('previousSecret')}</Badge>}
             </div>
           </div>
           <label className="flex items-center gap-2 text-[13px]">
-            <Switch checked={endpoint.enabled} onCheckedChange={(v) => update.mutate({ enabled: v })} aria-label="Enabled" />Enabled
+            <Switch checked={endpoint.enabled} onCheckedChange={(v) => update.mutate({ enabled: v })} aria-label={tw('enabled')} />{tw('enabled')}
           </label>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => test.mutate()} loading={test.isPending}><Send className="h-3.5 w-3.5" />Send test event</Button>
-          <Button size="sm" variant="secondary" onClick={() => rotate.mutate()} loading={rotate.isPending}><RefreshCw className="h-3.5 w-3.5" />Rotate secret</Button>
-          <Button size="sm" variant="secondary" onClick={() => setEditEvents(endpoint.events)}>Edit events</Button>
-          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}><Trash2 className="h-3.5 w-3.5" />Delete</Button>
+          <Button size="sm" onClick={() => test.mutate()} loading={test.isPending}><Send className="h-3.5 w-3.5" />{tw('sendTest')}</Button>
+          <Button size="sm" variant="secondary" onClick={() => rotate.mutate()} loading={rotate.isPending}><RefreshCw className="h-3.5 w-3.5" />{tw('rotateSecret')}</Button>
+          <Button size="sm" variant="secondary" onClick={() => setEditEvents(endpoint.events)}>{tw('editEvents')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}><Trash2 className="h-3.5 w-3.5" />{tw('delete')}</Button>
         </div>
-        <div className="mt-3 text-[12px] text-fg-muted">Events: {endpoint.events.includes('*') ? 'all' : endpoint.events.join(', ')}</div>
+        <div className="mt-3 text-[12px] text-fg-muted">{tw('eventsLine', { events: endpoint.events.includes('*') ? tw('all') : endpoint.events.join(', ') })}</div>
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-[15px]">Delivery log</h3>
-        <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
-          <option value="">All statuses</option><option value="pending">Pending</option><option value="delivered">Delivered</option><option value="failed">Failed (retrying)</option><option value="dead">Dead</option>
+        <h3 className="font-display text-[15px]">{tw('deliveryLog')}</h3>
+        <Select aria-label={tw('filterStatus')} value={status} onChange={(e) => setStatus(e.target.value)} className="w-40">
+          <option value="">{tw('allStatuses')}</option><option value="pending">{tw('statusPending')}</option><option value="delivered">{tw('statusDelivered')}</option><option value="failed">{tw('statusFailed')}</option><option value="dead">{tw('statusDead')}</option>
         </Select>
       </div>
       {deliveries.isLoading ? <Skeleton className="h-32" /> : !items.length ? (
-        <Card className="p-6 text-center text-[13px] text-fg-muted">No deliveries yet. Send a test event to check the endpoint.</Card>
+        <Card className="p-6 text-center text-[13px] text-fg-muted">{tw('noDeliveries')}</Card>
       ) : (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[640px]">
-            <thead className="border-b border-border"><tr><th className={th}>Event</th><th className={th}>Status</th><th className={th}>Response</th><th className={th}>Attempts</th><th className={th}>When</th></tr></thead>
+            <thead className="border-b border-border"><tr><th className={th}>{tw('colEvent')}</th><th className={th}>{tw('status')}</th><th className={th}>{tw('response')}</th><th className={th}>{tw('colAttempts')}</th><th className={th}>{tw('colWhen')}</th></tr></thead>
             <tbody className="divide-y divide-border">
               {items.map((d) => (
                 <tr key={d.id} className="cursor-pointer hover:bg-surface-2" onClick={() => setOpenDelivery(d.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenDelivery(d.id); }}>
                   <td className={td}><span className="font-mono text-[12px]">{d.type}</span></td>
-                  <td className={td}><Badge tone={DELIVERY_TONE[d.status]}>{d.status}</Badge>{d.error && <div className="mt-0.5 max-w-[260px] truncate text-[11px] text-fg-subtle" title={d.error}>{d.error}</div>}</td>
+                  <td className={td}><Badge tone={DELIVERY_TONE[d.status]}>{tw(`deliveryStatus.${d.status}`)}</Badge>{d.error && <div className="mt-0.5 max-w-[260px] truncate text-[11px] text-fg-subtle" title={d.error}>{d.error}</div>}</td>
                   <td className={td}>{d.responseStatus ?? '—'}</td>
-                  <td className={td}>{d.attempt}{d.nextAttemptAt && <div className="text-[11px] text-fg-subtle">next {fmtRelative(d.nextAttemptAt).replace(' ago', '')}</div>}</td>
+                  <td className={td}>{d.attempt}{d.nextAttemptAt && <div className="text-[11px] text-fg-subtle">{tw('nextRelative', { when: fmtRelative(d.nextAttemptAt).replace(' ago', '') })}</div>}</td>
                   <td className={td}>{fmtRelative(d.createdAt)}</td>
                 </tr>
               ))}
@@ -208,27 +213,27 @@ function EndpointDetail({ endpoint, onBack }: { endpoint: WebhookEndpointDTO; on
           </table>
         </Card>
       )}
-      {deliveries.hasNextPage && <div className="flex justify-center"><Button variant="secondary" size="sm" loading={deliveries.isFetchingNextPage} onClick={() => deliveries.fetchNextPage()}>Load more</Button></div>}
+      {deliveries.hasNextPage && <div className="flex justify-center"><Button variant="secondary" size="sm" loading={deliveries.isFetchingNextPage} onClick={() => deliveries.fetchNextPage()}>{tw('loadMore')}</Button></div>}
 
       {openDelivery && <DeliveryDetail id={openDelivery} onClose={() => setOpenDelivery(null)} />}
-      {secret && <SecretOnceDialog open title="New signing secret" secret={secret} onClose={() => setSecret(null)} hint="Deliveries carry signatures for both the new and the previous secret for 24 hours, so you can update your receiver without dropping events." />}
+      {secret && <SecretOnceDialog open title={tw('newSecretTitle')} secret={secret} onClose={() => setSecret(null)} hint={tw('newSecretHint')} />}
       <Dialog open={!!editEvents} onOpenChange={(o) => { if (!o) setEditEvents(null); }}>
         {editEvents && (
-          <DialogContent title="Events" className="w-[min(640px,calc(100vw-32px))]">
+          <DialogContent title={tw('events')} className="w-[min(640px,calc(100vw-32px))]">
             <EventPicker value={editEvents} onChange={setEditEvents} />
             <div className="mt-4 flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setEditEvents(null)}>Cancel</Button>
-              <Button disabled={!editEvents.length} loading={update.isPending} onClick={() => update.mutate({ events: editEvents })}>Save</Button>
+              <Button variant="secondary" onClick={() => setEditEvents(null)}>{tw('cancel')}</Button>
+              <Button disabled={!editEvents.length} loading={update.isPending} onClick={() => update.mutate({ events: editEvents })}>{tw('save')}</Button>
             </div>
           </DialogContent>
         )}
       </Dialog>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         {confirmDelete && (
-          <DialogContent title="Delete this endpoint?" description="Pending deliveries and the delivery log are removed. This cannot be undone.">
+          <DialogContent title={tw('deleteEndpointTitle')} description={tw('deleteEndpointDescription')}>
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setConfirmDelete(false)}>Cancel</Button>
-              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>Delete endpoint</Button>
+              <Button variant="secondary" onClick={() => setConfirmDelete(false)}>{tw('cancel')}</Button>
+              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate()}>{tw('deleteEndpoint')}</Button>
             </div>
           </DialogContent>
         )}
@@ -238,6 +243,7 @@ function EndpointDetail({ endpoint, onBack }: { endpoint: WebhookEndpointDTO; on
 }
 
 export function WebhooksSection() {
+  const tw = useTranslations('settingsL.webhooks');
   const endpoints = useQuery({ queryKey: KEY, queryFn: () => api.get<WebhookEndpointDTO[]>('/webhooks'), refetchInterval: 30_000 });
   const [open, setOpen] = useState(false);
   const [created, setCreated] = useState<WebhookSecretDTO | null>(null);
@@ -248,39 +254,39 @@ export function WebhooksSection() {
   return (
     <section>
       <SectionHeading
-        title="Webhooks"
-        description="Edura POSTs signed JSON events to your endpoints (Standard Webhooks: webhook-id, webhook-timestamp, webhook-signature). Failed deliveries are retried with backoff for about a day."
-        actions={!current && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />Add endpoint</Button>}
+        title={tw('title')}
+        description={tw('description')}
+        actions={!current && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tw('addEndpoint')}</Button>}
       />
       {current ? <EndpointDetail endpoint={current} onBack={() => setSelected(null)} /> : (
         <div className="flex flex-col gap-4">
           {endpoints.isLoading ? <div className="flex flex-col gap-2">{Array.from({ length: 2 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div> : !rows.length ? (
-            <Card><EmptyState icon={<Webhook className="h-6 w-6" />} title="No endpoints yet" description="Add an endpoint to receive events such as file.ready or contract.review_completed." /></Card>
+            <Card><EmptyState icon={<Webhook className="h-6 w-6" />} title={tw('noEndpointsTitle')} description={tw('noEndpointsDescription')} /></Card>
           ) : (
             <Card className="divide-y divide-border">
               {rows.map((e) => (
                 <button key={e.id} type="button" onClick={() => setSelected(e.id)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-mono text-[13px]">{e.url}</div>
-                    <div className="truncate text-[12px] text-fg-muted">{e.description || (e.events.includes('*') ? 'All events' : e.events.join(', '))}</div>
+                    <div className="truncate text-[12px] text-fg-muted">{e.description || (e.events.includes('*') ? tw('allEventsShort') : e.events.join(', '))}</div>
                   </div>
-                  <span className="text-[12px] text-fg-subtle">Last delivery {fmtRelative(e.lastDeliveryAt).toLowerCase()}</span>
-                  <Badge tone={ENDPOINT_TONE[e.status]}>{e.status}</Badge>
+                  <span className="text-[12px] text-fg-subtle">{tw('lastDelivery', { when: fmtRelative(e.lastDeliveryAt).toLowerCase() })}</span>
+                  <Badge tone={ENDPOINT_TONE[e.status]}>{tw(`endpointStatus.${e.status}`)}</Badge>
                 </button>
               ))}
             </Card>
           )}
           <Card className="p-4">
-            <div className="mb-2 text-[13px] font-medium">Verifying deliveries</div>
-            <p className="mb-2 text-[12.5px] text-fg-muted">Signature: base64 HMAC-SHA256 of <code className="rounded bg-surface-2 px-1">id.timestamp.body</code> keyed with the decoded <code className="rounded bg-surface-2 px-1">whsec_</code> secret. Reject timestamps older than 5 minutes.</p>
+            <div className="mb-2 text-[13px] font-medium">{tw('verifying')}</div>
+            <p className="mb-2 text-[12.5px] text-fg-muted">{tw.rich('signature', { code: (chunks) => <code className="rounded bg-surface-2 px-1">{chunks}</code> })}</p>
             <CodeBlock code={VERIFY_SNIPPET} />
           </Card>
         </div>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        {open && <DialogContent title="Add webhook endpoint" className="w-[min(640px,calc(100vw-32px))]"><NewEndpointForm onCreated={(r) => { setOpen(false); setCreated(r); setSelected(r.endpoint.id); }} /></DialogContent>}
+        {open && <DialogContent title={tw('addTitle')} className="w-[min(640px,calc(100vw-32px))]"><NewEndpointForm onCreated={(r) => { setOpen(false); setCreated(r); setSelected(r.endpoint.id); }} /></DialogContent>}
       </Dialog>
-      {created && <SecretOnceDialog open title="Signing secret" secret={created.secret} onClose={() => setCreated(null)} hint="Use this secret to verify webhook signatures. Then send a test event." />}
+      {created && <SecretOnceDialog open title={tw('secretTitle')} secret={created.secret} onClose={() => setCreated(null)} hint={tw('secretHint')} />}
     </section>
   );
 }

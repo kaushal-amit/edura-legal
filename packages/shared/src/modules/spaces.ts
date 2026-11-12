@@ -4,10 +4,12 @@ import { SHARE_PERMISSIONS, type SharePermission } from '../enums.js';
 
 // ───────────────────────── Spaces ─────────────────────────
 
-export const SPACE_RESOURCE_TYPES = ['project', 'thread', 'grid', 'matter', 'contract'] as const;
+// Phase 8 — P: documents, custom agents, playbooks and workflows are space resources too.
+export const SPACE_RESOURCE_TYPES = ['project', 'thread', 'grid', 'matter', 'contract', 'document', 'custom_agent', 'playbook', 'workflow'] as const;
 export type SpaceResourceType = (typeof SPACE_RESOURCE_TYPES)[number];
 
-export const SPACE_MEMBER_ROLES = ['host', 'member', 'guest'] as const;
+/** Phase 8 — P: space_admin manages the space (members, approvals, analytics) like a host, but is not its organiser. */
+export const SPACE_MEMBER_ROLES = ['host', 'space_admin', 'member', 'guest'] as const;
 export type SpaceMemberRole = (typeof SPACE_MEMBER_ROLES)[number];
 
 export const SPACE_RESOURCE_STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const;

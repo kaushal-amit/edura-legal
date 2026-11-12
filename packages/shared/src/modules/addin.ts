@@ -281,7 +281,7 @@ ${resources('/addin/word')}
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xmlns:mailappor="http://schemas.microsoft.com/office/mailappversionoverrides/1.0" xsi:type="MailApp">
-${common('Summarise emails, draft grounded replies and save messages to the Vault with Edura Legal.')}
+${common('Summarise emails, draft grounded replies, run agents, review drafts and save messages to the Vault with Edura Legal.')}
   <Hosts>
     <Host Name="Mailbox"/>
   </Hosts>
@@ -297,10 +297,16 @@ ${common('Summarise emails, draft grounded replies and save messages to the Vaul
         <RequestedHeight>450</RequestedHeight>
       </DesktopSettings>
     </Form>
+    <Form xsi:type="ItemEdit">
+      <DesktopSettings>
+        <SourceLocation DefaultValue="${o}/addin/outlook"/>
+      </DesktopSettings>
+    </Form>
   </FormSettings>
-  <Permissions>ReadItem</Permissions>
+  <Permissions>ReadWriteItem</Permissions>
   <Rule xsi:type="RuleCollection" Mode="Or">
     <Rule xsi:type="ItemIs" ItemType="Message" FormType="Read"/>
+    <Rule xsi:type="ItemIs" ItemType="Message" FormType="Edit"/>
   </Rule>
   <DisableEntityHighlighting>false</DisableEntityHighlighting>
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/mailappversionoverrides" xsi:type="VersionOverridesV1_0">
@@ -313,6 +319,14 @@ ${common('Summarise emails, draft grounded replies and save messages to the Vaul
       <Host xsi:type="MailHost">
         <DesktopFormFactor>
           <FunctionFile resid="Commands.Url"/>
+          <ExtensionPoint xsi:type="MessageComposeCommandSurface">
+            <OfficeTab id="TabDefault">
+              <Group id="Edura.Mail.Compose.Group">
+                <Label resid="Group.Label"/>
+                ${button('Edura.Mail.Compose.Open', false)}
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
           <ExtensionPoint xsi:type="MessageReadCommandSurface">
             <OfficeTab id="TabDefault">
               <Group id="Edura.Mail.Group">

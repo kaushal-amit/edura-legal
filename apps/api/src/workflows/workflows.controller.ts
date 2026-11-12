@@ -2,10 +2,10 @@ import {
   BadRequestException, Controller, Delete, Get, HttpCode, Param, Patch, Post,
 } from '@nestjs/common';
 import type { z } from 'zod';
-import { agentRuns, and, asc, eq, getDb, isNull, or, shares, workflows } from '@edura/db';
+import { agentRuns, and, asc, eq, getDb, inArray, isNull, or, shares, workflows } from '@edura/db';
 import { enqueueAgent } from '@edura/queue';
 import {
-  CreateWorkflowSchema, DraftWorkflowSchema, RunWorkflowSchema, WorkflowDefinitionSchema,
+  CreateWorkflowSchema, DraftWorkflowSchema, RunWorkflowSchema, WorkflowDefinitionSchema, workflowDefinitionProblems,
   type QueryContext, type WorkflowDTO, type WorkflowDefinition,
 } from '@edura/shared';
 import { AccessService } from '../common/access.service.js';
@@ -14,19 +14,30 @@ import { ai } from '../common/lazy.js';
 import { toWorkflowDTO } from '../common/mappers.js';
 import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
+import { spaceGrantedIds } from '../common/screening.js';
 
 const UpdateWorkflowSchema = CreateWorkflowSchema.partial();
+
+/** Phase 8 — F: cross-step checks (branch targets, file-output sources, duplicate ids). */
+function assertSoundDefinition(def: WorkflowDefinition | undefined): void {
+  if (!def) return;
+  const problems = workflowDefinitionProblems(def);
+  if (problems.length) throw new BadRequestException(problems.slice(0, 5).join('; '));
+}
 
 @Controller('workflows')
 export class WorkflowsController {
   constructor(private readonly access: AccessService, private readonly audit: AuditService) {}
 
-  /** System workflows + this workspace's; unpublished ones only for their owner and admins. */
+  /** System workflows + this workspace's; unpublished ones only for their owner, admins and people they are shared with. */
   @Get()
   async list(@Auth() auth: AuthContext): Promise<WorkflowDTO[]> {
+    // Phase 8 — P: user, group and workspace-wide shares, and approved space shares.
+    const shared = isAdminRole(auth.role) ? [] : [...new Set([...await this.access.sharedIds(auth, 'workflow'), ...(await spaceGrantedIds(auth, 'workflow')).keys()])];
     const mine = isAdminRole(auth.role)
       ? eq(workflows.workspaceId, auth.workspace.id)
-      : and(eq(workflows.workspaceId, auth.workspace.id), or(eq(workflows.published, true), eq(workflows.ownerId, auth.user.id)));
+      : and(eq(workflows.workspaceId, auth.workspace.id), or(eq(workflows.published, true), eq(workflows.ownerId, auth.user.id),
+        shared.length ? inArray(workflows.id, shared) : undefined));
     const rows = await getDb().select().from(workflows)
       .where(or(isNull(workflows.workspaceId), mine))
       .orderBy(asc(workflows.category), asc(workflows.name));
@@ -35,6 +46,7 @@ export class WorkflowsController {
 
   @Post()
   async create(@Auth() auth: AuthContext, @ZBody(CreateWorkflowSchema) body: z.infer<typeof CreateWorkflowSchema>): Promise<WorkflowDTO> {
+    assertSoundDefinition(body.definition);
     const [wf] = await getDb().insert(workflows).values({
       workspaceId: auth.workspace.id, ownerId: auth.user.id, name: body.name.trim(), description: body.description,
       category: body.category, definition: body.definition,
@@ -65,6 +77,7 @@ export class WorkflowsController {
     @ZBody(UpdateWorkflowSchema) body: z.infer<typeof UpdateWorkflowSchema>,
   ): Promise<WorkflowDTO> {
     const { workflow } = await this.access.workflow(auth, id, 'edit');
+    assertSoundDefinition(body.definition);
     const patch: Partial<typeof workflows.$inferInsert> = { updatedAt: new Date() };
     if (body.name !== undefined) patch.name = body.name.trim();
     if (body.description !== undefined) patch.description = body.description;

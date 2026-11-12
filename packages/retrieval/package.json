@@ -11,23 +11,34 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@edura/shared": "workspace:*",
-    "@edura/db": "workspace:*",
     "@aws-sdk/client-s3": "^3.800.0",
+    "@edura/db": "workspace:*",
+    "@edura/shared": "workspace:*",
     "@huggingface/transformers": "^3.5.0",
     "@kenjiuno/msgreader": "^1.22.0",
+    "@napi-rs/canvas": "^1.1.0",
+    "@tesseract.js-data/deu": "^1.0.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/fra": "^1.0.0",
+    "@tesseract.js-data/spa": "^1.0.0",
+    "cfb": "^1.2.2",
+    "html-to-text": "^9.0.5",
+    "jszip": "^3.10.1",
     "mailparser": "^3.7.0",
     "mammoth": "^1.9.0",
-    "unpdf": "^1.0.0",
-    "xlsx": "^0.18.5",
-    "jszip": "^3.10.1",
+    "officecrypto-tool": "^0.0.19",
+    "pst-extractor": "^1.12.0",
     "tesseract.js": "^6.0.0",
-    "html-to-text": "^9.0.5"
+    "unpdf": "^1.0.0",
+    "word-extractor": "^1.0.4",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "typescript": "^5.9.0",
-    "vitest": "^3.2.0",
+    "@pdfsmaller/pdf-encrypt-lite": "^1.2.0",
+    "@types/html-to-text": "^9.0.4",
     "@types/mailparser": "^3.4.0",
-    "@types/html-to-text": "^9.0.4"
+    "pdf-lib": "^1.17.1",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
   }
 }

@@ -3,6 +3,7 @@ import {
   GRID_COLUMN_TYPES, KNOWLEDGE_SOURCE_IDS, MAX_KNOWLEDGE_SOURCES_PER_QUERY, MAX_PROJECTS_PER_QUERY,
   MODEL_TIERS, SHARE_PERMISSIONS, WORKSPACE_ROLES,
 } from './enums.js';
+import { BranchConditionSchema, FILE_OUTPUT_FORMATS, RetryPolicySchema } from './modules/workflows-p8.js'; // Phase 8 — F
 
 // ---------- Auth ----------
 export const SignupSchema = z.object({
@@ -14,10 +15,14 @@ export const SignupSchema = z.object({
 export const LoginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
 // ---------- Context selection (Sources picker) ----------
+/** Phase 8 — G */
+export const MAX_GRIDS_PER_QUERY = 5;
 export const ContextSchema = z.object({
   sources: z.array(z.enum(KNOWLEDGE_SOURCE_IDS)).max(MAX_KNOWLEDGE_SOURCES_PER_QUERY).default([]),
   projectIds: z.array(z.string().uuid()).max(MAX_PROJECTS_PER_QUERY).default([]),
   fileIds: z.array(z.string().uuid()).default([]),
+  /** Phase 8 — G: review tables in scope (searched with the search_grid tool). */
+  gridIds: z.array(z.string().uuid()).max(MAX_GRIDS_PER_QUERY).optional(),
 });
 export type QueryContext = z.infer<typeof ContextSchema>;
 const EMPTY_CONTEXT = { sources: [], projectIds: [], fileIds: [] };
@@ -48,24 +53,53 @@ export const GridColumnInputSchema = z.object({
 });
 export type GridColumnInput = z.infer<typeof GridColumnInputSchema>;
 export const CreateGridSchema = z.object({
-  projectId: z.string().uuid(),
+  /** Phase 8 — G: omit for a standalone review table over loose files (then `fileIds` is required). */
+  projectId: z.string().uuid().optional(),
   name: z.string().min(1).max(200),
   fileIds: z.array(z.string().uuid()).optional(), // default: all ready files in project
   columns: z.array(GridColumnInputSchema).optional(), // default: agent-proposed
 });
 export const AddColumnSchema = GridColumnInputSchema;
-export const ProposeColumnsSchema = z.object({ projectId: z.string().uuid(), goal: z.string().max(2000).optional(), fileIds: z.array(z.string().uuid()).optional() });
+export const ProposeColumnsSchema = z.object({ projectId: z.string().uuid().optional() /* Phase 8 — G */, goal: z.string().max(2000).optional(), fileIds: z.array(z.string().uuid()).optional() });
 export const EditCellSchema = z.object({ value: z.string().max(10_000) });
 export const GridAskSchema = z.object({ question: z.string().min(1).max(4000) });
 
 // ---------- Workflows ----------
+// Phase 8 — F: every step can be optional (skippable at approval and at run time); new step types branch,
+// file_output, deep_analysis, connector and office_edit; a per-workflow retry policy. Older definitions parse unchanged.
+const stepBase = { id: z.string(), title: z.string(), optional: z.boolean().optional() };
 export const WorkflowStepSchema = z.discriminatedUnion('type', [
-  z.object({ id: z.string(), type: z.literal('input'), title: z.string(), prompt: z.string(), accept: z.enum(['text', 'files']).default('text') }),
-  z.object({ id: z.string(), type: z.literal('retrieve'), title: z.string(), query: z.string(), sources: z.array(z.enum(KNOWLEDGE_SOURCE_IDS)).default([]) }),
-  z.object({ id: z.string(), type: z.literal('llm'), title: z.string(), prompt: z.string(), modelTier: z.enum(MODEL_TIERS).default('standard') }),
-  z.object({ id: z.string(), type: z.literal('grid'), title: z.string(), columns: z.array(GridColumnInputSchema) }),
-  z.object({ id: z.string(), type: z.literal('checkpoint'), title: z.string(), instructions: z.string() }),
-  z.object({ id: z.string(), type: z.literal('draft'), title: z.string(), prompt: z.string(), template: z.string().optional() }),
+  z.object({ ...stepBase, type: z.literal('input'), prompt: z.string(), accept: z.enum(['text', 'files']).default('text') }),
+  z.object({ ...stepBase, type: z.literal('retrieve'), query: z.string(), sources: z.array(z.enum(KNOWLEDGE_SOURCE_IDS)).default([]) }),
+  z.object({ ...stepBase, type: z.literal('llm'), prompt: z.string(), modelTier: z.enum(MODEL_TIERS).default('standard') }),
+  z.object({ ...stepBase, type: z.literal('grid'), columns: z.array(GridColumnInputSchema) }),
+  z.object({ ...stepBase, type: z.literal('checkpoint'), instructions: z.string() }),
+  z.object({ ...stepBase, type: z.literal('draft'), prompt: z.string(), template: z.string().optional() }),
+  // Phase 8 — F
+  z.object({
+    ...stepBase, type: z.literal('branch'), condition: BranchConditionSchema,
+    /** Later steps run only when the answer is yes / no; a step in neither list always runs. */
+    ifTrue: z.array(z.string()).max(50).default([]), ifFalse: z.array(z.string()).max(50).default([]),
+  }),
+  z.object({
+    ...stepBase, type: z.literal('file_output'), format: z.enum(FILE_OUTPUT_FORMATS).default('docx'),
+    /** The step whose output becomes the file (default: the latest draft or analysis before this step). */
+    fromStepId: z.string().optional(), fileName: z.string().max(200).optional(),
+    saveTo: z.enum(['project', 'none']).default('project'), includeCitations: z.boolean().default(true),
+  }),
+  z.object({
+    ...stepBase, type: z.literal('deep_analysis'), question: z.string(), sources: z.array(z.enum(KNOWLEDGE_SOURCE_IDS)).default([]),
+    jurisdictions: z.array(z.string().max(80)).max(10).default([]), maxSearches: z.number().int().min(1).max(30).default(8),
+  }),
+  z.object({
+    ...stepBase, type: z.literal('connector'), connectorId: z.string().uuid(), tool: z.string().min(1).max(200),
+    /** Fixed arguments (values may use {{inputs.x}} and {{steps.<id>}}); when omitted the model chooses them from `instructions`. */
+    arguments: z.record(z.string(), z.string().max(4000)).optional(), instructions: z.string().max(4000).default(''),
+  }),
+  z.object({
+    ...stepBase, type: z.literal('office_edit'), instructions: z.string(),
+    fileTypes: z.array(z.enum(['docx', 'xlsx', 'pptx'])).default(['docx', 'xlsx', 'pptx']), maxFiles: z.number().int().min(1).max(10).default(3),
+  }),
 ]);
 export type WorkflowStep = z.infer<typeof WorkflowStepSchema>;
 export const WorkflowDefinitionSchema = z.object({
@@ -73,6 +107,8 @@ export const WorkflowDefinitionSchema = z.object({
   modelTier: z.enum(MODEL_TIERS).default('standard'),
   acceptedFileTypes: z.array(z.string()).default([]),
   maxFiles: z.number().int().positive().optional(),
+  /** Phase 8 — F: retries for transient model / connector errors (the default policy applies when omitted). */
+  retry: RetryPolicySchema.optional(),
 });
 export type WorkflowDefinition = z.infer<typeof WorkflowDefinitionSchema>;
 export const CreateWorkflowSchema = z.object({
@@ -96,7 +132,8 @@ export const StartAgentSchema = z.object({
   workflowId: z.string().uuid().optional(),
 });
 export const ApprovePlanSchema = z.object({
-  steps: z.array(z.object({ id: z.string(), title: z.string(), detail: z.string().optional(), kind: z.string() })).min(1),
+  // Phase 8 — F: `skip` marks an optional step as skipped at approval.
+  steps: z.array(z.object({ id: z.string(), title: z.string(), detail: z.string().optional(), kind: z.string(), skip: z.boolean().optional() })).min(1),
 });
 export const AnswerQuestionSchema = z.object({ questionId: z.string(), answer: z.string().min(1).max(10_000) });
 
@@ -105,6 +142,9 @@ export const CreateLibraryItemSchema = z.object({
   title: z.string().min(1).max(200),
   body: z.string().min(1).max(20_000),
   tags: z.array(z.string().max(40)).max(20).default([]),
+  /** Phase 8 — G: 'prompt' (default) or 'example', and practice-area tags. */
+  kind: z.enum(['prompt', 'example']).default('prompt'),
+  practiceAreas: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
   published: z.boolean().default(false),
 });
 export const UpsertMemorySchema = z.object({
@@ -127,7 +167,7 @@ export const WorkspaceSettingsSchema = z.object({
   ipAllowlist: z.array(z.string()).default([]),
   memoryEnabled: z.boolean(),
   /** Phase 6: default UI and answer language for members without their own choice. */
-  defaultLocale: z.enum(['en', 'de', 'fr', 'es']).default('en'),
+  defaultLocale: z.enum(['en', 'de', 'fr', 'es', 'it', 'pt']).default('en'),
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettingsSchema>;
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {

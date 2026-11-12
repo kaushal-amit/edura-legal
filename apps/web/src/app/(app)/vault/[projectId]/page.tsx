@@ -1,12 +1,13 @@
 'use client';
 import { useState } from 'react';
+import { OrganiseVaultButton } from '@/components/vault-p8/OrganiseDialog';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, MoreHorizontal, Pencil, Settings2, Share2, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import type { GridSummaryDTO, ProjectDTO, SharePermission } from '@edura/shared';
+import type { GridSummaryDTO, ProjectDTO } from '@edura/shared';
 import { Badge, Button, Dialog, DialogContent, EmptyState, Input, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
@@ -14,7 +15,8 @@ import { AskTab } from '@/components/vault/AskTab';
 import { FilesTab } from '@/components/vault/FilesTab';
 import { GridsTab } from '@/components/vault/GridsTab';
 import { ProjectControlsDialog } from '@/components/vault-p7/ProjectControlsDialog'; // Phase 7 — C
-import { ErrorNote, Field, Menu, MenuItem, MenuSeparator, Select, Skeleton, TabBar, errMsg } from '@/components/vault/shared';
+import { Field, Menu, MenuItem, MenuSeparator, Skeleton, TabBar, errMsg } from '@/components/vault/shared';
+import { ShareDialogP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 type Tab = 'files' | 'grids' | 'ask';
 const TABS: Tab[] = ['files', 'grids', 'ask'];
@@ -86,6 +88,7 @@ export default function ProjectPage() {
           </div>
           {canManage && (
             <div className="flex shrink-0 items-center gap-2">
+              <OrganiseVaultButton projectId={projectId} canEdit={canEdit} />
               <Button variant="secondary" onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share</Button>
               <Menu trigger={<Button variant="ghost" size="icon" aria-label="Project actions"><MoreHorizontal className="h-4 w-4" /></Button>}>
                 <MenuItem icon={<Pencil />} onSelect={() => setEditOpen(true)}>Edit details</MenuItem>
@@ -162,40 +165,7 @@ function EditProjectDialog({ project, open, onOpenChange }: { project: ProjectDT
   );
 }
 
+// Phase 8 — P: the shared picker (person, group or everyone in the workspace).
 function ShareProjectDialog({ projectId, open, onOpenChange }: { projectId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const [email, setEmail] = useState('');
-  const [permission, setPermission] = useState<SharePermission>('view');
-  const [error, setError] = useState<unknown>(null);
-  const share = useMutation({
-    mutationFn: () => api.post<void>(`/projects/${projectId}/share`, { email: email.trim(), permission }),
-    onSuccess: () => {
-      toast.success(`Shared with ${email.trim()}`);
-      setEmail('');
-      setError(null);
-      onOpenChange(false);
-    },
-    onError: (e) => setError(e),
-  });
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Share project" description="Give a workspace member access to this project's files and review grids.">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (email.trim()) share.mutate(); }}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
-            <Field label="Email"><Input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="colleague@firm.com" /></Field>
-            <Field label="Access">
-              <Select value={permission} onChange={(e) => setPermission(e.target.value as SharePermission)}>
-                <option value="view">Can view</option>
-                <option value="edit">Can edit</option>
-              </Select>
-            </Field>
-          </div>
-          {error != null && <ErrorNote error={error} />}
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={share.isPending} disabled={!email.trim()}>Share</Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+  return <ShareDialogP8 resourceType="project" resourceId={projectId} title="" open={open} onOpenChange={onOpenChange} />;
 }

@@ -11,7 +11,7 @@ import {
 import { channel, publish } from '@edura/queue';
 import {
   CreateSpaceTemplateSchema, FillPlaceholderSchema, SetOrgAccessSchema, SpaceFromTemplateSchema, UpdateSpaceTemplateSchema,
-  capByOrgLevel, emailDomain, orgLevelFromMetadata,
+  TEMPLATE_RESOURCE_TYPES, capByOrgLevel, emailDomain, orgLevelFromMetadata,
   type SpaceOrgAccessDTO, type SpaceOrgLevel, type SpacePlaceholderDTO, type SpacePreviewDTO, type SpaceTemplateDTO,
   type TemplateResourceType,
 } from '@edura/shared';
@@ -33,7 +33,7 @@ const meta = (s: SpaceRow): SpaceMeta => (s.metadata ?? {}) as SpaceMeta;
 
 const RESTRICTED = 'Restricted resource';
 
-interface SpaceCtx { space: SpaceRow; myRole: 'host' | 'member' | 'guest' | null; canManage: boolean }
+interface SpaceCtx { space: SpaceRow; myRole: 'host' | 'space_admin' | 'member' | 'guest' | null; canManage: boolean } // Phase 8 — P: space_admin
 
 /** Space lookup + the same host-side rule the Spaces controller uses (host, owner or workspace admin; never a guest). */
 async function spaceCtx(access: AccessService, auth: AuthContext, id: string): Promise<SpaceCtx> {
@@ -46,7 +46,7 @@ async function spaceCtx(access: AccessService, auth: AuthContext, id: string): P
     .where(and(eq(spaceMembers.spaceId, id), eq(spaceMembers.userId, auth.user.id))).limit(1);
   const myRole = m?.role ?? null;
   const canManage = auth.role !== 'guest' && auth.role !== 'viewer' && myRole !== 'guest'
-    && (myRole === 'host' || permission === 'owner' || isAdminRole(auth.role));
+    && (myRole === 'host' || myRole === 'space_admin' || permission === 'owner' || isAdminRole(auth.role));
   return { space, myRole, canManage };
 }
 
@@ -117,7 +117,8 @@ export class SpaceTemplatesController {
         const row = res.get(`${r.resourceType}:${r.resourceId}`);
         // Titles of screened resources never leak into a template.
         if (!row || await wallBlocks(auth, r.resourceType, r.resourceId)) continue;
-        def.placeholders.push({ resourceType: r.resourceType, label: row.title, permission: r.permission });
+        if (!(TEMPLATE_RESOURCE_TYPES as readonly string[]).includes(r.resourceType)) continue; // Phase 8 — P: newer space types are not templated
+        def.placeholders.push({ resourceType: r.resourceType as TemplateResourceType, label: row.title, permission: r.permission });
       }
       const members = await db.select({ userId: spaceMembers.userId, role: spaceMembers.role }).from(spaceMembers)
         .where(eq(spaceMembers.spaceId, c.space.id));

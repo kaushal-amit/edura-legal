@@ -24,6 +24,17 @@ export class FakeMailbox {
   /** Harness toggle: pretend Outlook lacks Mailbox 1.8 (no attachment content). */
   legacyApi = false;
 
+  // Phase 8 — W: compose mode (a new message being written) and the new-message windows opened by displayNewMessageForm.
+  composeMode = false;
+  composeSubject = 'Amendment to the MSA';
+  composeTo: { displayName: string; emailAddress: string }[] = [];
+  composeBody = 'Hi Dana,\n\nPlease find attached the draft amendment. We guarantee the cap is as agreed [confirm the cap].\n\nBest,\nYou';
+  composeAttachments: { name: string }[] = [];
+  newMessages: { subject: string; to: string[]; htmlBody: string }[] = [];
+  /** ItemChanged handlers registered by the pane; fired when the harness switches between a message and a draft. */
+  private itemChanged: Array<() => void> = [];
+  fireItemChanged(): void { for (const h of this.itemChanged) h(); }
+
   subject = 'MSA renewal: liability cap and term';
   from = { displayName: 'Dana Smith', emailAddress: 'dana.smith@northwind.example' };
   to = [{ displayName: 'You', emailAddress: 'you@contoso-legal.example' }];
@@ -61,6 +72,29 @@ Head of Procurement, Northwind Analytics
     const ok = <T>(value: T) => ({ status: 'succeeded', value, error: null, asyncContext: undefined });
     const fail = (message: string) => ({ status: 'failed', value: undefined, error: { message, code: 9000, name: 'HarnessError' }, asyncContext: undefined });
     const cbOf = (a: unknown, b: unknown) => (typeof a === 'function' ? a : b) as ((r: unknown) => void) | undefined;
+    const composeField = <T,>(get: () => T, set?: (v: T) => void) => ({
+      getAsync(opts?: unknown, cb?: unknown) { const done = cbOf(opts, cb); setTimeout(() => done?.(ok(get())), 10); },
+      setAsync(v: T, opts?: unknown, cb?: unknown) { const done = cbOf(opts, cb); set?.(v); self.store.emit(); setTimeout(() => done?.(ok(undefined)), 10); },
+    });
+    const composeItem = {
+      itemType: 'message',
+      subject: composeField(() => self.composeSubject, (v) => { self.composeSubject = v; }),
+      to: composeField(() => self.composeTo),
+      cc: composeField(() => [] as { displayName: string; emailAddress: string }[]),
+      body: {
+        getAsync(_coercion: string, opts?: unknown, cb?: unknown) { const done = cbOf(opts, cb); setTimeout(() => done?.(ok(self.composeBody)), 10); },
+        setAsync(data: string, opts?: unknown, cb?: unknown) {
+          const done = cbOf(opts, cb);
+          self.composeBody = data;
+          self.addLog({ kind: 'insert', detail: 'body.setAsync called', inserted: data.slice(0, 80) });
+          setTimeout(() => done?.(ok(undefined)), 10);
+        },
+      },
+      getAttachmentsAsync(opts?: unknown, cb?: unknown) {
+        const done = cbOf(opts, cb);
+        setTimeout(() => done?.(ok(self.composeAttachments.map((a, i) => ({ id: `c${i}`, name: a.name, isInline: false })))), 10);
+      },
+    };
     const item = {
       itemType: 'message',
       get subject() { return self.subject; },
@@ -93,9 +127,17 @@ Head of Procurement, Northwind Analytics
       },
     };
     return {
-      item,
+      get item() { return self.composeMode ? composeItem : item; },
+      /** Opens the compose window with the given parts (the harness shows it next to the message). */
+      displayNewMessageForm(p: { toRecipients?: string[]; subject?: string; htmlBody?: string }) {
+        self.newMessages = [...self.newMessages, { subject: p.subject ?? '', to: p.toRecipients ?? [], htmlBody: p.htmlBody ?? '' }];
+        self.addLog({ kind: 'reply', detail: `displayNewMessageForm: "${p.subject ?? ''}"` });
+      },
       userProfile: { displayName: 'You (harness)', emailAddress: 'you@contoso-legal.example' },
-      addHandlerAsync(_type: string, _handler: unknown, cb?: (r: unknown) => void) { cb?.(ok(undefined)); },
+      addHandlerAsync(_type: string, handler: unknown, cb?: (r: unknown) => void) {
+        if (typeof handler === 'function') self.itemChanged.push(handler as () => void);
+        cb?.(ok(undefined));
+      },
       removeHandlerAsync(_type: string, cb?: (r: unknown) => void) { cb?.(ok(undefined)); },
     };
   }

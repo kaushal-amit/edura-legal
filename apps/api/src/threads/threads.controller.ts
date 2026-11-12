@@ -184,6 +184,7 @@ export class ThreadsController {
       await ai().runAssistTurn({
         workspaceId: auth.workspace.id, userId: auth.user.id, threadId: id,
         userMessageId: userMessage!.id, input, emit, signal: stream.signal,
+        confirmConnectorCalls: true, // Phase 8 — S: confirm-required connector tools pause for a confirm card
       });
     } catch (err) {
       if (!stream.signal.aborted) {

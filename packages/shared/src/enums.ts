@@ -39,6 +39,8 @@ export const MAX_FILES_PER_PROJECT = 100_000;
 export const SUPPORTED_EXTENSIONS = [
   'pdf', 'docx', 'rtf', 'txt', 'md', 'html', 'json', 'xml',
   'eml', 'msg', 'xlsx', 'xls', 'csv', 'pptx', 'png', 'jpg', 'jpeg', 'tiff',
+  // Phase 8 — I: legacy Word and PowerPoint, GIF images, Outlook data files
+  'doc', 'ppt', 'gif', 'pst',
 ] as const;
 
 /** Output shape the assistant chose for a thread turn. */
@@ -109,6 +111,27 @@ export const AUDIT_ACTIONS = [
   'export.generate', 'memory.suggest', 'memory.suggestion_accept', 'memory.suggestion_dismiss', 'memory.policy_update', 'outlook.triage', 'outlook.triage_apply',
   // Phase 7 — G (admin, features, spaces)
   'feature.update', 'branding.update', 'notice.update', 'space_template.create', 'space_template.update', 'space_template.delete', 'space.from_template', 'space.org_access', 'space.preview', 'agent.export',
+  // Phase 8 — S (security and governance)
+  'auth.lockout', 'auth.rate_limited', 'auth.password_change', 'auth.password_reset_request', 'auth.password_reset',
+  'auth.mfa_enrol', 'auth.mfa_disable', 'auth.mfa_reset', 'auth.mfa_challenge', 'auth.mfa_recovery_regenerate', 'auth.mfa_policy',
+  'oidc.configure', 'oidc.login', 'connector.tool_changed', 'connector.tool_approve', 'connector.groups_update', 'connector.confirm',
+  // Phase 8 — P (sharing and spaces)
+  'share.grant', 'share.revoke', 'space.guest_group_link', 'space.guest_group_unlink', 'space.guest_group_sync',
+  // Phase 8 — W (Word and Outlook add-ins)
+  'addin.preset', 'addin.template_prefill', 'addin.edit_feedback', 'addin.outlook_agent_run', 'addin.review_draft',
+  // Phase 8 — M (email, cost attribution, public API)
+  'email.preferences_update', 'email.test_send', 'scim.profile_update',
+  // Phase 8 — I (ingest and PDF output)
+  'file.password_unlock', 'contract.convert_docx',
+  // Phase 8 — G (grids, DMS and Vault agents, suggestions, library)
+  'grid.search', 'grid.column_language', 'grid.group_folder', 'dms.agent_search', 'dms.agent_import', 'vault.organise_plan', 'vault.organise_apply',
+  'vault.organise_discard', 'assist.domain_prefs', 'library.update', 'library.tag', 'library.template_upload', 'library.template_delete',
+  // Phase 8 — F (Office editing, export formatting, workflow builder)
+  'office.edit_propose', 'office.edit_apply', 'office.edit_discard', 'office.version_restore', 'export.settings_update',
+  'export.template_upload', 'export.template_update', 'export.template_delete', 'workflow.proposal', 'workflow.proposal_decide',
+  'agent_builder.proposal', 'agent_builder.proposal_decide', 'agent.step_skip', 'agent.step_retry',
+  // Phase 8 — H (organisation context, horizon scanning, facts)
+  'orgcontext.update', 'orgcontext.restore', 'playbook.interview', 'watch.gap_analysis', 'watch.catalogue_enable', 'matter.facts_sync', 'matter.fact_outdated',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -123,5 +146,5 @@ export const DOMAIN_EVENT_TYPES = [
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
 /** Phase 6 — UI and answer languages. */
-export const LOCALES = ['en', 'de', 'fr', 'es'] as const;
+export const LOCALES = ['en', 'de', 'fr', 'es', 'it', 'pt'] as const;
 export type Locale = (typeof LOCALES)[number];

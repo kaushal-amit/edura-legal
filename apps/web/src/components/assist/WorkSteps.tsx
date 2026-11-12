@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Check, ChevronRight, FileSearch, FileText, Globe, ListChecks, Wrench } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui';
@@ -16,12 +17,13 @@ function toolIcon(tool: string) {
 
 /** Collapsible record of the retrieval and tool steps behind an answer. */
 export function WorkSteps({ steps, status, active }: { steps: WorkStep[]; status?: string | null; active?: boolean }) {
+  const t = useTranslations('assist');
   const [open, setOpen] = useState(false);
   if (steps.length === 0 && !(active && status)) return null;
   const expandable = steps.length > 0;
   const summary = active
-    ? status ?? steps[steps.length - 1]?.label ?? 'Working…'
-    : `Work · ${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`;
+    ? status ?? steps[steps.length - 1]?.label ?? t('working')
+    : t('workSteps', { count: steps.length });
 
   return (
     <div className="mb-2">

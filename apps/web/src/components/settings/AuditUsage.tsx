@@ -2,6 +2,7 @@
 import { Fragment, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ChevronRight, ScrollText } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { AUDIT_ACTIONS, type AuditEventDTO, type Paginated, type UsageReportDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
@@ -17,6 +18,7 @@ const actionLabel = (a: string) => a.replace(/[._]/g, ' ');
 
 // ── Audit log ───────────────────────────────────────────
 export function AuditSection() {
+  const tu = useTranslations('settingsL.audit');
   const [action, setAction] = useState('');
   const [userId, setUserId] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -39,34 +41,34 @@ export function AuditSection() {
 
   return (
     <section>
-      <SectionHeading title="Audit log" description="A record of every sign-in, change and export in this workspace, newest first." />
+      <SectionHeading title={tu('title')} description={tu('description')} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Filter by action" className="w-56">
-          <option value="">All actions</option>
+        <Select value={action} onChange={(e) => setAction(e.target.value)} aria-label={tu('filterAction')} className="w-56">
+          <option value="">{tu('allActions')}</option>
           {groups.map((g) => (
             <optgroup key={g} label={g[0]!.toUpperCase() + g.slice(1)}>
               {AUDIT_ACTIONS.filter((a) => a.startsWith(g + '.')).map((a) => <option key={a} value={a}>{a}</option>)}
             </optgroup>
           ))}
         </Select>
-        <Select value={userId} onChange={(e) => setUserId(e.target.value)} aria-label="Filter by member" className="w-56">
-          <option value="">All members</option>
+        <Select value={userId} onChange={(e) => setUserId(e.target.value)} aria-label={tu('filterMember')} className="w-56">
+          <option value="">{tu('allMembers')}</option>
           {members.data?.members.map((m) => <option key={m.userId} value={m.userId}>{m.name} ({m.email})</option>)}
         </Select>
-        {(action || userId) && <Button variant="ghost" size="sm" onClick={() => { setAction(''); setUserId(''); }}>Clear filters</Button>}
-        {events.length > 0 && <span className="ml-auto text-xs text-fg-subtle">{events.length}{log.hasNextPage ? '+' : ''} events</span>}
+        {(action || userId) && <Button variant="ghost" size="sm" onClick={() => { setAction(''); setUserId(''); }}>{tu('clearFilters')}</Button>}
+        {events.length > 0 && <span className="ml-auto text-xs text-fg-subtle">{tu('eventsCount', { count: `${events.length}${log.hasNextPage ? '+' : ''}` })}</span>}
       </div>
 
       {log.isLoading && <Skeleton className="h-72 rounded-lg" />}
-      {log.isError && <EmptyState title="The audit log could not be loaded" description={errorMessage(log.error)} action={<Button variant="outline" onClick={() => log.refetch()}>Retry</Button>} />}
+      {log.isError && <EmptyState title={tu('loadError')} description={errorMessage(log.error)} action={<Button variant="outline" onClick={() => log.refetch()}>{tu('retry')}</Button>} />}
       {log.data && events.length === 0 && (
-        <Card><EmptyState icon={<ScrollText className="h-7 w-7" />} title="No events" description={action || userId ? 'Nothing matches these filters.' : 'Activity will be recorded here as people use the workspace.'} /></Card>
+        <Card><EmptyState icon={<ScrollText className="h-7 w-7" />} title={tu('noEvents')} description={action || userId ? tu('noMatch') : tu('noActivityYet')} /></Card>
       )}
       {events.length > 0 && (
         <Card className="overflow-x-auto">
           <table className="w-full min-w-[720px]">
             <thead className="border-b border-border bg-surface-2/60">
-              <tr><th className={cn(th, 'w-8 px-2')} /><th className={th}>Time</th><th className={th}>Member</th><th className={th}>Action</th><th className={th}>Resource</th><th className={th}>IP address</th></tr>
+              <tr><th className={cn(th, 'w-8 px-2')} /><th className={th}>{tu('colTime')}</th><th className={th}>{tu('colMember')}</th><th className={th}>{tu('colAction')}</th><th className={th}>{tu('colResource')}</th><th className={th}>{tu('colIp')}</th></tr>
             </thead>
             <tbody className="divide-y divide-border">
               {events.map((e) => {
@@ -77,13 +79,13 @@ export function AuditSection() {
                     <tr className={cn(hasMeta && 'cursor-pointer hover:bg-surface-2/60')} onClick={() => hasMeta && setOpen(expanded ? null : e.id)}>
                       <td className={cn(td, 'px-2')}>
                         {hasMeta && (
-                          <button type="button" aria-label={expanded ? 'Hide details' : 'Show details'} aria-expanded={expanded} className="rounded p-0.5 text-fg-subtle hover:text-fg" onClick={(ev) => { ev.stopPropagation(); setOpen(expanded ? null : e.id); }}>
+                          <button type="button" aria-label={expanded ? tu('hideDetails') : tu('showDetails')} aria-expanded={expanded} className="rounded p-0.5 text-fg-subtle hover:text-fg" onClick={(ev) => { ev.stopPropagation(); setOpen(expanded ? null : e.id); }}>
                             <ChevronRight className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-90')} />
                           </button>
                         )}
                       </td>
                       <td className={cn(td, 'whitespace-nowrap tabular-nums text-fg-muted')}>{fmtTime(e.createdAt)}</td>
-                      <td className={td}>{e.userEmail ?? <span className="text-fg-subtle">System</span>}</td>
+                      <td className={td}>{e.userEmail ?? <span className="text-fg-subtle">{tu('system')}</span>}</td>
                       <td className={td}><code className="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{e.action}</code></td>
                       <td className={cn(td, 'text-fg-muted')}>
                         {e.resourceType ? <>{e.resourceType}{e.resourceId && <span className="ml-1 font-mono text-[11px] text-fg-subtle" title={e.resourceId}>{e.resourceId.slice(0, 8)}</span>}</> : '—'}
@@ -107,7 +109,7 @@ export function AuditSection() {
       )}
       {log.hasNextPage && (
         <div className="mt-3 flex justify-center">
-          <Button variant="outline" loading={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>Load more</Button>
+          <Button variant="outline" loading={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>{tu('loadMore')}</Button>
         </div>
       )}
     </section>
@@ -128,6 +130,7 @@ function Stat({ label, value, exact }: { label: string; value: string; exact?: s
 
 /** Daily activity as plain SVG columns with a labelled value axis. */
 function DailyChart({ data }: { data: UsageReportDTO['byDay'] }) {
+  const tu = useTranslations('settingsL.audit');
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.count));
   const top = max <= 4 ? max : Math.ceil(max / 4) * 4;
@@ -143,9 +146,9 @@ function DailyChart({ data }: { data: UsageReportDTO['byDay'] }) {
   return (
     <div>
       <div className="mb-1 h-5 text-xs text-fg-muted" aria-live="polite">
-        {active ? <><span className="font-medium text-fg">{active.count.toLocaleString()}</span> {active.count === 1 ? 'query' : 'queries'} on {fmtDay(active.day)}</> : 'Hover or focus a column for the exact count.'}
+        {active ? <><span className="font-medium text-fg">{active.count.toLocaleString()}</span> {tu('queriesOn', { count: active.count, day: fmtDay(active.day) })}</> : tu('hoverHint')}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Queries per day">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={tu('queriesPerDay')}>
         {ticks.map((t) => {
           const y = padT + innerH - (t / top) * innerH;
           return (
@@ -193,7 +196,10 @@ function BarList({ rows, empty }: { rows: { key: string; label: string; count: n
   );
 }
 
+import { MatterCostPanel } from '@/components/insights/CostPanels'; // Phase 8 — M
+
 export function UsageSection() {
+  const tu = useTranslations('settingsL.audit');
   const [days, setDays] = useState(30);
   const usage = useQuery({ queryKey: ['admin', 'usage', days], queryFn: () => api.get<UsageReportDTO>(`/admin/usage?days=${days}`) });
   const u = usage.data;
@@ -201,13 +207,13 @@ export function UsageSection() {
   return (
     <section>
       <SectionHeading
-        title="Usage"
-        description="Activity and model consumption across the workspace."
+        title={tu('usageTitle')}
+        description={tu('usageDescription')}
         actions={
-          <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period" className="w-36">
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
+          <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} aria-label={tu('period')} className="w-36">
+            <option value="7">{tu('last7')}</option>
+            <option value="30">{tu('last30')}</option>
+            <option value="90">{tu('last90')}</option>
           </Select>
         }
       />
@@ -217,31 +223,32 @@ export function UsageSection() {
           <Skeleton className="h-64 rounded-lg" />
         </div>
       )}
-      {usage.isError && <EmptyState title="Usage could not be loaded" description={errorMessage(usage.error)} action={<Button variant="outline" onClick={() => usage.refetch()}>Retry</Button>} />}
+      {usage.isError && <EmptyState title={tu('usageLoadError')} description={errorMessage(usage.error)} action={<Button variant="outline" onClick={() => usage.refetch()}>{tu('retry')}</Button>} />}
       {u && (
         <div className={cn('flex flex-col gap-3', usage.isFetching && 'opacity-70')}>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Queries" value={compact.format(u.totals.queries)} exact={u.totals.queries.toLocaleString()} />
-            <Stat label="Active members" value={u.totals.activeUsers.toLocaleString()} />
-            <Stat label="Input tokens" value={compact.format(u.totals.inputTokens)} exact={u.totals.inputTokens.toLocaleString()} />
-            <Stat label="Output tokens" value={compact.format(u.totals.outputTokens)} exact={u.totals.outputTokens.toLocaleString()} />
+            <Stat label={tu('statQueries')} value={compact.format(u.totals.queries)} exact={u.totals.queries.toLocaleString()} />
+            <Stat label={tu('statActive')} value={u.totals.activeUsers.toLocaleString()} />
+            <Stat label={tu('statInput')} value={compact.format(u.totals.inputTokens)} exact={u.totals.inputTokens.toLocaleString()} />
+            <Stat label={tu('statOutput')} value={compact.format(u.totals.outputTokens)} exact={u.totals.outputTokens.toLocaleString()} />
           </div>
           <Card className="p-4">
-            <h3 className="mb-2 text-[13px] font-medium">Queries per day</h3>
+            <h3 className="mb-2 text-[13px] font-medium">{tu('queriesPerDay')}</h3>
             {u.byDay.length === 0 || u.byDay.every((d) => d.count === 0)
-              ? <p className="py-10 text-center text-[13px] text-fg-subtle">No activity in this period.</p>
+              ? <p className="py-10 text-center text-[13px] text-fg-subtle">{tu('noActivityPeriod')}</p>
               : <DailyChart data={u.byDay} />}
           </Card>
           <div className="grid gap-3 lg:grid-cols-2">
             <Card className="p-4">
-              <h3 className="mb-3 text-[13px] font-medium">By feature</h3>
-              <BarList rows={[...u.byFeature].sort((a, b) => b.count - a.count).map((f) => ({ key: f.feature, label: actionLabel(f.feature), count: f.count }))} empty="No activity in this period." />
+              <h3 className="mb-3 text-[13px] font-medium">{tu('byFeature')}</h3>
+              <BarList rows={[...u.byFeature].sort((a, b) => b.count - a.count).map((f) => ({ key: f.feature, label: actionLabel(f.feature), count: f.count }))} empty={tu('noActivityPeriod')} />
             </Card>
             <Card className="p-4">
-              <h3 className="mb-3 text-[13px] font-medium">By member</h3>
-              <BarList rows={[...u.byUser].sort((a, b) => b.count - a.count).slice(0, 12).map((m) => ({ key: m.userId, label: m.email, count: m.count }))} empty="No activity in this period." />
+              <h3 className="mb-3 text-[13px] font-medium">{tu('byMember')}</h3>
+              <BarList rows={[...u.byUser].sort((a, b) => b.count - a.count).slice(0, 12).map((m) => ({ key: m.userId, label: m.email, count: m.count }))} empty={tu('noActivityPeriod')} />
             </Card>
           </div>
+          <MatterCostPanel days={days} />{/* Phase 8 — M */}
         </div>
       )}
     </section>

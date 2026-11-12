@@ -46,6 +46,7 @@ export function profileDto(p: WatchProfileRow, counts: { newCount: number; highC
     feedIds: p.feedIds ?? [],
     digest: p.digest,
     lastDigestAt: p.lastDigestAt ? iso(p.lastDigestAt) : null,
+    gapProjectIds: Array.isArray((p.metadata as { gapProjectIds?: unknown } | null)?.gapProjectIds) ? (p.metadata as { gapProjectIds: string[] }).gapProjectIds : [], // Phase 8 - H
     newCount: counts.newCount,
     highCount: counts.highCount,
     createdAt: iso(p.createdAt),

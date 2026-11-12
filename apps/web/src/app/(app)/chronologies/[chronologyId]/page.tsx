@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronLeft, Download, MoreHorizontal, Plus, Search, Share2, Sparkles, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import {
   CHRONOLOGY_FACT_STATUSES, CHRONOLOGY_SIGNIFICANCE,
   type ChronologyDetailDTO, type ChronologyEntityDTO, type ChronologyFactDTO, type ChronologyFactStatus,
@@ -35,6 +36,8 @@ interface Filters { q: string; status: '' | ChronologyFactStatus; significance: 
 const NO_FILTERS: Filters = { q: '', status: '', significance: '', entityId: '', issueId: '', sourceFileId: '' };
 
 export default function ChronologyPage() {
+  const t = useTranslations('chronologies.detail');
+  const ts = useTranslations('chronologies.shared');
   const { chronologyId: id } = useParams<{ chronologyId: string }>();
   const search = useSearchParams();
   const router = useRouter();
@@ -82,7 +85,7 @@ export default function ChronologyPage() {
     else if (ev.type === 'chronology.analysis') refresh('chronology-entities', 'chronology-issues', 'chronology-inconsistencies', 'chronology-facts', 'chronology');
     else if (ev.type === 'chronology.status') {
       refresh('chronology', 'chronology-sources', 'chronology-facts');
-      if (ev.status === 'failed') toast.error(String(ev.error ?? 'Extraction failed'));
+      if (ev.status === 'failed') toast.error(String(ev.error ?? t('extractionFailed')));
       if (ev.status === 'ready') refresh('chronology-entities', 'chronology-issues', 'chronology-inconsistencies');
     }
   });
@@ -117,32 +120,32 @@ export default function ChronologyPage() {
   const setStatus = useMutation({
     mutationFn: (a: { id: string; status: ChronologyFactStatus }) => api.patch<ChronologyFactDTO>(`/chronologies/${id}/facts/${a.id}`, { status: a.status }),
     onSuccess: patchFact,
-    onError: (e) => toast.error(errText(e, 'Could not update the fact')),
+    onError: (e) => toast.error(errText(e, t('updateError'))),
   });
   const bulk = useMutation({
     mutationFn: (status: ChronologyFactStatus) => api.post<{ updated: number }>(`/chronologies/${id}/facts/bulk`, { factIds: [...checked], status }),
     onSuccess: (r, status) => {
-      toast.success(`${r.updated} fact${r.updated === 1 ? '' : 's'} ${FACT_STATUS_META[status].label.toLowerCase()}`);
+      toast.success(t('bulkUpdated', { count: r.updated, status: ts(`factStatus.${FACT_STATUS_META[status].key}`).toLowerCase() }));
       setChecked(new Set());
       void qc.invalidateQueries({ queryKey: ['chronology-facts', id] });
       refresh('chronology', 'chronology-drafts');
     },
-    onError: (e) => toast.error(errText(e, 'Bulk update failed')),
+    onError: (e) => toast.error(errText(e, t('bulkError'))),
   });
   const analyze = useMutation({
     mutationFn: () => api.post(`/chronologies/${id}/analyze`),
-    onSuccess: () => { toast.success('Linking people and issues, and checking for inconsistencies…'); void qc.invalidateQueries({ queryKey: ['chronology', id] }); },
-    onError: (e) => toast.error(errText(e, 'Could not start the analysis')),
+    onSuccess: () => { toast.success(t('analysing')); void qc.invalidateQueries({ queryKey: ['chronology', id] }); },
+    onError: (e) => toast.error(errText(e, t('analyseError'))),
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/chronologies/${id}`),
-    onSuccess: () => { toast.success('Chronology deleted'); void qc.invalidateQueries({ queryKey: ['chronologies'] }); router.push('/chronologies'); },
-    onError: (e) => toast.error(errText(e, 'Could not delete the chronology')),
+    onSuccess: () => { toast.success(t('deleted')); void qc.invalidateQueries({ queryKey: ['chronologies'] }); router.push('/chronologies'); },
+    onError: (e) => toast.error(errText(e, t('deleteError'))),
   });
 
   const exportAs = async (format: 'csv' | 'docx') => {
     setExporting(true);
-    try { await downloadFrom(`/chronologies/${id}/export?format=${format}`, `chronology.${format}`); } catch (e) { toast.error(errText(e, 'Export failed')); } finally { setExporting(false); }
+    try { await downloadFrom(`/chronologies/${id}/export?format=${format}`, `chronology.${format}`); } catch (e) { toast.error(errText(e, t('exportFailed'))); } finally { setExporting(false); }
   };
   const openFact = (factId: string) => { setFilters(NO_FILTERS); setSelected(factId); setPanelOpen(true); setTab('facts'); };
   const filterBy = (patch: Partial<Filters>) => { setFilters({ ...NO_FILTERS, ...patch }); setSelected(null); setTab('facts'); };
@@ -150,7 +153,7 @@ export default function ChronologyPage() {
 
   if (detail.isLoading) return <div className="space-y-3 p-8"><Skeleton className="h-8 w-80" /><Skeleton className="h-5 w-56" /><Skeleton className="h-[60vh] w-full" /></div>;
   if (detail.isError || !c) {
-    return <EmptyState title="Chronology not found" description="It may have been deleted, or you no longer have access." action={<Link href="/chronologies"><Button variant="secondary">Back to chronologies</Button></Link>} />;
+    return <EmptyState title={t('notFound')} description={t('notFoundDescription')} action={<Link href="/chronologies"><Button variant="secondary">{t('backToChronologies')}</Button></Link>} />;
   }
   const openInc = (incQ.data ?? []).filter((i) => i.status === 'open').length;
   const activeFilters = Object.values(filters).some(Boolean);
@@ -158,7 +161,7 @@ export default function ChronologyPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="border-b border-border px-4 pb-3 pt-5 sm:px-6 lg:px-8">
-        <Link href="/chronologies" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Chronologies</Link>
+        <Link href="/chronologies" className="mb-2 inline-flex items-center gap-1 text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('chronologies')}</Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate font-display text-[24px] leading-tight sm:text-[26px]">{c.name}</h1>
@@ -166,36 +169,36 @@ export default function ChronologyPage() {
               <ChronologyStatusBadge status={c.status} />
               {busy && c.progress.total > 0 && (
                 <span className="inline-flex items-center gap-1 text-xs"><Spinner className="h-3 w-3" />
-                  {c.status === 'extracting' ? `${c.progress.done + c.progress.failed} of ${c.progress.total} documents read` : 'Linking people, issues and inconsistencies'}
+                  {c.status === 'extracting' ? t('documentsRead', { done: c.progress.done + c.progress.failed, total: c.progress.total }) : t('linking')}
                 </span>
               )}
-              {c.matterName && <span>Matter: <span className="text-fg">{c.matterName}</span></span>}
-              {c.projectName && <span>Project: <span className="text-fg">{c.projectName}</span></span>}
-              <span>{c.factCount} facts · {c.byStatus.accepted} accepted · {c.byStatus.proposed} to review</span>
+              {c.matterName && <span>{t('matter')} <span className="text-fg">{c.matterName}</span></span>}
+              {c.projectName && <span>{t('project')} <span className="text-fg">{c.projectName}</span></span>}
+              <span>{t('summary', { facts: c.factCount, accepted: c.byStatus.accepted, proposed: c.byStatus.proposed })}</span>
             </div>
-            {c.perspective && <p className="mt-1 line-clamp-2 max-w-3xl text-xs text-fg-subtle">Perspective: {c.perspective}</p>}
+            {c.perspective && <p className="mt-1 line-clamp-2 max-w-3xl text-xs text-fg-subtle">{t('perspective', { text: c.perspective })}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {canEdit && (
-              <Button variant="secondary" onClick={() => analyze.mutate()} loading={analyze.isPending} disabled={busy || !c.factCount} title="Link people and issues, and check for inconsistencies">
-                {!analyze.isPending && <Sparkles className="h-4 w-4" />}Analyse
+              <Button variant="secondary" onClick={() => analyze.mutate()} loading={analyze.isPending} disabled={busy || !c.factCount} title={t('analyseTitle')}>
+                {!analyze.isPending && <Sparkles className="h-4 w-4" />}{t('analyse')}
               </Button>
             )}
             <Menu>
-              <MenuTrigger asChild><Button variant="secondary" disabled={exporting}>{exporting ? <Spinner className="h-4 w-4" /> : <Download className="h-4 w-4" />}Export</Button></MenuTrigger>
+              <MenuTrigger asChild><Button variant="secondary" disabled={exporting}>{exporting ? <Spinner className="h-4 w-4" /> : <Download className="h-4 w-4" />}{t('export')}</Button></MenuTrigger>
               <MenuContent align="end">
-                <MenuItem onSelect={() => void exportAs('docx')}>Word table (.docx)</MenuItem>
-                <MenuItem onSelect={() => void exportAs('csv')}>Spreadsheet (.csv)</MenuItem>
+                <MenuItem onSelect={() => void exportAs('docx')}>{t('exportWord')}</MenuItem>
+                <MenuItem onSelect={() => void exportAs('csv')}>{t('exportCsv')}</MenuItem>
               </MenuContent>
             </Menu>
             {isOwner && (
               <Menu>
-                <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
+                <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label={t('moreActions')}><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
                 <MenuContent align="end">
-                  <MenuItem onSelect={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share</MenuItem>
+                  <MenuItem onSelect={() => setShareOpen(true)}><Share2 className="h-4 w-4" />{t('share')}</MenuItem>
                   <MenuSeparator />
-                  <MenuItem danger onSelect={() => { if (confirm('Delete this chronology, its facts, entities, issues and drafts? Source files stay in the Vault.')) remove.mutate(); }}>
-                    <Trash2 className="h-4 w-4" />Delete chronology
+                  <MenuItem danger onSelect={() => { if (confirm(t('confirmDelete'))) remove.mutate(); }}>
+                    <Trash2 className="h-4 w-4" />{t('deleteChronology')}
                   </MenuItem>
                 </MenuContent>
               </Menu>
@@ -208,13 +211,13 @@ export default function ChronologyPage() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex min-h-0 flex-1 flex-col">
         <div className="overflow-x-auto border-b border-border px-4 sm:px-6 lg:px-8">
           <TabsList>
-            <TabsTrigger value="facts">Facts</TabsTrigger>
-            <TabsTrigger value="timeline">Timeline</TabsTrigger>
-            <TabsTrigger value="entities">People &amp; entities</TabsTrigger>
-            <TabsTrigger value="issues">Issues</TabsTrigger>
-            <TabsTrigger value="inconsistencies">Inconsistencies{openInc ? ` (${openInc})` : ''}</TabsTrigger>
-            <TabsTrigger value="sources">Sources</TabsTrigger>
-            <TabsTrigger value="drafts">Drafts</TabsTrigger>
+            <TabsTrigger value="facts">{t('tabFacts')}</TabsTrigger>
+            <TabsTrigger value="timeline">{t('tabTimeline')}</TabsTrigger>
+            <TabsTrigger value="entities">{t('tabEntities')}</TabsTrigger>
+            <TabsTrigger value="issues">{t('tabIssues')}</TabsTrigger>
+            <TabsTrigger value="inconsistencies">{t('tabInconsistencies')}{openInc ? ` (${openInc})` : ''}</TabsTrigger>
+            <TabsTrigger value="sources">{t('tabSources')}</TabsTrigger>
+            <TabsTrigger value="drafts">{t('tabDrafts')}</TabsTrigger>
           </TabsList>
         </div>
 
@@ -222,46 +225,46 @@ export default function ChronologyPage() {
           <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2 sm:px-6 lg:px-8">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-              <Input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder="Search facts" className="h-9 pl-8" aria-label="Search facts" />
+              <Input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} placeholder={t('searchFacts')} className="h-9 pl-8" aria-label={t('searchFacts')} />
             </div>
-            <Select aria-label="Status" value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as Filters['status'] })} className="h-9 w-[calc(50%-4px)] sm:w-36">
-              <option value="">All statuses</option>
-              {CHRONOLOGY_FACT_STATUSES.map((s) => <option key={s} value={s}>{FACT_STATUS_META[s].label}</option>)}
+            <Select aria-label={t('status')} value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value as Filters['status'] })} className="h-9 w-[calc(50%-4px)] sm:w-36">
+              <option value="">{t('allStatuses')}</option>
+              {CHRONOLOGY_FACT_STATUSES.map((s) => <option key={s} value={s}>{ts(`factStatus.${FACT_STATUS_META[s].key}`)}</option>)}
             </Select>
-            <Select aria-label="Significance" value={filters.significance} onChange={(e) => setFilters({ ...filters, significance: e.target.value as Filters['significance'] })} className="h-9 w-[calc(50%-4px)] sm:w-36">
-              <option value="">Any significance</option>
-              {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{SIGNIFICANCE_META[s].label}</option>)}
+            <Select aria-label={t('significance')} value={filters.significance} onChange={(e) => setFilters({ ...filters, significance: e.target.value as Filters['significance'] })} className="h-9 w-[calc(50%-4px)] sm:w-36">
+              <option value="">{t('anySignificance')}</option>
+              {CHRONOLOGY_SIGNIFICANCE.map((s) => <option key={s} value={s}>{ts(`significance.${SIGNIFICANCE_META[s].key}`)}</option>)}
             </Select>
-            <Select aria-label="Person or entity" value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} className="h-9 w-[calc(50%-4px)] sm:w-44">
-              <option value="">Anyone</option>
+            <Select aria-label={t('personOrEntity')} value={filters.entityId} onChange={(e) => setFilters({ ...filters, entityId: e.target.value })} className="h-9 w-[calc(50%-4px)] sm:w-44">
+              <option value="">{t('anyone')}</option>
               {entities.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
             </Select>
-            <Select aria-label="Issue" value={filters.issueId} onChange={(e) => setFilters({ ...filters, issueId: e.target.value })} className="h-9 w-[calc(50%-4px)] sm:w-40">
-              <option value="">Any issue</option>
+            <Select aria-label={t('issue')} value={filters.issueId} onChange={(e) => setFilters({ ...filters, issueId: e.target.value })} className="h-9 w-[calc(50%-4px)] sm:w-40">
+              <option value="">{t('anyIssue')}</option>
               {issues.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </Select>
-            <Select aria-label="Source" value={filters.sourceFileId} onChange={(e) => setFilters({ ...filters, sourceFileId: e.target.value })} className="h-9 w-full sm:w-44">
-              <option value="">Any source</option>
+            <Select aria-label={t('source')} value={filters.sourceFileId} onChange={(e) => setFilters({ ...filters, sourceFileId: e.target.value })} className="h-9 w-full sm:w-44">
+              <option value="">{t('anySource')}</option>
               {(sourcesQ.data ?? []).map((s) => <option key={s.fileId} value={s.fileId}>{s.name}</option>)}
             </Select>
-            {activeFilters && <Button variant="ghost" size="sm" onClick={() => setFilters(NO_FILTERS)}><X className="h-3.5 w-3.5" />Clear</Button>}
-            <span className="ml-auto text-xs text-fg-muted">{shown.length} of {facts.length}</span>
-            {canEdit && <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}><Plus className="h-3.5 w-3.5" />Add fact</Button>}
+            {activeFilters && <Button variant="ghost" size="sm" onClick={() => setFilters(NO_FILTERS)}><X className="h-3.5 w-3.5" />{t('clear')}</Button>}
+            <span className="ml-auto text-xs text-fg-muted">{t('shownOf', { shown: shown.length, total: facts.length })}</span>
+            {canEdit && <Button size="sm" variant="secondary" onClick={() => setAddOpen(true)}><Plus className="h-3.5 w-3.5" />{t('addFact')}</Button>}
           </div>
           {canEdit && checked.size > 0 && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm sm:px-6 lg:px-8" role="toolbar" aria-label="Bulk actions">
-              <span className="font-medium">{checked.size} selected</span>
-              <Button size="sm" onClick={() => bulk.mutate('accepted')} loading={bulk.isPending}><Check className="h-3.5 w-3.5" />Accept</Button>
-              <Button size="sm" variant="secondary" onClick={() => bulk.mutate('rejected')}><X className="h-3.5 w-3.5" />Reject</Button>
-              <Button size="sm" variant="ghost" onClick={() => bulk.mutate('proposed')}>Back to proposed</Button>
-              <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>Clear selection</Button>
+            <div className="flex flex-wrap items-center gap-2 border-b border-border bg-accent-soft px-4 py-2 text-sm sm:px-6 lg:px-8" role="toolbar" aria-label={t('bulkActions')}>
+              <span className="font-medium">{t('selected', { count: checked.size })}</span>
+              <Button size="sm" onClick={() => bulk.mutate('accepted')} loading={bulk.isPending}><Check className="h-3.5 w-3.5" />{t('accept')}</Button>
+              <Button size="sm" variant="secondary" onClick={() => bulk.mutate('rejected')}><X className="h-3.5 w-3.5" />{t('reject')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => bulk.mutate('proposed')}>{t('backToProposed')}</Button>
+              <Button size="sm" variant="ghost" onClick={() => setChecked(new Set())}>{t('clearSelection')}</Button>
             </div>
           )}
           {factsQ.isLoading ? <div className="p-6"><Skeleton className="h-64 w-full" /></div> : !facts.length ? (
             <EmptyState
-              title={busy ? 'Reading the documents…' : 'No facts yet'}
-              description={busy ? 'Facts appear here as each document is read.' : c.progress.total ? 'Extract the pending sources, or add a fact by hand.' : 'Add sources to extract facts from them.'}
-              action={!busy && canEdit ? <Button variant="secondary" onClick={() => setTab('sources')}>Go to sources</Button> : undefined}
+              title={busy ? t('reading') : t('noFacts')}
+              description={busy ? t('readingDescription') : c.progress.total ? t('extractPendingDescription') : t('addSourcesDescription')}
+              action={!busy && canEdit ? <Button variant="secondary" onClick={() => setTab('sources')}>{t('goToSources')}</Button> : undefined}
             />
           ) : (
             <div className="flex min-h-0 flex-1">
@@ -274,14 +277,14 @@ export default function ChronologyPage() {
                     onCheck={(ids, on) => setChecked((prev) => { const n = new Set(prev); ids.forEach((x) => (on ? n.add(x) : n.delete(x))); return n; })}
                     canEdit={canEdit} onStatus={(fid, status) => setStatus.mutate({ id: fid, status })}
                   />
-                ) : <EmptyState title="No facts match" description="Change or clear the filters." />}
+                ) : <EmptyState title={t('noMatch')} description={t('noMatchDescription')} />}
                 <p className="hidden border-t border-border px-4 py-1.5 text-[11px] text-fg-subtle lg:block">
-                  Keyboard: ↑/↓ move · Space select · A accept · R reject · P proposed
+                  {t('keyboard')}
                 </p>
               </div>
               {fact && (
                 <aside
-                  aria-label="Fact detail"
+                  aria-label={t('factDetail')}
                   className={cn(
                     'min-h-0 overflow-auto border-l border-border bg-surface p-5',
                     'lg:static lg:block lg:w-[420px] lg:shrink-0',

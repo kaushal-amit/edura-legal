@@ -50,6 +50,8 @@ jobs:
       # CI-only values. Not secrets: they only protect throwaway test data.
       MASTER_KEY_HEX: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
       SESSION_SECRET: ci-session-secret-not-for-production
+      # The web app's types (6 locales, ~6,000 message keys) need more than Node's default heap to build and typecheck.
+      NODE_OPTIONS: --max-old-space-size=6144
       API_PORT: "4000"
       LOG_LEVEL: warn
     steps:
@@ -68,6 +70,9 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Translation keys (every locale complete, placeholders match)
+        run: pnpm check:i18n
 
       - name: Build
         run: pnpm build

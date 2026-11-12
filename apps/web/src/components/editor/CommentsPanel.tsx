@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Check, CornerDownRight, MessageSquarePlus, RotateCcw, Trash2 } from 'lucide-react';
@@ -33,6 +34,8 @@ export function CommentsPanel({
   onShowResolved(v: boolean): void;
   onChanged(): void;
 }) {
+  const t = useTranslations('editor.comments');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const key = ['document-comments', documentId];
   const [draft, setDraft] = useState('');
@@ -52,17 +55,17 @@ export function CommentsPanel({
   const create = useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post<DocumentCommentDTO>(`/documents/${documentId}/comments`, body),
     onSuccess: (c) => { done(); if (!c.threadId) { setDraft(''); onCancelPending(); onSelect(c.id); } else { setReply(''); setReplyTo(null); } },
-    onError: (e) => toast.error(err(e, 'Could not add the comment')),
+    onError: (e) => toast.error(err(e, t('addError'))),
   });
   const update = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => api.patch(`/documents/${documentId}/comments/${id}`, body),
     onSuccess: done,
-    onError: (e) => toast.error(err(e, 'Could not update the comment')),
+    onError: (e) => toast.error(err(e, t('updateError'))),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/documents/${documentId}/comments/${id}`),
     onSuccess: done,
-    onError: (e) => toast.error(err(e, 'Could not delete the comment')),
+    onError: (e) => toast.error(err(e, t('deleteError'))),
   });
 
   return (
@@ -73,20 +76,20 @@ export function CommentsPanel({
           onSubmit={(e) => { e.preventDefault(); if (draft.trim()) create.mutate({ body: draft.trim(), anchorStart: pending.start, anchorEnd: pending.end, quote: pending.quote }); }}
         >
           <blockquote className="line-clamp-3 border-l-2 border-amber-500 pl-2 text-xs text-fg-muted">{pending.quote}</blockquote>
-          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add a comment…" autoFocus rows={3} maxLength={10_000} aria-label="New comment" />
+          <Textarea value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t('placeholder')} autoFocus rows={3} maxLength={10_000} aria-label={t('newComment')} />
           <div className="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" onClick={() => { setDraft(''); onCancelPending(); }}>Cancel</Button>
-            <Button type="submit" size="sm" disabled={!draft.trim()} loading={create.isPending}>Comment</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => { setDraft(''); onCancelPending(); }}>{tc('cancel')}</Button>
+            <Button type="submit" size="sm" disabled={!draft.trim()} loading={create.isPending}>{t('submit')}</Button>
           </div>
         </form>
       )}
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 text-xs text-fg-muted">
-        <span>{threads.length} thread{threads.length === 1 ? '' : 's'}</span>
-        <label className="flex items-center gap-2">Show resolved ({resolvedCount}) <Switch checked={showResolved} onCheckedChange={onShowResolved} aria-label="Show resolved comments" /></label>
+        <span>{t('threads', { count: threads.length })}</span>
+        <label className="flex items-center gap-2">{t('showResolved', { count: resolvedCount })} <Switch checked={showResolved} onCheckedChange={onShowResolved} aria-label={t('showResolvedAria')} /></label>
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3">
         {!threads.length && !pending && (
-          <EmptyState icon={<MessageSquarePlus className="h-6 w-6" />} title="No comments" description="Select text in the document and choose Comment." />
+          <EmptyState icon={<MessageSquarePlus className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} />
         )}
         {threads.map(({ root, replies }) => {
           const isActive = active === root.id;
@@ -96,10 +99,10 @@ export function CommentsPanel({
               key={root.id}
               className={cn('rounded-lg border p-3 text-sm transition-colors', isActive ? 'border-amber-500 bg-surface-2' : 'border-border bg-surface', root.resolved && 'opacity-70')}
               onClick={() => onSelect(isActive ? null : root.id)}
-              aria-label={`Comment by ${root.authorName}`}
+              aria-label={t('commentBy', { name: root.authorName })}
             >
               {root.quote && <blockquote className="mb-2 line-clamp-2 border-l-2 border-amber-500 pl-2 text-xs text-fg-muted">{root.quote}</blockquote>}
-              {!order.has(root.id) && root.anchorStart && <p className="mb-1 text-[11px] text-fg-subtle">The commented text was deleted.</p>}
+              {!order.has(root.id) && root.anchorStart && <p className="mb-1 text-[11px] text-fg-subtle">{t('textDeleted')}</p>}
               {[root, ...replies].map((c) => (
                 <div key={c.id} className={cn('group', c.threadId && 'mt-2 border-t border-border pt-2')}>
                   <div className="flex items-baseline justify-between gap-2">
@@ -110,26 +113,26 @@ export function CommentsPanel({
                   {(c.authorId === meId || canManage) && (
                     <button
                       type="button" className="mt-1 hidden text-[11px] text-fg-subtle hover:text-negative group-hover:inline-flex items-center gap-1"
-                      onClick={(e) => { e.stopPropagation(); if (confirm(c.threadId ? 'Delete this reply?' : 'Delete this thread and its replies?')) remove.mutate(c.id); }}
-                    ><Trash2 className="h-3 w-3" /> Delete</button>
+                      onClick={(e) => { e.stopPropagation(); if (confirm(c.threadId ? t('confirmDeleteReply') : t('confirmDeleteThread'))) remove.mutate(c.id); }}
+                    ><Trash2 className="h-3 w-3" /> {tc('delete')}</button>
                   )}
                 </div>
               ))}
               <div className="mt-2 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 {replyTo === root.id ? (
                   <form className="w-full space-y-2" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) create.mutate({ body: reply.trim(), threadId: root.id }); }}>
-                    <Textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder="Reply…" autoFocus aria-label="Reply" />
+                    <Textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={t('replyPlaceholder')} autoFocus aria-label={t('reply')} />
                     <div className="flex justify-end gap-2">
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setReplyTo(null)}>Cancel</Button>
-                      <Button type="submit" size="sm" disabled={!reply.trim()} loading={create.isPending}>Reply</Button>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setReplyTo(null)}>{tc('cancel')}</Button>
+                      <Button type="submit" size="sm" disabled={!reply.trim()} loading={create.isPending}>{t('reply')}</Button>
                     </div>
                   </form>
                 ) : (
                   <>
-                    <Button size="sm" variant="ghost" onClick={() => { setReplyTo(root.id); setReply(''); }}>Reply</Button>
+                    <Button size="sm" variant="ghost" onClick={() => { setReplyTo(root.id); setReply(''); }}>{t('reply')}</Button>
                     {canResolve && (
                       <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: root.id, body: { resolved: !root.resolved } })}>
-                        {root.resolved ? <><RotateCcw className="h-3.5 w-3.5" /> Reopen</> : <><Check className="h-3.5 w-3.5" /> Resolve</>}
+                        {root.resolved ? <><RotateCcw className="h-3.5 w-3.5" /> {t('reopen')}</> : <><Check className="h-3.5 w-3.5" /> {t('resolve')}</>}
                       </Button>
                     )}
                   </>

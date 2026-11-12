@@ -132,12 +132,12 @@ export class GlobalSearchController {
 
   private async grids(auth: AuthContext, term: string, n: number): Promise<SearchResultDTO[]> {
     const rows = await getDb().select({ grid: grids, projectName: projects.name }).from(grids)
-      .innerJoin(projects, eq(projects.id, grids.projectId))
+      .leftJoin(projects, eq(projects.id, grids.projectId)) // Phase 8 — G: standalone tables
       .where(and(eq(grids.workspaceId, auth.workspace.id), isNull(projects.deletedAt), ilike(grids.name, term)))
       .orderBy(desc(grids.updatedAt)).limit(n * 4);
     const ok = await this.keep(rows, n, async (r) => !!(await this.access.grid(auth, r.grid.id, 'view')));
     return ok.map(({ grid: g, projectName }) => ({
-      type: 'grid', id: g.id, title: g.name, subtitle: projectName, href: `/vault/${g.projectId}/grids/${g.id}`, updatedAt: iso(g.updatedAt),
+      type: 'grid', id: g.id, title: g.name, subtitle: projectName ?? 'Review table', href: g.projectId ? `/vault/${g.projectId}/grids/${g.id}` : `/grids/${g.id}`, updatedAt: iso(g.updatedAt),
     }));
   }
 

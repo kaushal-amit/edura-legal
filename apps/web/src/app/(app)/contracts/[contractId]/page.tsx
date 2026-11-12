@@ -20,6 +20,7 @@ import { FindingPanel } from '@/components/contracts/FindingPanel';
 import { FindingsList, type FindingFilter } from '@/components/contracts/FindingsList';
 import { HistoryTab } from '@/components/contracts/HistoryTab';
 import { NewVersionDialog } from '@/components/contracts/NewVersionDialog';
+import { ConvertToWordDialog } from '@/components/contracts/ConvertToWordDialog'; // Phase 8 — I
 import { ObligationsTable } from '@/components/contracts/ObligationsTable';
 import { errText, LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
 // Phase 7 — D: review parameters and modes, per-rule follow-ups, accept-and-re-run, review memo.
@@ -27,6 +28,7 @@ import { ReviewSetupDialog } from '@/components/contracts/p7/ReviewSetupDialog';
 import { FollowUpPanel } from '@/components/contracts/p7/FollowUpPanel';
 import { AcceptRerunDialog, downloadReviewMemo } from '@/components/contracts/p7/AcceptRerunDialog';
 import { api } from '@/lib/api';
+import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 const TABS = ['review', 'summary', 'history', 'obligations', 'discussion'] as const;
 type Tab = (typeof TABS)[number];
@@ -135,14 +137,18 @@ export default function ContractPage() {
   });
 
   const [exporting, setExporting] = useState(false);
-  const exportRedline = async () => {
+  // Phase 8 — I (Q12): a PDF (or other non-Word) original cannot hold tracked changes; offer "convert to Word and redline".
+  const [convertFormat, setConvertFormat] = useState<string | null>(null);
+  const exportRedline = async (convert = false) => {
     setExporting(true);
     try {
-      const res = await fetch(api.url(`/contracts/${contractId}/export?format=docx`), { credentials: 'include' });
+      const res = await fetch(api.url(`/contracts/${contractId}/export?format=docx${convert ? '&convert=docx' : ''}`), { credentials: 'include' });
       if (!res.ok) {
-        const body = await res.json().catch(() => null) as { message?: string } | null;
+        const body = await res.json().catch(() => null) as { message?: string; details?: { code?: string; originalFormat?: string } } | null;
+        if (res.status === 409 && body?.details?.code === 'redline_requires_docx') { setConvertFormat(body.details.originalFormat ?? 'pdf'); return; }
         throw new Error(body?.message ?? res.statusText);
       }
+      setConvertFormat(null);
       const applied = Number(res.headers.get('X-Edura-Redline-Applied') ?? 0);
       const unmatched = Number(res.headers.get('X-Edura-Redline-Unmatched') ?? 0);
       const name = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1];
@@ -223,6 +229,7 @@ export default function ContractPage() {
             <Button variant="secondary" onClick={() => void exportRedline()} loading={exporting} title={acceptedCount ? `${acceptedCount} accepted redlines` : 'Accept redlines to include them as tracked changes'}>
               {!exporting && <Download className="h-4 w-4" />}Export redline
             </Button>
+            {(c.permission === 'owner' || c.permission === 'admin') && <ShareButtonP8 resourceType="contract" resourceId={c.id} title={c.title} />}
             {(c.permission === 'owner' || c.permission === 'admin') && (
               <Menu>
                 <MenuTrigger asChild><Button variant="ghost" size="icon" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
@@ -336,6 +343,7 @@ export default function ContractPage() {
       </Tabs>
 
       <NewVersionDialog contract={c} open={versionOpen} onOpenChange={setVersionOpen} onUploaded={(d) => { qc.setQueryData(key, d); setSelected(null); setTab('review'); }} />
+      <ConvertToWordDialog open={convertFormat !== null} onOpenChange={(v) => { if (!v) setConvertFormat(null); }} format={convertFormat ?? 'pdf'} busy={exporting} onConvert={() => void exportRedline(true)} />
       <SourceOverlay cite={cite} onClose={() => setCite(null)} />
       <ReviewSetupDialog
         contractId={c.id} open={setupOpen} onOpenChange={setSetupOpen} current={p7.data}

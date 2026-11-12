@@ -12,6 +12,7 @@ import { assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
 import { iso } from '../common/mappers.js';
 import { invalidateScreening } from '../common/screening.js';
+import { beforeGroupDeleted, onGroupMembersChanged } from '../sharing-p8/hooks.js'; // Phase 8 — P
 import { Auth, Roles, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
 
@@ -100,6 +101,7 @@ export class GroupsController {
       if (userIds.length) await tx.insert(groupMembers).values(userIds.map((userId) => ({ groupId: id, userId })));
     });
     invalidateScreening();
+    await onGroupMembersChanged(auth.workspace.id, [id]); // Phase 8 — P: documents re-check, guest links
     await this.audit.log(auth, 'group.update', { type: 'group', id }, { op: 'members', memberCount: userIds.length });
     return this.one(id);
   }
@@ -117,8 +119,10 @@ export class GroupsController {
       // Deleting the group would silently weaken the wall; make the admin change the wall first.
       throw new ConflictException(`This group is screened by ethical wall(s): ${walls.map((w) => w.name).join(', ')}. Remove it from the wall first.`);
     }
+    const afterDelete = await beforeGroupDeleted(auth.workspace.id, id); // Phase 8 — P
     await db.delete(groups).where(eq(groups.id, id));
     invalidateScreening();
+    await afterDelete();
     await this.audit.log(auth, 'group.delete', { type: 'group', id }, { name: g.name });
   }
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, ExternalLink, Play, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type {
   MatterAssigneeType, MatterDetailDTO, MatterTaskDTO, MatterTaskStatus, WorkflowDTO,
 } from '@edura/shared';
@@ -23,6 +24,7 @@ type TaskPatch = Partial<{
 const toDateInput = (iso: string | null) => (iso ? iso.slice(0, 10) : '');
 
 export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null; matter: MatterDetailDTO; onClose: () => void }) {
+  const tn = useTranslations('matters.taskDrawer');
   const qc = useQueryClient();
   const me = useMe();
   const isGuest = me.data?.role === 'guest';
@@ -60,14 +62,14 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
     mutationFn: (body: TaskPatch) => api.patch<MatterTaskDTO>('/tasks/' + taskId, body),
     onSuccess: (u, body) => {
       refresh(u);
-      if (body.status === 'in_review') toast.success('Sent for review');
+      if (body.status === 'in_review') toast.success(tn('sentForReview'));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not update the task')),
+    onError: (e) => toast.error(errMsg(e, tn('updateError'))),
   });
   const run = useMutation({
     mutationFn: () => api.post<{ runId: string; task: MatterTaskDTO }>(`/tasks/${taskId}/run`, {}),
-    onSuccess: (r) => { refresh(r.task); toast.success('Agent started. Approve its plan on the run page.'); },
-    onError: (e) => toast.error(errMsg(e, 'Could not start the agent')),
+    onSuccess: (r) => { refresh(r.task); toast.success(tn('agentStarted')); },
+    onError: (e) => toast.error(errMsg(e, tn('agentError'))),
   });
   const review = useMutation({
     mutationFn: (decision: 'approve' | 'changes') => api.post<MatterTaskDTO>(`/tasks/${taskId}/review`, { decision, note: note.trim() || undefined }),
@@ -75,14 +77,14 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
       refresh(u);
       setNote('');
       qc.invalidateQueries({ queryKey: ['comments', 'task', u.id] });
-      toast.success(u.status === 'done' ? 'Approved' : 'Changes requested');
+      toast.success(u.status === 'done' ? tn('approved') : tn('changesRequested'));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not record the review')),
+    onError: (e) => toast.error(errMsg(e, tn('reviewError'))),
   });
   const remove = useMutation({
     mutationFn: () => api.del('/tasks/' + taskId),
-    onSuccess: () => { refresh(); toast.success('Task deleted'); onClose(); },
-    onError: (e) => toast.error(errMsg(e, 'Could not delete the task')),
+    onSuccess: () => { refresh(); toast.success(tn('deleted')); onClose(); },
+    onError: (e) => toast.error(errMsg(e, tn('deleteError'))),
   });
 
   const people = matter.people;
@@ -95,16 +97,16 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
       open={!!taskId}
       onClose={onClose}
       width={520}
-      title={t ? t.title : 'Task'}
+      title={t ? t.title : tn('task')}
       subtitle={t ? <span className="flex items-center gap-2">{matter.name}{phaseName ? ` · ${phaseName}` : ''}</span> : undefined}
       footer={t?.canEdit ? (
-        <Button variant="ghost" size="sm" className="mr-auto text-negative" onClick={() => { if (confirm('Delete this task?')) remove.mutate(); }} loading={remove.isPending}>
-          <Trash2 className="h-3.5 w-3.5" />Delete task
+        <Button variant="ghost" size="sm" className="mr-auto text-negative" onClick={() => { if (confirm(tn('confirmDelete'))) remove.mutate(); }} loading={remove.isPending}>
+          <Trash2 className="h-3.5 w-3.5" />{tn('deleteTask')}
         </Button>
       ) : undefined}
     >
       {task.isLoading || !t ? (
-        <div className="space-y-3 p-5">{task.isError ? <p className="text-sm text-negative">{errMsg(task.error, 'Could not load the task')}</p> : <><Skeleton className="h-8" /><Skeleton className="h-24" /><Skeleton className="h-40" /></>}</div>
+        <div className="space-y-3 p-5">{task.isError ? <p className="text-sm text-negative">{errMsg(task.error, tn('loadError'))}</p> : <><Skeleton className="h-8" /><Skeleton className="h-24" /><Skeleton className="h-40" /></>}</div>
       ) : (
         <div className="flex flex-col gap-5 p-5">
           <div className="flex flex-wrap items-center gap-3">
@@ -117,22 +119,22 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
           {/* Review actions */}
           {t.canReview && (
             <div className="rounded-lg border border-caution/40 bg-caution-soft/50 p-3">
-              <div className="mb-2 flex items-center gap-1.5 text-[13px] font-medium"><ShieldCheck className="h-4 w-4 text-caution" />Your review is requested</div>
-              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional note for the assignee" aria-label="Review note" className="min-h-14 text-[13px]" maxLength={4000} />
+              <div className="mb-2 flex items-center gap-1.5 text-[13px] font-medium"><ShieldCheck className="h-4 w-4 text-caution" />{tn('reviewRequested')}</div>
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder={tn('noteForAssignee')} aria-label={tn('reviewNote')} className="min-h-14 text-[13px]" maxLength={4000} />
               <div className="mt-2 flex justify-end gap-2">
-                <Button size="sm" variant="secondary" onClick={() => review.mutate('changes')} loading={review.isPending && review.variables === 'changes'}>Request changes</Button>
-                <Button size="sm" onClick={() => review.mutate('approve')} loading={review.isPending && review.variables === 'approve'}>Approve</Button>
+                <Button size="sm" variant="secondary" onClick={() => review.mutate('changes')} loading={review.isPending && review.variables === 'changes'}>{tn('requestChanges')}</Button>
+                <Button size="sm" onClick={() => review.mutate('approve')} loading={review.isPending && review.variables === 'approve'}>{tn('approve')}</Button>
               </div>
             </div>
           )}
           {!t.canReview && t.status === 'in_review' && (
             <p className="rounded-lg border border-border bg-surface-2 p-3 text-[13px] text-fg-muted">
-              Waiting for review by {t.reviewer?.name ?? 'the matter owner'}.
+              {tn('waitingReview', { name: t.reviewer?.name ?? tn('matterOwner') })}
             </p>
           )}
           {t.reviewNote && t.reviewStatus !== 'pending' && (
             <p className="rounded-lg border border-border bg-surface-2 p-3 text-[13px]">
-              <span className="font-medium">{t.reviewStatus === 'approved' ? 'Approved' : 'Changes requested'}:</span> {t.reviewNote}
+              <span className="font-medium">{t.reviewStatus === 'approved' ? tn('approved') : tn('changesRequested')}:</span> {t.reviewNote}
             </p>
           )}
 
@@ -142,24 +144,24 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2 text-[13px]">
                   <Bot className="h-4 w-4 shrink-0 text-accent" />
-                  <span className="truncate font-medium">{t.workflowName ?? 'Agent task'}</span>
+                  <span className="truncate font-medium">{t.workflowName ?? tn('agentTask')}</span>
                   {t.agentRunStatus && <RunStatusBadge status={t.agentRunStatus} />}
                 </div>
                 {t.canRun && t.status !== 'done' && (
                   <Button size="sm" onClick={() => run.mutate()} loading={run.isPending}
                     disabled={!!t.agentRunStatus && !isTerminal(t.agentRunStatus)}>
-                    <Play className="h-3.5 w-3.5" />{t.agentRunId ? 'Run again' : 'Run agent'}
+                    <Play className="h-3.5 w-3.5" />{t.agentRunId ? tn('runAgain') : tn('runAgent')}
                   </Button>
                 )}
               </div>
               {t.agentRunId && (
                 <Link href={`/agents/${t.agentRunId}`} className="mt-2 inline-flex items-center gap-1 text-[12px] text-accent hover:underline">
-                  Open the agent run<ExternalLink className="h-3 w-3" />
+                  {tn('openRun')}<ExternalLink className="h-3 w-3" />
                 </Link>
               )}
-              {!t.agentRunId && <p className="mt-2 text-[12px] text-fg-muted">The agent uses {matter.projectName ? `the “${matter.projectName}” project` : 'the matter details (no project linked)'} as context. You approve its plan before it runs.</p>}
-              {t.agentRunStatus === 'awaiting_approval' && <p className="mt-2 text-[12px] text-caution">The plan is ready: open the run to approve it.</p>}
-              {t.agentRunStatus === 'awaiting_input' && <p className="mt-2 text-[12px] text-caution">The agent has a question for you: open the run to answer it.</p>}
+              {!t.agentRunId && <p className="mt-2 text-[12px] text-fg-muted">{matter.projectName ? tn('agentContextProject', { name: matter.projectName }) : tn('agentContextMatter')}</p>}
+              {t.agentRunStatus === 'awaiting_approval' && <p className="mt-2 text-[12px] text-caution">{tn('planReady')}</p>}
+              {t.agentRunStatus === 'awaiting_input' && <p className="mt-2 text-[12px] text-caution">{tn('agentQuestion')}</p>}
             </div>
           )}
 
@@ -167,61 +169,61 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
           <div className="flex flex-col gap-3">
             {t.canEdit ? (
               <>
-                <Field label="Title" htmlFor="t-title">
+                <Field label={tn('titleLabel')} htmlFor="t-title">
                   <Input id="t-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300}
                     onBlur={() => { if (title.trim() && title.trim() !== t.title) patch.mutate({ title: title.trim() }); }} />
                 </Field>
-                <Field label="Description" htmlFor="t-desc">
+                <Field label={tn('descriptionLabel')} htmlFor="t-desc">
                   <Textarea id="t-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={8000}
-                    onBlur={() => { if (description !== t.description) patch.mutate({ description }); }} placeholder="Instructions for whoever does this task" />
+                    onBlur={() => { if (description !== t.description) patch.mutate({ description }); }} placeholder={tn('descriptionPlaceholder')} />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <Field label="Assignee type" htmlFor="t-atype">
+                  <Field label={tn('assigneeType')} htmlFor="t-atype">
                     <Select id="t-atype" value={t.assigneeType} onChange={(e) => patch.mutate({ assigneeType: e.target.value as MatterAssigneeType, assigneeUserId: null })}>
-                      <option value="user">Team member</option>
-                      <option value="client">Client</option>
-                      <option value="agent">Agent</option>
+                      <option value="user">{tn('teamMember')}</option>
+                      <option value="client">{tn('client')}</option>
+                      <option value="agent">{tn('agent')}</option>
                     </Select>
                   </Field>
                   {t.assigneeType === 'agent' ? (
-                    <Field label="Workflow" htmlFor="t-wf">
+                    <Field label={tn('workflow')} htmlFor="t-wf">
                       <Select id="t-wf" value={t.workflowId ?? ''} onChange={(e) => patch.mutate({ workflowId: e.target.value || null })}>
-                        <option value="">Free-form agent task</option>
+                        <option value="">{tn('freeForm')}</option>
                         {(workflows.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                        {t.workflowId && !workflows.data?.some((w) => w.id === t.workflowId) && <option value={t.workflowId}>{t.workflowName ?? 'Current workflow'}</option>}
+                        {t.workflowId && !workflows.data?.some((w) => w.id === t.workflowId) && <option value={t.workflowId}>{t.workflowName ?? tn('currentWorkflow')}</option>}
                       </Select>
                     </Field>
                   ) : (
-                    <Field label="Assignee" htmlFor="t-assignee" hint={t.assigneeType === 'client' && !assigneeOptions('client').length ? 'Share this matter into a space with the client to assign them.' : undefined}>
+                    <Field label={tn('assignee')} htmlFor="t-assignee" hint={t.assigneeType === 'client' && !assigneeOptions('client').length ? tn('shareHint') : undefined}>
                       <Select id="t-assignee" value={t.assignee?.id ?? ''} onChange={(e) => patch.mutate({ assigneeUserId: e.target.value || null })}>
-                        <option value="">Unassigned</option>
+                        <option value="">{tn('unassigned')}</option>
                         {assigneeOptions(t.assigneeType).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.email})</option>)}
                         {t.assignee && !assigneeOptions(t.assigneeType).some((p) => p.id === t.assignee!.id) && <option value={t.assignee.id}>{t.assignee.name}</option>}
                       </Select>
                     </Field>
                   )}
-                  <Field label="Phase" htmlFor="t-phase">
+                  <Field label={tn('phase')} htmlFor="t-phase">
                     <Select id="t-phase" value={t.phaseId ?? ''} onChange={(e) => patch.mutate({ phaseId: e.target.value || null })}>
-                      <option value="">No phase</option>
+                      <option value="">{tn('noPhase')}</option>
                       {matter.phases.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
                     </Select>
                   </Field>
-                  <Field label="Due date" htmlFor="t-due">
+                  <Field label={tn('dueDate')} htmlFor="t-due">
                     <Input id="t-due" type="date" value={toDateInput(t.dueDate)} onChange={(e) => patch.mutate({ dueDate: e.target.value || null })} />
                   </Field>
                 </div>
                 <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
                   <label className="flex items-center justify-between gap-3 text-[13px]">
                     <span>
-                      <span className="font-medium">Review gate</span>
-                      <span className="block text-[12px] text-fg-muted">A reviewer must approve before this task is done.</span>
+                      <span className="font-medium">{tn('reviewGate')}</span>
+                      <span className="block text-[12px] text-fg-muted">{tn('reviewGateHint')}</span>
                     </span>
-                    <Switch checked={t.reviewGate} onCheckedChange={(v) => patch.mutate({ reviewGate: v, ...(v && !t.reviewer && me.data ? { reviewerId: me.data.user.id } : {}) })} aria-label="Review gate" />
+                    <Switch checked={t.reviewGate} onCheckedChange={(v) => patch.mutate({ reviewGate: v, ...(v && !t.reviewer && me.data ? { reviewerId: me.data.user.id } : {}) })} aria-label={tn('reviewGate')} />
                   </label>
                   {t.reviewGate && (
-                    <Field label="Reviewer" htmlFor="t-reviewer">
+                    <Field label={tn('reviewer')} htmlFor="t-reviewer">
                       <Select id="t-reviewer" value={t.reviewer?.id ?? ''} onChange={(e) => patch.mutate({ reviewerId: e.target.value || null })}>
-                        <option value="">Matter owner / admin</option>
+                        <option value="">{tn('ownerAdmin')}</option>
                         {reviewers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                       </Select>
                     </Field>
@@ -230,9 +232,9 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
               </>
             ) : (
               <>
-                {t.description ? <p className="whitespace-pre-wrap text-[13px] text-fg">{t.description}</p> : <p className="text-[13px] text-fg-subtle">No description.</p>}
-                {t.reviewGate && <p className="text-[12px] text-fg-muted">Reviewer: {t.reviewer?.name ?? 'matter owner'}</p>}
-                {t.canUpdateStatus && <p className="text-[12px] text-fg-muted">This task is assigned to you: you can update its status.</p>}
+                {t.description ? <p className="whitespace-pre-wrap text-[13px] text-fg">{t.description}</p> : <p className="text-[13px] text-fg-subtle">{tn('noDescription')}</p>}
+                {t.reviewGate && <p className="text-[12px] text-fg-muted">{tn('reviewerNamed', { name: t.reviewer?.name ?? tn('ownerLower') })}</p>}
+                {t.canUpdateStatus && <p className="text-[12px] text-fg-muted">{tn('assignedToYou')}</p>}
               </>
             )}
           </div>

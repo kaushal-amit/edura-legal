@@ -4,6 +4,7 @@
  * (W2-owned; generic primitives live in '@/components/ui'.)
  */
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { formatDistanceToNowStrict } from 'date-fns';
@@ -43,12 +44,13 @@ export function Skeleton({ className }: { className?: string }) {
 
 // ── Inline error ────────────────────────────────────────
 export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const t = useTranslations('vault');
   return (
     <div role="alert" className="flex items-center justify-between gap-3 rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-sm text-negative">
       <span>{errMsg(error)}</span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="rounded px-1.5 py-0.5 text-xs font-medium underline underline-offset-2">
-          Retry
+          {t('retry')}
         </button>
       )}
     </div>
@@ -119,6 +121,7 @@ export function Drawer({ open, onClose, title, subtitle, width = 480, children, 
   open: boolean; onClose: () => void; title: React.ReactNode; subtitle?: React.ReactNode; width?: number;
   children: React.ReactNode; footer?: React.ReactNode; modal?: boolean;
 }) {
+  const t = useTranslations('vault');
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && onClose()} modal={modal}>
       <DialogPrimitive.Portal>
@@ -134,7 +137,7 @@ export function Drawer({ open, onClose, title, subtitle, width = 480, children, 
               <DialogPrimitive.Title className="truncate font-display text-lg">{title}</DialogPrimitive.Title>
               {subtitle && <div className="mt-1 text-xs text-fg-muted">{subtitle}</div>}
             </div>
-            <DialogPrimitive.Close className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label="Close">
+            <DialogPrimitive.Close className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg" aria-label={t('close')}>
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
@@ -183,26 +186,27 @@ export function FileIcon({ ext, className }: { ext: string; className?: string }
   const e = ext.toLowerCase().replace(/^\./, '');
   const cls = cn('h-4 w-4 shrink-0 text-fg-subtle', className);
   if (['xlsx', 'xls', 'csv'].includes(e)) return <FileSpreadsheet className={cls} />;
-  if (['png', 'jpg', 'jpeg', 'tiff'].includes(e)) return <FileImage className={cls} />;
+  if (['png', 'jpg', 'jpeg', 'tiff', 'gif'].includes(e)) return <FileImage className={cls} />;
   if (['eml', 'msg'].includes(e)) return <Mail className={cls} />;
   if (e === 'pptx') return <Presentation className={cls} />;
   if (['pdf', 'docx', 'rtf', 'txt', 'md', 'html'].includes(e)) return <FileText className={cls} />;
   return <FileGeneric className={cls} />;
 }
 
-const FILE_STATUS: Record<FileStatus, { label: string; tone: 'neutral' | 'accent' | 'positive' | 'negative'; busy: boolean }> = {
-  uploaded: { label: 'Queued', tone: 'neutral', busy: true },
-  parsing: { label: 'Reading', tone: 'accent', busy: true },
-  embedding: { label: 'Indexing', tone: 'accent', busy: true },
-  ready: { label: 'Ready', tone: 'positive', busy: false },
-  failed: { label: 'Failed', tone: 'negative', busy: false },
+const FILE_STATUS: Record<FileStatus, { tone: 'neutral' | 'accent' | 'positive' | 'negative'; busy: boolean }> = {
+  uploaded: { tone: 'neutral', busy: true },
+  parsing: { tone: 'accent', busy: true },
+  embedding: { tone: 'accent', busy: true },
+  ready: { tone: 'positive', busy: false },
+  failed: { tone: 'negative', busy: false },
 };
 export function FileStatusBadge({ status, error }: { status: FileStatus; error?: string | null }) {
+  const t = useTranslations('vault');
   const s = FILE_STATUS[status] ?? FILE_STATUS.uploaded;
   return (
     <Badge tone={s.tone} title={status === 'failed' && error ? error : undefined}>
       {s.busy && <Spinner className="h-3 w-3 text-current" />}
-      {s.label}
+      {t(`fileStatus.${FILE_STATUS[status] ? status : 'uploaded'}`)}
     </Badge>
   );
 }

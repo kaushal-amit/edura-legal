@@ -1,9 +1,11 @@
 'use client';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { GRID_COLUMN_TYPES, type GridColumnInput, type GridColumnType } from '@edura/shared';
 import { Button, Input, Textarea } from '@/components/ui';
 import { Field, Select } from '@/components/vault/shared';
 import { ManualColumnHint, SuggestTypeButton } from '@/components/grid-p7/SuggestType';
+import { ImproveQuestionButton } from '@/components/grid-p8/ImproveQuestion'; // Phase 8 — G
 
 export const COLUMN_TYPE_LABELS: Record<GridColumnType, string> = {
   text: 'Text',
@@ -35,15 +37,17 @@ export function cleanColumn(c: GridColumnInput): GridColumnInput {
 
 /** Fields for a single column definition. */
 export function ColumnFields({ value, onChange, autoFocus }: { value: GridColumnInput; onChange: (c: GridColumnInput) => void; autoFocus?: boolean }) {
+  const t = useTranslations('grid.columns');
+  const tg = useTranslations('grid');
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-[1fr_160px] gap-3">
-        <Field label="Column title">
-          <Input autoFocus={autoFocus} value={value.title} maxLength={120} onChange={(e) => onChange({ ...value, title: e.target.value })} placeholder="e.g. Governing law" />
+        <Field label={t('columnTitle')}>
+          <Input autoFocus={autoFocus} value={value.title} maxLength={120} onChange={(e) => onChange({ ...value, title: e.target.value })} placeholder={t('titlePlaceholder')} />
         </Field>
-        <Field label="Answer type">
+        <Field label={t('answerType')}>
           <Select value={value.type} onChange={(e) => onChange({ ...value, type: e.target.value as GridColumnType })}>
-            {GRID_COLUMN_TYPES.map((t) => <option key={t} value={t}>{COLUMN_TYPE_LABELS[t]}</option>)}
+            {GRID_COLUMN_TYPES.map((k) => <option key={k} value={k}>{tg(`columnType.${k}`)}</option>)}
           </Select>
         </Field>
       </div>
@@ -51,18 +55,21 @@ export function ColumnFields({ value, onChange, autoFocus }: { value: GridColumn
         <ManualColumnHint />
       ) : (
         <>
-          <Field label="Question for each document">
-            <Textarea value={value.prompt} maxLength={4000} onChange={(e) => onChange({ ...value, prompt: e.target.value })} placeholder="e.g. Which jurisdiction's law governs this agreement?" className="min-h-16" />
+          <Field label={t('questionLabel')}>
+            <Textarea value={value.prompt} maxLength={4000} onChange={(e) => onChange({ ...value, prompt: e.target.value })} placeholder={t('questionPlaceholder')} className="min-h-16" />
           </Field>
-          <SuggestTypeButton value={value} onChange={onChange} />
+          <div className="flex justify-end gap-1">{/* Phase 8 — G: Improve-prompt for the question */}
+            <ImproveQuestionButton value={value} onChange={onChange} />
+            <SuggestTypeButton value={value} onChange={onChange} />
+          </div>
         </>
       )}
       {value.type === 'classification' && (
-        <Field label="Allowed values" hint="Comma-separated. Each document is assigned one of these.">
+        <Field label={t('allowedValues')} hint={t('allowedValuesHint')}>
           <Input
             value={(value.options ?? []).join(', ')}
             onChange={(e) => onChange({ ...value, options: e.target.value.split(',').map((s) => s.replace(/^\s+/, '')) })}
-            placeholder="e.g. Mutual, One-way, None"
+            placeholder={t('optionsPlaceholder')}
           />
         </Field>
       )}
@@ -72,6 +79,7 @@ export function ColumnFields({ value, onChange, autoFocus }: { value: GridColumn
 
 /** Editable ordered list of columns (new grid, workflow grid step). */
 export function ColumnListEditor({ columns, onChange }: { columns: GridColumnInput[]; onChange: (c: GridColumnInput[]) => void }) {
+  const t = useTranslations('grid.columns');
   const set = (i: number, c: GridColumnInput) => onChange(columns.map((x, j) => (j === i ? c : x)));
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -85,18 +93,18 @@ export function ColumnListEditor({ columns, onChange }: { columns: GridColumnInp
       {columns.map((c, i) => (
         <div key={i} className="rounded-[var(--radius)] border border-border bg-surface p-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">Column {i + 1}</span>
+            <span className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('columnN', { n: i + 1 })}</span>
             <div className="flex items-center gap-0.5">
-              <IconBtn label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></IconBtn>
-              <IconBtn label="Move down" disabled={i === columns.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></IconBtn>
-              <IconBtn label="Remove column" onClick={() => onChange(columns.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></IconBtn>
+              <IconBtn label={t('moveUp')} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></IconBtn>
+              <IconBtn label={t('moveDown')} disabled={i === columns.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></IconBtn>
+              <IconBtn label={t('removeColumn')} onClick={() => onChange(columns.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></IconBtn>
             </div>
           </div>
           <ColumnFields value={c} onChange={(v) => set(i, v)} />
         </div>
       ))}
       <Button type="button" variant="secondary" size="sm" onClick={() => onChange([...columns, emptyColumn()])}>
-        <Plus className="h-3.5 w-3.5" />Add column
+        <Plus className="h-3.5 w-3.5" />{t('addColumn')}
       </Button>
     </div>
   );

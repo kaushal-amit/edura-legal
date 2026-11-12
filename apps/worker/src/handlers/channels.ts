@@ -13,7 +13,8 @@ import {
   assistAnswerToSlack, channelsInboxAddress, channelsWebOrigin, decryptChannelSecret, deliverChannelsMessage,
   queueChannelsEmail, runAssistTurn, SlackWebClient,
 } from '@edura/ai';
-import type { Citation } from '@edura/shared';
+import { emailTypeForKind, type Citation } from '@edura/shared';
+import { emailTick, loadPrefs, prefKey, typeEnabled } from './email-p8.js'; // Phase 8 — M
 
 const log = pino({ name: 'edura-channels', level: globalThis.process.env.LOG_LEVEL ?? 'info' });
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -260,10 +261,13 @@ export async function sendTaskEmails(now: Date): Promise<number> {
     ))
     .orderBy(notifications.createdAt).limit(TICK_BATCH);
   let n = 0;
+  const prefs = await loadPrefs([...new Set(rows.map((r) => r.n.userId))]); // Phase 8 — M: per-user email preferences
   for (const { n: row, email, active } of rows) {
     const inbox = byWs.get(row.workspaceId)!;
     const m = TASK_LINK_RE.exec(row.link ?? '');
     if (!m || !active || row.createdAt < inbox.createdAt || !email) continue;
+    const p = prefs.get(prefKey(row.workspaceId, row.userId));
+    if (p?.digest || !typeEnabled(p, emailTypeForKind(row.kind) ?? 'task_assigned')) continue;
     await queueChannelsEmail({
       workspaceId: row.workspaceId, to: email, replyTo: channelsInboxAddress(inbox),
       subject: row.title.slice(0, 300),
@@ -276,7 +280,7 @@ export async function sendTaskEmails(now: Date): Promise<number> {
 }
 
 export async function tick(now: Date): Promise<void> {
-  for (const [name, fn] of [['retry', retryQueued], ['requester-updates', sendRequesterUpdates], ['task-emails', sendTaskEmails]] as const) {
+  for (const [name, fn] of [['retry', retryQueued], ['requester-updates', sendRequesterUpdates], ['task-emails', sendTaskEmails], ['notification-emails', emailTick]] as const) {
     try {
       const n = await fn(now);
       if (n) log.info({ step: name, n }, 'channels tick');

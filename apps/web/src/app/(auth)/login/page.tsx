@@ -3,10 +3,12 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
-import type { MeDTO, SsoDiscoverDTO } from '@edura/shared';
+import { useTranslations } from 'next-intl';
+import { isMfaChallenge, type LoginResultDTO, type LoginMfaChallengeDTO, type MeDTO, type SsoDiscoverDTO } from '@edura/shared';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { Button, Field, Input } from '@/components/ui';
+import { MfaStep } from '@/components/security-p8/MfaStep'; // Phase 8 — S
 
 /** Only same-origin paths are accepted as a post-login destination. */
 function safeNext(): string {
@@ -16,12 +18,15 @@ function safeNext(): string {
 
 export default function LoginPage() {
   const qc = useQueryClient();
+  const t8 = useTranslations('securityP8.login');
   const [mode, setMode] = useState<'password' | 'sso'>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Phase 8 — S: second factor (verify or enrol) after a correct password.
+  const [challenge, setChallenge] = useState<LoginMfaChallengeDTO | null>(null);
   // Phase 7: the workspace's sign-in message, looked up once the email is entered (SSO domains only).
   const [brand, setBrand] = useState<{ message: string; name: string | null; email: string } | null>(null);
   async function lookUpMessage() {
@@ -40,8 +45,14 @@ export default function LoginPage() {
     setNotice(null);
     setLoading(true);
     try {
-      const me = await api.post<MeDTO>('/auth/login', { email: email.trim(), password });
-      qc.setQueryData(['me'], me);
+      const result = await api.post<LoginResultDTO>('/auth/login', { email: email.trim(), password });
+      if (isMfaChallenge(result)) {
+        setPassword('');
+        setChallenge(result);
+        setLoading(false);
+        return;
+      }
+      qc.setQueryData(['me'], result);
       window.location.assign(safeNext());
     } catch (err) {
       // Enforced SSO: switch to the SSO flow and explain why.
@@ -100,6 +111,16 @@ export default function LoginPage() {
     </>
   );
 
+  if (challenge) {
+    return (
+      <MfaStep
+        challenge={challenge}
+        onDone={(me: MeDTO) => { qc.setQueryData(['me'], me); window.location.assign(safeNext()); }}
+        onRestart={(message) => { setChallenge(null); setError(message ?? null); }}
+      />
+    );
+  }
+
   if (mode === 'sso') {
     return (
       <form onSubmit={continueWithSso} className="flex flex-col gap-4" noValidate>
@@ -133,6 +154,9 @@ export default function LoginPage() {
       <Field label="Password" htmlFor="password">
         <Input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
       </Field>
+      <Link href="/forgot-password" className="-mt-2 self-end text-[13px] font-medium text-accent underline-offset-2 hover:underline">
+        {t8('forgot')}
+      </Link>
       {alerts}
       <Button type="submit" size="lg" loading={loading} disabled={!email || !password} className="mt-1 justify-center">
         Sign in

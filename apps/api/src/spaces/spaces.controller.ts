@@ -4,8 +4,8 @@ import {
 } from '@nestjs/common';
 import type { z } from 'zod';
 import {
-  and, auditEvents, contracts, desc, eq, getDb, grids, inArray, invitations, isNull, matters, memberships, notify,
-  projects, spaceMembers, spaceResources, spaces, sql, threads, users,
+  and, auditEvents, contracts, customAgents, desc, documents, eq, getDb, grids, inArray, invitations, isNull, matters, memberships, notify,
+  playbooks, projects, spaceMembers, spaceResources, spaces, sql, threads, users, workflows,
 } from '@edura/db';
 import { channel, publish } from '@edura/queue';
 import {
@@ -15,6 +15,7 @@ import {
 } from '@edura/shared';
 import { AccessService, assertUuid, type Permission } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
+import { ai } from '../common/lazy.js';
 import { iso } from '../common/mappers.js';
 import { wallBlocks, wallScreenedIds } from '../common/screening.js';
 import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
@@ -84,9 +85,10 @@ export class SpacesController {
     }
   }
 
+  /** Host-side managers: hosts and (Phase 8 — P) space admins. */
   private async hostIds(spaceId: string): Promise<string[]> {
     const rows = await getDb().select({ id: spaceMembers.userId }).from(spaceMembers)
-      .where(and(eq(spaceMembers.spaceId, spaceId), eq(spaceMembers.role, 'host')));
+      .where(and(eq(spaceMembers.spaceId, spaceId), inArray(spaceMembers.role, ['host', 'space_admin'])));
     return rows.map((r) => r.id);
   }
 
@@ -106,7 +108,7 @@ export class SpacesController {
       .where(and(eq(spaceMembers.spaceId, id), eq(spaceMembers.userId, auth.user.id))).limit(1);
     const myRole = m?.role ?? null;
     const canManage = auth.role !== 'guest' && auth.role !== 'viewer' && myRole !== 'guest'
-      && (myRole === 'host' || permission === 'owner' || isAdminRole(auth.role));
+      && (myRole === 'host' || myRole === 'space_admin' || permission === 'owner' || isAdminRole(auth.role)); // Phase 8 — P: space_admin
     return { space, permission, myRole, canManage };
   }
 
@@ -137,7 +139,7 @@ export class SpacesController {
       const members = memberRows.filter((m) => m.spaceId === s.id);
       const mine = members.find((m) => m.userId === auth.user.id)?.role ?? null;
       const res = resRows.filter((r) => r.spaceId === s.id && (r.status === 'approved' || r.status === 'pending'));
-      const canManage = !guest && auth.role !== 'viewer' && mine !== 'guest' && (mine === 'host' || s.ownerId === auth.user.id || isAdminRole(auth.role));
+      const canManage = !guest && auth.role !== 'viewer' && mine !== 'guest' && (mine === 'host' || mine === 'space_admin' || s.ownerId === auth.user.id || isAdminRole(auth.role));
       return {
         id: s.id, name: s.name, description: s.description, counterpartyName: s.counterpartyName, status: s.status,
         ownerId: s.ownerId, requireGuestApproval: requireGuestApproval(s), myRole: mine, canManage,
@@ -171,7 +173,9 @@ export class SpacesController {
       let canApproveAs: 'host' | 'guest' | null = null;
       if (pending && c.canManage && !r.hostApprovedBy) canApproveAs = 'host';
       else if (pending && c.myRole === 'guest' && needGuest && !r.guestApprovedBy) canApproveAs = 'guest';
-      const openable = !!res && !walled && (!guest || r.status === 'approved');
+      // Phase 8 — P: guests never open custom agents, playbooks or workflows (internal-only tools).
+      const internalOnly = r.resourceType === 'custom_agent' || r.resourceType === 'playbook' || r.resourceType === 'workflow';
+      const openable = !!res && !walled && (!guest || (r.status === 'approved' && !internalOnly));
       out.push({
         id: r.id, resourceType: r.resourceType, resourceId: r.resourceId,
         title: walled ? RESTRICTED : res?.title ?? '(deleted resource)',
@@ -217,10 +221,29 @@ export class SpacesController {
       case 'project': await this.access.project(auth, resourceId, 'owner'); break;
       case 'thread': await this.access.thread(auth, resourceId, 'owner'); break;
       case 'grid': await this.access.grid(auth, resourceId, 'owner'); break;
+      // Phase 8 — P: workflows, custom agents (full access) and playbooks (owner or admin).
+      case 'workflow': await this.access.workflow(auth, resourceId, 'owner'); break;
+      case 'custom_agent': {
+        assertUuid(resourceId, 'Agent');
+        const [row] = await getDb().select().from(customAgents)
+          .where(and(eq(customAgents.id, resourceId), eq(customAgents.workspaceId, auth.workspace.id))).limit(1);
+        const acc = row ? await ai().customAgentAccessFor(row, auth.user.id, auth.role) : null;
+        if (!acc) throw new NotFoundException('Agent not found');
+        if (!ai().customAgentLevelAtLeast(acc.level, 'full')) throw new ForbiddenException('You need full access to share this agent');
+        break;
+      }
+      case 'playbook': {
+        assertUuid(resourceId, 'Playbook');
+        const [row] = await getDb().select({ ownerId: playbooks.ownerId }).from(playbooks)
+          .where(and(eq(playbooks.id, resourceId), eq(playbooks.workspaceId, auth.workspace.id))).limit(1);
+        if (!row) throw new NotFoundException('Playbook not found');
+        if (row.ownerId !== auth.user.id && !isAdminRole(auth.role)) throw new ForbiddenException('Only the playbook owner or an admin can share it');
+        break;
+      }
       default: {
         const row = (await loadResources(auth.workspace.id, [{ type, id: resourceId }])).get(`${type}:${resourceId}`);
         if (!row) throw new NotFoundException(`${type[0]!.toUpperCase()}${type.slice(1)} not found`);
-        await this.access.resource(auth, type, resourceId, row.ownerId, 'owner', type === 'matter' ? 'Matter' : 'Contract');
+        await this.access.resource(auth, type, resourceId, row.ownerId, 'owner', type === 'matter' ? 'Matter' : type === 'document' ? 'Document' : 'Contract');
       }
     }
     const row = (await loadResources(auth.workspace.id, [{ type, id: resourceId }])).get(`${type}:${resourceId}`);
@@ -338,12 +361,17 @@ export class SpacesController {
     const db = getDb();
     const ws = auth.workspace.id;
     const me = auth.user.id;
-    const [p, t, g, m, k] = await Promise.all([
+    const [p, t, g, m, k, d, a, b, w] = await Promise.all([
       db.select({ id: projects.id, title: projects.name }).from(projects).where(and(eq(projects.workspaceId, ws), eq(projects.ownerId, me))).orderBy(desc(projects.updatedAt)).limit(200),
       db.select({ id: threads.id, title: threads.title }).from(threads).where(and(eq(threads.workspaceId, ws), eq(threads.ownerId, me))).orderBy(desc(threads.updatedAt)).limit(200),
       db.select({ id: grids.id, title: grids.name }).from(grids).where(and(eq(grids.workspaceId, ws), eq(grids.ownerId, me))).orderBy(desc(grids.createdAt)).limit(200),
       db.select({ id: matters.id, title: matters.name }).from(matters).where(and(eq(matters.workspaceId, ws), eq(matters.ownerId, me))).orderBy(desc(matters.updatedAt)).limit(200),
       db.select({ id: contracts.id, title: contracts.title }).from(contracts).where(and(eq(contracts.workspaceId, ws), eq(contracts.ownerId, me))).orderBy(desc(contracts.updatedAt)).limit(200),
+      // Phase 8 — P: documents, custom agents, playbooks and workflows.
+      db.select({ id: documents.id, title: documents.title }).from(documents).where(and(eq(documents.workspaceId, ws), eq(documents.ownerId, me))).orderBy(desc(documents.updatedAt)).limit(200),
+      db.select({ id: customAgents.id, title: customAgents.name }).from(customAgents).where(and(eq(customAgents.workspaceId, ws), eq(customAgents.ownerId, me), eq(customAgents.archived, false))).orderBy(desc(customAgents.updatedAt)).limit(200),
+      db.select({ id: playbooks.id, title: playbooks.name }).from(playbooks).where(and(eq(playbooks.workspaceId, ws), eq(playbooks.ownerId, me))).orderBy(desc(playbooks.updatedAt)).limit(200),
+      db.select({ id: workflows.id, title: workflows.name }).from(workflows).where(and(eq(workflows.workspaceId, ws), eq(workflows.ownerId, me))).limit(200),
     ]);
     const existing = await db.select({ type: spaceResources.resourceType, id: spaceResources.resourceId, status: spaceResources.status })
       .from(spaceResources).where(eq(spaceResources.spaceId, id));
@@ -357,6 +385,7 @@ export class SpacesController {
       }
     };
     add('project', p); add('thread', t); add('grid', g); add('matter', m); add('contract', k);
+    add('document', d); add('custom_agent', a); add('playbook', b); add('workflow', w);
     const screened = await Promise.all(out.map((o) => wallBlocks(auth, o.resourceType, o.resourceId)));
     return out.filter((_, i) => !screened[i]);
   }
@@ -407,6 +436,7 @@ export class SpacesController {
     if (!existing) throw new NotFoundException('No workspace member with that email. Invite external collaborators as guests.');
     if (existing.role === 'guest') throw new BadRequestException(`${email} is an external guest and can only join as a guest`);
     if (body.role === 'host' && existing.role === 'viewer') throw new BadRequestException('Viewers cannot be space hosts');
+    if (body.role === 'space_admin' && existing.role === 'viewer') throw new BadRequestException('Viewers cannot be space admins'); // Phase 8 — P
     if (existing.user.id === c.space.ownerId && body.role !== 'host') throw new BadRequestException('The space owner is always a host');
     await db.insert(spaceMembers).values({ spaceId: id, userId: existing.user.id, role: body.role, addedBy: auth.user.id })
       .onConflictDoUpdate({ target: [spaceMembers.spaceId, spaceMembers.userId], set: { role: body.role } });

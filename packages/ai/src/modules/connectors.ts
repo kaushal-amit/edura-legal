@@ -21,3 +21,10 @@ export {
 export {
   startScheduledAgentRun, autoApproveScheduledRun, scheduleMeta as agentScheduleMeta, type AgentScheduleMeta,
 } from '../connectors/schedules.js';
+// Phase 8 — S: connector governance (pinning, sanitising, groups, Assist confirmations).
+export {
+  connectorToolHash, blockedConnectorTools, pinTools as pinConnectorTools, diffToolPins as diffConnectorToolPins,
+  sanitizeConnectorText, markUntrusted as markConnectorResultUntrusted, connectorGroupFilter, UNTRUSTED_RESULT_NOTE,
+  createAssistConfirmation, getAssistConfirmation, decideAssistConfirmation, waitForAssistConfirmation, type AssistConfirmRecord,
+} from '../connectors/governance.js';
+export { ASSIST_DENIED_MESSAGE } from '../connectors/tools.js';

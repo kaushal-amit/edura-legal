@@ -8,7 +8,10 @@ import { SHARE_PERMISSIONS, type SharePermission } from '../enums.js';
 /** Opt-in features an admin can switch on or off, workspace-wide or for chosen groups. */
 export const FEATURE_KEYS = [
   'writing_styles', 'translate', 'table_actions', 'file_generation', 'outlook_agents', 'memory',
-  'documents', 'public_api', 'model_picker', 'web_search', 'playbook_builder',
+  'documents', 'public_api', 'model_picker', 'web_search', 'playbook_builder', 'organisation_context',
+  'dictation', // Phase 8 — S
+  'office_editing', // Phase 8 — F
+  'dms_agent', 'vault_organise', 'assist_suggestions', // Phase 8 — G
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
@@ -33,6 +36,12 @@ export const FEATURE_DEFINITIONS: Record<FeatureKey, FeatureDefinition> = {
   model_picker: { key: 'model_picker', defaultEnabled: true, label: 'Model picker', description: 'Choose a specific model within the allowed tiers.' },
   web_search: { key: 'web_search', defaultEnabled: true, label: 'Web search', description: 'Allow the open web as a source.' },
   playbook_builder: { key: 'playbook_builder', defaultEnabled: true, label: 'Playbook builder', description: 'Draft playbook rules by conversation.' },
+  organisation_context: { key: 'organisation_context', defaultEnabled: true, label: 'Organisation context', description: 'Apply the organisation priorities, positions and risk appetite (set in Settings) to Assist, playbook review and contract review.' },
+  dictation: { key: 'dictation', defaultEnabled: true, label: 'Dictation', description: 'Voice input in the prompt box. The browser’s speech service processes the audio.' }, // Phase 8 — S
+  office_editing: { key: 'office_editing', defaultEnabled: true, label: 'Office editing', description: 'Edit Vault Word, Excel and PowerPoint files in place as new versions, with formatting kept.' }, // Phase 8 — F
+  dms_agent: { key: 'dms_agent', defaultEnabled: true, label: 'Agentic DMS search', description: 'Assist plans searches of your connected Drive or SharePoint, narrows them and imports the files you approve.' }, // Phase 8 — G
+  vault_organise: { key: 'vault_organise', defaultEnabled: true, label: 'Organise Vault', description: 'An agent proposes folder moves and renames for a Vault project; nothing changes until you confirm.' }, // Phase 8 — G
+  assist_suggestions: { key: 'assist_suggestions', defaultEnabled: true, label: 'Assist suggestions', description: 'Suggest sources, Vault projects, review tables, workflows and agents while you type.' }, // Phase 8 — G
 };
 
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k);
@@ -290,9 +299,9 @@ export interface SpacePreviewDTO {
   as: { kind: 'guest' | 'organisation'; userId: string | null; name: string; email: string | null; organisation: string };
   space: { id: string; name: string; description: string; counterpartyName: string };
   orgLevel: SpaceOrgLevel | null;
-  members: Array<{ name: string; role: 'host' | 'member' | 'guest' }>;
+  members: Array<{ name: string; role: 'host' | 'space_admin' | 'member' | 'guest' }>; // Phase 8 — P: space_admin
   resources: Array<{
-    resourceType: TemplateResourceType;
+    resourceType: TemplateResourceType | 'document' | 'custom_agent' | 'playbook' | 'workflow'; // Phase 8 — P
     resourceId: string;
     title: string;
     /** The guest's effective permission after the organisation level. */

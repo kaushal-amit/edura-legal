@@ -1,10 +1,12 @@
 import type { FileStatus } from '@edura/shared';
 import { detectLanguage, ftsConfigFor } from '@edura/shared';
-import { chunks, eq, fileTexts, files, getDb, sql } from '@edura/db';
+import { chunks, eq, fileTexts, files, getDb, sql, workspaces } from '@edura/db';
 import { chunkText } from './chunk.js';
 import { activeEmbeddingTarget, embedWith } from './embed.js';
 import { readFileContent } from './files.js';
+import { isOcrLanguage } from './ocr.js';
 import { joinPages, parseDocument } from './parse.js';
+import type { OcrLanguage } from '@edura/shared';
 
 export class FileNotFoundError extends Error {}
 
@@ -19,7 +21,7 @@ const EMBED_GROUP = 256;
  * Phase 6: each chunk records its detected language (chunks.language), the full-text config used for its
  * `tsv` (english | german | french | spanish | simple), and the embedding model that made its vector.
  */
-export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => void): Promise<void> {
+export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => void, opts: { password?: string } = {}): Promise<void> {
   const db = getDb();
   const [file] = await db.select().from(files).where(eq(files.id, fileId));
   if (!file) throw new FileNotFoundError(`File not found: ${fileId}`);
@@ -37,10 +39,13 @@ export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => v
     const ocrPages = (file.metadata as Record<string, unknown> | null)?.ocrPages;
     const parsed = Array.isArray(ocrPages) && ocrPages.length > 0 && ocrPages.every((p) => typeof p === 'string')
       ? { ...joinPages(ocrPages as string[]), metadata: { ocr: true, source: 'scan' } as Record<string, unknown> }
-      : await parseDocument(buffer, file.ext);
+      : await parseDocument(buffer, file.ext, {
+        // Phase 8 — I: the password (protected PDF/Office files) is held in memory for this call only.
+        password: opts.password, languages: await ocrLanguagesFor(file), workspaceId: file.workspaceId, fileName: file.name,
+      });
     if (!parsed.text.replace(/\s/g, '').length) {
       throw new Error(parsed.metadata.needsOcr
-        ? 'No extractable text: this PDF appears to be scanned (image-only). OCR for PDFs is not supported yet.'
+        ? 'No extractable text: this PDF appears to be scanned (image-only) and OCR could not read any text from it.'
         : 'No extractable text found in this file.');
     }
 
@@ -104,4 +109,19 @@ export async function ingestFile(fileId: string, onStatus?: (s: FileStatus) => v
 /** tsvector for a chunk, built with the full-text config of its language (see ftsConfigFor). */
 export function ftsVector(language: string | null, text: string) {
   return sql`to_tsvector(${ftsConfigFor(language)}::regconfig, ${text})`;
+}
+
+/**
+ * Phase 8 — I: the languages OCR should try, from the file's own language (metadata.language) or else the workspace's
+ * default language. Only en, de, fr and es have OCR data; anything else falls back to English.
+ */
+async function ocrLanguagesFor(file: { workspaceId: string; metadata: unknown }): Promise<OcrLanguage[]> {
+  const own = (file.metadata as Record<string, unknown> | null)?.language;
+  if (isOcrLanguage(own)) return [own];
+  try {
+    const [ws] = await getDb().select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, file.workspaceId));
+    const lang = (ws?.settings as Record<string, unknown> | null)?.language;
+    if (isOcrLanguage(lang)) return [lang];
+  } catch { /* English */ }
+  return ['en'];
 }

@@ -25,6 +25,10 @@ export function SourceFiltersDialog({ sourceId, onClose }: { sourceId: Knowledge
   const [court, setCourt] = useState('');
   const [forms, setForms] = useState('');
   const [domains, setDomains] = useState('');
+  // Phase 8 — G: preferred / blocked web domains.
+  const tp8 = useTranslations('assistP8.domains');
+  const [preferred, setPreferred] = useState('');
+  const [blocked, setBlocked] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [isDefault, setIsDefault] = useState(mine.length === 0);
@@ -36,12 +40,14 @@ export function SourceFiltersDialog({ sourceId, onClose }: { sourceId: Knowledge
     if (fields.includes('court') && court.trim()) values.court = court.trim();
     if (fields.includes('forms') && list(forms).length) values.forms = list(forms);
     if (fields.includes('domains') && list(domains).length) values.domains = list(domains);
+    if (fields.includes('preferredDomains') && list(preferred).length) values.preferredDomains = list(preferred);
+    if (fields.includes('blockedDomains') && list(blocked).length) values.blockedDomains = list(blocked);
     if (fields.includes('dateFrom') && dateFrom) values.dateFrom = dateFrom;
     if (fields.includes('dateTo') && dateTo) values.dateTo = dateTo;
     setBusy(true);
     try {
       await api.post('/source-filters', { sourceId, name: name.trim(), filters: values, isDefault });
-      setName(''); setCourt(''); setForms(''); setDomains(''); setDateFrom(''); setDateTo('');
+      setName(''); setCourt(''); setForms(''); setDomains(''); setDateFrom(''); setDateTo(''); setPreferred(''); setBlocked('');
       await refresh();
       toast.success(t('saved'));
     } catch (e) {
@@ -62,6 +68,8 @@ export function SourceFiltersDialog({ sourceId, onClose }: { sourceId: Knowledge
     v.court && `${t('court')}: ${v.court}`,
     v.forms?.length && `${t('forms')}: ${v.forms.join(', ')}`,
     v.domains?.length && `${t('domains')}: ${v.domains.join(', ')}`,
+    v.preferredDomains?.length && `${tp8('preferred')}: ${v.preferredDomains.join(', ')}`,
+    v.blockedDomains?.length && `${tp8('blocked')}: ${v.blockedDomains.join(', ')}`,
     (v.dateFrom || v.dateTo) && `${v.dateFrom ?? '…'} – ${v.dateTo ?? '…'}`,
   ].filter(Boolean).join(' · ');
 
@@ -89,6 +97,8 @@ export function SourceFiltersDialog({ sourceId, onClose }: { sourceId: Knowledge
           {fields.includes('court') && <Field label={t('court')} hint={t('courtHint')} htmlFor="sf-court"><Input id="sf-court" value={court} onChange={(e) => setCourt(e.target.value)} placeholder="scotus ca9" /></Field>}
           {fields.includes('forms') && <Field label={t('forms')} hint={t('formsHint')} htmlFor="sf-forms"><Input id="sf-forms" value={forms} onChange={(e) => setForms(e.target.value)} placeholder="10-K, 8-K" /></Field>}
           {fields.includes('domains') && <Field label={t('domains')} hint={t('domainsHint')} htmlFor="sf-domains"><Input id="sf-domains" value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="eur-lex.europa.eu, sec.gov" /></Field>}
+          {fields.includes('preferredDomains') && <Field label={tp8('preferred')} hint={tp8('preferredHint')} htmlFor="sf-pref"><Input id="sf-pref" value={preferred} onChange={(e) => setPreferred(e.target.value)} placeholder="law.cornell.edu, gov.uk" /></Field>}
+          {fields.includes('blockedDomains') && <Field label={tp8('blocked')} hint={tp8('blockedHint')} htmlFor="sf-block"><Input id="sf-block" value={blocked} onChange={(e) => setBlocked(e.target.value)} placeholder="example-content-farm.com" /></Field>}
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('dateFrom')} htmlFor="sf-from"><Input id="sf-from" type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} /></Field>
             <Field label={t('dateTo')} htmlFor="sf-to"><Input id="sf-to" type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} /></Field>

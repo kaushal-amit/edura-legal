@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { DomainPrefsPanel } from '@/components/assist-p8/DomainPrefsPanel';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -72,6 +73,7 @@ export function AssistSettingsSection() {
         <Switch checked={notice} onCheckedChange={setNotice} aria-label={t('notice')} />
       </Card>
       <div className="flex justify-end"><Button onClick={save} loading={busy}>{t('save')}</Button></div>
+      <DomainPrefsPanel />
     </div>
   );
 }

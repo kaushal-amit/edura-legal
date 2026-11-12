@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -19,6 +20,10 @@ const ICONS: Record<MobileNavItem['key'], LucideIcon> = {
 
 /** Bottom tab bar for phones (below 768px). Each tab is at least 56px tall. "More" opens the rest of the navigation. */
 export function MobileTabBar() {
+  const t = useTranslations('pwa');
+  const tn = useTranslations('nav');
+  const ts = useTranslations('shell');
+  const navLabel = (key: MobileNavItem['key']) => (key === 'settings' ? ts('settings') : tn(key));
   const me = useMe();
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -32,7 +37,7 @@ export function MobileTabBar() {
 
   return (
     <>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-surface/85 md:hidden">
+      <nav aria-label={t('main')} className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-[backdrop-filter]:bg-surface/85 md:hidden">
         <ul className="flex items-stretch px-1">
           {tabs.map((item) => {
             const Icon = ICONS[item.key];
@@ -41,7 +46,7 @@ export function MobileTabBar() {
               <li key={item.key} className="flex min-w-0 flex-1">
                 <Link href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
                   <Icon className="h-5 w-5" aria-hidden="true" />
-                  <span className="max-w-full truncate">{item.label}</span>
+                  <span className="max-w-full truncate">{navLabel(item.key)}</span>
                 </Link>
               </li>
             );
@@ -55,14 +60,14 @@ export function MobileTabBar() {
               className={tabClass(more.some((m) => isMobileNavActive(m, pathname)))}
             >
               <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-              <span>More</span>
+              <span>{t('more')}</span>
             </button>
           </li>
         </ul>
       </nav>
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
-        <DialogContent title="More" className="w-[min(420px,calc(100vw-32px))]">
+        <DialogContent title={t('more')} className="w-[min(420px,calc(100vw-32px))]">
           <ul className="flex flex-col gap-0.5">
             {more.map((item) => {
               const Icon = ICONS[item.key];
@@ -79,7 +84,7 @@ export function MobileTabBar() {
                     )}
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {item.label}
+                    {navLabel(item.key)}
                   </Link>
                 </li>
               );

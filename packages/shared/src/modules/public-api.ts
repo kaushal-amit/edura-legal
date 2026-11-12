@@ -20,6 +20,8 @@ export const API_KEY_RE = /^edk_live_([0-9a-f]{8})_([A-Za-z0-9_-]{32,128})$/;
 
 export const API_SCOPES = [
   'files:read', 'files:write', 'assist', 'grids', 'contracts', 'intake', 'research', 'agents', 'documents:read', 'events:read',
+  // Phase 8 — M
+  'usage:read', 'history:read',
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 export const API_SCOPE_LABELS: Record<ApiScope, string> = {
@@ -33,9 +35,11 @@ export const API_SCOPE_LABELS: Record<ApiScope, string> = {
   agents: 'Start, approve and read agent runs',
   'documents:read': 'Read documents',
   'events:read': 'List workspace events (admins only)',
+  'usage:read': 'Read workspace usage and cost reports (admins only)',
+  'history:read': 'Read your own Assist query history',
 };
 /** Scopes only workspace owners and admins may grant (workspace-wide data). */
-export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['events:read'];
+export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['events:read', 'usage:read'];
 /** A held scope that implies another one. */
 export const SCOPE_IMPLIES: Partial<Record<ApiScope, ApiScope[]>> = { 'files:write': ['files:read'] };
 export function hasScope(held: readonly string[], needed: ApiScope): boolean {
@@ -215,7 +219,7 @@ export const V1GridCell = res('GridCell', z4.object({
   rationale: z4.string().nullable(), citations: z4.array(V1Citation), error: z4.string().nullable(),
 }));
 export const V1GridSummary = res('GridSummary', z4.object({
-  id: z4.string(), projectId: z4.string(), name: z4.string(), rowCount: z4.number().int(), columnCount: z4.number().int(), updatedAt: isoDate(),
+  id: z4.string(), projectId: z4.string().nullable(), name: z4.string(), rowCount: z4.number().int(), columnCount: z4.number().int(), updatedAt: isoDate(),
 }));
 export const V1Grid = res('Grid', V1GridSummary.extend({
   columns: z4.array(V1GridColumn),
@@ -293,6 +297,30 @@ export const V1Event = res('Event', z4.object({
 }));
 export const V1EventPage = res('EventPage', z4.object({ data: z4.array(V1Event), nextCursor: z4.string().nullable() }));
 
+// Phase 8 — M: review-table rows and cells, custom-agent and workflow runs, playbook review, usage, query history.
+export const V1GridRow = res('GridRow', z4.object({ id: z4.string(), fileId: z4.string(), fileName: z4.string() }));
+export const V1CustomAgent = res('CustomAgent', z4.object({
+  id: z4.string(), name: z4.string(), handle: z4.string(), description: z4.string(), version: z4.number().int(),
+  inputs: z4.array(z4.object({ key: z4.string(), label: z4.string(), required: z4.boolean() })),
+  updatedAt: isoDate(),
+}));
+export const V1Workflow = res('Workflow', z4.object({
+  id: z4.string(), name: z4.string(), description: z4.string(), category: z4.string(), version: z4.number().int(), updatedAt: isoDate(),
+}));
+export const V1Playbook = res('Playbook', z4.object({
+  id: z4.string(), name: z4.string(), description: z4.string(), contractType: z4.string(), partySide: z4.string(), ruleCount: z4.number().int(),
+}));
+export const V1Usage = res('Usage', z4.object({
+  days: z4.number().int(),
+  totals: z4.object({ calls: z4.number().int(), inputTokens: z4.number(), outputTokens: z4.number(), costUsd: z4.number(), activeUsers: z4.number().int() }),
+  byFeature: z4.array(z4.object({ feature: z4.string(), calls: z4.number().int(), costUsd: z4.number() })),
+  byDay: z4.array(z4.object({ day: z4.string(), calls: z4.number().int(), costUsd: z4.number() })),
+  byMatter: z4.array(z4.object({ matterId: z4.string().nullable(), clientMatterId: z4.string().nullable(), label: z4.string(), calls: z4.number().int(), costUsd: z4.number() })),
+}), 'Estimated cost uses list prices per model tier; it is an estimate, not a bill.');
+export const V1QueryHistoryItem = res('QueryHistoryItem', z4.object({
+  messageId: z4.string(), threadId: z4.string(), threadTitle: z4.string(), query: z4.string(), createdAt: isoDate(),
+}));
+
 // Requests
 const ContextV1 = req('QueryContext', z4.object({
   sources: z4.array(z4.enum(KNOWLEDGE_SOURCE_IDS)).max(5).default([]),
@@ -340,6 +368,22 @@ export const V1ApproveAgentRun = req('ApproveAgentRunRequest', z4.object({
   steps: z4.array(z4.object({ id: z4.string(), title: z4.string(), detail: z4.string().optional(), kind: z4.string() })).min(1).optional(),
 }));
 
+export const V1RunGrid = req('RunGridRequest', z4.object({
+  /** Cells to (re)run; omit to run every pending and previously failed cell. */
+  cellIds: z4.array(uuid4()).max(500).optional(),
+}));
+export const V1RunCustomAgent = req('RunCustomAgentRequest', z4.object({
+  task: z4.string().max(20_000).default(''),
+  inputs: z4.record(z4.string(), z4.union([z4.string().max(5000), z4.boolean()])).default({}),
+  context: ContextV1.optional(),
+}));
+export const V1RunWorkflow = req('RunWorkflowRequest', z4.object({
+  inputs: z4.record(z4.string(), z4.string()).default({}),
+  fileIds: z4.array(uuid4()).max(200).default([]),
+  projectId: uuid4().optional(),
+}));
+export const V1ReviewWithPlaybook = req('PlaybookReviewRequest', z4.object({ contractId: uuid4() }));
+
 export type V1ErrorBody = z4.infer<typeof V1Error>;
 export type V1MeDTO = z4.infer<typeof V1Me>;
 export type V1CitationDTO = z4.infer<typeof V1Citation>;
@@ -360,6 +404,13 @@ export type V1ResearchRunDTO = z4.infer<typeof V1ResearchRun>;
 export type V1AgentRunDTO = z4.infer<typeof V1AgentRun>;
 export type V1PlanStepDTO = z4.infer<typeof V1PlanStep>;
 export type V1DocumentDTO = z4.infer<typeof V1Document>;
+export type V1GridCellDTO = z4.infer<typeof V1GridCell>;
+export type V1GridRowDTO = z4.infer<typeof V1GridRow>;
+export type V1CustomAgentDTO = z4.infer<typeof V1CustomAgent>;
+export type V1WorkflowDTO = z4.infer<typeof V1Workflow>;
+export type V1PlaybookDTO = z4.infer<typeof V1Playbook>;
+export type V1UsageDTO = z4.infer<typeof V1Usage>;
+export type V1QueryHistoryItemDTO = z4.infer<typeof V1QueryHistoryItem>;
 export type V1EventDTO = z4.infer<typeof V1Event>;
 export type V1EventPageDTO = z4.infer<typeof V1EventPage>;
 
@@ -394,6 +445,8 @@ export interface V1Route {
   status?: number;
   /** Also answers with text/event-stream when `stream: true`. */
   sse?: boolean;
+  /** Binary download: the response content types (no JSON body). */
+  download?: string[];
 }
 
 const r = (x: V1Route): V1Route => x;
@@ -431,6 +484,24 @@ export const V1_ROUTES: V1Route[] = [
   }),
   r({ method: 'get', path: '/v1/grids/{id}', operationId: 'getGrid', tag: 'Grids', summary: 'Get a grid with its cells', scope: 'grids', response: 'Grid' }),
 
+  // Phase 8 — M: review-table rows, run, cells and export
+  r({ method: 'get', path: '/v1/grids/{id}/rows', operationId: 'listGridRows', tag: 'Grids', summary: 'Rows of a review grid (one per document)', scope: 'grids', response: 'list:GridRow' }),
+  r({
+    method: 'get', path: '/v1/grids/{id}/cells', operationId: 'listGridCells', tag: 'Grids', summary: 'Cells of a review grid',
+    scope: 'grids', response: 'list:GridCell',
+    query: [{ name: 'rowId', description: 'Only this row' }, { name: 'columnId', description: 'Only this column' }, { name: 'status', description: 'Only cells in this status (pending, running, done, error)' }],
+  }),
+  r({
+    method: 'post', path: '/v1/grids/{id}/run', operationId: 'runGrid', tag: 'Grids', summary: 'Run cells (or every pending cell)',
+    description: 'Cells fill in the background; poll `GET /v1/grids/{id}` until `running` is false. Verified and locked cells are kept.',
+    scope: 'grids', body: 'RunGridRequest', response: 'Grid', status: 202,
+  }),
+  r({
+    method: 'get', path: '/v1/grids/{id}/export', operationId: 'exportGrid', tag: 'Grids', summary: 'Download a grid as CSV or XLSX',
+    scope: 'grids', response: null, download: ['text/csv', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    query: [{ name: 'format', description: 'csv (default) or xlsx' }, { name: 'snippets', description: '"true" adds the source snippet columns' }],
+  }),
+
   r({
     method: 'get', path: '/v1/contracts', operationId: 'listContracts', tag: 'Contracts', summary: 'List contracts', scope: 'contracts', response: 'list:ContractSummary',
     query: [{ name: 'status', description: 'Contract status' }, { name: 'projectId', description: 'Project id' }, { name: 'matterId', description: 'Matter id' }],
@@ -466,6 +537,37 @@ export const V1_ROUTES: V1Route[] = [
   r({ method: 'get', path: '/v1/agents/runs/{id}', operationId: 'getAgentRun', tag: 'Agents', summary: 'Get an agent run', scope: 'agents', response: 'AgentRun' }),
   r({ method: 'post', path: '/v1/agents/runs/{id}/approve', operationId: 'approveAgentRun', tag: 'Agents', summary: 'Approve the plan (optionally edited)', scope: 'agents', body: 'ApproveAgentRunRequest', response: 'AgentRun', status: 202 }),
   r({ method: 'post', path: '/v1/agents/runs/{id}/cancel', operationId: 'cancelAgentRun', tag: 'Agents', summary: 'Cancel a run', scope: 'agents', response: 'AgentRun', status: 202 }),
+
+  // Phase 8 — M: custom-agent and workflow runs
+  r({ method: 'get', path: '/v1/agents/custom', operationId: 'listCustomAgents', tag: 'Agents', summary: 'Custom agents you can run', scope: 'agents', response: 'list:CustomAgent' }),
+  r({
+    method: 'post', path: '/v1/agents/custom/{id}/runs', operationId: 'runCustomAgent', tag: 'Agents', summary: 'Start a run of a custom agent (plans first)',
+    description: 'The run awaits plan approval like every agent run: continue with `POST /v1/agents/runs/{id}/approve`.',
+    scope: 'agents', body: 'RunCustomAgentRequest', response: 'AgentRun', status: 201,
+  }),
+  r({ method: 'get', path: '/v1/workflows', operationId: 'listWorkflows', tag: 'Agents', summary: 'Workflows you can run', scope: 'agents', response: 'list:Workflow' }),
+  r({
+    method: 'post', path: '/v1/workflows/{id}/runs', operationId: 'runWorkflow', tag: 'Agents', summary: 'Start a run of a workflow',
+    scope: 'agents', body: 'RunWorkflowRequest', response: 'AgentRun', status: 201,
+  }),
+
+  // Phase 8 — M: playbooks, usage and query history
+  r({ method: 'get', path: '/v1/playbooks', operationId: 'listPlaybooks', tag: 'Contracts', summary: 'Playbooks you can use', scope: 'contracts', response: 'list:Playbook' }),
+  r({
+    method: 'post', path: '/v1/playbooks/{id}/review', operationId: 'reviewWithPlaybook', tag: 'Contracts', summary: 'Review a contract against a playbook',
+    description: 'Same as `POST /v1/contracts/{id}/review` with this playbook.',
+    scope: 'contracts', body: 'PlaybookReviewRequest', response: 'ReviewStarted', status: 202,
+  }),
+  r({
+    method: 'get', path: '/v1/usage', operationId: 'getUsage', tag: 'Usage', summary: 'Workspace usage and cost, with a roll-up by matter',
+    description: 'Requires a key created by a workspace owner or admin.', scope: 'usage:read', response: 'Usage',
+    query: [{ name: 'days', description: '1–365 (default 30)', type: 'integer' }],
+  }),
+  r({
+    method: 'get', path: '/v1/query-history', operationId: 'listQueryHistory', tag: 'Usage', summary: 'Your Assist questions, newest first',
+    description: 'Only the key owner\'s own questions. Pass the last item\'s `createdAt` as `before` to page.', scope: 'history:read', response: 'list:QueryHistoryItem',
+    query: [{ name: 'limit', description: '1–100 (default 50)', type: 'integer' }, { name: 'before', description: 'ISO time: only older questions' }],
+  }),
 
   r({
     method: 'get', path: '/v1/documents', operationId: 'listDocuments', tag: 'Documents', summary: 'List documents you can access', scope: 'documents:read', response: 'list:Document',
@@ -533,6 +635,7 @@ export function buildOpenApiDocument(opts: { serverUrl?: string; version?: strin
     } else if (rt.response) {
       content = { 'application/json': { schema: ref(rt.response) } };
     }
+    if (rt.download) content = Object.fromEntries(rt.download.map((ct) => [ct, { schema: { type: 'string', format: 'binary' } }]));
     if (rt.sse && content) {
       content['text/event-stream'] = { schema: { type: 'string', description: 'Server-Sent Events; each `data:` line is a JSON event (see the operation description).' } };
     }

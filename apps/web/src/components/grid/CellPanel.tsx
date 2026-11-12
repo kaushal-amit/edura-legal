@@ -4,26 +4,27 @@ import { cellRefFromQuote } from '@edura/shared';
 import { useMutation } from '@tanstack/react-query';
 import { ExternalLink, FileText, Globe, Pencil, RotateCw, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type { Citation, GridCellDTO, GridColumnDTO, GridRowDTO, VerificationState } from '@edura/shared';
 import { Badge, Button, Spinner, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg } from '@/components/vault/shared';
-import { COLUMN_TYPE_LABELS } from './ColumnEditor';
 import { VerdictChip } from './cells';
 import type { GridCellMarkDTO } from '@edura/shared';
 import { CellStateSection } from '@/components/grid-p7/CellState';
 
-const VERIFICATION: Record<VerificationState, { label: string; tone: 'positive' | 'caution' | 'negative' | 'neutral' }> = {
-  verified: { label: 'Verified', tone: 'positive' },
-  partial: { label: 'Partially supported', tone: 'caution' },
-  unsupported: { label: 'Unsupported', tone: 'negative' },
-  unchecked: { label: 'Not checked', tone: 'neutral' },
+const VERIFICATION: Record<VerificationState, { tone: 'positive' | 'caution' | 'negative' | 'neutral' }> = {
+  verified: { tone: 'positive' },
+  partial: { tone: 'caution' },
+  unsupported: { tone: 'negative' },
+  unchecked: { tone: 'neutral' },
 };
 
 /** Compact list of citations; each opens the shared SourcePanel via `onCite`. */
 export function CitationList({ citations, onCite }: { citations: Citation[]; onCite: (c: Citation) => void }) {
-  if (!citations.length) return <p className="text-sm text-fg-subtle">No citations.</p>;
+  const t = useTranslations('grid.cell');
+  if (!citations.length) return <p className="text-sm text-fg-subtle">{t('noCitations')}</p>;
   return (
     <ul className="space-y-1.5">
       {citations.map((c) => {
@@ -44,12 +45,12 @@ export function CitationList({ citations, onCite }: { citations: Citation[]; onC
                     {c.target.kind === 'file' ? c.target.fileName : c.target.title}
                     {c.target.kind === 'file' && (/\.(xlsx|xls|xlsm|csv)$/i.test(c.target.fileName ?? '') && cellRefFromQuote(c.quote)
                       ? <span className="font-normal text-fg-subtle"> · {cellRefFromQuote(c.quote)!.ref}</span>
-                      : c.target.page != null && <span className="font-normal text-fg-subtle"> · p. {c.target.page}</span>)}
+                      : c.target.page != null && <span className="font-normal text-fg-subtle"> · {t('pageAbbr', { page: c.target.page })}</span>)}
                   </span>
                   {!isFile && <ExternalLink className="h-3 w-3 shrink-0 text-fg-subtle" />}
                 </span>
                 {c.quote && <span className="mt-0.5 line-clamp-3 block text-xs italic text-fg-muted">“{c.quote}”</span>}
-                <Badge tone={v.tone} className="mt-1.5">{v.label}</Badge>
+                <Badge tone={v.tone} className="mt-1.5">{t(`verification.${VERIFICATION[c.verification] ? c.verification : 'unchecked'}`)}</Badge>
               </span>
             </button>
           </li>
@@ -66,76 +67,79 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
   /** Phase 7 — B: verify / lock / flag state and comments. */
   mark?: GridCellMarkDTO; onMark?: (m: GridCellMarkDTO) => void;
 }) {
+  const t = useTranslations('grid.cell');
+  const tg = useTranslations('grid');
+  const tc = useTranslations('common');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(cell.value ?? '');
   useEffect(() => { setEditing(false); setDraft(cell.value ?? ''); }, [cell.id, cell.value]);
 
   const save = useMutation({
     mutationFn: () => api.patch<GridCellDTO>(`/grids/${gridId}/cells/${cell.id}`, { value: draft }),
-    onSuccess: (c) => { onCellChange(c); setEditing(false); toast.success('Cell updated'); },
-    onError: (e) => toast.error(errMsg(e, 'Could not save the cell')),
+    onSuccess: (c) => { onCellChange(c); setEditing(false); toast.success(t('updated')); },
+    onError: (e) => toast.error(errMsg(e, t('saveError'))),
   });
   const rerun = useMutation({
     mutationFn: () => api.post<void>(`/grids/${gridId}/cells/${cell.id}/rerun`),
     onSuccess: () => onCellChange({ id: cell.id, status: 'pending', error: null }),
-    onError: (e) => toast.error(errMsg(e, 'Could not rerun the cell')),
+    onError: (e) => toast.error(errMsg(e, t('rerunError'))),
   });
   const busy = cell.status === 'pending' || cell.status === 'running';
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label="Cell details">
+    <aside className="flex w-[400px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label={t('details')}>
       <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="truncate font-display text-[17px]">{column?.title ?? 'Cell'}</h2>
-            {column && <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{COLUMN_TYPE_LABELS[column.type]}</span>}
+            <h2 className="truncate font-display text-[17px]">{column?.title ?? t('title')}</h2>
+            {column && <span className="shrink-0 rounded bg-surface-3 px-1 py-px text-[10px] text-fg-muted">{tg(`columnType.${column.type}`)}</span>}
           </div>
           <div className="mt-0.5 truncate text-xs text-fg-muted" title={row?.fileName}>{row?.fileName}</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close cell details" className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
+        <button type="button" onClick={onClose} aria-label={t('close')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-auto px-4 py-4">
         {column && (
           <section>
-            <SectionLabel>Question</SectionLabel>
+            <SectionLabel>{t('question')}</SectionLabel>
             <p className="text-[13px] text-fg-muted">{column.prompt}</p>
           </section>
         )}
 
         <section>
           <div className="mb-1.5 flex items-center justify-between">
-            <SectionLabel className="mb-0">Answer</SectionLabel>
+            <SectionLabel className="mb-0">{t('answer')}</SectionLabel>
             <div className="flex items-center gap-1.5">
-              {cell.status === 'edited' && <Badge>Edited</Badge>}
+              {cell.status === 'edited' && <Badge>{t('edited')}</Badge>}
               {cell.verdict && !busy && <VerdictChip verdict={cell.verdict} />}
             </div>
           </div>
           {busy ? (
             <div className="flex items-center gap-2 rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5 text-sm text-fg-muted">
-              <Spinner />{cell.status === 'running' ? 'Analysing the document…' : 'Queued for analysis…'}
+              <Spinner />{cell.status === 'running' ? t('analysing') : t('queued')}
             </div>
           ) : editing ? (
             <div className="space-y-2">
               <Textarea autoFocus value={draft} maxLength={10_000} onChange={(e) => setDraft(e.target.value)} className="min-h-28" />
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft(cell.value ?? ''); }}>Cancel</Button>
-                <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>
+                <Button variant="ghost" size="sm" onClick={() => { setEditing(false); setDraft(cell.value ?? ''); }}>{tc('cancel')}</Button>
+                <Button size="sm" loading={save.isPending} onClick={() => save.mutate()}>{tc('save')}</Button>
               </div>
             </div>
           ) : cell.status === 'error' ? (
-            <div role="alert" className="rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-sm text-negative">{cell.error || 'This cell could not be analysed.'}</div>
+            <div role="alert" className="rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-sm text-negative">{cell.error || t('analyseError')}</div>
           ) : (
             <div className="whitespace-pre-wrap rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2.5 text-sm leading-relaxed">
-              {cell.value?.trim() || <span className="text-fg-subtle">Not found in this document.</span>}
+              {cell.value?.trim() || <span className="text-fg-subtle">{t('notFound')}</span>}
             </div>
           )}
           {canEdit && !editing && !busy && !mark?.locked && (
             <div className="mt-2 flex gap-2">
-              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{column?.type === 'manual' ? 'Enter value' : 'Edit'}</Button>
+              <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil className="h-3.5 w-3.5" />{column?.type === 'manual' ? t('enterValue') : t('edit')}</Button>
               {column?.type !== 'manual' && !mark?.verified && (
                 <Button variant="secondary" size="sm" loading={rerun.isPending} onClick={() => rerun.mutate()}>
-                  {!rerun.isPending && <RotateCw className="h-3.5 w-3.5" />}Rerun
+                  {!rerun.isPending && <RotateCw className="h-3.5 w-3.5" />}{t('rerun')}
                 </Button>
               )}
             </div>
@@ -146,14 +150,14 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
 
         {!busy && cell.rationale && (
           <section>
-            <SectionLabel>Reasoning</SectionLabel>
+            <SectionLabel>{t('reasoning')}</SectionLabel>
             <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-fg-muted">{cell.rationale}</p>
           </section>
         )}
 
         {!busy && (
           <section>
-            <SectionLabel>Sources ({cell.citations.length})</SectionLabel>
+            <SectionLabel>{t('sources', { count: cell.citations.length })}</SectionLabel>
             <CitationList citations={cell.citations} onCite={(c) => onCite(c, cell.citations)} />
           </section>
         )}

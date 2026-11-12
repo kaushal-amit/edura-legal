@@ -1,4 +1,6 @@
-import { and, customAgents, customAgentShares, eq, getDb, inArray, memberships, playbooks } from '@edura/db';
+import {
+  and, customAgents, customAgentShares, eq, getDb, inArray, internalSpaceGrants, memberships, playbooks, sharePrincipalMatch, shares,
+} from '@edura/db';
 import {
   CustomAgentConfigSchema,
   type CustomAgentConfig, type CustomAgentLevel, type CustomAgentShareLevel, type WorkspaceRole,
@@ -95,7 +97,39 @@ export function resolveAgentAccess(
   return { level, viaPublication: false };
 }
 
-export async function shareLevel(agentId: string, userId: string): Promise<CustomAgentShareLevel | null> {
+const isShareLevel = (v: unknown): v is CustomAgentShareLevel => v === 'run' || v === 'view' || v === 'edit' || v === 'full';
+
+/**
+ * Phase 8 — P: the best share level per agent for this user: their own custom_agent_shares row, group and
+ * workspace-wide grants (shares rows of type 'custom_agent'; workspace grants never reach guests), and approved
+ * space shares to internal space members (view → run, edit → edit). Group membership is read live.
+ */
+export async function agentShareLevels(
+  workspaceId: string, userId: string, role: WorkspaceRole | null, agentIds: string[],
+): Promise<Map<string, CustomAgentShareLevel>> {
+  const out = new Map<string, CustomAgentShareLevel>();
+  if (!agentIds.length || !role || role === 'guest') return out;
+  const db = getDb();
+  const put = (id: string, level: CustomAgentShareLevel) => {
+    const cur = out.get(id);
+    if (!cur || LEVEL_RANK[level] > LEVEL_RANK[cur]) out.set(id, level);
+  };
+  const [own, principal, viaSpace] = await Promise.all([
+    db.select({ id: customAgentShares.agentId, level: customAgentShares.level }).from(customAgentShares)
+      .where(and(inArray(customAgentShares.agentId, agentIds), eq(customAgentShares.userId, userId))),
+    db.select({ id: shares.resourceId, level: shares.level, permission: shares.permission }).from(shares)
+      .where(and(eq(shares.resourceType, 'custom_agent'), inArray(shares.resourceId, agentIds),
+        sharePrincipalMatch(workspaceId, userId, { guest: false }))),
+    internalSpaceGrants(workspaceId, userId, 'custom_agent', agentIds),
+  ]);
+  for (const s of own) put(s.id, s.level);
+  for (const s of principal) put(s.id, isShareLevel(s.level) ? s.level : s.permission === 'edit' ? 'edit' : 'run');
+  for (const [id, p] of viaSpace) put(id, p === 'edit' ? 'edit' : 'run');
+  return out;
+}
+
+export async function shareLevel(agentId: string, userId: string, workspaceId?: string, role?: WorkspaceRole | null): Promise<CustomAgentShareLevel | null> {
+  if (workspaceId) return (await agentShareLevels(workspaceId, userId, role === undefined ? await workspaceRole(workspaceId, userId) : role, [agentId])).get(agentId) ?? null;
   const [s] = await getDb().select({ level: customAgentShares.level }).from(customAgentShares)
     .where(and(eq(customAgentShares.agentId, agentId), eq(customAgentShares.userId, userId))).limit(1);
   return s?.level ?? null;
@@ -103,7 +137,7 @@ export async function shareLevel(agentId: string, userId: string): Promise<Custo
 
 export async function agentAccessFor(row: CustomAgentRow, userId: string, role?: WorkspaceRole | null): Promise<AgentAccess | null> {
   const r = role === undefined ? await workspaceRole(row.workspaceId, userId) : role;
-  return resolveAgentAccess(row, userId, r, await shareLevel(row.id, userId));
+  return resolveAgentAccess(row, userId, r, await shareLevel(row.id, userId, row.workspaceId, r));
 }
 
 /** Which version a runner gets: publication-only runners get the approved version; everyone else the current one. */
@@ -125,9 +159,7 @@ export async function runnableAgents(workspaceId: string, userId: string, role?:
   const db = getDb();
   const rows = await db.select().from(customAgents).where(and(eq(customAgents.workspaceId, workspaceId), eq(customAgents.archived, false)));
   if (!rows.length) return [];
-  const shares = await db.select().from(customAgentShares)
-    .where(and(inArray(customAgentShares.agentId, rows.map((x) => x.id)), eq(customAgentShares.userId, userId)));
-  const byAgent = new Map(shares.map((s) => [s.agentId, s.level]));
+  const byAgent = await agentShareLevels(workspaceId, userId, r, rows.map((x) => x.id)); // Phase 8 — P
   const out: { row: CustomAgentRow; access: AgentAccess }[] = [];
   for (const row of rows) {
     const access = resolveAgentAccess(row, userId, r, byAgent.get(row.id) ?? null);

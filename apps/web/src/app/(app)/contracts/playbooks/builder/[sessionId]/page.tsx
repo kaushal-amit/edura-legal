@@ -17,6 +17,7 @@ import { errText, LabelChip, SeverityTag } from '@/components/contracts/shared';
 import { MatchedBadge } from '@/components/contracts/p7/FollowUpPanel';
 import { AbsenceSwitch, FallbackList, SourceQuotes, UnacceptableList } from '@/components/contracts/p7/RuleLadderEditor';
 import { RedlineDiff } from '@/components/contracts/RedlineDiff';
+import { InterviewPanel } from '@/components/contracts/p7/InterviewPanel'; // Phase 8 - H
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -117,6 +118,8 @@ export default function PlaybookBuilderPage() {
             <input ref={testRef} type="file" className="hidden" accept={ACCEPT} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) test.mutate(f); }} />
             {s.test && <p className="mt-2 text-xs text-fg-muted">{t('builder.testedOn', { file: s.test.fileName })}</p>}
           </section>
+          {/* Phase 8 - H: guided interview about unwritten positions */}
+          <InterviewPanel sessionId={sessionId} onConverted={() => void qc.invalidateQueries({ queryKey: key })} />
         </aside>
 
         {/* Chat */}

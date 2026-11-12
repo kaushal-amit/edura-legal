@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ function useDebounced<T>(value: T, ms = 250): T {
 }
 
 function GraphHome() {
+  const t = useTranslations('graph.home');
   const me = useMe();
   const router = useRouter();
   const params = useSearchParams();
@@ -43,7 +45,7 @@ function GraphHome() {
   const ingest = useMutation({
     mutationFn: (body: { source: string; id?: string }) => api.post<{ queued: boolean }>('/graph/ingest', body),
     onSuccess: (_r, v) => {
-      toast.success(v.source === 'celex' ? 'Fetching the act and its relations from EUR-Lex' : 'Indexing started; new nodes appear in a minute');
+      toast.success(v.source === 'celex' ? t('fetching') : t('indexing'));
       setCelex('');
       setTimeout(() => { void results.refetch(); void stats.refetch(); }, 4000);
     },
@@ -54,41 +56,41 @@ function GraphHome() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Knowledge graph"
-        subtitle="Cases, EU acts and judgments, and your contracts, matters, chronologies and research, linked with the evidence for each link."
+        title={t('title')}
+        subtitle={t('subtitle')}
         actions={admin ? (
           <Button variant="secondary" size="sm" loading={ingest.isPending && ingest.variables?.source === 'workspace'} onClick={() => ingest.mutate({ source: 'workspace' })}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden />Index workspace
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden />{t('indexWorkspace')}
           </Button>
         ) : undefined}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)]">
-          <section aria-label="Search the graph" className="space-y-3">
+          <section aria-label={t('searchGraph')} className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" aria-hidden />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search cases, acts, parties, matters…" className="h-9 pl-8" aria-label="Search nodes" />
+                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="h-9 pl-8" aria-label={t('searchNodes')} />
               </div>
-              <Select value={kind} onChange={(e) => setKind(e.target.value as KgNodeKindValue | '')} aria-label="Kind" className="sm:w-40">
-                <option value="">All kinds</option>
+              <Select value={kind} onChange={(e) => setKind(e.target.value as KgNodeKindValue | '')} aria-label={t('kind')} className="sm:w-40">
+                <option value="">{t('allKinds')}</option>
                 {KG_NODE_KINDS.map((k) => <option key={k} value={k}>{KG_NODE_KIND_LABELS[k]}</option>)}
               </Select>
-              <Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label="Scope" className="sm:w-40">
-                <option value="all">Public + workspace</option>
-                <option value="public">Public law only</option>
-                <option value="workspace">Workspace only</option>
+              <Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label={t('scope')} className="sm:w-40">
+                <option value="all">{t('scopeAll')}</option>
+                <option value="public">{t('scopePublic')}</option>
+                <option value="workspace">{t('scopeWorkspace')}</option>
               </Select>
             </div>
             {results.isLoading ? (
               <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}</div>
             ) : results.isError ? (
-              <EmptyState title="Could not search the graph" description={errorMessage(results.error)} action={<Button variant="secondary" onClick={() => results.refetch()}>Retry</Button>} />
+              <EmptyState title={t('searchFailed')} description={errorMessage(results.error)} action={<Button variant="secondary" onClick={() => results.refetch()}>{t('retry')}</Button>} />
             ) : !results.data?.length ? (
               <EmptyState
                 icon={<Network className="h-7 w-7" />}
-                title={dq ? 'No matching nodes' : 'The graph is empty so far'}
-                description={dq ? 'Try another name, citation or CELEX number.' : 'It fills itself from cite checks, research reports, contracts, matters and chronologies. Add an EU act by CELEX number to start.'}
+                title={dq ? t('noMatch') : t('empty')}
+                description={dq ? t('noMatchDesc') : t('emptyDesc')}
               />
             ) : (
               <ul className="space-y-2">{results.data.map((n) => <li key={n.id}><NodeRow n={n} /></li>)}</ul>
@@ -96,12 +98,12 @@ function GraphHome() {
           </section>
           <aside className="space-y-4">
             <Card className="space-y-2 p-4">
-              <h2 className="text-sm font-medium">In the graph</h2>
+              <h2 className="text-sm font-medium">{t('inGraph')}</h2>
               {stats.isLoading ? <Skeleton className="h-16 w-full" /> : s ? (
                 <dl className="grid grid-cols-2 gap-2 text-xs">
-                  <div><dt className="text-fg-muted">Public law</dt><dd className="text-lg font-semibold tabular-nums">{s.publicNodes}</dd></div>
-                  <div><dt className="text-fg-muted">Workspace</dt><dd className="text-lg font-semibold tabular-nums">{s.workspaceNodes}</dd></div>
-                  <div className="col-span-2"><dt className="text-fg-muted">Links</dt><dd className="text-lg font-semibold tabular-nums">{s.edges}</dd></div>
+                  <div><dt className="text-fg-muted">{t('publicLaw')}</dt><dd className="text-lg font-semibold tabular-nums">{s.publicNodes}</dd></div>
+                  <div><dt className="text-fg-muted">{t('workspace')}</dt><dd className="text-lg font-semibold tabular-nums">{s.workspaceNodes}</dd></div>
+                  <div className="col-span-2"><dt className="text-fg-muted">{t('links')}</dt><dd className="text-lg font-semibold tabular-nums">{s.edges}</dd></div>
                   <div className="col-span-2 flex flex-wrap gap-1">
                     {Object.entries(s.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
                       <button key={k} type="button" onClick={() => setKind(k as KgNodeKindValue)} className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
@@ -114,16 +116,16 @@ function GraphHome() {
             </Card>
             {canEdit && (
               <Card className="space-y-2 p-4">
-                <h2 className="text-sm font-medium">Add an EU act or judgment</h2>
-                <p className="text-xs text-fg-muted">Fetches the act, what amends, repeals or is based on it, and the CJEU judgments that interpret it from EUR-Lex.</p>
+                <h2 className="text-sm font-medium">{t('addAct')}</h2>
+                <p className="text-xs text-fg-muted">{t('addActDesc')}</p>
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (celex.trim()) ingest.mutate({ source: 'celex', id: celex.trim() }); }}>
-                  <Input value={celex} onChange={(e) => setCelex(e.target.value)} placeholder="CELEX, e.g. 32016R0679" className="h-8" aria-label="CELEX number" />
-                  <Button type="submit" size="sm" loading={ingest.isPending && ingest.variables?.source === 'celex'} disabled={!celex.trim()}>Add</Button>
+                  <Input value={celex} onChange={(e) => setCelex(e.target.value)} placeholder={t('celexPlaceholder')} className="h-8" aria-label={t('celexNumber')} />
+                  <Button type="submit" size="sm" loading={ingest.isPending && ingest.variables?.source === 'celex'} disabled={!celex.trim()}>{t('add')}</Button>
                 </form>
               </Card>
             )}
             <p className="text-xs text-fg-subtle">
-              Case treatments are AI-assessed by the citator from the citing passage; EU relations come from EUR-Lex metadata. Each link shows its evidence.
+              {t('footnote')}
             </p>
           </aside>
         </div>

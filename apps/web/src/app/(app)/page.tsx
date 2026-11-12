@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, Workflow } from 'lucide-react';
 import type { SendMessageInput, ThreadDetailDTO, WorkflowDTO } from '@edura/shared';
@@ -13,21 +14,17 @@ import { PromptBox } from '@/components/assist/PromptBox';
 import { GuestRedirect } from '@/components/spaces/GuestRedirect';
 import { AssistQuickLinks } from '@/components/assist-p7/AssistQuickLinks';
 
-const STARTERS = [
-  { label: 'Summarise a contract', prompt: 'Summarise the key commercial terms, termination rights and liability caps in the attached agreement. Cite the clause for each point.' },
-  { label: 'Compare positions', prompt: 'Compare the indemnification and limitation of liability provisions across the selected documents and flag where they deviate from a market-standard position.' },
-  { label: 'Research a question', prompt: 'What are the disclosure obligations for a material cybersecurity incident, and what is the filing deadline? Cite the governing rules.' },
-  { label: 'Draft a memo', prompt: 'Draft a short memo to the client explaining the risks identified in the attached documents and recommending next steps.' },
-];
+const STARTER_KEYS = ['summarise', 'compare', 'research', 'memo'] as const;
 
-function greeting(hour: number): string {
-  if (hour < 5) return 'Working late';
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+function greeting(hour: number, t: (key: string) => string): string {
+  if (hour < 5) return t('greetingLate');
+  if (hour < 12) return t('greetingMorning');
+  if (hour < 18) return t('greetingAfternoon');
+  return t('greetingEvening');
 }
 
 export default function AssistHome() {
+  const t = useTranslations('home');
   const router = useRouter();
   const qc = useQueryClient();
   const me = useMe();
@@ -65,27 +62,27 @@ export default function AssistHome() {
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-1 flex-col px-4 pb-12 pt-[9vh] sm:px-8">
       <h1 className="text-center font-display text-[32px] sm:text-[38px]">
-        {hour === null ? <span className="invisible">Welcome</span> : <>{greeting(hour)}{firstName ? `, ${firstName}` : ''}</>}
+        {hour === null ? <span className="invisible">{t('welcome')}</span> : <>{greeting(hour, t)}{firstName ? `, ${firstName}` : ''}</>}
       </h1>
-      <p className="mt-2 text-center text-sm text-fg-muted">Ask, draft, or delegate. Every answer is grounded in sources you can open.</p>
+      <p className="mt-2 text-center text-sm text-fg-muted">{t('tagline')}</p>
 
       <div className="mt-8">
         {readOnly ? (
           <Card className="px-5 py-4 text-center text-sm text-fg-muted">
-            Your role is view-only. You can read threads and projects shared with you from the sidebar.
+            {t('viewOnly')}
           </Card>
         ) : (
           <>
             <PromptBox onSubmit={submit} ensureThread={ensureThread} autoFocus />
             <div className="mt-3 flex flex-wrap justify-center gap-2">
-              {STARTERS.map((s) => (
+              {STARTER_KEYS.map((k) => (
                 <button
-                  key={s.label}
+                  key={k}
                   type="button"
-                  onClick={() => queue(s.prompt)}
+                  onClick={() => queue(t(`starters.${k}.prompt`))}
                   className="rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-fg-muted transition-colors hover:border-border-strong hover:text-fg"
                 >
-                  {s.label}
+                  {t(`starters.${k}.label`)}
                 </button>
               ))}
             </div>
@@ -97,9 +94,9 @@ export default function AssistHome() {
       {(workflows.isLoading || suggested.length > 0) && (
         <section aria-labelledby="suggested-workflows" className="mt-12">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 id="suggested-workflows" className="text-[13px] font-medium text-fg-muted">Suggested workflows</h2>
+            <h2 id="suggested-workflows" className="text-[13px] font-medium text-fg-muted">{t('suggestedWorkflows')}</h2>
             <Link href="/workflows" className="inline-flex items-center gap-1 text-xs font-medium text-fg-muted hover:text-fg">
-              Browse all <ArrowRight className="h-3 w-3" />
+              {t('browseAll')} <ArrowRight className="h-3 w-3" />
             </Link>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

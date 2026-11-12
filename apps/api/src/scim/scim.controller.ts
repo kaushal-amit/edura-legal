@@ -8,9 +8,11 @@ import {
 import type { WorkspaceRole } from '@edura/shared';
 import { AuditService } from '../common/audit.service.js';
 import { invalidateScreening } from '../common/screening.js';
+import { beforeGroupDeleted, onGroupMembersChanged, onWorkspaceGroupsChanged } from '../sharing-p8/hooks.js'; // Phase 8 — P
 import { Public } from '../common/types.js';
 import { recomputeUserActive, scimBaseUrl, scimStateOf, updateScimUserState, type ScimUserState } from '../sso/identity.js';
 import { ScimBearerGuard } from './scim.guard.js';
+import { profileResource, readProfileKey, saveProfileAttrs, type ProfileChanges } from './scim-profile-p8.js'; // Phase 8 — M
 import {
   SCIM_GROUP_SCHEMA, SCIM_LIST_SCHEMA, SCIM_PATCH_SCHEMA, SCIM_USER_SCHEMA,
   ScimError, ScimExceptionFilter, sendScim, type ScimContext, type ScimRequest,
@@ -80,6 +82,8 @@ interface UserChanges {
   familyName?: string;
   active?: boolean;
   externalId?: string | null;
+  /** Phase 8 — M: job title, practice area, department. */
+  profile?: ProfileChanges;
 }
 
 function emailFromEmails(v: unknown): string | undefined {
@@ -93,6 +97,7 @@ function emailFromEmails(v: unknown): string | undefined {
 function changesFromResource(body: Record<string, unknown>, into: UserChanges = {}): UserChanges {
   for (const [rawKey, value] of Object.entries(body)) {
     const key = rawKey.toLowerCase();
+    if (readProfileKey(key, value, (into.profile ??= {}))) continue; // Phase 8 — M
     if (key === 'username') into.email = str(value, 'userName', 320).toLowerCase();
     else if (key === 'displayname') into.name = str(value, 'displayName', 120);
     else if (key === 'active') into.active = toBool(value, 'active');
@@ -282,7 +287,7 @@ export class ScimController {
     const m = await this.userById(ctx, id);
     const { state } = await this.workspaceState(ctx.workspace.id);
     const g = await this.userGroups(ctx.workspace.id, [id]);
-    return this.userResource(m.user, m.joinedAt, state.users[id], g.get(id) ?? []);
+    return { ...this.userResource(m.user, m.joinedAt, state.users[id], g.get(id) ?? []), ...(await profileResource(ctx.workspace.id, id)) };
   }
 
   @Get('Users')
@@ -350,6 +355,7 @@ export class ScimController {
     });
 
     invalidateScreening();
+    if (c.profile && await saveProfileAttrs(ctx.workspace.id, userId, c.profile)) await this.log(ctx, 'user', userId, 'user.profile', { fields: Object.keys(c.profile) }); // Phase 8 — M
     await this.log(ctx, 'user', userId, 'user.create', { active: c.active !== false });
     const resource = await this.renderUser(ctx, userId);
     sendScim(res, 201, resource, resource.meta.location);
@@ -391,6 +397,7 @@ export class ScimController {
       throw err;
     });
     invalidateScreening();
+    if (c.profile && await saveProfileAttrs(ctx.workspace.id, userId, c.profile)) await this.log(ctx, 'user', userId, 'user.profile', { fields: Object.keys(c.profile) }); // Phase 8 — M
     await this.log(ctx, 'user', userId, 'user.update', {
       ...(c.active !== undefined ? { active: c.active } : {}),
       fields: Object.keys(profile).concat(c.externalId !== undefined ? ['externalId'] : []),
@@ -446,6 +453,7 @@ export class ScimController {
       await recomputeUserActive(tx, id);
     });
     invalidateScreening();
+    await onWorkspaceGroupsChanged(wsId); // Phase 8 — P: guest links drop people who left the workspace
     await this.log(ctx, 'user', id, 'user.delete');
     sendScim(res, 204);
   }
@@ -564,6 +572,7 @@ export class ScimController {
       return row!;
     });
     invalidateScreening();
+    await onGroupMembersChanged(ctx.workspace.id, [g.id]); // Phase 8 — P: documents re-check, guest links
     await this.log(ctx, 'group', g.id, 'group.create', { members: memberIds.length });
     const resource = await this.renderGroup(ctx, g.id);
     sendScim(res, 201, resource, resource.meta.location);
@@ -585,6 +594,7 @@ export class ScimController {
       if (memberIds.length) await tx.insert(groupMembers).values(memberIds.map((userId) => ({ groupId: g.id, userId }))).onConflictDoNothing();
     });
     invalidateScreening();
+    await onGroupMembersChanged(ctx.workspace.id, [g.id]); // Phase 8 — P
     await this.log(ctx, 'group', g.id, 'group.replace', { members: memberIds.length });
     sendScim(res, 200, await this.renderGroup(ctx, g.id));
   }
@@ -647,6 +657,7 @@ export class ScimController {
       if (toRemove.length) await tx.delete(groupMembers).where(and(eq(groupMembers.groupId, g.id), inArray(groupMembers.userId, toRemove)));
     });
     invalidateScreening();
+    if (toAdd.length || toRemove.length) await onGroupMembersChanged(ctx.workspace.id, [g.id]); // Phase 8 — P
     await this.log(ctx, 'group', g.id, 'group.update', { added: toAdd.length, removed: toRemove.length });
     // RFC 7644 allows 204 here; returning the resource is friendlier to clients that read it back.
     sendScim(res, 200, await this.renderGroup(ctx, g.id));
@@ -656,8 +667,10 @@ export class ScimController {
   async deleteGroup(@Req() req: ScimRequest, @Res() res: Response, @Param('id') id: string): Promise<void> {
     const ctx = ctxOf(req);
     const g = await this.groupById(ctx, id);
+    const afterDelete = await beforeGroupDeleted(ctx.workspace.id, g.id); // Phase 8 — P: release provisioned guests
     await getDb().delete(groups).where(and(eq(groups.id, g.id), eq(groups.workspaceId, ctx.workspace.id)));
     invalidateScreening();
+    await afterDelete();
     await this.log(ctx, 'group', g.id, 'group.delete', { name: g.name });
     sendScim(res, 204);
   }

@@ -23,6 +23,13 @@ export interface LiveTurn {
   draft: string;
   plan: { runId: string; steps: PlanStep[] } | null;
   error: string | null;
+  /** Phase 8 — S: connector calls waiting for the person to Allow or Deny (confirm cards). */
+  confirms?: LiveConfirm[];
+}
+
+export interface LiveConfirm {
+  confirmId: string; connector: string; tool: string; question: string; expiresAt: string;
+  decision: 'allow' | 'deny' | 'timeout' | null;
 }
 
 interface StreamState {
@@ -63,6 +70,11 @@ function apply(turn: LiveTurn, e: StreamEvent): LiveTurn {
         ? { ...turn, plan: { ...turn.plan, steps: turn.plan.steps.map((s) => (s.id === e.stepId ? { ...s, status: e.status } : s)) } }
         : turn;
     case 'error': return { ...turn, error: e.message, status: null };
+    // Phase 8 — S: connector confirm cards.
+    case 'connector.confirm':
+      return { ...turn, confirms: [...(turn.confirms ?? []), { confirmId: e.confirmId, connector: e.connector, tool: e.tool, question: e.question, expiresAt: e.expiresAt, decision: null }] };
+    case 'connector.confirmed':
+      return { ...turn, confirms: (turn.confirms ?? []).map((c) => (c.confirmId === e.confirmId ? { ...c, decision: e.decision } : c)) };
     default: return turn;
   }
 }

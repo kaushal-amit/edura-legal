@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, EyeOff, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { formatChronologyDate, type ChronologyFactDTO, type ChronologyInconsistencyDTO, type Citation } from '@edura/shared';
 import { Badge, Button, Card, EmptyState, Select } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -13,25 +14,27 @@ export function InconsistenciesTab({ chronologyId, items, facts, canEdit, onOpen
   chronologyId: string; items: ChronologyInconsistencyDTO[]; facts: ChronologyFactDTO[]; canEdit: boolean;
   onOpenFact(id: string): void; onCite(c: Citation, all: Citation[]): void;
 }) {
+  const t = useTranslations('chronologies.inconsistencies');
+  const ts = useTranslations('chronologies.shared');
   const qc = useQueryClient();
   const [status, setStatus] = useState<'open' | 'resolved' | 'dismissed' | ''>('open');
   const byId = new Map(facts.map((f) => [f.id, f]));
   const update = useMutation({
     mutationFn: (a: { id: string; status: 'open' | 'resolved' | 'dismissed' }) => api.patch<ChronologyInconsistencyDTO>(`/chronologies/${chronologyId}/inconsistencies/${a.id}`, { status: a.status }),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['chronology-inconsistencies', chronologyId] }); void qc.invalidateQueries({ queryKey: ['chronology', chronologyId] }); },
-    onError: (e) => toast.error(errText(e, 'Could not update')),
+    onError: (e) => toast.error(errText(e, t('updateError'))),
   });
   const shown = items.filter((i) => !status || i.status === status);
   return (
     <div className="px-4 py-5 sm:px-6 lg:px-8">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 w-40">
-          <option value="open">Open</option><option value="resolved">Resolved</option><option value="dismissed">Dismissed</option><option value="">All</option>
+        <Select aria-label={t('filterByStatus')} value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 w-40">
+          <option value="open">{t('open')}</option><option value="resolved">{t('resolved')}</option><option value="dismissed">{t('dismissed')}</option><option value="">{t('all')}</option>
         </Select>
-        <span className="text-xs text-fg-muted">{shown.length} shown · {items.filter((i) => i.status === 'open').length} open</span>
+        <span className="text-xs text-fg-muted">{t('shownOpen', { shown: shown.length, open: items.filter((i) => i.status === 'open').length })}</span>
       </div>
       {!shown.length ? (
-        <EmptyState icon={<AlertTriangle className="h-8 w-8" />} title={status === 'open' ? 'No open inconsistencies' : 'Nothing here'} description="Conflicting accounts, date mismatches, gaps and new facts that challenge accepted ones are flagged when the chronology is analysed." />
+        <EmptyState icon={<AlertTriangle className="h-8 w-8" />} title={status === 'open' ? t('noOpen') : t('nothingHere')} description={t('emptyDescription')} />
       ) : (
         <ul className="space-y-4">
           {shown.map((inc) => {
@@ -41,15 +44,15 @@ export function InconsistenciesTab({ chronologyId, items, facts, canEdit, onOpen
               <li key={inc.id}>
                 <Card className={cn('p-4', inc.status !== 'open' && 'opacity-75')}>
                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <Badge tone={meta.tone}>{meta.label}</Badge>
-                    {inc.origin === 'rule' && <Badge>Rule-based</Badge>}
-                    {inc.status !== 'open' && <Badge tone="positive">{inc.status === 'resolved' ? 'Resolved' : 'Dismissed'}</Badge>}
+                    <Badge tone={meta.tone}>{ts(`inconsistency.${meta.key}`)}</Badge>
+                    {inc.origin === 'rule' && <Badge>{t('ruleBased')}</Badge>}
+                    {inc.status !== 'open' && <Badge tone="positive">{inc.status === 'resolved' ? t('resolved') : t('dismissed')}</Badge>}
                     {canEdit && (
                       <div className="ml-auto flex gap-1">
                         {inc.status === 'open' ? <>
-                          <Button size="sm" variant="secondary" onClick={() => update.mutate({ id: inc.id, status: 'resolved' })}><Check className="h-3.5 w-3.5" />Resolve</Button>
-                          <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: inc.id, status: 'dismissed' })}><EyeOff className="h-3.5 w-3.5" />Dismiss</Button>
-                        </> : <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: inc.id, status: 'open' })}><RotateCcw className="h-3.5 w-3.5" />Reopen</Button>}
+                          <Button size="sm" variant="secondary" onClick={() => update.mutate({ id: inc.id, status: 'resolved' })}><Check className="h-3.5 w-3.5" />{t('resolve')}</Button>
+                          <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: inc.id, status: 'dismissed' })}><EyeOff className="h-3.5 w-3.5" />{t('dismiss')}</Button>
+                        </> : <Button size="sm" variant="ghost" onClick={() => update.mutate({ id: inc.id, status: 'open' })}><RotateCcw className="h-3.5 w-3.5" />{t('reopen')}</Button>}
                       </div>
                     )}
                   </div>
@@ -70,7 +73,7 @@ export function InconsistenciesTab({ chronologyId, items, facts, canEdit, onOpen
                         )}
                       </div>
                     ))}
-                    {!linked.length && <p className="text-xs text-fg-muted">The facts behind this inconsistency were deleted.</p>}
+                    {!linked.length && <p className="text-xs text-fg-muted">{t('factsDeleted')}</p>}
                   </div>
                 </Card>
               </li>

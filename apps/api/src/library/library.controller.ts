@@ -19,6 +19,7 @@ type ItemRow = typeof libraryItems.$inferSelect;
 const dto = (i: ItemRow, ownerName: string): LibraryItemDTO => ({
   id: i.id, title: i.title, body: i.body, tags: i.tags ?? [], published: i.published, ownerId: i.ownerId,
   ownerName, useCount: i.useCount, createdAt: iso(i.createdAt),
+  kind: i.kind === 'example' ? 'example' : 'prompt', practiceAreas: i.practiceAreas ?? [], // Phase 8 — G
 });
 
 @Controller('library')
@@ -49,6 +50,7 @@ export class LibraryController {
     const [item] = await getDb().insert(libraryItems).values({
       workspaceId: auth.workspace.id, ownerId: auth.user.id, title: body.title.trim(), body: body.body,
       tags: normalizeTags(body.tags), published: body.published,
+      kind: body.kind, practiceAreas: normalizeTags(body.practiceAreas), // Phase 8 — G
     }).returning();
     await this.audit.log(auth, 'library.create', { type: 'library_item', id: item!.id }, { title: item!.title, published: item!.published });
     return dto(item!, auth.user.name);
@@ -113,6 +115,6 @@ export class LibraryController {
   }
 }
 
-function normalizeTags(tags: string[]): string[] {
+export function normalizeTags(tags: string[]): string[] {
   return [...new Set(tags.map((t) => t.trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
 }

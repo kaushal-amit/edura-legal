@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -14,6 +15,7 @@ import { RunStatusBadge, isTerminal } from '@/components/agents/status';
 import { ErrorNote, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
 
 export default function AgentsPage() {
+  const t = useTranslations('agentsL.page');
   const router = useRouter();
   const qc = useQueryClient();
   const me = useMe();
@@ -33,7 +35,7 @@ export default function AgentsPage() {
       qc.invalidateQueries({ queryKey: ['agent-runs'] });
       router.push('/agents/' + runId);
     } catch (e) {
-      toast.error(errMsg(e, 'Could not start the task'));
+      toast.error(errMsg(e, t('startFailed')));
       setStarting(false);
     }
   }
@@ -42,27 +44,27 @@ export default function AgentsPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      <PageHeader title="Agents" subtitle="Hand off multi-step work. The agent proposes a plan, you approve it, and it checks in when it needs you." actions={<div className="flex items-center gap-2"><Link href="/agents/builder" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><Blocks className="h-4 w-4" />Builder</Link><Link href="/agents/schedules" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><CalendarClock className="h-4 w-4" />Schedules</Link></div>} />
+      <PageHeader title={t('title')} subtitle={t('subtitle')} actions={<div className="flex items-center gap-2"><Link href="/agents/builder" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><Blocks className="h-4 w-4" />{t('builder')}</Link><Link href="/agents/schedules" className="inline-flex h-9 items-center gap-1.5 rounded-[var(--radius)] border border-border px-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"><CalendarClock className="h-4 w-4" />{t('schedules')}</Link></div>} />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-4xl px-8 py-6">
           {canStart && (
-            <section aria-label="New agent task" className="mb-8">
-              <h2 className="mb-2 font-display text-lg">New agent task</h2>
+            <section aria-label={t('newTask')} className="mb-8">
+              <h2 className="mb-2 font-display text-lg">{t('newTask')}</h2>
               <PromptBox
                 onSubmit={start}
                 busy={starting}
-                placeholder="Describe the outcome you need, e.g. Review the supply agreements in the Northwind project and prepare a memo on termination and change-of-control risks."
+                placeholder={t('placeholder')}
               />
               <p className="mt-2 text-xs text-fg-subtle">
-                Use Sources to point the agent at Vault projects or public legal sources. Looking for something repeatable?{' '}
-                <Link href="/workflows" className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"><Workflow className="h-3 w-3" />Browse workflows</Link>
+                {t('sourcesHint')}{' '}
+                <Link href="/workflows" className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"><Workflow className="h-3 w-3" />{t('browseWorkflows')}</Link>
               </p>
             </section>
           )}
 
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="font-display text-lg">Runs</h2>
-            {needsYou > 0 && <span className="text-xs text-caution">{needsYou} waiting on you</span>}
+            <h2 className="font-display text-lg">{t('runs')}</h2>
+            {needsYou > 0 && <span className="text-xs text-caution">{t('waitingOnYou', { count: needsYou })}</span>}
           </div>
 
           {runs.isLoading ? (
@@ -71,7 +73,7 @@ export default function AgentsPage() {
             <ErrorNote error={runs.error} onRetry={() => runs.refetch()} />
           ) : !runs.data?.length ? (
             <Card>
-              <EmptyState icon={<Bot className="h-8 w-8" />} title="No runs yet" description="Tasks you hand to an agent, and workflows you run, appear here with their progress." />
+              <EmptyState icon={<Bot className="h-8 w-8" />} title={t('noRuns')} description={t('noRunsDesc')} />
             </Card>
           ) : (
             <ul className="space-y-2">
@@ -85,8 +87,8 @@ export default function AgentsPage() {
                           <div className="line-clamp-1 text-sm font-medium">{r.task}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-subtle">
                             <span>{timeAgo(r.createdAt)}</span>
-                            {r.workflowId && <span className="flex items-center gap-1">· <Workflow className="h-3 w-3" />Workflow</span>}
-                            {r.plan.length > 0 && <span>· {done}/{r.plan.length} steps</span>}
+                            {r.workflowId && <span className="flex items-center gap-1">· <Workflow className="h-3 w-3" />{t('workflow')}</span>}
+                            {r.plan.length > 0 && <span>· {t('stepsProgress', { done, total: r.plan.length })}</span>}
                             {r.status === 'awaiting_input' && r.pendingQuestion && <span className="line-clamp-1 text-caution">· {r.pendingQuestion.question}</span>}
                             {r.status === 'failed' && r.error && <span className="line-clamp-1 text-negative">· {r.error}</span>}
                           </div>

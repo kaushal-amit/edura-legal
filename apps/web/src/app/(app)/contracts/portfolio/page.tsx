@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { ChevronLeft } from 'lucide-react';
 import type { PortfolioDTO } from '@edura/shared';
 import { Button, EmptyState, PageHeader, Skeleton } from '@/components/ui';
@@ -8,6 +9,7 @@ import { PortfolioView } from '@/components/contracts/PortfolioView';
 import { api } from '@/lib/api';
 
 export default function ContractsPortfolioPage() {
+  const t = useTranslations('contracts.portfolioPage');
   const q = useQuery({
     queryKey: ['contracts-portfolio'],
     queryFn: () => api.get<PortfolioDTO>('/contracts/portfolio'),
@@ -15,9 +17,9 @@ export default function ContractsPortfolioPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Portfolio"
-        subtitle="Risk, negotiation patterns, turnaround and upcoming dates across the contracts you can access."
-        actions={<Link href="/contracts"><Button variant="secondary"><ChevronLeft className="h-4 w-4" />Contracts</Button></Link>}
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={<Link href="/contracts"><Button variant="secondary"><ChevronLeft className="h-4 w-4" />{t('contracts')}</Button></Link>}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         {q.isLoading && (
@@ -26,7 +28,7 @@ export default function ContractsPortfolioPage() {
             <Skeleton className="h-64 w-full" />
           </div>
         )}
-        {q.isError && <EmptyState title="The portfolio could not be loaded" description="Try again in a moment." action={<Button variant="secondary" onClick={() => void q.refetch()}>Retry</Button>} />}
+        {q.isError && <EmptyState title={t('loadErrorTitle')} description={t('loadErrorDescription')} action={<Button variant="secondary" onClick={() => void q.refetch()}>{t('retry')}</Button>} />}
         {q.data && <PortfolioView data={q.data} />}
       </div>
     </div>

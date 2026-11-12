@@ -44,3 +44,30 @@ export * from './modules/assist-p7.js';
 export * from './modules/grid-p7.js';
 // Phase 7 — D (playbook review)
 export * from './modules/playbook-p7.js';
+
+// Phase 8 — M (email, cost attribution, public API)
+export * from './modules/email-p8.js';
+
+// Phase 8 — W (Word and Outlook add-ins)
+export * from './modules/addin-p8.js';
+
+// Phase 8 — I (ingest and PDF output)
+export * from './modules/ingest-p8.js';
+
+// Phase 8 — H (organisation context, horizon scanning, facts)
+export * from './modules/orgcontext-p8.js';
+
+// Phase 8 — P (sharing and spaces)
+export * from './modules/sharing-p8.js';
+
+// Phase 8 — F (Office editing, export formatting, workflow builder)
+export * from './modules/office-p8.js';
+export * from './modules/workflows-p8.js';
+
+// Phase 8 — S (security and governance)
+export * from './modules/security-p8.js';
+
+// Phase 8 — G (grids in Assist, DMS and Vault agents, suggestions, library)
+export * from './modules/grid-p8.js';
+export * from './modules/assist-p8.js';
+export * from './modules/library-p8.js';

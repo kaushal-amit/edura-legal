@@ -4,6 +4,8 @@ export {
   AnthropicProvider, MockProvider, MOCK_PREFIX,
   // Phase 5 policy hooks
   setPromptFilter, setUsageGuard, PolicyBlockedError, UsageLimitError, setModelEndpointResolver,
+  // Phase 8 — S (Q2)
+  mockLlmStartupProblem, assertModelConfigured,
 } from './llm/index.js';
 export type { LLMProvider, ChatRequest, ChatResponse, ToolDef, TaskKind, UsageContext, PromptFilter, UsageGuard } from './llm/index.js';
 export { modelFor, resolveTier, allModels, DEFAULT_MODELS } from './routing.js';
@@ -67,3 +69,21 @@ export * from './grid-p7.js';
 
 // Phase 7 - background exports (API + worker)
 export * from './exports-p7.js';
+
+// Phase 8 — M (email transport status, cost attribution)
+export * from './email-p8.js';
+export * from './cost-attribution-p8.js';
+
+// Phase 8 - H
+export * from './p8-h.js';
+
+// Phase 8 — W (Word and Outlook add-ins)
+export * from './modules/addin-p8.js';
+
+// Phase 8 — G (grids in Assist, DMS and Vault agents, suggestions, library templates)
+export * from './modules/assist-p8.js';
+// Phase 8 — I (ingest vision, Unicode PDF output)
+export { registerIngestVision, unregisterIngestVision, describeIngestImage, ingestVisionMockText } from './ingest-vision.js';
+
+// Phase 8 — F (Office editing, export formatting, workflow builder)
+export * from './modules/office-p8.js';

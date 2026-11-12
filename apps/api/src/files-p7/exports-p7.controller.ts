@@ -2,13 +2,19 @@ import { Controller, ForbiddenException, Get, HttpCode, NotFoundException, Confl
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { and, asc, eq, files, getDb, gridCells, gridColumns, gridRows, messages } from '@edura/db';
-import { EXPORT_LABELS, EXPORT_MAX_COLS, EXPORT_MAX_ROWS, EXPORT_MIME, ExportGenerateSchema, type Citation, type ExportFormat, type ExportTable, type FileDTO } from '@edura/shared';
+import { DOCX_EXPORT_MIME, EXPORT_LABELS, EXPORT_MAX_COLS, EXPORT_MAX_ROWS, EXPORT_MIME, ExportGenerateSchema, mergeDocxFormatting, type Citation, type DocumentExportFormat, type ExportFormat, type ExportTable, type FileDTO } from '@edura/shared';
 import { AccessService } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
 import { ai, retrieval } from '../common/lazy.js';
 import { contentDisposition, slugify, toFileDTO } from '../common/mappers.js';
 import { AllowViewer, Auth, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
+
+/** Phase 8 — F: a table as markdown (grid exports to Word). */
+function tableMarkdown(t: ExportTable): string {
+  const cell = (v: string | null | undefined) => String(v ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return [`| ${t.columns.map(cell).join(' | ')} |`, `|${' --- |'.repeat(t.columns.length)}`, ...t.rows.map((r) => `| ${t.columns.map((_, i) => cell(r[i])).join(' | ')} |`)].join('\n');
+}
 
 interface Resolved { title: string; markdown: string; table: ExportTable | null; citations: Citation[]; resource: { type: string; id: string }; what: string }
 
@@ -79,6 +85,21 @@ export class ExportsP7Controller {
     }
   }
 
+  /** Phase 8 — F: Word export with the saved formatting (overridable per request) and a Word template. */
+  private async docx(auth: AuthContext, body: z.infer<typeof ExportGenerateSchema>, src: Resolved): Promise<Buffer> {
+    const saved = await ai().effectiveExportSettings(auth.workspace.id, auth.user.id);
+    const formatting = mergeDocxFormatting(saved.formatting, body.formatting);
+    const templateId = body.templateId === undefined ? saved.templateId : body.templateId;
+    let template: Buffer | null = null;
+    if (templateId) {
+      const t = await ai().resolveExportTemplate(auth.workspace.id, auth.user.id, templateId);
+      if (!t && body.templateId) throw new NotFoundException('Template not found');
+      template = t?.buffer ?? null;
+    }
+    const markdown = [src.markdown, src.table ? `## ${src.table.title}\n\n${tableMarkdown(src.table)}` : ''].filter((x) => x.trim()).join('\n\n');
+    return ai().markdownToDocx({ title: src.title, markdown, citations: src.citations, includeCitations: body.includeCitations, formatting, template });
+  }
+
   @AllowViewer()
   @Post('generate')
   @HttpCode(200)
@@ -90,14 +111,15 @@ export class ExportsP7Controller {
     }
     const src = await this.resolve(auth, body);
     if (!src.markdown.trim() && !src.table) throw new ConflictException('There is nothing to export');
-    const buffer = await ai().generateFile(body.format, {
+    const buffer = body.format === 'docx' ? await this.docx(auth, body, src) : await ai().generateFile(body.format, {
       title: src.title, markdown: src.markdown, table: src.table, citations: src.citations, includeCitations: body.includeCitations,
     });
+    const mime = (f: DocumentExportFormat) => (f === 'docx' ? DOCX_EXPORT_MIME : EXPORT_MIME[f]);
     const name = `${slugify(src.title, 'export')}.${body.format}`;
     await this.audit.log(auth, 'export.generate', { type: src.resource.type, id: src.resource.id }, { format: body.format, source: src.what, deliver: body.deliver, bytes: buffer.length });
     if (body.deliver === 'vault') {
       const row = await retrieval().saveUpload({
-        workspaceId: auth.workspace.id, userId: auth.user.id, projectId: body.projectId!, name, mimeType: EXPORT_MIME[body.format], buffer,
+        workspaceId: auth.workspace.id, userId: auth.user.id, projectId: body.projectId!, name, mimeType: mime(body.format), buffer,
       });
       const { enqueueIngest } = await import('@edura/queue');
       await enqueueIngest({ fileId: row.id }).catch(() => undefined);
@@ -105,7 +127,7 @@ export class ExportsP7Controller {
       res.status(200).json(dto);
       return;
     }
-    res.setHeader('Content-Type', EXPORT_MIME[body.format]);
+    res.setHeader('Content-Type', mime(body.format));
     res.setHeader('Content-Disposition', contentDisposition(name));
     res.setHeader('Content-Length', String(buffer.length));
     res.end(buffer);

@@ -2,6 +2,7 @@
 // Phase 6 — a compact /api/v1 reference rendered from the live OpenAPI document (agent P).
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { ExternalLink, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Badge, Card, Input, Skeleton } from '@/components/ui';
@@ -16,6 +17,7 @@ const METHOD_TONE: Record<string, string> = {
 };
 
 export function ApiReference() {
+  const t = useTranslations('developer');
   const doc = useQuery({ queryKey: ['public-api', 'openapi'], queryFn: () => api.get<OpenApiDoc>('/v1/openapi.json'), staleTime: 10 * 60_000 });
   const [q, setQ] = useState('');
   const ops = useMemo<Op[]>(() => {
@@ -34,26 +36,25 @@ export function ApiReference() {
     <div className="flex flex-col gap-4">
       <Card className="p-4">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[13px] font-medium">Quick start</div>
+          <div className="text-[13px] font-medium">{t('quickStart')}</div>
           <div className="flex gap-3 text-[12px]">
-            <a className="inline-flex items-center gap-1 text-accent hover:underline" href={api.url('/v1/docs')} target="_blank" rel="noreferrer">Full reference <ExternalLink className="h-3 w-3" /></a>
+            <a className="inline-flex items-center gap-1 text-accent hover:underline" href={api.url('/v1/docs')} target="_blank" rel="noreferrer">{t('fullReference')} <ExternalLink className="h-3 w-3" /></a>
             <a className="inline-flex items-center gap-1 text-accent hover:underline" href={api.url('/v1/openapi.json')} target="_blank" rel="noreferrer">openapi.json <ExternalLink className="h-3 w-3" /></a>
           </div>
         </div>
         <CodeBlock code={`curl ${origin}/api/v1/me \\\n  -H "Authorization: Bearer $EDURA_API_KEY"`} />
         <p className="mt-2 text-[12px] text-fg-muted">
-          Or use the typed TypeScript client <code className="rounded bg-surface-2 px-1">@edura/sdk</code>: <code className="rounded bg-surface-2 px-1">new EduraClient({'{'} apiKey {'}'}).assist.ask({'{'} content {'}'})</code>.
-          A key acts as the member who created it — the same access rules, ethical walls, DLP and usage limits apply.
+          {t.rich('sdkHint', { code: (c) => <code className="rounded bg-surface-2 px-1">{c}</code> })}
         </p>
       </Card>
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-        <Input aria-label="Filter endpoints" className="pl-8" placeholder="Filter endpoints, e.g. contracts or files:write" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input aria-label={t('filterEndpoints')} className="pl-8" placeholder={t('filterPlaceholder')} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       {doc.isLoading && <div className="flex flex-col gap-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-9" />)}</div>}
-      {doc.isError && <p className="text-[13px] text-negative">Could not load the API reference.</p>}
+      {doc.isError && <p className="text-[13px] text-negative">{t('loadFailed')}</p>}
       {tags.map((tag) => (
         <section key={tag}>
           <h3 className="mb-1.5 font-display text-[15px]">{tag}</h3>
@@ -64,14 +65,14 @@ export function ApiReference() {
                 <code className="font-mono text-[12.5px]">{o.path}</code>
                 <span className="min-w-0 flex-1 text-[12.5px] text-fg-muted">{o.summary}</span>
                 {o.sse && <Badge>SSE</Badge>}
-                {o.scope ? <Badge tone="accent">{o.scope}</Badge> : <Badge>any key</Badge>}
+                {o.scope ? <Badge tone="accent">{o.scope}</Badge> : <Badge>{t('anyKey')}</Badge>}
               </div>
             ))}
           </Card>
         </section>
       ))}
-      {!doc.isLoading && !shown.length && <p className="text-[13px] text-fg-muted">No endpoints match.</p>}
-      {doc.data && <p className="text-[11px] text-fg-subtle">API version {doc.data.info.version}</p>}
+      {!doc.isLoading && !shown.length && <p className="text-[13px] text-fg-muted">{t('noMatch')}</p>}
+      {doc.data && <p className="text-[11px] text-fg-subtle">{t('apiVersion', { version: doc.data.info.version })}</p>}
     </div>
   );
 }

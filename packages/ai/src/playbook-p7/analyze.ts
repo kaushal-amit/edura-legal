@@ -16,6 +16,7 @@ import { anchorQuotesToClause, ruleQuery } from '../contracts/analyze.js';
 import { clauseUnits, mockRuleFinding, MOCK, resolveClauseText, type IndexedPassage } from '../contracts/heuristics.js';
 import { extractJson } from '../json.js';
 import { callLLM } from '../llm/index.js';
+import { organisationContextBlock } from '../context-p8.js'; // Phase 8 - H
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
 import { P7_RULE_SCHEMA, P7_RULE_SYSTEM } from './prompts.js';
@@ -170,9 +171,10 @@ interface CoreInput extends P7Ctx {
 }
 
 async function analyzeCore(a: CoreInput): Promise<P7RuleResult> {
+  const orgContext = await organisationContextBlock(a.workspaceId, a.userId); // Phase 8 - H: organisation context in playbook review
   const precedentPassages = a.precedentItems.map((i) => ({ index: i.index, text: i.text }));
   const res = await callLLM({
-    task: 'contract', tier: 'standard', model: modelFor('standard', a.allowed), system: P7_RULE_SYSTEM,
+    task: 'contract', tier: 'standard', model: modelFor('standard', a.allowed), system: orgContext ? `${P7_RULE_SYSTEM}\n\n${orgContext}` : P7_RULE_SYSTEM, // Phase 8 - H
     messages: [{
       role: 'user',
       content: [

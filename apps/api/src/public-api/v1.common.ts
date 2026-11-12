@@ -3,6 +3,9 @@ import { ModuleRef } from '@nestjs/core';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { MAX_FILE_BYTES } from '@edura/shared';
+import { AgentBuilderController } from '../agent-builder/agent-builder.controller.js'; // Phase 8 — M
+import { PlaybooksController } from '../contracts/playbooks.controller.js'; // Phase 8 — M
+import { WorkflowsController } from '../workflows/workflows.controller.js'; // Phase 8 — M
 import { AgentsController } from '../agents/agents.controller.js';
 import { ContractsController } from '../contracts/contracts.controller.js';
 import { FilesController } from '../files/files.controller.js';
@@ -40,6 +43,10 @@ export class Internal {
   get contracts(): ContractsController { return this.get(ContractsController); }
   get research(): ResearchController { return this.get(ResearchController); }
   get agents(): AgentsController { return this.get(AgentsController); }
+  // Phase 8 — M
+  get customAgents(): AgentBuilderController { return this.get(AgentBuilderController); }
+  get workflows(): WorkflowsController { return this.get(WorkflowsController); }
+  get playbooks(): PlaybooksController { return this.get(PlaybooksController); }
 }
 
 export const list = <T>(data: T[]) => ({ data });

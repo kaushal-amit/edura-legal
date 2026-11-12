@@ -107,9 +107,15 @@ export class AgentsController {
     @Auth() auth: AuthContext, @Param('id') id: string,
     @ZBody(ApprovePlanSchema) body: z.infer<typeof ApprovePlanSchema>,
   ): Promise<void> {
-    await this.access.agentRun(auth, id);
+    const current = await this.access.agentRun(auth, id);
+    // Phase 8 — F: optional steps keep their flag, and may be skipped at approval.
+    const optional = new Set((current.plan ?? []).filter((p) => p.optional).map((p) => p.id));
+    const notOptional = body.steps.filter((s) => s.skip && !optional.has(s.id));
+    if (notOptional.length) throw new BadRequestException(`Only optional steps can be skipped (remove "${notOptional[0]!.title}" from the plan instead)`);
+    if (body.steps.every((s) => s.skip)) throw new BadRequestException('Keep at least one step');
     const plan: PlanStep[] = body.steps.map((s) => ({
-      id: s.id, title: s.title, kind: s.kind, status: 'pending', ...(s.detail !== undefined ? { detail: s.detail } : {}),
+      id: s.id, title: s.title, kind: s.kind, status: s.skip ? 'skipped' : 'pending', ...(s.detail !== undefined ? { detail: s.detail } : {}),
+      ...(optional.has(s.id) ? { optional: true } : {}),
     }));
     if (new Set(plan.map((s) => s.id)).size !== plan.length) throw new BadRequestException('Plan step ids must be unique');
     // Conditional update: only one approval can move the run out of awaiting_approval.
@@ -120,7 +126,7 @@ export class AgentsController {
     if (updated.length === 0) throw new ConflictException('This run is not awaiting plan approval');
     await enqueueAgent({ runId: id, action: 'execute' });
     await publish(channel.agent(id), { type: 'agent.status', runId: id, status: 'running' }).catch(() => undefined);
-    await this.audit.log(auth, 'agent.approve', { type: 'agent_run', id }, { steps: plan.length });
+    await this.audit.log(auth, 'agent.approve', { type: 'agent_run', id }, { steps: plan.length, skipped: plan.filter((s) => s.status === 'skipped').map((s) => s.id) });
   }
 
   /** Stores the user's answer to the pending question and resumes the run. */

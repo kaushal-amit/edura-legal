@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { useTranslations } from 'next-intl';
 import { FileText } from 'lucide-react';
 import { formatChronologyDate, type ChronologyFactDTO, type ChronologyFactStatus } from '@edura/shared';
 import { Checkbox } from '@/components/ui';
@@ -30,6 +31,7 @@ export interface FactsTableProps {
  * for bulk actions, a accepts, r rejects, p sets back to proposed.
  */
 export function FactsTable({ facts, entityName, issueName, selectedId, onSelect, checked, onCheck, canEdit, onStatus }: FactsTableProps) {
+  const t = useTranslations('chronologies.factsTable');
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({ count: facts.length, getScrollElement: () => scrollRef.current, estimateSize: () => ROW_H, overscan: 12 });
   const index = facts.findIndex((f) => f.id === selectedId);
@@ -69,7 +71,7 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
       tabIndex={0}
       onKeyDown={onKey}
       role="grid"
-      aria-label="Facts"
+      aria-label={t('facts')}
       aria-rowcount={facts.length + 1}
       aria-activedescendant={selectedId ? `fact-row-${selectedId}` : undefined}
       className="relative min-h-0 flex-1 overflow-auto bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ring)]"
@@ -78,18 +80,18 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
         <div role="row" className="sticky top-0 z-10 grid items-center border-b border-border bg-surface-2 text-xs font-medium text-fg-muted" style={{ gridTemplateColumns: COLS, height: HEAD_H }}>
           <div role="columnheader" className="flex justify-center">
             <Checkbox
-              aria-label={allOn ? 'Clear selection' : 'Select all facts'}
+              aria-label={allOn ? t('clearSelection') : t('selectAll')}
               checked={allOn ? true : someOn ? 'indeterminate' : false}
               onCheckedChange={() => onCheck(facts.map((f) => f.id), !allOn)}
             />
           </div>
-          <div role="columnheader" className="px-2">Date</div>
-          <div role="columnheader" className="px-2">Fact</div>
-          <div role="columnheader" className="px-2">Significance</div>
-          <div role="columnheader" className="px-2">People</div>
-          <div role="columnheader" className="px-2">Issues</div>
-          <div role="columnheader" className="px-2">Source</div>
-          <div role="columnheader" className="px-2">Status</div>
+          <div role="columnheader" className="px-2">{t('colDate')}</div>
+          <div role="columnheader" className="px-2">{t('colFact')}</div>
+          <div role="columnheader" className="px-2">{t('colSignificance')}</div>
+          <div role="columnheader" className="px-2">{t('colPeople')}</div>
+          <div role="columnheader" className="px-2">{t('colIssues')}</div>
+          <div role="columnheader" className="px-2">{t('colSource')}</div>
+          <div role="columnheader" className="px-2">{t('colStatus')}</div>
         </div>
         <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map((v) => {
@@ -115,7 +117,7 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
                 style={{ gridTemplateColumns: COLS, height: ROW_H, transform: `translateY(${v.start}px)` }}
               >
                 <div role="gridcell" className="flex justify-center" onClick={(e) => e.stopPropagation()}>
-                  <Checkbox aria-label="Select fact" checked={checked.has(f.id)} onCheckedChange={(on) => onCheck([f.id], on === true)} tabIndex={-1} />
+                  <Checkbox aria-label={t('selectFact')} checked={checked.has(f.id)} onCheckedChange={(on) => onCheck([f.id], on === true)} tabIndex={-1} />
                 </div>
                 <div role="gridcell" className="px-2">
                   <div className={cn('font-medium tabular-nums', f.significance === 'key' && f.status !== 'rejected' && 'text-fg')}>{formatChronologyDate(f.dateIso, f.datePrecision)}</div>
@@ -123,7 +125,7 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
                 </div>
                 <div role="gridcell" className={cn('min-w-0 px-2', f.status === 'rejected' && 'line-through')}>
                   <div className="line-clamp-2 leading-snug" title={text}>{text}</div>
-                  {mock && <span className="text-[10px] uppercase tracking-wide text-fg-subtle">mock</span>}
+                  {mock && <span className="text-[10px] uppercase tracking-wide text-fg-subtle">{t('mock')}</span>}
                 </div>
                 <div role="gridcell" className="px-2"><SignificanceBadge value={f.significance} /></div>
                 <div role="gridcell" className="min-w-0 px-2 text-xs text-fg-muted"><div className="line-clamp-2">{people.join(', ') || '—'}</div></div>
@@ -136,7 +138,7 @@ export function FactsTable({ facts, entityName, issueName, selectedId, onSelect,
                       {page ? <span className="shrink-0">p.{page}</span> : null}
                       {f.citations.length > 1 && <span className="shrink-0 rounded bg-surface-3 px-1">+{f.citations.length - 1}</span>}
                     </div>
-                  ) : <span className="italic">{f.origin === 'manual' ? 'Manual' : 'No source'}</span>}
+                  ) : <span className="italic">{f.origin === 'manual' ? t('manual') : t('noSource')}</span>}
                 </div>
                 <div role="gridcell" className="px-2"><FactStatusBadge value={f.status} /></div>
               </div>

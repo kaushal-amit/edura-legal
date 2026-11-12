@@ -5,6 +5,7 @@
  * Access is checked server-side against the parent resource. `@email` mentions notify workspace members who can see it.
  */
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MessageSquare, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,12 +18,12 @@ import { cn } from '@/lib/utils';
 const MENTION_SPLIT = /(@[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g;
 const IS_MENTION = /^@[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
-function timeLabel(iso: string): string {
+function timeLabel(iso: string, t: (key: string, values?: Record<string, number>) => string): string {
   const d = new Date(iso);
   const diff = (Date.now() - d.getTime()) / 1000;
-  if (diff < 60) return 'just now';
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86_400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 60) return t('justNow');
+  if (diff < 3600) return t('minutesAgo', { n: Math.floor(diff / 60) });
+  if (diff < 86_400) return t('hoursAgo', { n: Math.floor(diff / 3600) });
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
 }
 
@@ -38,6 +39,7 @@ function Body({ text }: { text: string }) {
 }
 
 export function CommentThread({ resourceType, resourceId, className }: { resourceType: CommentResourceType; resourceId: string; className?: string }) {
+  const t = useTranslations('comments');
   const qc = useQueryClient();
   const me = useMe();
   const key = ['comments', resourceType, resourceId];
@@ -58,13 +60,13 @@ export function CommentThread({ resourceType, resourceId, className }: { resourc
       qc.setQueryData<CommentDTO[]>(key, (old) => [...(old ?? []), c]);
       setDraft('');
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not post the comment'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('postError')),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/comments/${id}`),
     onSuccess: (_r, id) => qc.setQueryData<CommentDTO[]>(key, (old) => (old ?? []).filter((c) => c.id !== id)),
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not delete the comment'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : t('deleteError')),
   });
 
   const submit = () => {
@@ -75,17 +77,17 @@ export function CommentThread({ resourceType, resourceId, className }: { resourc
   const notFound = comments.error instanceof ApiError && comments.error.status === 404;
 
   return (
-    <section aria-label="Comments" className={cn('flex flex-col gap-3', className)}>
+    <section aria-label={t('title')} className={cn('flex flex-col gap-3', className)}>
       <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-fg-subtle">
-        <MessageSquare className="h-3.5 w-3.5" />Comments{comments.data?.length ? ` · ${comments.data.length}` : ''}
+        <MessageSquare className="h-3.5 w-3.5" />{t('title')}{comments.data?.length ? ` · ${comments.data.length}` : ''}
       </h3>
 
       {comments.isLoading ? (
         <div className="space-y-2"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-4/5" /></div>
       ) : comments.isError ? (
-        <p className="text-[13px] text-fg-muted">{notFound ? 'Comments are not available for this item.' : 'Could not load comments.'}</p>
+        <p className="text-[13px] text-fg-muted">{notFound ? t('notAvailable') : t('loadError')}</p>
       ) : comments.data!.length === 0 ? (
-        <p className="text-[13px] text-fg-subtle">No comments yet.</p>
+        <p className="text-[13px] text-fg-subtle">{t('empty')}</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {comments.data!.map((c) => (
@@ -96,13 +98,13 @@ export function CommentThread({ resourceType, resourceId, className }: { resourc
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
                   <span className="truncate text-[13px] font-medium">{c.author.name}</span>
-                  <time dateTime={c.createdAt} title={new Date(c.createdAt).toLocaleString()} className="shrink-0 text-[11px] text-fg-subtle">{timeLabel(c.createdAt)}</time>
+                  <time dateTime={c.createdAt} title={new Date(c.createdAt).toLocaleString()} className="shrink-0 text-[11px] text-fg-subtle">{timeLabel(c.createdAt, t)}</time>
                   {(c.mine || admin) && (
-                    <Tooltip content="Delete comment">
+                    <Tooltip content={t('delete')}>
                       <button
                         type="button"
                         onClick={() => remove.mutate(c.id)}
-                        aria-label="Delete comment"
+                        aria-label={t('delete')}
                         className="ml-auto rounded p-0.5 text-fg-subtle opacity-0 hover:text-negative focus-visible:opacity-100 group-hover:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -125,14 +127,14 @@ export function CommentThread({ resourceType, resourceId, className }: { resourc
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
             }}
-            placeholder="Add a comment. Mention someone with @email"
-            aria-label="New comment"
+            placeholder={t('placeholder')}
+            aria-label={t('newComment')}
             className="min-h-16 text-[13px]"
             maxLength={8000}
           />
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-fg-subtle">Ctrl+Enter to post</span>
-            <Button size="sm" onClick={submit} loading={add.isPending} disabled={!draft.trim()}>Comment</Button>
+            <span className="text-[11px] text-fg-subtle">{t('postHint')}</span>
+            <Button size="sm" onClick={submit} loading={add.isPending} disabled={!draft.trim()}>{t('submit')}</Button>
           </div>
         </div>
       )}

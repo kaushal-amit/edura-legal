@@ -9,6 +9,8 @@ export interface PlanStep {
   /** 'retrieve' | 'analyze' | 'draft' | 'grid' | 'ask_user' | free-text tool hint */
   kind: string;
   status?: 'pending' | 'running' | 'done' | 'error' | 'skipped';
+  /** Phase 8 — F: the step may be skipped at approval or while the run is in progress. */
+  optional?: boolean;
 }
 
 /**
@@ -32,5 +34,8 @@ export type StreamEvent =
       type: 'grid.cell'; gridId: string; rowId: string; columnId: string; status: CellStatus;
       value?: string | null; verdict?: Verdict | null; citations?: Citation[];
     }
+  // Phase 8 — S: a confirm-required connector tool in Assist waits for the person (POST /assist/connector-confirmations/:id).
+  | { type: 'connector.confirm'; confirmId: string; connector: string; tool: string; question: string; expiresAt: string }
+  | { type: 'connector.confirmed'; confirmId: string; decision: 'allow' | 'deny' | 'timeout' }
   | { type: 'message.done'; messageId: string; usage?: { inputTokens: number; outputTokens: number } }
   | { type: 'error'; message: string };

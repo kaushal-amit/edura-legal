@@ -2,7 +2,7 @@
 // from client and server components. Pass the locale from useLocale() (next-intl) or the user's choice.
 import { FALLBACK_LOCALE, type Locale } from '@edura/shared';
 
-const BCP47: Record<Locale, string> = { en: 'en-GB', de: 'de-DE', fr: 'fr-FR', es: 'es-ES' };
+const BCP47: Record<Locale, string> = { en: 'en-GB', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', pt: 'pt-BR' };
 
 /** BCP 47 tag for Intl APIs. English uses en-GB (day-month-year, as in legal practice outside the US). */
 export function intlLocale(locale: string | null | undefined): string {

@@ -2,6 +2,7 @@
 /** Shared pieces of the Word and Outlook task panes: shell, connect screen, diff preview, citations. */
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, ClipboardPaste, FileText, Info, Link2, LogOut, Moon, Sun } from 'lucide-react';
 import { ADDIN_DIALOG_MESSAGE, type Citation, type ProjectDTO } from '@edura/shared';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ export function Notice({ tone = 'info', children, className }: { tone?: 'info' |
 
 /** Header + scrollable body for a task pane. */
 export function PaneShell({ title, children }: { title: string; children: React.ReactNode }) {
+  const t = useTranslations('addin');
   const { me, signOut } = useAddinAuth();
   const { theme, toggle } = useTheme();
   return (
@@ -43,7 +45,7 @@ export function PaneShell({ title, children }: { title: string; children: React.
           <span className="truncate text-xs text-fg-muted">{title}</span>
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'dark' ? 'Use light theme' : 'Use dark theme'}>
+          <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'dark' ? t('useLightTheme') : t('useDarkTheme')}>
             {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </Button>
           {me && (
@@ -52,7 +54,7 @@ export function PaneShell({ title, children }: { title: string; children: React.
                 <button
                   type="button"
                   className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent"
-                  aria-label={`Account: ${me.user.email}`}
+                  aria-label={t('account', { email: me.user.email })}
                 >
                   {(me.user.name || me.user.email).slice(0, 1).toUpperCase()}
                 </button>
@@ -61,14 +63,14 @@ export function PaneShell({ title, children }: { title: string; children: React.
                 <MenuLabel>{me.user.email}</MenuLabel>
                 <MenuLabel className="pt-0 font-normal">{me.workspace.name}</MenuLabel>
                 <MenuSeparator />
-                <MenuItem onSelect={() => { void signOut(); }}><LogOut className="h-4 w-4" />Sign out of the add-in</MenuItem>
+                <MenuItem onSelect={() => { void signOut(); }}><LogOut className="h-4 w-4" />{t('signOut')}</MenuItem>
               </MenuContent>
             </Menu>
           )}
         </div>
       </header>
       {me?.mockLlm && (
-        <div className="shrink-0 border-b border-border bg-caution-soft px-3 py-1 text-[11.5px] text-caution">Mock AI is active: answers are placeholders.</div>
+        <div className="shrink-0 border-b border-border bg-caution-soft px-3 py-1 text-[11.5px] text-caution">{t('mockAi')}</div>
       )}
       <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
     </div>
@@ -77,6 +79,7 @@ export function PaneShell({ title, children }: { title: string; children: React.
 
 /** "Connect to Edura": the Office sign-in dialog, or a pairing code pasted from Settings. */
 export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
+  const t = useTranslations('addin');
   const { connect, notice } = useAddinAuth();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'dialog' | 'code' | null>(null);
@@ -106,8 +109,8 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
       if (res.status !== office.AsyncResultStatus.Succeeded) {
         setBusy(null);
         setError(res.error?.code === 12007
-          ? 'A sign-in window is already open.'
-          : `${res.error?.message || 'The sign-in window could not open.'} You can paste a pairing code instead.`);
+          ? t('dialogAlreadyOpen')
+          : t('dialogFailed', { message: res.error?.message || t('dialogCouldNotOpen') }));
         return;
       }
       const dialog = res.value;
@@ -118,8 +121,8 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
         dialogRef.current = null;
         let parsed: { type?: string; code?: string; error?: string } = {};
         try { parsed = JSON.parse(message) as typeof parsed; } catch { /* not ours */ }
-        if (parsed.type !== ADDIN_DIALOG_MESSAGE) { setBusy(null); setError('Unexpected reply from the sign-in window.'); return; }
-        if (parsed.error || !parsed.code) { setBusy(null); setError(parsed.error || 'Sign-in was cancelled.'); return; }
+        if (parsed.type !== ADDIN_DIALOG_MESSAGE) { setBusy(null); setError(t('unexpectedReply')); return; }
+        if (parsed.error || !parsed.code) { setBusy(null); setError(parsed.error || t('signInCancelled')); return; }
         void exchange(parsed.code, 'dialog');
       });
       dialog.addEventHandler(office.EventType.DialogEventReceived, () => {
@@ -134,13 +137,13 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
       <div className="w-full max-w-sm">
         <div className="font-display text-3xl">Edura</div>
         <p className="mt-2 text-[13px] leading-relaxed text-fg-muted">
-          Connect {product} to your Edura workspace to ask about, edit and file your {product === 'Word' ? 'documents' : 'email'}.
+          {t('connectIntro', { product, what: product === 'Word' ? t('documents') : t('emailWord') })}
         </p>
         {notice && <Notice tone="warn" className="mt-4">{notice}</Notice>}
         <div className="mt-5 flex flex-col gap-3">
           {canDialog && (
             <Button size="lg" onClick={openDialog} loading={busy === 'dialog'} disabled={busy !== null}>
-              <Link2 className="h-4 w-4" />Connect to Edura
+              <Link2 className="h-4 w-4" />{t('connectToEdura')}
             </Button>
           )}
           <form
@@ -148,7 +151,7 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
             onSubmit={(e) => { e.preventDefault(); if (code.trim()) void exchange(code, 'code'); }}
           >
             <label htmlFor="addin-code" className="text-xs font-medium text-fg-muted">
-              {canDialog ? 'Or paste a pairing code' : 'Paste a pairing code'} from Edura → Settings → Office add-ins
+              {canDialog ? t('orPasteCode') : t('pasteCode')}
             </label>
             <div className="flex gap-2">
               <Input
@@ -162,7 +165,7 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
                 maxLength={16}
               />
               <Button type="submit" variant="secondary" loading={busy === 'code'} disabled={busy !== null || code.trim().length < 6}>
-                <ClipboardPaste className="h-4 w-4" />Connect
+                <ClipboardPaste className="h-4 w-4" />{t('connect')}
               </Button>
             </div>
           </form>
@@ -175,6 +178,7 @@ export function ConnectScreen({ product }: { product: 'Word' | 'Outlook' }) {
 
 /** Inline diff of a suggestion: deletions struck through, insertions underlined. */
 export function DiffPreview({ original, replacement, className }: { original: string; replacement: string; className?: string }) {
+  const t = useTranslations('addin');
   const parts = wordDiff(original, replacement);
   return (
     <p className={cn('whitespace-pre-wrap break-words text-[13px] leading-relaxed', className)}>
@@ -183,13 +187,14 @@ export function DiffPreview({ original, replacement, className }: { original: st
         : p.kind === 'del'
           ? <del key={i} className="rounded-sm bg-negative-soft text-negative decoration-negative/70">{p.text}</del>
           : <ins key={i} className="rounded-sm bg-positive-soft text-positive no-underline underline-offset-2 [text-decoration-line:underline]">{p.text}</ins>)}
-      {!replacement && <span className="ml-1 text-xs text-fg-muted">(delete)</span>}
+      {!replacement && <span className="ml-1 text-xs text-fg-muted">{t('deleteMark')}</span>}
     </p>
   );
 }
 
 /** Sources of a draft or answer, with their exact quotes. */
 export function CitationList({ citations, onOpen, openLabel }: { citations: Citation[]; onOpen?: (c: Citation) => void; openLabel?: string }) {
+  const t = useTranslations('addin');
   if (!citations.length) return null;
   return (
     <ol className="flex flex-col gap-2">
@@ -201,7 +206,7 @@ export function CitationList({ citations, onOpen, openLabel }: { citations: Cita
             <span className="min-w-0 truncate">{citationLabel(c)}</span>
             {onOpen && (
               <button type="button" className="ml-auto shrink-0 text-[11.5px] text-accent hover:underline" onClick={() => onOpen(c)}>
-                {openLabel ?? 'Show'}
+                {openLabel ?? t('show')}
               </button>
             )}
           </div>

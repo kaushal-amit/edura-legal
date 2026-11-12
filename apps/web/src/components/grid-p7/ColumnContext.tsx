@@ -9,10 +9,11 @@ import { Check, Field, Select } from '@/components/vault/shared';
 export interface ColumnContextValue { dependsOn: string[]; referenceFileId: string | null }
 
 export function ColumnContextFields({ projectId, columns, selfId, value, onChange }: {
-  projectId: string; columns: GridColumnDTO[]; selfId: string | null; value: ColumnContextValue; onChange: (v: ColumnContextValue) => void;
+  /** Phase 8 — G: null for a standalone table (no reference files: they come from the project). */
+  projectId: string | null; columns: GridColumnDTO[]; selfId: string | null; value: ColumnContextValue; onChange: (v: ColumnContextValue) => void;
 }) {
   const t = useTranslations('gridP7');
-  const filesQ = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`) });
+  const filesQ = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`), enabled: !!projectId });
   const others = columns.filter((c) => c.id !== selfId);
   const ready = (filesQ.data ?? []).filter((f) => f.status === 'ready');
   return (
@@ -33,12 +34,12 @@ export function ColumnContextFields({ projectId, columns, selfId, value, onChang
           </div>
         </Field>
       )}
-      <Field label={t('context.reference')} hint={t('context.referenceHint')}>
+      {projectId && <Field label={t('context.reference')} hint={t('context.referenceHint')}>
         <Select value={value.referenceFileId ?? ''} onChange={(e) => onChange({ ...value, referenceFileId: e.target.value || null })}>
           <option value="">{t('context.noReference')}</option>
           {ready.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </Select>
-      </Field>
+      </Field>}
     </div>
   );
 }

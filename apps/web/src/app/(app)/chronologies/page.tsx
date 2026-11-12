@@ -2,6 +2,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
 import { AlertTriangle, CalendarRange, FileText, ListChecks, Plus, Search } from 'lucide-react';
 import type { ChronologySummaryDTO } from '@edura/shared';
 import { Button, Card, EmptyState, Input, PageHeader, Skeleton } from '@/components/ui';
@@ -11,6 +12,7 @@ import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 
 export default function ChronologiesPage() {
+  const t = useTranslations('chronologies.list');
   const me = useMe();
   const canCreate = !!me.data && me.data.role !== 'viewer' && me.data.role !== 'guest';
   const [open, setOpen] = useState(false);
@@ -28,27 +30,27 @@ export default function ChronologiesPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Chronologies"
-        subtitle="Turn a matter's documents into a reviewed, sourced chronology of facts."
-        actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /><span className="hidden sm:inline">New chronology</span><span className="sm:hidden">New</span></Button> : undefined}
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /><span className="hidden sm:inline">{t('newChronology')}</span><span className="sm:hidden">{t('new')}</span></Button> : undefined}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         {(list.data?.length ?? 0) > 0 && (
           <div className="relative mb-4 w-full max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, matter or project" className="pl-8" aria-label="Search chronologies" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchLabel')} />
           </div>
         )}
         {list.isLoading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-36 w-full" />)}</div>
         ) : list.isError ? (
-          <EmptyState title="Could not load chronologies" description={list.error instanceof Error ? list.error.message : undefined} action={<Button variant="secondary" onClick={() => list.refetch()}>Retry</Button>} />
+          <EmptyState title={t('loadError')} description={list.error instanceof Error ? list.error.message : undefined} action={<Button variant="secondary" onClick={() => list.refetch()}>{t('retry')}</Button>} />
         ) : !rows.length ? (
           <EmptyState
             icon={<CalendarRange className="h-8 w-8" />}
-            title={list.data?.length ? 'No matching chronologies' : 'No chronologies yet'}
-            description={list.data?.length ? 'Try a different search.' : 'Create a chronology from a matter or Vault project. Edura extracts the dated facts, links people and issues, and flags inconsistencies.'}
-            action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New chronology</Button> : undefined}
+            title={list.data?.length ? t('noMatches') : t('noChronologies')}
+            description={list.data?.length ? t('tryDifferent') : t('emptyDescription')}
+            action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newChronology')}</Button> : undefined}
           />
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -61,17 +63,17 @@ export default function ChronologiesPage() {
                       <ChronologyStatusBadge status={c.status} />
                     </div>
                     <div className="space-y-0.5 text-xs text-fg-muted">
-                      {c.matterName && <div className="truncate">Matter: <span className="text-fg">{c.matterName}</span></div>}
-                      {c.projectName && <div className="truncate">Project: <span className="text-fg">{c.projectName}</span></div>}
-                      {!c.matterName && !c.projectName && <div>{c.ownerName ? `Owner: ${c.ownerName}` : ' '}</div>}
+                      {c.matterName && <div className="truncate">{t('matter')} <span className="text-fg">{c.matterName}</span></div>}
+                      {c.projectName && <div className="truncate">{t('project')} <span className="text-fg">{c.projectName}</span></div>}
+                      {!c.matterName && !c.projectName && <div>{c.ownerName ? t('owner', { name: c.ownerName }) : ' '}</div>}
                     </div>
                     <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-muted">
-                      <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5" />{c.sourceCount} source{c.sourceCount === 1 ? '' : 's'}</span>
-                      <span className="inline-flex items-center gap-1"><ListChecks className="h-3.5 w-3.5" />{c.factCount} fact{c.factCount === 1 ? '' : 's'}</span>
+                      <span className="inline-flex items-center gap-1"><FileText className="h-3.5 w-3.5" />{t('sourcesCount', { count: c.sourceCount })}</span>
+                      <span className="inline-flex items-center gap-1"><ListChecks className="h-3.5 w-3.5" />{t('factsCount', { count: c.factCount })}</span>
                       {c.openInconsistencies > 0 && (
-                        <span className="inline-flex items-center gap-1 text-caution"><AlertTriangle className="h-3.5 w-3.5" />{c.openInconsistencies} open</span>
+                        <span className="inline-flex items-center gap-1 text-caution"><AlertTriangle className="h-3.5 w-3.5" />{t('openCount', { count: c.openInconsistencies })}</span>
                       )}
-                      <span className="ml-auto">Updated {when(c.updatedAt)}</span>
+                      <span className="ml-auto">{t('updated', { date: when(c.updatedAt) })}</span>
                     </div>
                   </Card>
                 </Link>

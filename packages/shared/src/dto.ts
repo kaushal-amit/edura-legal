@@ -67,11 +67,13 @@ export interface GridCellDTO {
   id: string; rowId: string; columnId: string; status: CellStatus; value: string | null; rationale: string | null;
   verdict: Verdict | null; citations: Citation[]; error: string | null;
 }
-export interface GridSummaryDTO { id: string; projectId: string; name: string; rowCount: number; columnCount: number; updatedAt: string }
+export interface GridSummaryDTO { id: string; /** Phase 8 — G: null for a standalone table */ projectId: string | null; name: string; rowCount: number; columnCount: number; updatedAt: string }
 export interface GridDetailDTO extends GridSummaryDTO {
   columns: GridColumnDTO[]; rows: GridRowDTO[]; cells: GridCellDTO[];
   /** files in the project not yet in the grid (for "Sync") */
   newFileCount: number;
+  /** Phase 8 — G: set when only the first page of rows (and their cells) is included; load more with GET /grids/:id/rows. */
+  paged?: { pageSize: number; nextCursor: string | null; totalRows: number };
 }
 
 export interface WorkflowDTO {
@@ -89,9 +91,13 @@ export interface AgentRunDTO {
 }
 export interface AgentRunDetailDTO extends AgentRunDTO { steps: AgentStepDTO[] }
 
-export interface SourceDTO { id: KnowledgeSourceId; name: string; description: string; jurisdiction: string; enabled: boolean; configured: boolean }
+export interface SourceDTO {
+  id: KnowledgeSourceId; name: string; description: string; jurisdiction: string; enabled: boolean; configured: boolean;
+  /** Phase 8 — S: false when the reachability check failed (the source is then shown as unavailable). */
+  reachable?: boolean; issue?: string | null;
+}
 
-export interface LibraryItemDTO { id: string; title: string; body: string; tags: string[]; published: boolean; ownerId: string; ownerName: string; useCount: number; createdAt: string }
+export interface LibraryItemDTO { id: string; title: string; body: string; tags: string[]; published: boolean; ownerId: string; ownerName: string; useCount: number; createdAt: string; /** Phase 8 — G */ kind?: 'prompt' | 'example'; practiceAreas?: string[] }
 export interface MemoryDTO { id: string; category: string; content: string; source: 'user' | 'suggested'; createdAt: string }
 
 export interface MemberDTO { userId: string; email: string; name: string; role: WorkspaceRole; joinedAt: string }

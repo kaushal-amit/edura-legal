@@ -1,15 +1,20 @@
-import { and, contracts, eq, getDb, grids, inArray, matters, projects, spaces, threads, isNull } from '@edura/db';
+import {
+  and, contracts, customAgents, documents, eq, getDb, grids, inArray, matters, playbooks, projects, spaces, threads, workflows, isNull,
+} from '@edura/db';
 import type { WallResourceType } from '@edura/shared';
 
+/** Phase 8 — P: walls' resource types plus the extra space resource types. */
+export type ResourceKind = WallResourceType | 'document' | 'custom_agent' | 'playbook' | 'workflow';
+
 /** Minimal view of a screenable / shareable resource. */
-export interface ResourceRow { type: WallResourceType; id: string; title: string; ownerId: string; projectId: string | null }
+export interface ResourceRow { type: ResourceKind; id: string; title: string; ownerId: string; projectId: string | null }
 
 /** Loads resources of mixed types, scoped to the workspace. Missing (or other-workspace) ids are absent from the map. */
 export async function loadResources(
-  workspaceId: string, refs: Array<{ type: WallResourceType; id: string }>,
+  workspaceId: string, refs: Array<{ type: ResourceKind; id: string }>,
 ): Promise<Map<string, ResourceRow>> {
   const out = new Map<string, ResourceRow>();
-  const byType = new Map<WallResourceType, string[]>();
+  const byType = new Map<ResourceKind, string[]>();
   for (const r of refs) byType.set(r.type, [...(byType.get(r.type) ?? []), r.id]);
   const db = getDb();
   const put = (row: ResourceRow) => out.set(`${row.type}:${row.id}`, row);
@@ -53,6 +58,31 @@ export async function loadResources(
         rows.forEach((r) => put({ type, ...r, projectId: null }));
         break;
       }
+      // Phase 8 — P: documents, custom agents, playbooks and workflows.
+      case 'document': {
+        const rows = await db.select({ id: documents.id, title: documents.title, ownerId: documents.ownerId, projectId: documents.projectId }).from(documents)
+          .where(and(eq(documents.workspaceId, workspaceId), inArray(documents.id, ids)));
+        rows.forEach((r) => put({ type, ...r }));
+        break;
+      }
+      case 'custom_agent': {
+        const rows = await db.select({ id: customAgents.id, title: customAgents.name, ownerId: customAgents.ownerId }).from(customAgents)
+          .where(and(eq(customAgents.workspaceId, workspaceId), inArray(customAgents.id, ids)));
+        rows.forEach((r) => put({ type, ...r, projectId: null }));
+        break;
+      }
+      case 'playbook': {
+        const rows = await db.select({ id: playbooks.id, title: playbooks.name, ownerId: playbooks.ownerId }).from(playbooks)
+          .where(and(eq(playbooks.workspaceId, workspaceId), inArray(playbooks.id, ids)));
+        rows.forEach((r) => put({ type, ...r, projectId: null }));
+        break;
+      }
+      case 'workflow': {
+        const rows = await db.select({ id: workflows.id, title: workflows.name, ownerId: workflows.ownerId }).from(workflows)
+          .where(and(eq(workflows.workspaceId, workspaceId), inArray(workflows.id, ids)));
+        rows.forEach((r) => r.ownerId && put({ type, id: r.id, title: r.title, ownerId: r.ownerId, projectId: null }));
+        break;
+      }
     }
   }
   return out;
@@ -63,9 +93,13 @@ export function resourceLink(row: Pick<ResourceRow, 'type' | 'id' | 'projectId'>
   switch (row.type) {
     case 'project': return `/vault/${row.id}`;
     case 'thread': return `/t/${row.id}`;
-    case 'grid': return `/vault/${row.projectId}/grids/${row.id}`;
+    case 'grid': return row.projectId ? `/vault/${row.projectId}/grids/${row.id}` : `/grids/${row.id}`; // standalone tables have no project
     case 'matter': return `/matters/${row.id}`;
     case 'contract': return `/contracts/${row.id}`;
     case 'space': return `/spaces/${row.id}`;
+    case 'document': return `/documents/${row.id}`;
+    case 'custom_agent': return `/agents/builder/${row.id}`;
+    case 'playbook': return `/contracts/playbooks/${row.id}`;
+    case 'workflow': return `/workflows/${row.id}`;
   }
 }

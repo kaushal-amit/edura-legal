@@ -23,6 +23,11 @@ import {
   FilterChips, ModelMenu, StyleMenu, WebSearchNotice, useAssistOptions, useContextMentionItems, type ContextMention,
 } from '@/components/assist-p7/PromptExtras';
 import type { SendMessageP7Input } from '@edura/shared';
+// Phase 8 — G: review tables in the context, typing suggestions, review-table nudge, DMS search review.
+import { MAX_GRIDS_PER_QUERY, type AssistSuggestionDTO } from '@edura/shared';
+import { DmsReviewCard, GridNudge, PromptSuggestions } from '@/components/assist-p8/PromptP8';
+import { Table2 } from 'lucide-react';
+import { useFeature } from '@/lib/features';
 import {
   Checkbox, Input, Menu, MenuContent, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuTrigger, Popover, PopoverContent,
   PopoverTrigger, Skeleton, Spinner, Tooltip,
@@ -61,6 +66,7 @@ export function PromptBox({
   const [mode, setMode] = useState<Mode>('auto');
   const [tier, setTier] = useState<ModelTier | 'default'>('default');
   const [fileNames, setFileNames] = useState<Record<string, string>>({});
+  const [gridNames, setGridNames] = useState<Record<string, string>>({}); // Phase 8 — G
   const [uploading, setUploading] = useState(0);
   const [improving, setImproving] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -73,7 +79,12 @@ export function PromptBox({
   // Phase 7 (A2): the @ menu also lists Vault projects, files and knowledge sources; picking one adds it as a chip.
   const addMention = useCallback((item: ContextMention) => {
     if (item.kind === 'file') setFileNames((m) => ({ ...m, [item.id]: item.name }));
+    if (item.kind === 'grid') setGridNames((m) => ({ ...m, [item.id]: item.name })); // Phase 8 — G
     setContext((c) => {
+      if (item.kind === 'grid') {
+        const ids = c.gridIds ?? [];
+        return ids.includes(item.id) || ids.length >= MAX_GRIDS_PER_QUERY ? c : { ...c, gridIds: [...ids, item.id] };
+      }
       if (item.kind === 'source') return c.sources.includes(item.id) || c.sources.length >= MAX_KNOWLEDGE_SOURCES_PER_QUERY ? c : { ...c, sources: [...c.sources, item.id] };
       if (item.kind === 'project') return c.projectIds.includes(item.id) || c.projectIds.length >= MAX_PROJECTS_PER_QUERY ? c : { ...c, projectIds: [...c.projectIds, item.id] };
       return c.fileIds.includes(item.id) ? c : { ...c, fileIds: [...c.fileIds, item.id] };
@@ -192,7 +203,16 @@ export function PromptBox({
   const tool = cn(
     'inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg disabled:pointer-events-none disabled:opacity-50 data-[state=open]:bg-surface-2 data-[state=open]:text-fg',
   );
-  const contextCount = context.sources.length + context.projectIds.length + context.fileIds.length;
+  const contextCount = context.sources.length + context.projectIds.length + context.fileIds.length + (context.gridIds?.length ?? 0);
+  // Phase 8 — G: a picked suggestion becomes a context chip (sources, projects, tables), an @mention (agents) or opens.
+  const suggestionsOn = useFeature('assist_suggestions');
+  const pickSuggestion = (s: AssistSuggestionDTO) => {
+    if (s.kind === 'source') addMention({ kind: 'source', id: s.id as KnowledgeSourceId, name: s.title, sub: s.subtitle });
+    else if (s.kind === 'project') addMention({ kind: 'project', id: s.id, name: s.title, sub: s.subtitle });
+    else if (s.kind === 'grid') addMention({ kind: 'grid', id: s.id, name: s.title, sub: s.subtitle });
+    else if (s.kind === 'agent' && s.handle) mentions.pick({ handle: s.handle });
+    else if (s.kind === 'workflow' && s.href) window.open(s.href, '_blank', 'noopener');
+  };
 
   return (
     <div
@@ -249,10 +269,19 @@ export function PromptBox({
       <ContextChips
         context={context}
         fileNames={fileNames}
+        gridNames={gridNames}
         uploading={uploading}
         onChange={setContext}
       />
       <FilterChips o={assist} context={context} />
+      <PromptSuggestions text={text} context={context} enabled={suggestionsOn && !busy} onPick={pickSuggestion} />
+      <GridNudge threadId={threadId} fileIds={context.fileIds}
+        onCreated={(g) => { setGridNames((m) => ({ ...m, [g.id]: g.name })); setContext((c) => ({ ...c, gridIds: [...(c.gridIds ?? []), g.id].slice(0, MAX_GRIDS_PER_QUERY) })); }} />
+      <DmsReviewCard threadId={threadId} busy={busy}
+        onImported={(files) => {
+          setFileNames((m) => ({ ...m, ...Object.fromEntries(files.map((f) => [f.id, f.name])) }));
+          setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...files.map((f) => f.id)])) }));
+        }} />
       <WebSearchNotice o={assist} context={context} />
 
       <div className="flex min-w-0 items-center gap-0.5 px-2 pb-2 pt-1">
@@ -515,17 +544,18 @@ function useAgentMentions(
   };
 }
 
-const MENTION_ICON = { project: FolderLock, file: FileText, source: Globe } as const;
+const MENTION_ICON = { project: FolderLock, file: FileText, source: Globe, grid: Table2 } as const; // Phase 8 — G: grid
 
 function MentionMenu({ m }: { m: ReturnType<typeof useAgentMentions> }) {
   const tr = useTranslations('assistP7.mentions');
+  const tg = useTranslations('assistP8'); // Phase 8 — G
   if (!m.open) return null;
   let last = '';
   return (
     <div className="absolute bottom-full left-2 right-2 z-30 mb-2 max-h-80 max-w-sm overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-card">
       <ul id={m.listId} role="listbox" aria-label={tr('label')}>
         {m.items.map((it, i) => {
-          const group = it.kind === 'agent' ? tr('agents') : tr(it.kind === 'project' ? 'projects' : it.kind === 'file' ? 'files' : 'sources');
+          const group = it.kind === 'agent' ? tr('agents') : it.kind === 'grid' ? tg('mentionGrids') : tr(it.kind === 'project' ? 'projects' : it.kind === 'file' ? 'files' : 'sources');
           const header = group !== last ? group : null;
           last = group;
           const Icon = it.kind === 'agent' ? Bot : MENTION_ICON[it.kind];
@@ -578,12 +608,12 @@ function SuggestedAgentChip({ m }: { m: ReturnType<typeof useAgentMentions> }) {
 }
 
 // ── Selected context chips ──────────────────────────────
-function ContextChips({ context, fileNames, uploading, onChange }: {
-  context: QueryContext; fileNames: Record<string, string>; uploading: number; onChange: (c: QueryContext) => void;
+function ContextChips({ context, fileNames, gridNames = {}, uploading, onChange }: {
+  context: QueryContext; fileNames: Record<string, string>; gridNames?: Record<string, string>; uploading: number; onChange: (c: QueryContext) => void;
 }) {
   const sources = useSources(context.sources.length > 0);
   const projects = useProjects(context.projectIds.length > 0);
-  if (!context.sources.length && !context.projectIds.length && !context.fileIds.length && !uploading) return null;
+  if (!context.sources.length && !context.projectIds.length && !context.fileIds.length && !(context.gridIds?.length) && !uploading) return null;
   const chip = 'inline-flex max-w-[220px] items-center gap-1 rounded-md border border-border bg-surface-2 py-0.5 pl-1.5 pr-0.5 text-xs text-fg-muted';
   const remove = (label: string, fn: () => void) => (
     <button type="button" onClick={fn} aria-label={`Remove ${label}`} className="rounded p-0.5 text-fg-subtle hover:bg-surface-3 hover:text-fg">
@@ -616,6 +646,15 @@ function ContextChips({ context, fileNames, uploading, onChange }: {
           <span key={id} className={chip} title={name}>
             <FileText className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
             {remove(name, () => onChange({ ...context, fileIds: context.fileIds.filter((f) => f !== id) }))}
+          </span>
+        );
+      })}
+      {(context.gridIds ?? []).map((id) => {
+        const name = gridNames[id] ?? 'Review table';
+        return (
+          <span key={id} className={chip} title={name}>
+            <Table2 className="h-3 w-3 shrink-0" /><span className="truncate">{name}</span>
+            {remove(name, () => onChange({ ...context, gridIds: (context.gridIds ?? []).filter((g) => g !== id) }))}
           </span>
         );
       })}
@@ -671,7 +710,7 @@ function SourcesPopover({ context, onChange, onFileNames, children }: {
             {sources.isError && <p className="px-2 py-1 text-xs text-fg-subtle">Could not load sources.</p>}
             {sources.data?.map((s) => {
               const checked = context.sources.includes(s.id);
-              const unavailable = !s.enabled || !s.configured;
+              const unavailable = !s.enabled || !s.configured || s.reachable === false; // Phase 8 — S: failing health check
               const disabled = unavailable || (!checked && sourcesFull);
               return (
                 <label key={s.id} className={cn(row, disabled && 'cursor-not-allowed opacity-55 hover:bg-transparent')}>
@@ -682,7 +721,7 @@ function SourcesPopover({ context, onChange, onFileNames, children }: {
                       <span className="rounded bg-surface-2 px-1 text-[10px] font-medium text-fg-subtle">{s.jurisdiction}</span>
                     </span>
                     <span className="block text-xs leading-snug text-fg-subtle">
-                      {!s.enabled ? 'Disabled by your workspace admin' : !s.configured ? 'Not configured on this server' : s.description}
+                      {!s.enabled ? 'Disabled by your workspace admin' : !s.configured ? 'Not configured on this server' : s.reachable === false ? `Unavailable right now: ${s.issue ?? 'the service is not responding'}` : s.description}
                     </span>
                   </span>
                 </label>

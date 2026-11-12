@@ -161,23 +161,27 @@ export class GridsP7Service {
     }
   }
 
-  async notifyAssignee(auth: AuthContext, grid: { id: string; projectId: string; name: string }, assigneeId: string, count: number): Promise<void> {
+  async notifyAssignee(auth: AuthContext, grid: { id: string; projectId: string | null; name: string }, assigneeId: string, count: number): Promise<void> {
     await sendNotification({
       workspaceId: auth.workspace.id, userIds: [assigneeId], kind: 'grid.assigned',
       title: `${auth.user.name} assigned you ${count} document${count === 1 ? '' : 's'} to review in "${grid.name}"`,
-      link: `/vault/${grid.projectId}/grids/${grid.id}?assignee=me`,
+      link: `${grid.projectId ? `/vault/${grid.projectId}` : ''}/grids/${grid.id}?assignee=me`, // Phase 8 — G: standalone tables
     }, { exclude: auth.user.id });
   }
 
-  /** Groups files into a row; the grouped files' own rows are removed. Returns cell ids to run. */
-  async groupFiles(grid: { id: string; projectId: string }, rowId: string, fileIds: string[]): Promise<string[]> {
+  /**
+   * Groups files into a row; the grouped files' own rows are removed. Returns cell ids to run.
+   * Phase 8 — G: for a standalone table (no project) the controller has checked the caller can read the files.
+   */
+  async groupFiles(grid: { id: string; projectId: string | null; workspaceId?: string }, rowId: string, fileIds: string[]): Promise<string[]> {
     const db = getDb();
     const [row] = await db.select().from(gridRows).where(and(eq(gridRows.id, rowId), eq(gridRows.gridId, grid.id))).limit(1);
     if (!row) throw new NotFoundException('Row not found');
     const unique = [...new Set(fileIds)].filter((f) => f !== row.fileId);
     if (!unique.length) throw new BadRequestException('Choose at least one other file');
     const found = await db.select({ id: files.id }).from(files)
-      .where(and(eq(files.projectId, grid.projectId), inArray(files.id, unique), isNull(files.deletedAt)));
+      .where(and(grid.projectId ? eq(files.projectId, grid.projectId) : grid.workspaceId ? eq(files.workspaceId, grid.workspaceId) : undefined,
+        inArray(files.id, unique), isNull(files.deletedAt)));
     if (found.length !== unique.length) throw new BadRequestException('Some files do not belong to this project');
     const grouped = await db.select({ fileId: gridRowFiles.fileId, rowId: gridRowFiles.rowId }).from(gridRowFiles)
       .where(and(eq(gridRowFiles.gridId, grid.id), inArray(gridRowFiles.fileId, unique)));
@@ -218,7 +222,7 @@ export class GridsP7Service {
 
   // ───────────────────────── exports (B10) ─────────────────────────
 
-  async createExport(auth: AuthContext, grid: { id: string; name: string; projectId: string }, format: 'csv' | 'xlsx', snippets: boolean): Promise<GridExportDTO> {
+  async createExport(auth: AuthContext, grid: { id: string; name: string; projectId: string | null }, format: 'csv' | 'xlsx', snippets: boolean): Promise<GridExportDTO> {
     const [row] = await getDb().insert(gridExports).values({
       workspaceId: auth.workspace.id, gridId: grid.id, userId: auth.user.id, format, snippets, status: 'queued',
       fileName: `${slugify(grid.name, 'grid')}.${format}`, expiresAt: new Date(Date.now() + GRID_EXPORT_TTL_DAYS * 86400_000),
@@ -412,6 +416,7 @@ export class GridsP7Service {
         const grouped = await db.select({ fileId: gridRowFiles.fileId }).from(gridRowFiles).where(eq(gridRowFiles.gridId, grid.id));
         const have = new Set([...existing, ...grouped].map((r) => r.fileId));
         const where = op.where ?? {};
+        if (!grid.projectId) return { message: 'A standalone table has no project to add documents from', affected: 0 }; // Phase 8 — G
         const candidates = await db.select({ id: files.id }).from(files).where(and(
           eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt),
           ...(where.fileNameContains ? [ilike(files.name, `%${where.fileNameContains.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)] : []),

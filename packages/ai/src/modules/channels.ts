@@ -20,6 +20,7 @@ import {
   type ChannelEmailTransportName, type Citation, type DmsFolderDTO, type DmsProviderName, type DmsSearchResultDTO,
 } from '@edura/shared';
 import { assertSafeConnectorUrl } from '../connectors/ssrf.js';
+import { channelsSmtpTransport, emailTransportStatus, smtpConfigFromEnv } from '../email-p8.js'; // Phase 8 — M
 
 const env = (k: string): string => (process.env[k] ?? '').trim();
 const trimSlash = (u: string): string => u.replace(/\/+$/, '');
@@ -252,11 +253,16 @@ export function channelsEmailTransport(): { transport: ChannelsEmailTransport; c
     if (!token) return { transport: channelsLogTransport, configured: false };
     return { transport: channelsPostmarkTransport({ serverToken: token }), configured: true };
   }
+  // Phase 8 — M: SMTP (nodemailer).
+  if (name === 'smtp') {
+    const cfg = smtpConfigFromEnv();
+    return cfg ? { transport: channelsSmtpTransport(cfg), configured: true } : { transport: channelsLogTransport, configured: false };
+  }
   return { transport: channelsLogTransport, configured: true };
 }
 
 export function channelsEmailTransportName(): ChannelEmailTransportName {
-  return (env('EMAIL_TRANSPORT') || 'log').toLowerCase() === 'postmark' ? 'postmark' : 'log';
+  return emailTransportStatus().transport; // Phase 8 — M: log | postmark | smtp (falls back to log when misconfigured)
 }
 
 export function channelsEmailFrom(): string {

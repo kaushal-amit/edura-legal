@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import {
   Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
@@ -11,7 +12,7 @@ import { axisTick, tooltipStyle } from '@/components/insights/chart';
 import { RiskBadge } from './shared';
 
 const SEVERITY_COLORS = { deviates: 'var(--negative)', needs_review: 'var(--caution)', not_found: 'var(--fg-subtle)', aligned: 'var(--positive)' } as const;
-const SEVERITY_NAMES = { deviates: 'Deviates', needs_review: 'Needs review', not_found: 'Not found', aligned: 'Aligned' } as const;
+const SEVERITY_NAME_KEYS = { deviates: 'deviates', needs_review: 'needsReview', not_found: 'notFound', aligned: 'aligned' } as const;
 const MONTH = (m: string) => {
   const [y, mo] = m.split('-').map(Number);
   return new Date(Date.UTC(y!, mo! - 1, 1)).toLocaleDateString(undefined, { month: 'short', year: '2-digit', timeZone: 'UTC' });
@@ -19,7 +20,6 @@ const MONTH = (m: string) => {
 const when = (iso: string) => {
   try { return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }); } catch { return ''; }
 };
-const days = (n: number | null) => (n === null ? '–' : `${n} day${n === 1 ? '' : 's'}`);
 
 function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
@@ -45,33 +45,36 @@ function Section({ title, children, note }: { title: string; children: React.Rea
 
 /** Portfolio of everything the caller can access. Charts use recharts; each table has a text equivalent. */
 export function PortfolioView({ data }: { data: PortfolioDTO }) {
+  const tp = useTranslations('contracts.portfolioView');
+  const ts = useTranslations('contracts.shared');
+  const days = (n: number | null) => (n === null ? '–' : tp('days', { count: n }));
   const [topic, setTopic] = useState<string>(data.drift[0]?.topic ?? '');
   const drift: PortfolioDriftSeries | undefined = useMemo(() => data.drift.find((d) => d.topic === topic) ?? data.drift[0], [data.drift, topic]);
   const t = data.totals;
   const hasAny = t.contracts > 0;
 
   if (!hasAny) {
-    return <EmptyState title="No contracts yet" description="Upload and review contracts to see risk, negotiation patterns and turnaround here." action={<Link href="/contracts" className="text-accent hover:underline">Go to contracts</Link>} />;
+    return <EmptyState title={tp('emptyTitle')} description={tp('emptyDescription')} action={<Link href="/contracts" className="text-accent hover:underline">{tp('goToContracts')}</Link>} />;
   }
 
-  const severityRows = data.riskBySeverity.map((r) => ({ name: r.severity[0]!.toUpperCase() + r.severity.slice(1), ...r }));
+  const severityRows = data.riskBySeverity.map((r) => ({ name: tp(`severityNames.${r.severity}`), ...r }));
   const volumeRows = data.volume.map((v) => ({ ...v, label: MONTH(v.month) }));
 
   return (
     <div className="space-y-8">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Stat label="Contracts" value={t.contracts} />
-        <Stat label="Reviewed" value={t.reviewed} />
-        <Stat label="Signed" value={t.signed} />
-        <Stat label="Open findings" value={t.openReviewFindings} hint="Still being reviewed" />
-        <Stat label="Review turnaround" value={days(data.turnaround.createdToReviewedDays)} hint={`Median from upload, ${data.turnaround.reviewedCount} reviewed`} />
-        <Stat label="Upload to signature" value={days(data.turnaround.createdToSignedDays)} hint={`Median, ${data.turnaround.signedCount} signed`} />
+        <Stat label={tp('contracts')} value={t.contracts} />
+        <Stat label={tp('reviewed')} value={t.reviewed} />
+        <Stat label={tp('signed')} value={t.signed} />
+        <Stat label={tp('openFindings')} value={t.openReviewFindings} hint={tp('stillReviewing')} />
+        <Stat label={tp('reviewTurnaround')} value={days(data.turnaround.createdToReviewedDays)} hint={tp('medianFromUpload', { count: data.turnaround.reviewedCount })} />
+        <Stat label={tp('uploadToSignature')} value={days(data.turnaround.createdToSignedDays)} hint={tp('medianSigned', { count: data.turnaround.signedCount })} />
       </div>
 
       <div className="grid gap-8 xl:grid-cols-2">
-        <Section title="Risk exposure by severity" note="Current version of each contract; findings by the rule's severity.">
+        <Section title={tp('riskTitle')} note={tp('riskNote')}>
           <Card className="p-4">
-            <div className="h-64 w-full" role="img" aria-label="Findings by severity and label">
+            <div className="h-64 w-full" role="img" aria-label={tp('riskChartAria')}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={severityRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -80,7 +83,7 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--surface-2)' }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   {(Object.keys(SEVERITY_COLORS) as Array<keyof typeof SEVERITY_COLORS>).map((k) => (
-                    <Bar key={k} dataKey={k} name={SEVERITY_NAMES[k]} stackId="s" fill={SEVERITY_COLORS[k]} />
+                    <Bar key={k} dataKey={k} name={ts(`labels.${SEVERITY_NAME_KEYS[k]}`)} stackId="s" fill={SEVERITY_COLORS[k]} />
                   ))}
                 </BarChart>
               </ResponsiveContainer>
@@ -88,9 +91,9 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
           </Card>
         </Section>
 
-        <Section title="Review volume" note="Contracts created, reviews completed and contracts signed, by month.">
+        <Section title={tp('volumeTitle')} note={tp('volumeNote')}>
           <Card className="p-4">
-            <div className="h-64 w-full" role="img" aria-label="Review volume by month">
+            <div className="h-64 w-full" role="img" aria-label={tp('volumeChartAria')}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={volumeRows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -98,9 +101,9 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
                   <YAxis tick={axisTick} tickLine={false} axisLine={false} width={32} allowDecimals={false} />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: 'var(--surface-2)' }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="created" name="Created" fill="var(--fg-subtle)" />
-                  <Bar dataKey="reviewed" name="Reviewed" fill="var(--accent)" />
-                  <Bar dataKey="signed" name="Signed" fill="var(--positive)" />
+                  <Bar dataKey="created" name={tp('created')} fill="var(--fg-subtle)" />
+                  <Bar dataKey="reviewed" name={tp('reviewed')} fill="var(--accent)" />
+                  <Bar dataKey="signed" name={tp('signed')} fill="var(--positive)" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -108,18 +111,18 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
         </Section>
       </div>
 
-      <Section title="Counterparties" note="Open deviations and items needing review in each counterparty's current contracts.">
+      <Section title={tp('counterpartiesTitle')} note={tp('counterpartiesNote')}>
         {data.counterparties.length ? (
           <div className="overflow-x-auto rounded-[var(--radius)] border border-border">
             <table className="w-full min-w-[560px] text-left text-[13px]">
               <thead className="bg-surface-2 text-xs text-fg-muted">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Counterparty</th>
-                  <th className="px-3 py-2 text-right font-medium">Contracts</th>
-                  <th className="px-3 py-2 text-right font-medium">Deviates</th>
-                  <th className="px-3 py-2 text-right font-medium">Needs review</th>
-                  <th className="px-3 py-2 font-medium">Highest risk</th>
-                  <th className="px-3 py-2 font-medium">Last update</th>
+                  <th className="px-3 py-2 font-medium">{tp('colCounterparty')}</th>
+                  <th className="px-3 py-2 text-right font-medium">{tp('contracts')}</th>
+                  <th className="px-3 py-2 text-right font-medium">{ts('labels.deviates')}</th>
+                  <th className="px-3 py-2 text-right font-medium">{ts('labels.needsReview')}</th>
+                  <th className="px-3 py-2 font-medium">{tp('colHighestRisk')}</th>
+                  <th className="px-3 py-2 font-medium">{tp('colLastUpdate')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -136,58 +139,58 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
               </tbody>
             </table>
           </div>
-        ) : <p className="text-sm text-fg-muted">No counterparties yet.</p>}
+        ) : <p className="text-sm text-fg-muted">{tp('noCounterparties')}</p>}
       </Section>
 
       <div className="grid gap-8 xl:grid-cols-2">
-        <Section title="Most negotiated clauses" note="Redlines accepted, rejected or edited, and labels that changed between versions.">
+        <Section title={tp('negotiatedTitle')} note={tp('negotiatedNote')}>
           {data.mostNegotiated.length ? (
             <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
               {data.mostNegotiated.map((r) => (
                 <li key={r.ruleTitle} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
                   <span className="mr-auto font-medium">{r.ruleTitle}</span>
-                  <span className="text-xs text-fg-muted">{r.contracts} contract{r.contracts === 1 ? '' : 's'}</span>
-                  <span className="text-xs text-fg-muted">{r.redlinesAccepted} accepted</span>
-                  <span className="text-xs text-fg-muted">{r.redlinesRejected} rejected</span>
-                  <span className="text-xs text-fg-muted">{r.redlinesEdited} edited</span>
-                  <span className="text-xs text-fg-muted">{r.labelChanges} label change{r.labelChanges === 1 ? '' : 's'}</span>
+                  <span className="text-xs text-fg-muted">{tp('contractsCount', { count: r.contracts })}</span>
+                  <span className="text-xs text-fg-muted">{tp('redlinesAccepted', { count: r.redlinesAccepted })}</span>
+                  <span className="text-xs text-fg-muted">{tp('redlinesRejected', { count: r.redlinesRejected })}</span>
+                  <span className="text-xs text-fg-muted">{tp('redlinesEdited', { count: r.redlinesEdited })}</span>
+                  <span className="text-xs text-fg-muted">{tp('labelChanges', { count: r.labelChanges })}</span>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-fg-muted">No negotiation history yet. It appears once redlines are decided or a new version is uploaded.</p>}
+          ) : <p className="text-sm text-fg-muted">{tp('noNegotiation')}</p>}
         </Section>
 
-        <Section title="Term drift" note="Median value of each term in executed deals, by quarter (last two years).">
+        <Section title={tp('driftTitle')} note={tp('driftNote')}>
           {data.drift.length ? (
             <Card className="space-y-3 p-4">
-              <Select aria-label="Term" value={drift?.topic ?? ''} onChange={(e) => setTopic(e.target.value)} className="w-56">
+              <Select aria-label={tp('term')} value={drift?.topic ?? ''} onChange={(e) => setTopic(e.target.value)} className="w-56">
                 {data.drift.map((d) => <option key={d.topic} value={d.topic}>{d.label}</option>)}
               </Select>
-              <div className="h-56 w-full" role="img" aria-label={`${drift?.label ?? 'Term'} by quarter`}>
+              <div className="h-56 w-full" role="img" aria-label={tp('byQuarter', { label: drift?.label ?? tp('term') })}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={drift?.series ?? []} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                     <CartesianGrid vertical={false} stroke="var(--border)" />
                     <XAxis dataKey="period" tick={axisTick} tickLine={false} axisLine={false} />
                     <YAxis tick={axisTick} tickLine={false} axisLine={false} width={40} />
-                    <Tooltip contentStyle={tooltipStyle} formatter={(v, _n, p) => [`${v} ${drift?.unit ?? ''}`.trim(), `${(p as { payload?: { deals?: number } }).payload?.deals ?? 0} deal(s)`]} />
+                    <Tooltip contentStyle={tooltipStyle} formatter={(v, _n, p) => [`${v} ${drift?.unit ?? ''}`.trim(), tp('dealsParen', { count: (p as { payload?: { deals?: number } }).payload?.deals ?? 0 })]} />
                     <Line type="monotone" dataKey="value" name={drift?.label} stroke="var(--accent)" strokeWidth={2} dot />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-              <p className="text-xs text-fg-muted">Unit: {drift?.unit || 'as stated'}. Based on executed deals you can access.</p>
+              <p className="text-xs text-fg-muted">{tp('unitNote', { unit: drift?.unit || tp('asStated') })}</p>
             </Card>
-          ) : <p className="text-sm text-fg-muted">No comparable terms in executed deals yet.</p>}
+          ) : <p className="text-sm text-fg-muted">{tp('noDrift')}</p>}
         </Section>
       </div>
 
-      <Section title="Upcoming renewals and notice dates" note="Open obligations due in the next 180 days, from the obligations register.">
+      <Section title={tp('renewalsTitle')} note={tp('renewalsNote')}>
         {data.renewals.length ? (
           <ul className="divide-y divide-border rounded-[var(--radius)] border border-border">
             {data.renewals.map((r) => (
               <li key={r.obligationId} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-4 py-2.5 text-[13px]">
                 <span className="w-28 shrink-0 tabular-nums">{when(`${r.dueDate}T00:00:00Z`)}</span>
                 <span className={r.daysUntil < 0 ? 'w-20 shrink-0 text-negative' : r.daysUntil <= 30 ? 'w-20 shrink-0 text-caution' : 'w-20 shrink-0 text-fg-muted'}>
-                  {r.daysUntil < 0 ? `${-r.daysUntil}d overdue` : `in ${r.daysUntil}d`}
+                  {r.daysUntil < 0 ? tp('overdue', { days: -r.daysUntil }) : tp('inDays', { days: r.daysUntil })}
                 </span>
                 <div className="min-w-0 flex-1">
                   <Link href={`/contracts/${r.contractId}?tab=obligations`} className="font-medium text-accent hover:underline">{r.contractTitle}</Link>
@@ -197,7 +200,7 @@ export function PortfolioView({ data }: { data: PortfolioDTO }) {
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-fg-muted">No open obligations are due in the next 180 days.</p>}
+        ) : <p className="text-sm text-fg-muted">{tp('noRenewals')}</p>}
       </Section>
 
       <p className="flex items-start gap-2 rounded-[var(--radius)] bg-surface-2 px-4 py-3 text-xs leading-relaxed text-fg-muted">

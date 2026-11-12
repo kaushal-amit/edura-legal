@@ -6,6 +6,7 @@ import * as XLSX from 'xlsx';
 import { marked, type Token, type Tokens } from 'marked';
 import { EXPORT_MAX_COLS, EXPORT_MAX_ROWS, type Citation, type ExportFormat, type ExportTable } from '@edura/shared';
 import { citationLabel } from './docx.js';
+import { createUnicodeFonts, FontSubsetError, needsUnicode, saveWithFontGuard, type UnicodeFonts } from './pdf-fonts.js';
 
 export interface GenerateInput {
   title: string;
@@ -226,9 +227,23 @@ export function winAnsi(s: string): string {
 
 const PAGE = { w: 595.28, h: 841.89, margin: 56 };
 
+/** Text outside WinAnsi is printed with embedded Noto Sans subsets; if fontkit cannot subset a face, the PDF is rebuilt with the standard fonts (non-Latin characters become '?'). */
 export async function generatePdf(input: GenerateInput): Promise<Buffer> {
+  try {
+    return await buildPdf(input, true);
+  } catch (e) {
+    // A font that cannot be subset (or embedded) degrades to the standard fonts instead of failing the export.
+    if (e instanceof FontSubsetError || needsUnicode(input.title + (input.markdown ?? ''))) return buildPdf(input, false);
+    throw e;
+  }
+}
+
+async function buildPdf(input: GenerateInput, unicode: boolean): Promise<Buffer> {
   const doc = await PDFDocument.create();
-  doc.setTitle(winAnsi(input.title).slice(0, 200));
+  // Phase 8 — I (Q10): text outside WinAnsi (Arabic, Cyrillic, Greek, CJK, ...) is printed with embedded Noto Sans subsets.
+  const allText = [input.title, input.markdown ?? '', ...(input.table ? [input.table.title, ...input.table.columns, ...input.table.rows.flat()] : []), ...(input.citations ?? []).map((c) => citationLabel(c))].join('\n');
+  const uf: UnicodeFonts | null = unicode && needsUnicode(allText) ? await createUnicodeFonts(doc, allText) : null;
+  doc.setTitle((uf ? input.title : winAnsi(input.title)).slice(0, 200));
   doc.setAuthor('Edura');
   doc.setProducer('Edura');
   const reg = await doc.embedFont(StandardFonts.Helvetica);
@@ -240,21 +255,32 @@ export async function generatePdf(input: GenerateInput): Promise<Buffer> {
   const ensure = (h: number) => {
     if (y - h < PAGE.margin) { page = doc.addPage([PAGE.w, PAGE.h]); y = PAGE.h - PAGE.margin; }
   };
+  const norm = (t: string) => (uf ? uf.normalise(t) : winAnsi(t));
+  const measure = (t: string, font: PDFFont, size: number) => (uf ? uf.width(t, size, font === bold) : font.widthOfTextAtSize(t, size));
+  /** Draws one line; right-to-left lines are right-aligned to `rightEdge`. */
+  const drawLine = (line: string, o: { x: number; rightEdge: number; y: number; size: number; font: PDFFont; color: [number, number, number] }) => {
+    if (uf) {
+      const x = uf.isRtl(line) ? o.rightEdge - uf.width(line, o.size, o.font === bold) : o.x;
+      uf.draw(page, line, { x, y: o.y, size: o.size, bold: o.font === bold, color: o.color });
+    } else {
+      page.drawText(line, { x: o.x, y: o.y, size: o.size, font: o.font, color: rgb(...o.color) });
+    }
+  };
   const wrap = (text: string, font: PDFFont, size: number, maxW: number): string[] => {
     const lines: string[] = [];
-    for (const para of winAnsi(text).split('\n')) {
+    for (const para of norm(text).split('\n')) {
       let line = '';
       for (const word of para.split(' ')) {
         let w = word;
-        while (font.widthOfTextAtSize(w, size) > maxW && w.length > 1) {
+        while (measure(w, font, size) > maxW && w.length > 1) {
           let cut = w.length - 1;
-          while (cut > 1 && font.widthOfTextAtSize(w.slice(0, cut), size) > maxW) cut--;
+          while (cut > 1 && measure(w.slice(0, cut), font, size) > maxW) cut--;
           if (line) { lines.push(line); line = ''; }
           lines.push(w.slice(0, cut));
           w = w.slice(cut);
         }
         const next = line ? `${line} ${w}` : w;
-        if (font.widthOfTextAtSize(next, size) > maxW && line) { lines.push(line); line = w; } else line = next;
+        if (measure(next, font, size) > maxW && line) { lines.push(line); line = w; } else line = next;
       }
       lines.push(line);
     }
@@ -267,7 +293,7 @@ export async function generatePdf(input: GenerateInput): Promise<Buffer> {
     for (const line of wrap(text, font, size, width - (o.indent ?? 0))) {
       ensure(lead);
       y -= lead;
-      if (line) page.drawText(line, { x: PAGE.margin + (o.indent ?? 0), y, size, font, color: rgb(...(o.color ?? [0.1, 0.1, 0.1])) });
+      if (line) drawLine(line, { x: PAGE.margin + (o.indent ?? 0), rightEdge: PAGE.margin + width, y, size, font, color: o.color ?? [0.1, 0.1, 0.1] });
     }
     y -= o.gap ?? 6;
   };
@@ -291,7 +317,7 @@ export async function generatePdf(input: GenerateInput): Promise<Buffer> {
           const h = Math.max(...lines.map((l) => l.length)) * 12 + 6;
           ensure(h);
           if (shade) page.drawRectangle({ x: PAGE.margin, y: y - h, width, height: h, color: rgb(0.92, 0.94, 0.97) });
-          lines.forEach((ls, ci) => ls.forEach((l, li) => page.drawText(l, { x: PAGE.margin + ci * cw + 3, y: y - 11 - li * 12, size: 9, font: f, color: rgb(0.1, 0.1, 0.1) })));
+          lines.forEach((ls, ci) => ls.forEach((l, li) => drawLine(l, { x: PAGE.margin + ci * cw + 3, rightEdge: PAGE.margin + (ci + 1) * cw - 3, y: y - 11 - li * 12, size: 9, font: f, color: [0.1, 0.1, 0.1] })));
           page.drawLine({ start: { x: PAGE.margin, y: y - h }, end: { x: PAGE.margin + width, y: y - h }, thickness: 0.4, color: rgb(0.75, 0.75, 0.75) });
           y -= h;
         };
@@ -310,7 +336,7 @@ export async function generatePdf(input: GenerateInput): Promise<Buffer> {
   }
   const pages = doc.getPages();
   pages.forEach((p, i) => p.drawText(`${i + 1} / ${pages.length}`, { x: PAGE.w / 2 - 15, y: 28, size: 8, font: reg, color: rgb(0.5, 0.5, 0.5) }));
-  return Buffer.from(await doc.save());
+  return Buffer.from(uf ? await saveWithFontGuard(doc) : await doc.save());
 }
 
 // ───────────────────────── Entry point ─────────────────────────

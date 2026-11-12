@@ -1,7 +1,7 @@
 import { WorkflowDefinitionSchema, type WorkflowDefinition } from '@edura/shared';
 import { extractJson } from './json.js';
 import { callLLM } from './llm/index.js';
-import { WORKFLOW_SYSTEM } from './prompts.js';
+import { WORKFLOW_SYSTEM_P8 } from './workflows-p8/guide.js'; // Phase 8 — F: new step types
 import { modelFor } from './routing.js';
 
 export interface SystemWorkflow { name: string; description: string; category: string; definition: WorkflowDefinition }
@@ -188,7 +188,7 @@ function fallbackWorkflow(description: string): WorkflowDefinition {
 export async function draftWorkflow(description: string): Promise<WorkflowDefinition> {
   try {
     const res = await callLLM({
-      task: 'workflow_draft', tier: 'deep', model: modelFor('deep'), system: WORKFLOW_SYSTEM,
+      task: 'workflow_draft', tier: 'deep', model: modelFor('deep'), system: WORKFLOW_SYSTEM_P8,
       messages: [{ role: 'user', content: `Design a workflow for:\n${description}` }], maxTokens: 6000, mock: { query: description },
     }, { feature: 'workflow' });
     const raw = extractJson<Record<string, unknown>>(res.text);

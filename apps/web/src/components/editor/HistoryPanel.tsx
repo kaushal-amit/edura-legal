@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -16,12 +17,13 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyl
 const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 function Preview({ snapshot }: { snapshot: DocumentSnapshotDetailDTO }) {
+  const t = useTranslations('editor.history');
   const editor = useEditor({
     immediatelyRender: false,
     editable: false,
     extensions: [StarterKit, Underline, Highlight, SuggestionInsert, SuggestionDelete, Citation],
     content: snapshot.content as never,
-    editorProps: { attributes: { class: 'prose-edura collab-doc', 'aria-label': 'Version preview' } },
+    editorProps: { attributes: { class: 'prose-edura collab-doc', 'aria-label': t('versionPreview') } },
   }, [snapshot.id]);
   return <EditorContent editor={editor} />;
 }
@@ -30,6 +32,7 @@ function Preview({ snapshot }: { snapshot: DocumentSnapshotDetailDTO }) {
 export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }: {
   documentId: string; canEdit: boolean; beforeSnapshot(): Promise<void>; onChanged(): void;
 }) {
+  const t = useTranslations('editor.history');
   const qc = useQueryClient();
   const [label, setLabel] = useState('');
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -43,32 +46,32 @@ export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }:
 
   const save = useMutation({
     mutationFn: async () => { await beforeSnapshot(); return api.post<DocumentSnapshotDTO>(`/documents/${documentId}/snapshots`, { label: label.trim() }); },
-    onSuccess: () => { setLabel(''); refresh(); toast.success('Version saved'); },
-    onError: (e) => toast.error(err(e, 'Could not save the version')),
+    onSuccess: () => { setLabel(''); refresh(); toast.success(t('saved')); },
+    onError: (e) => toast.error(err(e, t('saveError'))),
   });
   const restore = useMutation({
     mutationFn: async (id: string) => { await beforeSnapshot(); return api.post(`/documents/${documentId}/snapshots/${id}/restore`); },
-    onSuccess: () => { setPreviewId(null); refresh(); void qc.invalidateQueries({ queryKey: ['document', documentId] }); toast.success('Version restored as the latest version'); },
-    onError: (e) => toast.error(err(e, 'Could not restore the version')),
+    onSuccess: () => { setPreviewId(null); refresh(); void qc.invalidateQueries({ queryKey: ['document', documentId] }); toast.success(t('restored')); },
+    onError: (e) => toast.error(err(e, t('restoreError'))),
   });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {canEdit && (
         <form className="flex gap-2 border-b border-border p-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Version name (optional)" maxLength={200} aria-label="Version name" />
-          <Button type="submit" size="sm" loading={save.isPending}><Save className="h-3.5 w-3.5" /> Save</Button>
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('namePlaceholder')} maxLength={200} aria-label={t('versionName')} />
+          <Button type="submit" size="sm" loading={save.isPending}><Save className="h-3.5 w-3.5" /> {t('save')}</Button>
         </form>
       )}
       <div className="min-h-0 flex-1 overflow-auto p-3">
         {list.isLoading ? <Skeleton className="h-24 w-full" /> : !list.data?.length ? (
-          <EmptyState icon={<History className="h-6 w-6" />} title="No saved versions" description="Save a version to keep a named snapshot you can return to." />
+          <EmptyState icon={<History className="h-6 w-6" />} title={t('emptyTitle')} description={t('emptyDescription')} />
         ) : (
           <ol className="space-y-1.5">
             {list.data.map((s) => (
               <li key={s.id}>
                 <button type="button" onClick={() => setPreviewId(s.id)} className="w-full rounded-md border border-border bg-surface p-2 text-left text-sm hover:bg-surface-2">
-                  <div className="truncate font-medium">{s.label || `Version ${s.version}`}</div>
+                  <div className="truncate font-medium">{s.label || t('versionN', { n: s.version })}</div>
                   <div className="text-[11px] text-fg-muted">{when(s.createdAt)}{s.createdByName ? ` · ${s.createdByName}` : ''} · v{s.version}</div>
                 </button>
               </li>
@@ -77,15 +80,15 @@ export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }:
         )}
       </div>
       <Dialog open={!!previewId} onOpenChange={(v) => { if (!v) setPreviewId(null); }}>
-        <DialogContent title={preview.data?.label || 'Version preview'} description={preview.data ? `Saved ${when(preview.data.createdAt)}${preview.data.createdByName ? ` by ${preview.data.createdByName}` : ''}` : undefined} className="w-[min(860px,calc(100vw-32px))]">
+        <DialogContent title={preview.data?.label || t('versionPreview')} description={preview.data ? (preview.data.createdByName ? t('savedByOn', { date: when(preview.data.createdAt), name: preview.data.createdByName }) : t('savedOn', { date: when(preview.data.createdAt) })) : undefined} className="w-[min(860px,calc(100vw-32px))]">
           <div className="max-h-[60vh] overflow-auto rounded-md border border-border bg-surface p-6">
             {preview.isLoading ? <Spinner /> : preview.data ? <Preview snapshot={preview.data} /> : null}
           </div>
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setPreviewId(null)}>Close</Button>
+            <Button variant="ghost" onClick={() => setPreviewId(null)}>{t('close')}</Button>
             {canEdit && previewId && (
-              <Button onClick={() => { if (confirm('Restore this version? The current text is saved as a version first, then replaced for everyone.')) restore.mutate(previewId); }} loading={restore.isPending}>
-                <RotateCcw className="h-4 w-4" /> Restore as new version
+              <Button onClick={() => { if (confirm(t('confirmRestore'))) restore.mutate(previewId); }} loading={restore.isPending}>
+                <RotateCcw className="h-4 w-4" /> {t('restore')}
               </Button>
             )}
           </div>

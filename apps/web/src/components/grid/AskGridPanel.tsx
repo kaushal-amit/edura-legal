@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { ArrowUp, MessagesSquare, Square, X } from 'lucide-react';
 import type { Citation } from '@edura/shared';
 import { Markdown } from '@/components/assist/Markdown';
@@ -9,10 +10,11 @@ import { errMsg, uid } from '@/components/vault/shared';
 
 interface Turn { id: string; question: string; answer: string; citations: Citation[]; status: string | null; done: boolean; error: string | null }
 
-const STARTERS = ['Which documents carry the most risk, and why?', 'Summarise the main differences between these documents.', 'Which rows need a lawyer to take a closer look?'];
+const STARTER_KEYS = ['mostRisk', 'differences', 'needsLawyer'] as const;
 
 /** Inline right-hand panel: ask questions about the whole grid; answers stream over SSE. */
 export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onClose: () => void; onCite: (c: Citation, all: Citation[]) => void }) {
+  const tr = useTranslations('grid.ask');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
     const id = uid('q');
     setText('');
     setBusy(true);
-    setTurns((t) => [...t, { id, question: q, answer: '', citations: [], status: 'Reading the grid…', done: false, error: null }]);
+    setTurns((t) => [...t, { id, question: q, answer: '', citations: [], status: tr('readingGrid'), done: false, error: null }]);
     const patch = (fn: (t: Turn) => Turn) => setTurns((list) => list.map((t) => (t.id === id ? fn(t) : t)));
     const ctrl = new AbortController();
     abort.current = ctrl;
@@ -42,7 +44,7 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
         else if (ev.type === 'message.done') break;
       }
     } catch (e) {
-      if (!ctrl.signal.aborted) patch((t) => ({ ...t, error: errMsg(e, 'The answer could not be completed.') }));
+      if (!ctrl.signal.aborted) patch((t) => ({ ...t, error: errMsg(e, tr('answerError')) }));
     } finally {
       patch((t) => ({ ...t, done: true, status: null }));
       setBusy(false);
@@ -51,21 +53,21 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
   }
 
   return (
-    <aside className="flex w-[420px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label="Ask the grid">
+    <aside className="flex w-[420px] shrink-0 flex-col border-l border-t border-border bg-surface" aria-label={tr('title')}>
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="flex items-center gap-2 font-display text-[17px]"><MessagesSquare className="h-4 w-4 text-accent" />Ask the grid</h2>
-        <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
+        <h2 className="flex items-center gap-2 font-display text-[17px]"><MessagesSquare className="h-4 w-4 text-accent" />{tr('title')}</h2>
+        <button type="button" onClick={onClose} aria-label={tr('close')} className="rounded p-1 text-fg-subtle hover:bg-surface-2 hover:text-fg"><X className="h-4 w-4" /></button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4">
         {turns.length === 0 ? (
           <div>
-            <p className="text-sm text-fg-muted">Ask a question across every row and column. Answers cite the cells and passages they rely on.</p>
+            <p className="text-sm text-fg-muted">{tr('intro')}</p>
             <ul className="mt-4 space-y-1.5">
-              {STARTERS.map((s) => (
-                <li key={s}>
-                  <button type="button" onClick={() => ask(s)} className="w-full rounded-[var(--radius)] border border-border px-3 py-2 text-left text-[13px] text-fg-muted hover:border-border-strong hover:text-fg">
-                    {s}
+              {STARTER_KEYS.map((k) => (
+                <li key={k}>
+                  <button type="button" onClick={() => ask(tr(`starters.${k}`))} className="w-full rounded-[var(--radius)] border border-border px-3 py-2 text-left text-[13px] text-fg-muted hover:border-border-strong hover:text-fg">
+                    {tr(`starters.${k}`)}
                   </button>
                 </li>
               ))}
@@ -79,10 +81,10 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
                 <div className="mt-2.5">
                   {t.answer && <Markdown content={t.answer} citations={t.citations} onCite={(c) => onCite(c, t.citations)} />}
                   {!t.done && (
-                    <div className="mt-1 flex items-center gap-2 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" />{t.status ?? 'Writing…'}</div>
+                    <div className="mt-1 flex items-center gap-2 text-xs text-fg-subtle"><Spinner className="h-3.5 w-3.5" />{t.status ?? tr('writing')}</div>
                   )}
                   {t.error && <div role="alert" className="mt-2 rounded-[var(--radius)] border border-negative/30 bg-negative-soft px-3 py-2 text-xs text-negative">{t.error}</div>}
-                  {t.done && !t.answer && !t.error && <p className="text-sm text-fg-subtle">No answer was returned.</p>}
+                  {t.done && !t.answer && !t.error && <p className="text-sm text-fg-subtle">{tr('noAnswer')}</p>}
                 </div>
               </div>
             ))}
@@ -99,16 +101,16 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(text); } }}
             rows={2}
             maxLength={4000}
-            placeholder="Ask about these documents…"
-            aria-label="Question"
+            placeholder={tr('placeholder')}
+            aria-label={tr('question')}
             className="max-h-40 min-h-10 flex-1 resize-none bg-transparent text-sm placeholder:text-fg-subtle focus:outline-none"
           />
           {busy ? (
-            <button type="button" onClick={() => abort.current?.abort()} aria-label="Stop" className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-3 text-fg hover:bg-border-strong">
+            <button type="button" onClick={() => abort.current?.abort()} aria-label={tr('stop')} className="flex h-7 w-7 items-center justify-center rounded-full bg-surface-3 text-fg hover:bg-border-strong">
               <Square className="h-3 w-3 fill-current" />
             </button>
           ) : (
-            <button type="submit" disabled={!text.trim()} aria-label="Send" className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-40">
+            <button type="submit" disabled={!text.trim()} aria-label={tr('send')} className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-accent-fg hover:bg-accent-hover disabled:opacity-40">
               <ArrowUp className="h-4 w-4" />
             </button>
           )}

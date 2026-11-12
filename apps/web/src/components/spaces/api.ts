@@ -32,4 +32,6 @@ export function useSpaceAction<V>(spaceId: string, fn: (v: V) => Promise<SpaceDe
 
 export const RESOURCE_LABELS: Record<SpaceResourceType, string> = {
   project: 'Project', thread: 'Thread', grid: 'Review grid', matter: 'Matter', contract: 'Contract',
+  // Phase 8 — P
+  document: 'Document', custom_agent: 'Custom agent', playbook: 'Playbook', workflow: 'Workflow',
 };

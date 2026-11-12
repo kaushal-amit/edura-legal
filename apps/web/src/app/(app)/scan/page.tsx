@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -17,12 +18,8 @@ type Busy = { stage: 'preparing' | 'uploading'; done: number; total: number } | 
 
 const NEW_THREAD = '__new_thread__';
 const FINAL_STATUSES = ['ready', 'failed'];
-const STATUS_LABEL: Record<FileDTO['status'], string> = {
-  uploaded: 'Queued', parsing: 'Reading text', embedding: 'Indexing', ready: 'Ready to search', failed: 'Could not be read',
-};
-
-function defaultTitle(): string {
-  return `Scan ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+function defaultDate(): string {
+  return new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 function isImage(f: File): boolean {
@@ -30,13 +27,14 @@ function isImage(f: File): boolean {
 }
 
 export default function ScanPage() {
+  const t = useTranslations('scan');
   const me = useMe();
   const canScan = me.data !== undefined && me.data.role !== 'viewer' && me.data.role !== 'guest';
   const projects = useProjects(canScan);
   const editable = (projects.data ?? []).filter((p) => p.permission !== 'view');
 
   const [pages, setPages] = useState<ScanPageItem[]>([]);
-  const [title, setTitle] = useState(defaultTitle);
+  const [title, setTitle] = useState(() => t('defaultTitle', { date: defaultDate() }));
   const [chosen, setChosen] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [saved, setSaved] = useState<SavedScan | null>(null);
@@ -62,16 +60,16 @@ export default function ScanPage() {
     const picked = Array.from(list ?? []).filter(isImage);
     if (inputRef.current) inputRef.current.value = '';
     if (picked.length === 0) {
-      if (list && list.length > 0) toast.error('Choose photos or images of your pages');
+      if (list && list.length > 0) toast.error(t('choosePhotos'));
       return;
     }
     const room = SCAN_MAX_PAGES - pages.length;
     if (room <= 0) {
-      toast.error(`A scan takes at most ${SCAN_MAX_PAGES} pages`);
+      toast.error(t('maxPages', { count: SCAN_MAX_PAGES }));
       return;
     }
     const taken = picked.slice(0, room);
-    if (taken.length < picked.length) toast.message(`Only ${room} more ${room === 1 ? 'page fits' : 'pages fit'} in one scan`);
+    if (taken.length < picked.length) toast.message(t('onlyRoom', { count: room }));
     setPages((p) => [...p, ...taken.map((f) => ({ id: crypto.randomUUID(), file: f, preview: URL.createObjectURL(f) }))]);
   }
 
@@ -97,7 +95,7 @@ export default function ScanPage() {
     const cleanTitle = title.trim();
     if (pages.length === 0 || busy) return;
     if (!cleanTitle) {
-      toast.error('Give the scan a title');
+      toast.error(t('giveTitle'));
       return;
     }
     try {
@@ -128,7 +126,7 @@ export default function ScanPage() {
         // Don't leave an empty Assist thread behind when the scan did not save.
         if (destination === NEW_THREAD && threadId) await api.del(`/threads/${threadId}`).catch(() => undefined);
         if (!(res instanceof Response)) throw res;
-        throw new Error(body && 'message' in body && body.message ? body.message : 'The scan could not be saved.');
+        throw new Error(body && 'message' in body && body.message ? body.message : t('saveFailed'));
       }
 
       pages.forEach((p) => URL.revokeObjectURL(p.preview));
@@ -151,7 +149,7 @@ export default function ScanPage() {
   if (!canScan) {
     return (
       <div className="px-4 py-10 sm:px-8">
-        <EmptyState title="Scanning needs edit access" description="Ask a workspace member who can edit a project to scan pages into it." />
+        <EmptyState title={t('needsEdit')} description={t('needsEditDesc')} />
       </div>
     );
   }
@@ -159,8 +157,8 @@ export default function ScanPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 pb-8 pt-6 sm:px-8 sm:pt-8">
       <header>
-        <h1 className="font-display text-[28px] leading-tight">Scan</h1>
-        <p className="mt-1 text-sm text-fg-muted">Photograph paper pages. They become one searchable PDF in Vault or Assist.</p>
+        <h1 className="font-display text-[28px] leading-tight">{t('title')}</h1>
+        <p className="mt-1 text-sm text-fg-muted">{t('subtitle')}</p>
       </header>
 
       {saved && file ? (
@@ -170,33 +168,33 @@ export default function ScanPage() {
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium" title={file.name}>{file.name}</div>
               <div className="text-xs text-fg-muted">
-                {file.pageCount ? `${file.pageCount} ${file.pageCount === 1 ? 'page' : 'pages'}` : 'Scanned PDF'}
+                {file.pageCount ? t('pageCount', { count: file.pageCount }) : t('scannedPdf')}
               </div>
             </div>
             <Badge tone={file.status === 'ready' ? 'accent' : 'neutral'}>
               {file.status !== 'ready' && file.status !== 'failed' && <Spinner className="mr-1 h-3 w-3" />}
-              {STATUS_LABEL[file.status]}
+              {t('status.' + file.status)}
             </Badge>
           </div>
           {file.status === 'failed' && file.error && <p role="alert" className="text-sm text-negative">{file.error}</p>}
           <div className="flex flex-wrap gap-2">
-            <Link href={openHref} className={cn(buttonLink, 'border border-border-strong text-fg hover:bg-surface-2')}>Open</Link>
+            <Link href={openHref} className={cn(buttonLink, 'border border-border-strong text-fg hover:bg-surface-2')}>{t('open')}</Link>
             {file.status === 'ready' && (
-              <Link href={askHref} className={cn(buttonLink, 'bg-accent text-accent-fg hover:bg-accent-hover')}>Ask about it</Link>
+              <Link href={askHref} className={cn(buttonLink, 'bg-accent text-accent-fg hover:bg-accent-hover')}>{t('askAbout')}</Link>
             )}
           </div>
           <div>
-            <Button variant="ghost" onClick={() => setSaved(null)}>Scan another</Button>
+            <Button variant="ghost" onClick={() => setSaved(null)}>{t('scanAnother')}</Button>
           </div>
         </Card>
       ) : (
         <>
           <section aria-labelledby="scan-pages" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 id="scan-pages" className="sr-only">Pages</h2>
+              <h2 id="scan-pages" className="sr-only">{t('pages')}</h2>
               <Button onClick={() => inputRef.current?.click()} disabled={busy !== null || pages.length >= SCAN_MAX_PAGES}>
                 <Camera className="h-4 w-4" aria-hidden="true" />
-                {pages.length ? 'Add pages' : 'Take photos'}
+                {pages.length ? t('addPages') : t('takePhotos')}
               </Button>
               <input
                 ref={inputRef}
@@ -210,7 +208,7 @@ export default function ScanPage() {
                 onChange={(e) => addFiles(e.target.files)}
               />
               <span className="text-sm text-fg-muted">
-                {pages.length === 0 ? `Up to ${SCAN_MAX_PAGES} pages` : `${pages.length} of ${SCAN_MAX_PAGES} pages`}
+                {pages.length === 0 ? t('upTo', { max: SCAN_MAX_PAGES }) : t('nOfMax', { count: pages.length, max: SCAN_MAX_PAGES })}
               </span>
             </div>
 
@@ -221,27 +219,27 @@ export default function ScanPage() {
                 className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface px-6 py-10 text-center text-sm text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg"
               >
                 <Camera className="h-6 w-6" aria-hidden="true" />
-                <span>Photograph each page, or choose images from your device.</span>
+                <span>{t('photographHint')}</span>
               </button>
             ) : (
-              <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label="Scanned pages, in order">
+              <ol className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-label={t('scannedPagesInOrder')}>
                 {pages.map((p, i) => (
                   <li key={p.id} className="flex flex-col gap-2">
                     <div className="relative aspect-[3/4] overflow-hidden rounded-md border border-border bg-surface-2">
                       {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
-                      <img src={p.preview} alt={`Page ${i + 1}`} className="h-full w-full object-cover" />
+                      <img src={p.preview} alt={t('pageN', { n: i + 1 })} className="h-full w-full object-cover" />
                       <span className="absolute left-1.5 top-1.5 rounded bg-surface/90 px-1.5 py-0.5 text-[11px] font-semibold text-fg">{i + 1}</span>
                     </div>
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1">
-                        <Button variant="secondary" size="icon" className="h-10 w-10" aria-label={`Move page ${i + 1} earlier`} disabled={i === 0 || busy !== null} onClick={() => move(i, -1)}>
+                        <Button variant="secondary" size="icon" className="h-10 w-10" aria-label={t('moveEarlier', { n: i + 1 })} disabled={i === 0 || busy !== null} onClick={() => move(i, -1)}>
                           <ArrowUp className="h-4 w-4" aria-hidden="true" />
                         </Button>
-                        <Button variant="secondary" size="icon" className="h-10 w-10" aria-label={`Move page ${i + 1} later`} disabled={i === pages.length - 1 || busy !== null} onClick={() => move(i, 1)}>
+                        <Button variant="secondary" size="icon" className="h-10 w-10" aria-label={t('moveLater', { n: i + 1 })} disabled={i === pages.length - 1 || busy !== null} onClick={() => move(i, 1)}>
                           <ArrowDown className="h-4 w-4" aria-hidden="true" />
                         </Button>
                       </div>
-                      <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Remove page ${i + 1}`} disabled={busy !== null} onClick={() => remove(i)}>
+                      <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={t('removePage', { n: i + 1 })} disabled={busy !== null} onClick={() => remove(i)}>
                         <X className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </div>
@@ -252,22 +250,22 @@ export default function ScanPage() {
           </section>
 
           <section aria-labelledby="scan-options" className="flex flex-col gap-4">
-            <h2 id="scan-options" className="text-[13px] font-medium text-fg-muted">Save as</h2>
+            <h2 id="scan-options" className="text-[13px] font-medium text-fg-muted">{t('saveAs')}</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="scan-title">Title</Label>
+                <Label htmlFor="scan-title">{t('titleLabel')}</Label>
                 <Input id="scan-title" value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="scan-destination">Destination</Label>
+                <Label htmlFor="scan-destination">{t('destination')}</Label>
                 <Select id="scan-destination" className="w-full" value={destination} onChange={(e) => setChosen(e.target.value)}>
                   {editable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  <option value={NEW_THREAD}>New Assist thread</option>
+                  <option value={NEW_THREAD}>{t('newThread')}</option>
                 </Select>
               </div>
             </div>
             <p className="text-xs leading-relaxed text-fg-subtle">
-              The AI model reads each page to make it searchable, then the PDF is stored in the destination you choose.
+              {t('aiNote')}
             </p>
             <div>
               <Button
@@ -277,9 +275,9 @@ export default function ScanPage() {
                 disabled={pages.length === 0 || !title.trim() || busy !== null}
                 onClick={() => void save()}
               >
-                {busy?.stage === 'preparing' ? `Preparing page ${busy.done} of ${busy.total}…`
-                  : busy?.stage === 'uploading' ? `Reading ${busy.total} ${busy.total === 1 ? 'page' : 'pages'}…`
-                    : 'Save scan'}
+                {busy?.stage === 'preparing' ? t('preparing', { done: busy.done, total: busy.total })
+                  : busy?.stage === 'uploading' ? t('reading', { count: busy.total })
+                    : t('saveScan')}
               </Button>
             </div>
           </section>

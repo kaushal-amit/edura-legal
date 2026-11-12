@@ -32,12 +32,17 @@ import * as exportsHandler from './handlers/exports.js'; // Phase 7
 import { sweepWorkspace } from './retention.js';
 import { vaultGovernanceSweep } from './vault-p7.js'; // Phase 7 — C
 import { deleteFile, ingestFile } from '@edura/retrieval';
-import { executeAgentRun, planAgentRun, registerSecurityHooks, runGridJob, summarizeFile } from '@edura/ai';
+import { executeAgentRun, planAgentRun, registerIngestVision, registerSecurityHooks, runGridJob, summarizeFile } from '@edura/ai';
+import { assertModelConfigured } from '@edura/ai'; // Phase 8 — S
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
 
 loadEnv();
+// Phase 8 — S (Q2): production without a model key refuses to start unless EDURA_ALLOW_MOCK_LLM=true.
+assertModelConfigured();
 // Same security hooks as the API: customer-managed keys must resolve here too, or ingestion fails closed.
 registerSecurityHooks();
+// Phase 8 — I: vision descriptions of images and charts at ingest.
+registerIngestVision();
 
 const log = pino({
   name: 'edura-worker',

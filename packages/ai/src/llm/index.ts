@@ -1,5 +1,6 @@
 import { recordModelUsage } from '@edura/observability';
 import { getDb, loadEnv, usageEvents } from '@edura/db';
+import { currentAttribution } from '../cost-attribution-p8.js'; // Phase 8 — M
 import type { ModelTier } from '@edura/shared';
 import { AnthropicProvider } from './anthropic.js';
 import { MockProvider } from './mock.js';
@@ -33,11 +34,31 @@ export function isMockLLM(): boolean {
   return getLLM().name === 'mock';
 }
 
+// Phase 8 — S (Q2): a production deployment without a model key refuses to start, unless the mock is allowed explicitly.
+/** The reason the process must not start, or null. Pure (reads only the given env). */
+export function mockLlmStartupProblem(env: Record<string, string | undefined> = process.env): string | null {
+  const production = (env.NODE_ENV ?? '').toLowerCase() === 'production';
+  const hasKey = !!env.ANTHROPIC_API_KEY?.trim();
+  const allowed = (env.EDURA_ALLOW_MOCK_LLM ?? '').toLowerCase() === 'true';
+  if (!production || hasKey || allowed) return null;
+  return 'NODE_ENV=production but ANTHROPIC_API_KEY is not set, so every answer would come from the built-in mock model. '
+    + 'Set ANTHROPIC_API_KEY, or set EDURA_ALLOW_MOCK_LLM=true to run a demo deployment on the mock model deliberately.';
+}
+
+/** Throws when mockLlmStartupProblem() reports a problem. Call before a server or worker starts. */
+export function assertModelConfigured(env: Record<string, string | undefined> = process.env): void {
+  const problem = mockLlmStartupProblem(env);
+  if (problem) throw new Error(`Refusing to start: ${problem}`);
+}
+
 export interface UsageContext {
   workspaceId?: string | null;
   userId?: string | null;
   /** assist | grid | agent | workflow | improve | verify | title | summary */
   feature: string;
+  /** Phase 8 — M: cost attribution; when omitted the ambient withAttribution() context applies. */
+  matterId?: string | null;
+  clientMatterId?: string | null;
 }
 
 export interface UsageRecord {
@@ -49,6 +70,9 @@ export interface UsageRecord {
   inputTokens: number;
   outputTokens: number;
   latencyMs: number;
+  /** Phase 8 — M */
+  matterId?: string | null;
+  clientMatterId?: string | null;
 }
 
 type UsageSink = (u: UsageRecord) => Promise<void>;
@@ -124,6 +148,9 @@ export async function callLLM(req: ChatRequest, ctx: UsageContext): Promise<Chat
         inputTokens: res.usage.inputTokens,
         outputTokens: res.usage.outputTokens,
         latencyMs: Date.now() - t0,
+        // Phase 8 — M: cost attribution (explicit context first, then the ambient one).
+        matterId: ctx.matterId ?? currentAttribution().matterId ?? null,
+        clientMatterId: ctx.clientMatterId ?? currentAttribution().clientMatterId ?? null,
       };
       await sink(record);
       usageListener?.(record);

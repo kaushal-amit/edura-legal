@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -17,6 +18,7 @@ const MAX_PROJECTS = 20;
 
 /** Ask a research question: jurisdictions, public sources, optional Vault projects and a search budget. */
 export function NewResearchForm({ disabled }: { disabled?: boolean }) {
+  const t = useTranslations('research.form');
   const router = useRouter();
   const [question, setQuestion] = useState('');
   const [jurisdictions, setJurisdictions] = useState<string[]>([]);
@@ -35,8 +37,8 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
       question, jurisdictions, sources: selected, projectIds,
       ...(maxSearches ? { budget: { maxSearches: Number(maxSearches) } } : {}),
     }),
-    onSuccess: (r) => { toast.success('Planning the research…'); router.push(`/research/${r.id}`); },
-    onError: (e) => toast.error(errText(e, 'Could not start the research')),
+    onSuccess: (r) => { toast.success(t('planning')); router.push(`/research/${r.id}`); },
+    onError: (e) => toast.error(errText(e, t('startFailed'))),
   });
   const usable = (config.data?.sources ?? []).filter((s) => selected.includes(s.id) && s.enabled && s.configured).length + projectIds.length;
   const canSubmit = !disabled && question.trim().length >= 3 && usable > 0 && !create.isPending;
@@ -44,13 +46,13 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
   return (
     <Card className="space-y-4 p-4 sm:p-5">
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (canSubmit) create.mutate(); }}>
-        <Field label="Research question" htmlFor="research-question">
+        <Field label={t('question')} htmlFor="research-question">
           <Textarea id="research-question" value={question} onChange={(e) => setQuestion(e.target.value.slice(0, 4000))} rows={4} disabled={disabled}
-            placeholder="E.g. What notice is required to terminate a franchise agreement for material breach, and how have courts applied it?" />
+            placeholder={t('questionPlaceholder')} />
         </Field>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-fg-muted">Jurisdictions</legend>
+          <legend className="text-xs font-medium text-fg-muted">{t('jurisdictions')}</legend>
           <div className="flex flex-wrap gap-2">
             {RESEARCH_JURISDICTIONS.map((j) => (
               <button key={j} type="button" aria-pressed={jurisdictions.includes(j)} disabled={disabled} onClick={() => setJurisdictions((l) => toggle(l, j))}
@@ -63,11 +65,11 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
         </fieldset>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-fg-muted">Sources</legend>
+          <legend className="text-xs font-medium text-fg-muted">{t('sources')}</legend>
           {config.isLoading ? <Skeleton className="h-20 w-full" /> : (
             <ul className="grid gap-2 sm:grid-cols-2">
               {(config.data?.sources ?? []).map((s) => {
-                const blocked = !s.enabled ? 'Not enabled for this workspace' : !s.configured ? (s.id === 'courtlistener' ? 'Needs a CourtListener token' : 'Not configured') : null;
+                const blocked = !s.enabled ? t('notEnabled') : !s.configured ? (s.id === 'courtlistener' ? t('needsToken') : t('notConfigured')) : null;
                 const id = `src-${s.id}`;
                 return (
                   <li key={s.id} className={cn('flex items-start gap-2 rounded-md border border-border p-2', blocked && 'opacity-60')}>
@@ -76,7 +78,7 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
                       <span className="font-medium">{s.name}</span> <span className="text-xs text-fg-subtle">{s.jurisdiction}</span>
                       {blocked && <span className="block text-xs text-fg-muted">{blocked}</span>}
                       {!blocked && s.reachable === false && (
-                        <span className="block text-xs text-caution" role="note">Unavailable right now: {s.issue ?? 'the service did not answer.'}</span>
+                        <span className="block text-xs text-caution" role="note">{t('unavailable', { issue: s.issue ?? t('noAnswer') })}</span>
                       )}
                     </label>
                   </li>
@@ -86,14 +88,14 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
           )}
           {config.data && !config.data.courtListenerConfigured && (
             <p className="flex gap-1.5 text-xs text-fg-muted"><Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              US case law needs a free CourtListener API token (COURTLISTENER_TOKEN). The other sources and Vault still work.</p>
+              {t('tokenNote')}</p>
           )}
         </fieldset>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-xs font-medium text-fg-muted">Vault projects (optional, up to {MAX_PROJECTS})</legend>
+          <legend className="text-xs font-medium text-fg-muted">{t('vaultProjects', { max: MAX_PROJECTS })}</legend>
           {projects.isLoading ? <Skeleton className="h-10 w-full" /> : !projects.data?.length ? (
-            <p className="text-xs text-fg-subtle">No projects yet.</p>
+            <p className="text-xs text-fg-subtle">{t('noProjects')}</p>
           ) : (
             <ul className="max-h-40 space-y-1 overflow-auto rounded-md border border-border p-2">
               {projects.data.map((p) => {
@@ -111,16 +113,16 @@ export function NewResearchForm({ disabled }: { disabled?: boolean }) {
         </fieldset>
 
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <Field label="Search budget" htmlFor="research-budget" hint={`Default ${config.data?.defaultBudget.maxSearches ?? 12}, at most ${config.data?.maxBudget.maxSearches ?? 40} searches`} className="w-44">
+          <Field label={t('budget')} htmlFor="research-budget" hint={t('budgetHint', { def: config.data?.defaultBudget.maxSearches ?? 12, max: config.data?.maxBudget.maxSearches ?? 40 })} className="w-44">
             <Input id="research-budget" type="number" inputMode="numeric" min={1} max={config.data?.maxBudget.maxSearches ?? 40} value={maxSearches}
               onChange={(e) => setMaxSearches(e.target.value ? Math.max(1, Math.min(config.data?.maxBudget.maxSearches ?? 40, Number(e.target.value))) : '')}
               placeholder={String(config.data?.defaultBudget.maxSearches ?? 12)} disabled={disabled} />
           </Field>
           <Button type="submit" disabled={!canSubmit} loading={create.isPending}>
-            {!create.isPending && <Telescope className="h-4 w-4" aria-hidden />}Plan research
+            {!create.isPending && <Telescope className="h-4 w-4" aria-hidden />}{t('planResearch')}
           </Button>
         </div>
-        <p className="text-xs text-fg-subtle">You review and approve the plan before any search runs.</p>
+        <p className="text-xs text-fg-subtle">{t('reviewNote')}</p>
       </form>
     </Card>
   );

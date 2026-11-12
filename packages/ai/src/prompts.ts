@@ -67,6 +67,7 @@ Each step has a kind:
 - "grid": extract the same fields across many documents (detail = the fields).
 - "ask_user": ask the user a clarifying question when a decision or fact is genuinely missing (detail = the question). Use sparingly.
 - "draft": write the final deliverable (detail = what it should contain). At most one, normally last.
+- "edit_file": edit the selected Word, Excel or PowerPoint files in place, saving new versions (detail = the edit to make). Only when the task asks to change those files.
 
 Independent retrieve/analyze steps will run in parallel, so make them self-contained.
 Return ONLY JSON: {"title": "...", "steps": [{"title": "...", "detail": "...", "kind": "..."}]}`;

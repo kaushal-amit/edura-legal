@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type { ChronologyDetailDTO, ProjectDTO } from '@edura/shared';
 import { Button, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
 import { FilePicker } from '@/components/vault/FilePicker';
@@ -13,6 +14,8 @@ interface MatterOption { id: string; name: string; clientName?: string; projectI
 
 /** Name, perspective, matter / Vault project, and the files that make up the record. */
 export function NewChronologyDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const t = useTranslations('chronologies.newDialog');
+  const tc = useTranslations('common');
   const router = useRouter();
   const qc = useQueryClient();
   const [name, setName] = useState('');
@@ -48,50 +51,50 @@ export function NewChronologyDialog({ open, onOpenChange }: { open: boolean; onO
     }),
     onSuccess: (c) => {
       void qc.invalidateQueries({ queryKey: ['chronologies'] });
-      toast.success(fileIds.length ? `Extracting facts from ${fileIds.length} document${fileIds.length === 1 ? '' : 's'}…` : 'Chronology created');
+      toast.success(fileIds.length ? t('extracting', { count: fileIds.length }) : t('created'));
       onOpenChange(false); reset();
       router.push(`/chronologies/${c.id}`);
     },
-    onError: (e) => toast.error(errText(e, 'Could not create the chronology')),
+    onError: (e) => toast.error(errText(e, t('createError'))),
   });
 
   return (
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
-      <DialogContent title="New chronology" description="Pick the documents that make up the record. Edura extracts dated facts with their exact source passages for you to review." className="w-[min(640px,calc(100vw-32px))]">
+      <DialogContent title={t('title')} description={t('description')} className="w-[min(640px,calc(100vw-32px))]">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
-          <Field label="Name" htmlFor="chr-name">
-            <Input id="chr-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Contoso v Northwind" required maxLength={200} autoFocus />
+          <Field label={t('name')} htmlFor="chr-name">
+            <Input id="chr-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} required maxLength={200} autoFocus />
           </Field>
-          <Field label="Case theory or perspective (optional)" htmlFor="chr-persp" hint="Whose side you act for and what you need to show. It steers significance and the inconsistency check.">
-            <Textarea id="chr-persp" value={perspective} onChange={(e) => setPerspective(e.target.value)} rows={2} maxLength={4000} placeholder="We act for Contoso. Northwind's termination was invalid because…" />
+          <Field label={t('perspective')} htmlFor="chr-persp" hint={t('perspectiveHint')}>
+            <Textarea id="chr-persp" value={perspective} onChange={(e) => setPerspective(e.target.value)} rows={2} maxLength={4000} placeholder={t('perspectivePlaceholder')} />
           </Field>
-          <Field label="Description (optional)" htmlFor="chr-desc">
+          <Field label={t('descriptionLabel')} htmlFor="chr-desc">
             <Input id="chr-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} />
           </Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Matter (optional)" htmlFor="chr-matter">
+            <Field label={t('matter')} htmlFor="chr-matter">
               <Select id="chr-matter" value={matterId} onChange={(e) => setMatterId(e.target.value)} disabled={!matterList.length}>
-                <option value="">None</option>
+                <option value="">{t('none')}</option>
                 {matterList.map((m) => <option key={m.id} value={m.id}>{m.name}{m.clientName ? ` (${m.clientName})` : ''}</option>)}
               </Select>
             </Field>
-            <Field label="Vault project" htmlFor="chr-project">
+            <Field label={t('vaultProject')} htmlFor="chr-project">
               <Select id="chr-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                <option value="">None</option>
+                <option value="">{t('none')}</option>
                 {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </Select>
             </Field>
           </div>
           {projectId ? (
-            <Field label={`Documents${fileIds.length ? ` (${fileIds.length} selected)` : ''}`} hint="Only processed files can be selected. You can add more sources later.">
+            <Field label={fileIds.length ? t('documentsSelected', { count: fileIds.length }) : t('documents')} hint={t('documentsHint')}>
               <FilePicker projectId={projectId} selected={fileIds} onChange={setFileIds} maxHeight={220} />
             </Field>
           ) : (
-            <p className="text-xs text-fg-muted">Choose a Vault project to pick documents now, or add sources after creating the chronology.</p>
+            <p className="text-xs text-fg-muted">{t('chooseProject')}</p>
           )}
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={!name.trim()} loading={create.isPending}>{fileIds.length ? 'Create and extract' : 'Create'}</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
+            <Button type="submit" disabled={!name.trim()} loading={create.isPending}>{fileIds.length ? t('createExtract') : t('create')}</Button>
           </div>
         </form>
       </DialogContent>

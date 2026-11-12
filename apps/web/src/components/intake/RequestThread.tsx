@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
@@ -10,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { fmtDateTime } from './format';
 
 export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
+  const t = useTranslations('intake.thread');
   const qc = useQueryClient();
   const [body, setBody] = useState('');
   const [internal, setInternal] = useState(false);
@@ -27,7 +29,7 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
       setInternal(false);
       await qc.invalidateQueries({ queryKey: ['intake'] });
     } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : 'The message could not be sent');
+      toast.error(e instanceof ApiError ? e.message : t('sendFailed'));
     } finally {
       setBusy(false);
     }
@@ -35,10 +37,10 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
 
   return (
     <section aria-labelledby="intake-thread-heading" className="flex min-h-0 flex-col">
-      <h2 id="intake-thread-heading" className="mb-3 text-sm font-medium text-fg-muted">Conversation</h2>
+      <h2 id="intake-thread-heading" className="mb-3 text-sm font-medium text-fg-muted">{t('conversation')}</h2>
       <ol className="space-y-3" aria-live="polite">
         {detail.messages.length === 0 && (
-          <li className="rounded-lg border border-dashed border-border p-4 text-sm text-fg-muted">No messages yet.</li>
+          <li className="rounded-lg border border-dashed border-border p-4 text-sm text-fg-muted">{t('noMessages')}</li>
         )}
         {detail.messages.map((m) => <Bubble key={m.id} m={m} requesterName={detail.requesterName} />)}
       </ol>
@@ -46,29 +48,29 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
       <div className="mt-4 rounded-lg border border-border bg-surface p-3">
         {canWrite ? (
           <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <Label htmlFor="intake-message" className="sr-only">Message</Label>
+            <Label htmlFor="intake-message" className="sr-only">{t('message')}</Label>
             <Textarea
               id="intake-message"
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={3}
               maxLength={10000}
-              placeholder={detail.canManage ? 'Write a reply to the requester, or an internal note' : 'Write a reply to Legal'}
+              placeholder={detail.canManage ? t('placeholderTeam') : t('placeholderRequester')}
               onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') void send(); }}
               className="border-0 bg-transparent px-0 focus:ring-0"
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
               {detail.canManage ? (
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-fg-muted">
-                  <Checkbox checked={internal} onCheckedChange={(v) => setInternal(v === true)} aria-label="Internal note" />
-                  <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" aria-hidden />Internal note (team only)</span>
+                  <Checkbox checked={internal} onCheckedChange={(v) => setInternal(v === true)} aria-label={t('internalNote')} />
+                  <span className="inline-flex items-center gap-1"><Lock className="h-3 w-3" aria-hidden />{t('internalNoteTeam')}</span>
                 </label>
-              ) : <span className="text-xs text-fg-subtle">Ctrl or Cmd + Enter to send</span>}
-              <Button type="submit" size="sm" loading={busy} disabled={!body.trim()}>{internal ? 'Add note' : 'Send'}</Button>
+              ) : <span className="text-xs text-fg-subtle">{t('sendHint')}</span>}
+              <Button type="submit" size="sm" loading={busy} disabled={!body.trim()}>{internal ? t('addNote') : t('send')}</Button>
             </div>
           </form>
         ) : (
-          <p className="text-sm text-fg-muted">This request is {detail.status === 'closed' ? 'closed' : 'resolved'}. Ask Legal to reopen it if you need more.</p>
+          <p className="text-sm text-fg-muted">{detail.status === 'closed' ? t('closedNote') : t('resolvedNote')}</p>
         )}
       </div>
     </section>
@@ -76,7 +78,8 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
 }
 
 function Bubble({ m, requesterName }: { m: IntakeMessageDTO; requesterName: string }) {
-  const who = m.fromAgent ? 'Intake assistant' : m.fromRequester ? requesterName : m.authorName || 'Legal team';
+  const t = useTranslations('intake.thread');
+  const who = m.fromAgent ? t('intakeAssistant') : m.fromRequester ? requesterName : m.authorName || t('legalTeam');
   return (
     <li className={cn(
       'rounded-lg border p-3.5',
@@ -87,8 +90,8 @@ function Bubble({ m, requesterName }: { m: IntakeMessageDTO; requesterName: stri
     )}>
       <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-fg-muted">
         <span className="font-medium text-fg">{who}</span>
-        {m.fromRequester && <span>requester</span>}
-        {m.internal && <span className="inline-flex items-center gap-1 font-medium text-caution"><Lock className="h-3 w-3" aria-hidden />Internal note, not visible to the requester</span>}
+        {m.fromRequester && <span>{t('requester')}</span>}
+        {m.internal && <span className="inline-flex items-center gap-1 font-medium text-caution"><Lock className="h-3 w-3" aria-hidden />{t('internalNoteHidden')}</span>}
         <span className="ml-auto whitespace-nowrap">{fmtDateTime(m.createdAt)}</span>
       </div>
       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.body}</p>

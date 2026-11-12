@@ -8,6 +8,7 @@ import {
 import {
   addinTextWindows, mockAddinSuggestions, occurrencesOf, plainEnglishRewrite, untrustedBlock, validateAddinSuggestions,
 } from '../addin/heuristics.js';
+import type { AddinExtra } from '../addin-p8/context.js';
 import { templateSections } from '../agent-builder/template.js';
 import { findExact } from '../contracts/heuristics.js';
 import { extractJson } from '../json.js';
@@ -99,6 +100,8 @@ export function validateAlternatives(text: string, raws: RawAlt[], count: number
 /** 2-3 alternative wordings for each proposed edit (deep tier, structured output). */
 export async function suggestAddinAlternatives(a: AddinCtx & {
   text: string; scope: AddinEditScope; instruction: string; playbook?: AddinP7Playbook | null; count: number;
+  /** Phase 8 — W: memories, writing style, organisation context, source passages, a picked model. */
+  extra?: AddinExtra;
 }): Promise<AddinAlternativesDTO> {
   const windows = addinTextWindows(a.text, WINDOW);
   const tag = a.scope === 'selection' ? 'selection' : 'document';
@@ -111,8 +114,9 @@ export async function suggestAddinAlternatives(a: AddinCtx & {
       const part = windows.length > 1 ? `part="${i + 1} of ${windows.length}"` : '';
       const base = mockAddinSuggestions(w.text, a.instruction, a.playbook?.rules ?? []);
       const res = await callLLM({
-        task: 'addin', tier: 'deep', model: modelFor('deep', a.allowedModelTiers), system: P7_ALTERNATIVES_SYSTEM,
-        messages: [{ role: 'user', content: `Instruction: ${a.instruction}\nOptions per edit: ${a.count}${playbookBlock(a.playbook)}\n\n${untrustedBlock(tag, w.text, part)}` }],
+        task: 'addin', tier: a.extra?.model?.tier ?? 'deep', model: a.extra?.model?.model ?? modelFor('deep', a.allowedModelTiers), system: P7_ALTERNATIVES_SYSTEM,
+        systemDynamic: a.extra?.systemDynamic,
+        messages: [{ role: 'user', content: `Instruction: ${a.instruction}\nOptions per edit: ${a.count}${playbookBlock(a.playbook)}${a.extra?.sourcesBlock ?? ''}\n\n${untrustedBlock(tag, w.text, part)}` }],
         maxTokens: 10_000, jsonSchema: P7_ALTERNATIVES_SCHEMA, signal: a.signal,
         mock: { reply: { suggestions: base.suggestions.map((s) => ({ original: s.original, alternatives: mockAlternatives(s.original, s, a.count) })) } },
       }, usage(a));
@@ -152,6 +156,8 @@ function mockAgentReply(name: string, task: string, template: string, passages: 
 /** Runs a custom agent's instructions and output template over the document text (one deep-tier call). */
 export async function runWordCustomAgent(a: AddinCtx & {
   config: CustomAgentConfig; inputs: Record<string, string>; task: string; text: string; scope: AddinEditScope;
+  /** Phase 8 — W: memories, writing style, organisation context, a picked model (the agent's own instructions come first). */
+  extra?: AddinExtra;
 }): Promise<{ markdown: string; passages: { index: number; text: string }[] }> {
   const passages = wordPassages(a.text);
   const tag = a.scope === 'selection' ? 'selection' : 'document';
@@ -166,10 +172,11 @@ export async function runWordCustomAgent(a: AddinCtx & {
     a.config.outputTemplate.trim() ? `Output template:\n${a.config.outputTemplate}` : '',
     inputs ? `Inputs:\n${inputs}` : '',
     '</agent>',
+    a.extra?.systemDynamic ?? '',
   ].filter(Boolean).join('\n\n');
   const task = a.task.trim() || a.config.description.trim() || `Run ${a.config.name}`;
   const res = await callLLM({
-    task: 'addin', tier: 'deep', model: modelFor('deep', a.allowedModelTiers), system: P7_WORD_AGENT_SYSTEM, systemDynamic: dynamic,
+    task: 'addin', tier: a.extra?.model?.tier ?? 'deep', model: a.extra?.model?.model ?? modelFor('deep', a.allowedModelTiers), system: P7_WORD_AGENT_SYSTEM, systemDynamic: dynamic,
     messages: [{ role: 'user', content: `Task: ${task}\n\n${untrustedBlock(tag, passages.map((p) => `[p:${p.index}] ${p.text}`).join('\n\n'))}` }],
     maxTokens: 8000, signal: a.signal,
     mock: { reply: mockAgentReply(a.config.name, task, a.config.outputTemplate, passages) },

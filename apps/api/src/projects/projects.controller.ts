@@ -5,7 +5,7 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  and, asc, desc, eq, files, folders, getDb, grids, ilike, inArray, isNull, or, projects, shares, sql } from '@edura/db';
+  and, asc, desc, eq, files, folders, getDb, grids, ilike, inArray, isNull, or, projects, sql } from '@edura/db';
 import { channel } from '@edura/queue';
 import {
   CreateFolderSchema, CreateProjectSchema, ShareSchema,
@@ -72,9 +72,7 @@ export class ProjectsController {
   async list(@Auth() auth: AuthContext): Promise<ProjectDTO[]> {
     const db = getDb();
     const admin = isAdminRole(auth.role);
-    const shareRows = await db.select({ id: shares.resourceId, permission: shares.permission }).from(shares)
-      .where(and(eq(shares.workspaceId, auth.workspace.id), eq(shares.resourceType, 'project'), eq(shares.userId, auth.user.id)));
-    const shared = new Map(shareRows.map((r) => [r.id, r.permission]));
+    const shared = await this.access.sharedPermissions(auth, 'project'); // Phase 8 — P: user, group and workspace grants
     // Phase 2: ethical walls hide projects; approved space shares grant them; guests never see knowledge bases.
     const walled = await wallScreenedIds(auth, 'project');
     const viaSpace = admin ? new Map<string, 'view' | 'edit'>() : await spaceGrantedIds(auth, 'project');

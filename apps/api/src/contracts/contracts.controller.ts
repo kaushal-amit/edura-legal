@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post,
+  BadRequestException, Body, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, Logger, NotFoundException, Param, Patch, Post,
   Query, Req, Res, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -9,7 +9,7 @@ import {
 } from '@edura/db';
 import { channel, enqueueContract, publish } from '@edura/queue';
 import {
-  computeContractHistory, MarkExecutedSchema, OBLIGATION_STATUSES, RunContractReviewSchema, UpdateContractFindingSchema, UpdateContractSchema,
+  computeContractHistory, MarkExecutedSchema, REDLINE_NEEDS_DOCX_CODE, type RedlineNeedsDocxDetails, OBLIGATION_STATUSES, RunContractReviewSchema, UpdateContractFindingSchema, UpdateContractSchema,
   UpdateObligationSchema,
   type ContractDetailDTO, type ContractHistoryDTO, type ContractSummaryDTO, type ObligationDTO,
 } from '@edura/shared';
@@ -36,6 +36,9 @@ function field(v: unknown): string | undefined {
   const t = v.trim();
   return t && t !== 'null' && t !== 'undefined' ? t : undefined;
 }
+
+/** Originals whose text is the whole document, so a text-based .docx redline loses nothing. */
+const TEXT_ORIGINALS = new Set(['txt', 'md', 'rtf', 'html', 'htm']);
 
 @Controller()
 export class ContractsController {
@@ -258,7 +261,7 @@ export class ContractsController {
 
   /** Redlined .docx with real Word tracked changes for the accepted findings of the current version. */
   @Get('contracts/:id/export')
-  async export(@Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response, @Query('format') format?: string): Promise<void> {
+  async export(@Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response, @Query('format') format?: string, @Query('convert') convert?: string): Promise<void> {
     const { contract } = await this.svc.contract(auth, id, 'view');
     if ((format ?? 'docx').toLowerCase() !== 'docx') throw new BadRequestException("format must be 'docx'");
     if (auth.role === 'viewer' && auth.workspace.settings?.blockDownloadsForViewers) {
@@ -282,6 +285,19 @@ export class ContractsController {
     const [file] = await getDb().select({ name: files.name, mimeType: files.mimeType, ext: files.ext }).from(files).where(eq(files.id, fileId)).limit(1);
     const isDocx = !!file && (file.ext?.toLowerCase().replace(/^\./, '') === 'docx' || /\.docx$/i.test(file.name)
       || file.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    // Phase 8 — I (Q12): a redline is built from Word tracked changes. A PDF (or another layout format) cannot be
+    // redlined in place, so the user must opt in to "convert to Word and redline": a text-based .docx made from the
+    // extracted text (the original's layout, images and fonts are not kept). Plain-text originals convert losslessly.
+    const origExt = (file?.ext ?? /\.([A-Za-z0-9]+)$/.exec(file?.name ?? '')?.[1] ?? '').toLowerCase().replace(/^\./, '');
+    const needsConversion = !!file && !isDocx && !TEXT_ORIGINALS.has(origExt);
+    const converting = ['docx', 'word', '1', 'true'].includes((convert ?? '').toLowerCase());
+    if (needsConversion && !converting) {
+      const details: RedlineNeedsDocxDetails = { code: REDLINE_NEEDS_DOCX_CODE, originalFormat: origExt || 'unknown' };
+      throw new HttpException({
+        details,
+        message: `A redline needs Word. This contract is a .${origExt || 'non-Word'} file, which cannot hold tracked changes. Convert it to Word first: the redline is then made on a text copy (layout, images and fonts are not kept), or upload the .docx original instead.`,
+      }, 409);
+    }
     if (isDocx) {
       try {
         const original = await retrieval().readFileContent(fileId);
@@ -292,6 +308,7 @@ export class ContractsController {
       }
     }
     out ??= await ai().buildContractRedlineDocx({ title: contract.title, text: ft.text, changes, author: 'Edura' });
+    if (needsConversion) await this.audit.log(auth, 'contract.convert_docx', { type: 'contract', id }, { from: origExt, versionNumber: version?.versionNumber ?? 1 });
     await this.audit.log(auth, 'contract.export', { type: 'contract', id }, {
       format: 'docx', versionNumber: version?.versionNumber ?? 1, applied: out.applied, unmatched: out.unmatched, source,
     });
@@ -301,7 +318,8 @@ export class ContractsController {
     res.setHeader('X-Edura-Redline-Applied', String(out.applied));
     res.setHeader('X-Edura-Redline-Unmatched', String(out.unmatched.length));
     res.setHeader('X-Edura-Redline-Source', source);
-    res.setHeader('Access-Control-Expose-Headers', 'X-Edura-Redline-Applied, X-Edura-Redline-Unmatched, X-Edura-Redline-Source, Content-Disposition');
+    if (needsConversion) res.setHeader('X-Edura-Redline-Converted-From', origExt);
+    res.setHeader('Access-Control-Expose-Headers', 'X-Edura-Redline-Applied, X-Edura-Redline-Unmatched, X-Edura-Redline-Source, X-Edura-Redline-Converted-From, Content-Disposition');
     res.end(out.buffer);
   }
 

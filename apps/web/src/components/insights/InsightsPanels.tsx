@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bar, BarChart, Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Send, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import {
   DEFAULT_ROI_SETTINGS, type InsightFeature, type InsightsAskDTO, type InsightsGroupRowDTO, type InsightsOverviewDTO,
   type InsightsUserRowDTO, type RoiSettings,
@@ -17,14 +18,15 @@ import { axisTick, compact, dayLabel, money, SERIES_COLORS, tooltipStyle } from 
 // ───────── KPI tiles ─────────
 
 export function KpiTiles({ overview }: { overview: InsightsOverviewDTO }) {
+  const tn = useTranslations('insights.panels');
   const k = overview.kpis;
   const tiles: { label: string; value: string; exact?: string; hint?: string }[] = [
-    { label: 'Active today', value: compact.format(k.dau), exact: k.dau.toLocaleString(), hint: `${k.wau} in 7 days · ${k.mau} in 30 days` },
-    { label: 'Active in period', value: compact.format(k.activeUsers), exact: k.activeUsers.toLocaleString(), hint: `${overview.days} day window` },
-    { label: 'Feature actions', value: compact.format(k.featureActions), exact: k.featureActions.toLocaleString(), hint: 'Messages, runs, drafts, reviews' },
-    { label: 'AI model calls', value: compact.format(k.llmCalls), exact: k.llmCalls.toLocaleString(), hint: `${compact.format(k.inputTokens + k.outputTokens)} tokens` },
-    { label: 'Estimated AI cost', value: money(k.estimatedCost), hint: 'List-price estimate' },
-    { label: 'Hours saved', value: overview.roi.configured ? `${overview.roi.hoursSaved.toLocaleString(undefined, { maximumFractionDigits: 1 })} h` : 'Not set', hint: overview.roi.configured ? `≈ ${money(overview.roi.value, overview.roi.currency)} at your rate` : 'Set the ROI assumptions below' },
+    { label: tn('activeToday'), value: compact.format(k.dau), exact: k.dau.toLocaleString(), hint: tn('activeHint', { wau: k.wau, mau: k.mau }) },
+    { label: tn('activeInPeriod'), value: compact.format(k.activeUsers), exact: k.activeUsers.toLocaleString(), hint: tn('dayWindow', { days: overview.days }) },
+    { label: tn('featureActions'), value: compact.format(k.featureActions), exact: k.featureActions.toLocaleString(), hint: tn('featureActionsHint') },
+    { label: tn('llmCalls'), value: compact.format(k.llmCalls), exact: k.llmCalls.toLocaleString(), hint: tn('tokens', { count: compact.format(k.inputTokens + k.outputTokens) }) },
+    { label: tn('estimatedCost'), value: money(k.estimatedCost), hint: tn('listPriceEstimate') },
+    { label: tn('hoursSaved'), value: overview.roi.configured ? `${overview.roi.hoursSaved.toLocaleString(undefined, { maximumFractionDigits: 1 })} h` : tn('notSet'), hint: overview.roi.configured ? tn('atYourRate', { value: money(overview.roi.value, overview.roi.currency) }) : tn('setRoi') },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">
@@ -45,13 +47,14 @@ const th = 'px-4 py-2 text-left text-[11px] font-medium uppercase tracking-wide 
 const td = 'px-4 py-2 align-top text-[13px]';
 
 export function UsersTable({ rows, loading }: { rows: InsightsUserRowDTO[] | undefined; loading: boolean }) {
+  const tn = useTranslations('insights.panels');
   if (loading) return <Skeleton className="h-64 rounded-lg" />;
-  if (!rows || rows.length === 0) return <Card><p className="py-10 text-center text-[13px] text-fg-subtle">No member activity in this period.</p></Card>;
+  if (!rows || rows.length === 0) return <Card><p className="py-10 text-center text-[13px] text-fg-subtle">{tn('noMemberActivity')}</p></Card>;
   return (
     <Card className="overflow-x-auto">
       <table className="w-full min-w-[560px]">
         <thead className="border-b border-border bg-surface-2/60">
-          <tr><th className={th}>Member</th><th className={th}>Actions</th><th className={th}>AI calls</th><th className={th}>Tokens</th><th className={th}>Est. cost</th><th className={th}>Last active</th></tr>
+          <tr><th className={th}>{tn('colMember')}</th><th className={th}>{tn('colActions')}</th><th className={th}>{tn('colAiCalls')}</th><th className={th}>{tn('colTokens')}</th><th className={th}>{tn('colEstCost')}</th><th className={th}>{tn('colLastActive')}</th></tr>
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((r) => (
@@ -71,11 +74,12 @@ export function UsersTable({ rows, loading }: { rows: InsightsUserRowDTO[] | und
 }
 
 export function GroupsTable({ rows, loading }: { rows: InsightsGroupRowDTO[] | undefined; loading: boolean }) {
+  const tn = useTranslations('insights.panels');
   if (loading) return <Skeleton className="h-64 rounded-lg" />;
   if (!rows || rows.length === 0) {
     return (
       <Card>
-        <EmptyState title="No groups yet" description="Groups are created in Settings → Groups and walls. Usage is then summarised per group here." />
+        <EmptyState title={tn('noGroups')} description={tn('noGroupsDescription')} />
       </Card>
     );
   }
@@ -83,7 +87,7 @@ export function GroupsTable({ rows, loading }: { rows: InsightsGroupRowDTO[] | u
     <Card className="overflow-x-auto">
       <table className="w-full min-w-[520px]">
         <thead className="border-b border-border bg-surface-2/60">
-          <tr><th className={th}>Group</th><th className={th}>Members</th><th className={th}>Active</th><th className={th}>Actions</th><th className={th}>AI calls</th><th className={th}>Est. cost</th></tr>
+          <tr><th className={th}>{tn('colGroup')}</th><th className={th}>{tn('colMembers')}</th><th className={th}>{tn('colActive')}</th><th className={th}>{tn('colActions')}</th><th className={th}>{tn('colAiCalls')}</th><th className={th}>{tn('colEstCost')}</th></tr>
         </thead>
         <tbody className="divide-y divide-border">
           {rows.map((r) => (
@@ -103,16 +107,17 @@ export function GroupsTable({ rows, loading }: { rows: InsightsGroupRowDTO[] | u
 }
 
 export function ModelTable({ overview }: { overview: InsightsOverviewDTO }) {
+  const tn = useTranslations('insights.panels');
   const rows = overview.byModel;
   return (
     <Card className="overflow-x-auto">
-      <h2 className="px-4 pt-4 text-[13px] font-medium">Model and token usage</h2>
+      <h2 className="px-4 pt-4 text-[13px] font-medium">{tn('modelUsage')}</h2>
       {rows.length === 0 ? (
-        <p className="py-8 text-center text-[13px] text-fg-subtle">No model calls in this period.</p>
+        <p className="py-8 text-center text-[13px] text-fg-subtle">{tn('noModelCalls')}</p>
       ) : (
         <table className="mt-2 w-full min-w-[480px]">
           <thead className="border-b border-border bg-surface-2/60">
-            <tr><th className={th}>Model</th><th className={th}>Tier</th><th className={th}>Calls</th><th className={th}>Input</th><th className={th}>Output</th><th className={th}>Est. cost</th></tr>
+            <tr><th className={th}>{tn('colModel')}</th><th className={th}>{tn('colTier')}</th><th className={th}>{tn('colCalls')}</th><th className={th}>{tn('colInput')}</th><th className={th}>{tn('colOutput')}</th><th className={th}>{tn('colEstCost')}</th></tr>
           </thead>
           <tbody className="divide-y divide-border">
             {rows.map((r) => (
@@ -134,12 +139,11 @@ export function ModelTable({ overview }: { overview: InsightsOverviewDTO }) {
 
 // ───────── ROI ─────────
 
-const FEATURE_NAMES: Record<InsightFeature, string> = {
-  assist: 'Assist answer', grid: 'Review-grid run', workflow: 'Workflow run', agent: 'Agent run',
-  contract: 'Contract review', matter: 'Matter update', watch: 'Watch item action',
-};
+const FEATURE_KEYS: InsightFeature[] = ['assist', 'grid', 'workflow', 'agent', 'contract', 'matter', 'watch'];
 
 export function RoiCard({ settings, overview }: { settings: RoiSettings | undefined; overview: InsightsOverviewDTO }) {
+  const tn = useTranslations('insights.panels');
+  const tc = useTranslations('common');
   const qc = useQueryClient();
   const [draft, setDraft] = useState<RoiSettings>(DEFAULT_ROI_SETTINGS);
   useEffect(() => { if (settings) setDraft(settings); }, [settings]);
@@ -147,7 +151,7 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
   const save = useMutation({
     mutationFn: () => api.put<RoiSettings>('/insights/roi', draft),
     onSuccess: () => {
-      toast.success('ROI assumptions saved');
+      toast.success(tn('roiSaved'));
       void qc.invalidateQueries({ queryKey: ['insights'] });
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -160,12 +164,12 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
     <Card className="p-4">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[13px] font-medium">Return on investment</h2>
-          <p className="mt-0.5 text-xs text-fg-subtle">Minutes each action would have taken without the tool, multiplied by activity in this period.</p>
+          <h2 className="text-[13px] font-medium">{tn('roiTitle')}</h2>
+          <p className="mt-0.5 text-xs text-fg-subtle">{tn('roiIntro')}</p>
         </div>
         <div className="text-right">
           <div className="text-2xl font-semibold tabular-nums">{overview.roi.hoursSaved.toLocaleString(undefined, { maximumFractionDigits: 1 })} h</div>
-          <div className="text-xs text-fg-muted">≈ {money(overview.roi.value, overview.roi.currency)} saved in {overview.days} days</div>
+          <div className="text-xs text-fg-muted">{tn('savedIn', { value: money(overview.roi.value, overview.roi.currency), days: overview.days })}</div>
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
@@ -173,13 +177,13 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
           <table className="w-full text-[13px]">
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-wide text-fg-subtle">
-                <th className="py-1.5 font-medium">Action</th><th className="py-1.5 text-right font-medium">Count</th><th className="py-1.5 text-right font-medium">Hours</th><th className="py-1.5 text-right font-medium">Value</th>
+                <th className="py-1.5 font-medium">{tn('colAction')}</th><th className="py-1.5 text-right font-medium">{tn('colCount')}</th><th className="py-1.5 text-right font-medium">{tn('colHours')}</th><th className="py-1.5 text-right font-medium">{tn('colValue')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {overview.roi.byFeature.map((f) => (
                 <tr key={f.feature}>
-                  <td className="py-1.5">{FEATURE_NAMES[f.feature]}</td>
+                  <td className="py-1.5">{tn(`features.${f.feature}`)}</td>
                   <td className="py-1.5 text-right tabular-nums">{f.actions.toLocaleString()}</td>
                   <td className="py-1.5 text-right tabular-nums text-fg-muted">{f.hours.toFixed(1)}</td>
                   <td className="py-1.5 text-right tabular-nums text-fg-muted">{money(f.value, overview.roi.currency)}</td>
@@ -190,22 +194,22 @@ export function RoiCard({ settings, overview }: { settings: RoiSettings | undefi
         </div>
 
         <form className="flex flex-col gap-3 rounded-md border border-border p-3" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
-          <Field label={`Hourly rate (${draft.currency})`} htmlFor="roi-rate">
+          <Field label={tn('hourlyRate', { currency: draft.currency })} htmlFor="roi-rate">
             <Input id="roi-rate" type="number" min={0} step={1} value={draft.hourlyRate} onChange={(e) => setDraft((d) => ({ ...d, hourlyRate: Number(e.target.value) }))} />
           </Field>
-          <Field label="Currency" htmlFor="roi-currency">
+          <Field label={tn('currency')} htmlFor="roi-currency">
             <Input id="roi-currency" value={draft.currency} maxLength={3} onChange={(e) => setDraft((d) => ({ ...d, currency: e.target.value.toUpperCase() }))} />
           </Field>
           <div className="grid grid-cols-2 gap-2">
-            {(Object.keys(FEATURE_NAMES) as InsightFeature[]).map((f) => (
-              <Field key={f} label={`${FEATURE_NAMES[f]} (min)`} htmlFor={`roi-${f}`}>
+            {FEATURE_KEYS.map((f) => (
+              <Field key={f} label={tn('minutesLabel', { feature: tn(`features.${f}`) })} htmlFor={`roi-${f}`}>
                 <Input id={`roi-${f}`} type="number" min={0} max={600} step={1} value={draft.minutesPerAction[f]} onChange={(e) => setMinutes(f, Number(e.target.value))} />
               </Field>
             ))}
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-fg-subtle">{settings ? 'Saved for this workspace.' : 'Defaults shown. Save to use them.'}</span>
-            <Button type="submit" size="sm" disabled={!valid} loading={save.isPending}>Save</Button>
+            <span className="text-[11px] text-fg-subtle">{settings ? tn('savedForWorkspace') : tn('defaultsShown')}</span>
+            <Button type="submit" size="sm" disabled={!valid} loading={save.isPending}>{tc('save')}</Button>
           </div>
         </form>
       </div>
@@ -223,6 +227,7 @@ const SAMPLE_QUESTIONS = [
 ];
 
 export function AskPanel() {
+  const tn = useTranslations('insights.panels');
   const [question, setQuestion] = useState('');
   const [result, setResult] = useState<InsightsAskDTO | null>(null);
   const ask = useMutation({
@@ -246,21 +251,21 @@ export function AskPanel() {
     <Card className="p-4">
       <div className="mb-1 flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-accent" />
-        <h2 className="text-[13px] font-medium">Ask about usage</h2>
+        <h2 className="text-[13px] font-medium">{tn('askTitle')}</h2>
       </div>
-      <p className="mb-3 text-xs text-fg-subtle">Plain questions become a fixed report over this workspace’s usage data. Nothing you type is run as a query.</p>
+      <p className="mb-3 text-xs text-fg-subtle">{tn('askIntro')}</p>
       <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(question); }}>
         <Textarea
-          aria-label="Question about usage"
+          aria-label={tn('questionAria')}
           rows={1}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(question); } }}
-          placeholder="e.g. Which features grew most in the last 90 days?"
+          placeholder={tn('askPlaceholder')}
           maxLength={500}
           className="min-h-9 resize-none"
         />
-        <Button type="submit" loading={ask.isPending} disabled={question.trim().length < 3} aria-label="Ask">
+        <Button type="submit" loading={ask.isPending} disabled={question.trim().length < 3} aria-label={tn('ask')}>
           <Send className="h-4 w-4" />
         </Button>
       </form>
@@ -277,10 +282,10 @@ export function AskPanel() {
         <div className="mt-4 flex flex-col gap-3">
           <p className="text-[13.5px] leading-relaxed">{result.answer}</p>
           <p className="text-[11px] text-fg-subtle">
-            Report: {s.metric.replace(/_/g, ' ')} · grouped {s.groupBy === 'none' ? 'not at all' : s.groupBy} · last {s.days} days
-            {result.usedFallback && ' · default view'}
+            {tn('report', { metric: s.metric.replace(/_/g, ' '), group: s.groupBy === 'none' ? tn('notAtAll') : s.groupBy, days: s.days })}
+            {result.usedFallback && ` · ${tn('defaultView')}`}
           </p>
-          <div className="h-56 w-full" role="img" aria-label="Answer chart">
+          <div className="h-56 w-full" role="img" aria-label={tn('answerChart')}>
             <ResponsiveContainer width="100%" height="100%">
               {isArea ? (
                 <AreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -294,7 +299,7 @@ export function AskPanel() {
                   <XAxis dataKey="day" tickFormatter={dayLabel} tick={axisTick} tickLine={false} axisLine={false} minTickGap={24} />
                   <YAxis tick={axisTick} tickFormatter={fmt} tickLine={false} axisLine={false} width={48} />
                   <Tooltip contentStyle={tooltipStyle} labelFormatter={(d) => dayLabel(String(d))} formatter={(v) => fmt(Number(v))} />
-                  <Area type="monotone" dataKey="all" stroke="var(--accent)" strokeWidth={2} fill="url(#askFill)" name="All" />
+                  <Area type="monotone" dataKey="all" stroke="var(--accent)" strokeWidth={2} fill="url(#askFill)" name={tn('all')} />
                 </AreaChart>
               ) : (
                 <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -323,9 +328,9 @@ export function AskPanel() {
         </div>
       )}
       {!result && !ask.isPending && (
-        <p className="mt-4 text-[12px] text-fg-subtle">Try one of the questions above, or write your own.</p>
+        <p className="mt-4 text-[12px] text-fg-subtle">{tn('tryOne')}</p>
       )}
-      {ask.isError && !ask.isPending && <EmptyState title="That question could not be answered" description="Try rephrasing it." />}
+      {ask.isError && !ask.isPending && <EmptyState title={tn('askError')} description={tn('askErrorDescription')} />}
     </Card>
   );
 }

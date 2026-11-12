@@ -12,7 +12,7 @@ export const CHANNEL_NAMES = ['email', 'slack'] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
 
 /** Email transports: `log` stores the message only (default); `postmark` sends through the Postmark HTTP API. */
-export const CHANNEL_EMAIL_TRANSPORTS = ['log', 'postmark'] as const;
+export const CHANNEL_EMAIL_TRANSPORTS = ['log', 'postmark', 'smtp'] as const;
 export type ChannelEmailTransportName = (typeof CHANNEL_EMAIL_TRANSPORTS)[number];
 
 /** Limits for the inbound email webhook. */

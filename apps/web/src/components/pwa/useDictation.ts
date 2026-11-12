@@ -1,6 +1,18 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { useFeature } from '@/lib/features';
+
+// Phase 8 — S (Q13): dictation is a feature admins can switch off, and the first use shows a one-time notice that the
+// browser's speech service (not Edura) processes the audio. The acknowledgement is remembered in this browser.
+const NOTICE_KEY = 'edura.dictationNotice.v1';
+function noticeAccepted(): boolean {
+  try { return window.localStorage.getItem(NOTICE_KEY) === 'accepted'; } catch { return false; }
+}
+function acceptNotice(): void {
+  try { window.localStorage.setItem(NOTICE_KEY, 'accepted'); } catch { /* private mode: ask again next time */ }
+}
 
 // Web Speech API (SpeechRecognition / webkitSpeechRecognition). Not in every TypeScript DOM lib, so declared here.
 interface SpeechResultLike { isFinal: boolean; 0: { transcript: string } ; length: number }
@@ -62,6 +74,8 @@ export function useDictation(onFinal: (text: string) => void): Dictation {
   const recRef = useRef<RecognitionLike | null>(null);
   const onFinalRef = useRef(onFinal);
   onFinalRef.current = onFinal;
+  const featureOn = useFeature('dictation'); // Phase 8 — S
+  const t = useTranslations('securityP8.dictation');
 
   useEffect(() => {
     setSupported(recognitionCtor() !== null);
@@ -71,7 +85,7 @@ export function useDictation(onFinal: (text: string) => void): Dictation {
     };
   }, []);
 
-  const start = useCallback(() => {
+  const begin = useCallback(() => {
     const Ctor = recognitionCtor();
     if (!Ctor || recRef.current) return;
     const rec = new Ctor();
@@ -109,9 +123,22 @@ export function useDictation(onFinal: (text: string) => void): Dictation {
     }
   }, []);
 
+  /** Phase 8 — S: the first time, ask before any audio goes to the browser's speech service. */
+  const start = useCallback(() => {
+    if (!featureOn) return;
+    if (noticeAccepted()) { begin(); return; }
+    toast(t('noticeTitle'), {
+      id: 'dictation-notice',
+      description: t('noticeBody'),
+      duration: Infinity,
+      action: { label: t('continue'), onClick: () => { acceptNotice(); begin(); } },
+      cancel: { label: t('cancel'), onClick: () => undefined },
+    });
+  }, [begin, featureOn, t]);
+
   const stop = useCallback(() => {
     recRef.current?.stop();
   }, []);
 
-  return { supported, listening, interim, start, stop };
+  return { supported: supported && featureOn, listening, interim, start, stop };
 }

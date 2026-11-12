@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -22,6 +23,7 @@ import { cn } from '@/lib/utils';
 const GROUP_PAGE = 12;
 
 function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGroup; canEdit: boolean; onDelete(e: GraphEdgeDTO): void }) {
+  const t = useTranslations('graph.node');
   const [all, setAll] = useState(false);
   const items = all ? group.items : group.items.slice(0, GROUP_PAGE);
   return (
@@ -44,9 +46,9 @@ function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGrou
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     {edge.treatment && <span className={cn('text-xs font-semibold', TREATMENT_TONE[edge.treatment] ?? 'text-fg-muted')}>{edge.treatment}</span>}
-                    {edge.manual && <Badge tone="accent">Manual</Badge>}
+                    {edge.manual && <Badge tone="accent">{t('manual')}</Badge>}
                     {canEdit && edge.manual && !edge.public && (
-                      <Button variant="ghost" size="icon" aria-label={`Remove the link to ${node.label}`} onClick={() => onDelete(edge)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      <Button variant="ghost" size="icon" aria-label={t('removeLinkTo', { name: node.label })} onClick={() => onDelete(edge)}><Trash2 className="h-3.5 w-3.5" /></Button>
                     )}
                   </div>
                 </div>
@@ -57,13 +59,14 @@ function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGrou
         })}
       </ul>
       {group.items.length > GROUP_PAGE && (
-        <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${group.items.length}`}</Button>
+        <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>{all ? t('showFewer') : t('showAll', { count: group.items.length })}</Button>
       )}
     </section>
   );
 }
 
 function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: boolean; onOpenChange(v: boolean): void }) {
+  const t = useTranslations('graph.node');
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<GraphNodeDTO | null>(null);
@@ -77,7 +80,7 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
   const create = useMutation({
     mutationFn: () => api.post<GraphEdgeDTO>('/graph/edges', { fromId: node.id, toId: target!.id, kind, note }),
     onSuccess: () => {
-      toast.success('Link added');
+      toast.success(t('linkAdded'));
       void qc.invalidateQueries({ queryKey: ['graph-node', node.id] });
       onOpenChange(false); setTarget(null); setQ(''); setNote('');
     },
@@ -85,15 +88,15 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="Link to another node" description="Manual links stay in this workspace and are marked as manual.">
+      <DialogContent title={t('linkTitle')} description={t('linkDesc')}>
         <div className="space-y-3">
-          <Field label="Relation" htmlFor="kg-kind">
+          <Field label={t('relation')} htmlFor="kg-kind">
             <Select id="kg-kind" value={kind} onChange={(e) => setKind(e.target.value as KgEdgeKindValue)}>
               {KG_EDGE_KINDS.map((k) => <option key={k} value={k}>{KG_EDGE_LABELS[k].out}</option>)}
             </Select>
           </Field>
-          <Field label="Target" htmlFor="kg-target">
-            <Input id="kg-target" value={target ? target.label : q} onChange={(e) => { setTarget(null); setQ(e.target.value); }} placeholder="Search nodes…" />
+          <Field label={t('target')} htmlFor="kg-target">
+            <Input id="kg-target" value={target ? target.label : q} onChange={(e) => { setTarget(null); setQ(e.target.value); }} placeholder={t('searchNodes')} />
           </Field>
           {!target && q.trim().length >= 2 && (
             <ul className="max-h-48 space-y-1 overflow-auto">
@@ -104,15 +107,15 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
                   </button>
                 </li>
               ))}
-              {found.data?.length === 0 && <li className="px-2 text-sm text-fg-muted">No matches.</li>}
+              {found.data?.length === 0 && <li className="px-2 text-sm text-fg-muted">{t('noMatches')}</li>}
             </ul>
           )}
-          <Field label="Note (evidence)" htmlFor="kg-note">
+          <Field label={t('note')} htmlFor="kg-note">
             <Textarea id="kg-note" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} />
           </Field>
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button disabled={!target} loading={create.isPending} onClick={() => create.mutate()}>Add link</Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
+            <Button disabled={!target} loading={create.isPending} onClick={() => create.mutate()}>{t('addLink')}</Button>
           </div>
         </div>
       </DialogContent>
@@ -121,6 +124,7 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
 }
 
 export default function GraphNodePage() {
+  const t = useTranslations('graph.node');
   const { nodeId } = useParams<{ nodeId: string }>();
   const qc = useQueryClient();
   const me = useMe();
@@ -129,12 +133,12 @@ export default function GraphNodePage() {
   const q = useQuery({ queryKey: ['graph-node', nodeId], queryFn: () => api.get<GraphNodeDetailDTO>(`/graph/nodes/${nodeId}`), retry: false });
   const refresh = useMutation({
     mutationFn: (celex: string) => api.post('/graph/ingest', { source: 'celex', id: celex }),
-    onSuccess: () => { toast.success('Refreshing from EUR-Lex'); setTimeout(() => void qc.invalidateQueries({ queryKey: ['graph-node', nodeId] }), 5000); },
+    onSuccess: () => { toast.success(t('refreshing')); setTimeout(() => void qc.invalidateQueries({ queryKey: ['graph-node', nodeId] }), 5000); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   const del = useMutation({
     mutationFn: (e: GraphEdgeDTO) => api.del(`/graph/edges/${e.id}`),
-    onSuccess: () => { toast.success('Link removed'); void qc.invalidateQueries({ queryKey: ['graph-node', nodeId] }); },
+    onSuccess: () => { toast.success(t('linkRemoved')); void qc.invalidateQueries({ queryKey: ['graph-node', nodeId] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -143,8 +147,8 @@ export default function GraphNodePage() {
   }
   if (q.isError || !q.data) {
     return (
-      <EmptyState icon={<Network className="h-7 w-7" />} title="Node not found" description="It does not exist, or you cannot see the documents it comes from."
-        action={<Link href="/graph"><Button variant="secondary">Back to the graph</Button></Link>} />
+      <EmptyState icon={<Network className="h-7 w-7" />} title={t('notFound')} description={t('notFoundDesc')}
+        action={<Link href="/graph"><Button variant="secondary">{t('backToGraph')}</Button></Link>} />
     );
   }
   const { node, flag, groups, timeline, parent, provisions, truncated } = q.data;
@@ -157,26 +161,26 @@ export default function GraphNodePage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="border-b border-border px-4 pb-5 pt-5 sm:px-8">
-        <Link href="/graph" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" aria-hidden />Graph</Link>
+        <Link href="/graph" className="mb-2 inline-flex items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" aria-hidden />{t('graph')}</Link>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <Badge><Icon className="h-3 w-3" aria-hidden />{kindLabel(node)}</Badge>
-              <Badge tone={node.public ? 'neutral' : 'accent'}>{node.public ? 'Public law' : 'Workspace'}</Badge>
+              <Badge tone={node.public ? 'neutral' : 'accent'}>{node.public ? t('publicLaw') : t('workspace')}</Badge>
               {typeof node.data.shortName === 'string' && <Badge>{node.data.shortName}</Badge>}
             </div>
             <h1 className="font-display text-[24px] leading-tight sm:text-[28px]">{node.label}</h1>
             {node.subtitle && <p className="mt-1 text-sm text-fg-muted">{node.subtitle}</p>}
-            {parent && <p className="mt-1 text-sm">Part of <Link href={`/graph/${parent.id}`} className="text-accent hover:underline">{parent.label}</Link></p>}
+            {parent && <p className="mt-1 text-sm">{t.rich('partOf', { name: parent.label, link: (c) => <Link href={`/graph/${parent.id}`} className="text-accent hover:underline">{c}</Link> })}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
             {href && (isExternal(href)
-              ? <a href={href} target="_blank" rel="noopener noreferrer"><Button variant="secondary" size="sm"><ExternalLink className="h-3.5 w-3.5" aria-hidden />Open source</Button></a>
-              : <Link href={href}><Button variant="secondary" size="sm"><ExternalLink className="h-3.5 w-3.5" aria-hidden />Open</Button></Link>)}
+              ? <a href={href} target="_blank" rel="noopener noreferrer"><Button variant="secondary" size="sm"><ExternalLink className="h-3.5 w-3.5" aria-hidden />{t('openSource')}</Button></a>
+              : <Link href={href}><Button variant="secondary" size="sm"><ExternalLink className="h-3.5 w-3.5" aria-hidden />{t('open')}</Button></Link>)}
             {canEdit && celex && node.public && (node.kind === 'act' || node.kind === 'case') && (
-              <Button variant="secondary" size="sm" loading={refresh.isPending} onClick={() => refresh.mutate(celex)}><RefreshCw className="h-3.5 w-3.5" aria-hidden />Refresh from EUR-Lex</Button>
+              <Button variant="secondary" size="sm" loading={refresh.isPending} onClick={() => refresh.mutate(celex)}><RefreshCw className="h-3.5 w-3.5" aria-hidden />{t('refreshEurLex')}</Button>
             )}
-            {canEdit && <Button variant="secondary" size="sm" onClick={() => setLinking(true)}><Link2 className="h-3.5 w-3.5" aria-hidden />Link</Button>}
+            {canEdit && <Button variant="secondary" size="sm" onClick={() => setLinking(true)}><Link2 className="h-3.5 w-3.5" aria-hidden />{t('link')}</Button>}
           </div>
         </div>
       </div>
@@ -187,27 +191,27 @@ export default function GraphNodePage() {
             {groups.length ? (
               <Card className="p-3"><NeighbourhoodSvg node={node} groups={groups} /></Card>
             ) : (
-              <EmptyState icon={<Network className="h-7 w-7" />} title="No links yet" description={celex ? 'Refresh from EUR-Lex to fetch its relations.' : 'Links appear as cite checks, research and workspace indexing add them.'} />
+              <EmptyState icon={<Network className="h-7 w-7" />} title={t('noLinks')} description={celex ? t('noLinksCelex') : t('noLinksDesc')} />
             )}
-            {truncated && <p className="text-xs text-fg-subtle">Showing the first 400 links.</p>}
+            {truncated && <p className="text-xs text-fg-subtle">{t('firstLinks')}</p>}
             {groups.map((g) => <NeighbourList key={`${g.kind}-${g.direction}`} group={g} canEdit={canEdit} onDelete={(e) => del.mutate(e)} />)}
           </div>
           <aside className="min-w-0 space-y-4">
             {showTimeline && (
               <Card className="space-y-3 p-4">
-                <h2 className="text-sm font-medium">{node.kind === 'case' ? 'Treatment history' : 'Evolution'}</h2>
+                <h2 className="text-sm font-medium">{node.kind === 'case' ? t('treatmentHistory') : t('evolution')}</h2>
                 <GraphTimeline events={timeline} />
                 {(node.kind === 'act' || node.kind === 'provision') && (
-                  <p className="text-[11px] text-fg-subtle">From EUR-Lex (Cellar) metadata{refreshedAt ? `, fetched ${new Date(refreshedAt).toLocaleDateString()}` : ''}. Amendment dates are the start of validity when Cellar states it.</p>
+                  <p className="text-[11px] text-fg-subtle">{refreshedAt ? t('cellarFetched', { date: new Date(refreshedAt).toLocaleDateString() }) : t('cellar')}</p>
                 )}
               </Card>
             )}
             {provisions.length > 0 && (
               <Card className="space-y-2 p-4">
-                <h2 className="text-sm font-medium">Provisions with links</h2>
+                <h2 className="text-sm font-medium">{t('provisions')}</h2>
                 <ul className="flex flex-wrap gap-1.5">
                   {provisions.map((p) => (
-                    <li key={p.id}><Link href={`/graph/${p.id}`} className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"><Badge className="hover:bg-surface-3">Art. {String(p.data.article ?? '?')}</Badge></Link></li>
+                    <li key={p.id}><Link href={`/graph/${p.id}`} className="rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"><Badge className="hover:bg-surface-3">{t('article', { n: String(p.data.article ?? '?') })}</Badge></Link></li>
                   ))}
                 </ul>
               </Card>

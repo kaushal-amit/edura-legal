@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import {
   and, asc, chronologies, chronologyIssues, chronologySources, desc, entities, eq, factEntities, factIssues, facts, files, getDb, gte,
-  ilike, inArray, inconsistencies, lt, matters, sql, isNull } from '@edura/db';
+  ilike, inArray, inconsistencies, lt, matterFactDependents, matters, sql, isNull } from '@edura/db';
 import { channel, publish } from '@edura/queue';
 import {
   AddChronologySourcesSchema, BulkChronologyFactsSchema, CHRONOLOGY_DRAFT_LABELS, CHRONOLOGY_INCONSISTENCY_STATUSES,
@@ -182,6 +182,11 @@ export class ChronologiesController {
       if (body.projectId !== undefined) patch.projectId = t.projectId;
     }
     await getDb().update(chronologies).set(patch).where(eq(chronologies.id, id));
+    // Phase 8 - H: attaching or detaching a matter changes both matters' fact records.
+    if (patch.matterId !== undefined && patch.matterId !== chronology.matterId) {
+      await this.svc.syncMatter(null, chronology.matterId);
+      await this.svc.syncMatter(null, patch.matterId);
+    }
     await this.audit.log(auth, 'chronology.update', { type: DOC_CONTEXT, id }, { fields: Object.keys(body) });
     return this.reload(id, permission);
   }
@@ -191,6 +196,7 @@ export class ChronologiesController {
   async remove(@Auth() auth: AuthContext, @Param('id') id: string): Promise<void> {
     const { chronology } = await this.svc.chronology(auth, id, 'owner');
     await getDb().delete(chronologies).where(eq(chronologies.id, id));
+    await this.svc.syncMatter(null, chronology.matterId); // Phase 8 - H
     await this.audit.log(auth, 'chronology.delete', { type: DOC_CONTEXT, id }, { name: chronology.name });
   }
 
@@ -600,11 +606,19 @@ export class ChronologiesController {
 
   // ───────────────────────── Drafts ─────────────────────────
 
+  /** Phase 8 - H3: draft id -> the reason the matter fact record gave for it being outdated. */
+  private async outdatedReasons(chronologyId: string): Promise<Map<string, string>> {
+    const rows = await getDb().select({ subId: matterFactDependents.subId, reason: matterFactDependents.outdatedReason }).from(matterFactDependents)
+      .where(and(eq(matterFactDependents.resourceId, chronologyId), eq(matterFactDependents.outdated, true)));
+    return new Map(rows.filter((r) => r.reason).map((r) => [r.subId, r.reason!]));
+  }
+
   @Get(':id/drafts')
   async listDrafts(@Auth() auth: AuthContext, @Param('id') id: string): Promise<ChronologyDraftDTO[]> {
     const { chronology } = await this.svc.chronology(auth, id, 'view');
     const v = factsVersionOf(chronology);
-    return draftsOf(chronology).map((d) => toDraftDTO(d, v)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const reasons = await this.outdatedReasons(id); // Phase 8 - H
+    return draftsOf(chronology).map((d) => ({ ...toDraftDTO(d, v), outdatedReason: reasons.get(d.id) ?? null })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   @Post(':id/drafts')
@@ -630,6 +644,13 @@ export class ChronologiesController {
     await getDb().update(chronologies).set({
       metadata: sql`jsonb_set(${chronologies.metadata}, '{drafts}', ${JSON.stringify(drafts)}::jsonb)`, updatedAt: new Date(),
     }).where(eq(chronologies.id, id));
+    // Phase 8 - H3: remember which matter facts this draft was built on, so a later change marks it outdated.
+    if (fresh!.matterId) {
+      await this.svc.syncMatter(null, fresh!.matterId);
+      await ai().registerFactDependent({
+        matterId: fresh!.matterId, kind: 'chronology_draft', resourceType: 'chronology', resourceId: id, subId: draft.id, title: draft.title, factIds: out.factIds,
+      }).catch((e: Error) => this.logger.warn(`could not register draft dependency: ${e.message}`));
+    }
     await this.audit.log(auth, 'chronology.draft', { type: DOC_CONTEXT, id }, { draftId: draft.id, kind: body.kind, facts: out.factCount, citations: out.citations.length });
     return toDraftDTO(draft, factsVersionOf(fresh!));
   }
@@ -649,6 +670,7 @@ export class ChronologiesController {
     await getDb().update(chronologies).set({
       metadata: sql`jsonb_set(${chronologies.metadata}, '{drafts}', ${JSON.stringify(drafts)}::jsonb)`, updatedAt: new Date(),
     }).where(eq(chronologies.id, id));
+    await ai().removeFactDependent(id, draftId).catch(() => undefined); // Phase 8 - H
     await this.audit.log(auth, 'chronology.draft', { type: DOC_CONTEXT, id }, { draftId, deleted: true });
   }
 

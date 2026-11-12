@@ -77,7 +77,7 @@ export const spaceMembers = pgTable('space_members', {
   spaceId: uuid('space_id').notNull().references(() => spaces.id, { onDelete: 'cascade' }),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   /** host = internal manager; member = internal; guest = external collaborator */
-  role: text('role').$type<'host' | 'member' | 'guest'>().notNull(),
+  role: text('role').$type<'host' | 'space_admin' | 'member' | 'guest'>().notNull(), // Phase 8 — P: space_admin
   addedBy: uuid('added_by').references(() => users.id),
   createdAt: createdAt(),
 }, (t) => [primaryKey({ columns: [t.spaceId, t.userId] })]);
@@ -86,7 +86,8 @@ export const spaceMembers = pgTable('space_members', {
 export const spaceResources = pgTable('space_resources', {
   id: id(),
   spaceId: uuid('space_id').notNull().references(() => spaces.id, { onDelete: 'cascade' }),
-  resourceType: text('resource_type').$type<'project' | 'thread' | 'grid' | 'matter' | 'contract'>().notNull(),
+  // Phase 8 — P: + document, custom_agent, playbook, workflow
+  resourceType: text('resource_type').$type<'project' | 'thread' | 'grid' | 'matter' | 'contract' | 'document' | 'custom_agent' | 'playbook' | 'workflow'>().notNull(),
   resourceId: uuid('resource_id').notNull(),
   permission: text('permission').$type<SharePermission>().notNull().default('view'),
   status: text('status').$type<'pending' | 'approved' | 'rejected' | 'revoked'>().notNull().default('pending'),
@@ -374,6 +375,10 @@ export const connectors = pgTable('connectors', {
   confirmTools: jsonb('confirm_tools').$type<string[]>().notNull().default([]),
   /** Last tools/list result. */
   toolsCache: jsonb('tools_cache').$type<ConnectorTool[]>().notNull().default([]),
+  // Phase 8 — S: sha256 of each allowed tool's description + input schema when an admin approved it; a tool whose
+  // current description no longer matches is blocked until re-approved. Empty `groupIds` = everyone in the workspace.
+  approvedToolHashes: jsonb('approved_tool_hashes').$type<Record<string, string>>().notNull().default({}),
+  groupIds: jsonb('group_ids').$type<string[]>().notNull().default([]),
   lastError: text('last_error'),
   createdBy: uuid('created_by').notNull().references(() => users.id),
   metadata: meta(),

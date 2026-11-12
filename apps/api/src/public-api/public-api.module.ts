@@ -8,6 +8,8 @@ import { V1FilesController } from './v1-files.controller.js';
 import { V1ContractsController, V1GridsController } from './v1-review.controller.js';
 import { V1AgentsController, V1ResearchController } from './v1-runs.controller.js';
 import { Internal } from './v1.common.js';
+import { V1GridsP8Controller, V1RunsP8Controller, V1UsageController } from './v1-p8.controller.js'; // Phase 8 — M
+import { CostService } from '../p8-m/cost.service.js'; // Phase 8 — M
 
 // Phase 6 — the public API (/api/v1, API-key authenticated) plus the Settings endpoints (WebhooksModule).
 // Register this module in AppModule; it must come after the modules whose controllers it calls (it resolves them
@@ -17,8 +19,9 @@ import { Internal } from './v1.common.js';
   controllers: [
     V1DocsController, V1AccountController, V1FilesController, V1AssistController, V1GridsController, V1ContractsController,
     V1IntakeController, V1ResearchController, V1AgentsController, V1DocumentsController, V1EventsController,
+    V1GridsP8Controller, V1RunsP8Controller, V1UsageController, // Phase 8 — M
     V1FallbackController, // keep last
   ],
-  providers: [ApiKeyGuard, Internal],
+  providers: [ApiKeyGuard, Internal, CostService],
 })
 export class PublicApiModule {}

@@ -14,6 +14,7 @@ import {
 } from '../citations.js';
 import { extractJson } from '../json.js';
 import { callLLM, isMockLLM } from '../llm/index.js';
+import { organisationContextBlock } from '../context-p8.js'; // Phase 8 - H
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
 import {
@@ -89,9 +90,10 @@ export async function analyzeContractRule(a: Ctx & {
   if (!chunks.length) chunks = await getFileChunks(a.fileId, { limit: 8 });
   const items = chunks.map((c) => registry.addChunk(c));
   const passages = toPassages(items, chunks);
+  const orgContext = await organisationContextBlock(a.workspaceId, a.userId); // Phase 8 - H: organisation context in contract review
 
   const res = await callLLM({
-    task: 'contract', tier: 'standard', model: modelFor('standard', a.allowed), system: CONTRACT_RULE_SYSTEM,
+    task: 'contract', tier: 'standard', model: modelFor('standard', a.allowed), system: orgContext ? `${CONTRACT_RULE_SYSTEM}\n\n${orgContext}` : CONTRACT_RULE_SYSTEM, // Phase 8 - H
     messages: [{
       role: 'user',
       content: `Contract: ${a.fileName}\n\n${ruleBlock(a.rule)}\n\nPassages retrieved from the contract:\n\n${items.map((i) => formatCitable(i, 4000)).join('\n\n') || '(no text could be extracted from the contract)'}`,

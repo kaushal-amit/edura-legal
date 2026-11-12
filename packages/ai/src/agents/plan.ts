@@ -5,7 +5,8 @@ import { callLLM, type UsageContext } from '../llm/index.js';
 import { PLAN_SYSTEM } from '../prompts.js';
 import { modelFor } from '../routing.js';
 
-export const PLAN_KINDS = ['retrieve', 'analyze', 'grid', 'ask_user', 'draft'] as const;
+// Phase 8 — F: 'edit_file' edits the Word / Excel / PowerPoint files in scope in place (new versions).
+export const PLAN_KINDS = ['retrieve', 'analyze', 'grid', 'ask_user', 'draft', 'edit_file'] as const;
 
 export function normalisePlanSteps(raw: { title?: unknown; detail?: unknown; kind?: unknown }[]): PlanStep[] {
   return raw.slice(0, 6).map((s, i) => {
@@ -50,19 +51,23 @@ export async function generatePlan(a: {
 
 /** Map a workflow step to a plan step (same id so execution can find the definition). */
 export function workflowStepToPlan(step: WorkflowStep, inputs: Record<string, string>): PlanStep {
+  const base = (kind: string, detail: string | undefined): PlanStep => ({
+    id: step.id, title: step.title, ...(detail !== undefined ? { detail } : {}), kind, status: 'pending',
+    ...(step.optional ? { optional: true } : {}), // Phase 8 — F
+  });
   switch (step.type) {
-    case 'input':
-      return { id: step.id, title: step.title, detail: step.prompt, kind: inputs[step.id] ? 'input' : 'ask_user', status: 'pending' };
-    case 'retrieve':
-      return { id: step.id, title: step.title, detail: step.query, kind: 'retrieve', status: 'pending' };
-    case 'llm':
-      return { id: step.id, title: step.title, detail: step.prompt, kind: 'analyze', status: 'pending' };
-    case 'grid':
-      return { id: step.id, title: step.title, detail: step.columns.map((c) => c.title).join(', '), kind: 'grid', status: 'pending' };
-    case 'checkpoint':
-      return { id: step.id, title: step.title, detail: step.instructions, kind: 'checkpoint', status: 'pending' };
-    case 'draft':
-      return { id: step.id, title: step.title, detail: step.prompt, kind: 'draft', status: 'pending' };
+    case 'input': return base(inputs[step.id] ? 'input' : 'ask_user', step.prompt);
+    case 'retrieve': return base('retrieve', step.query);
+    case 'llm': return base('analyze', step.prompt);
+    case 'grid': return base('grid', step.columns.map((c) => c.title).join(', '));
+    case 'checkpoint': return base('checkpoint', step.instructions);
+    case 'draft': return base('draft', step.prompt);
+    // Phase 8 — F
+    case 'branch': return base('branch', step.condition.mode === 'model' ? step.condition.question : `Rule on "${step.condition.stepId}": ${step.condition.operator} ${step.condition.value}`.trim());
+    case 'file_output': return base('file_output', `Save as .${step.format}${step.fileName ? `: ${step.fileName}` : ''}`);
+    case 'deep_analysis': return base('deep_analysis', step.question);
+    case 'connector': return base('connector', step.instructions || `Call ${step.tool}`);
+    case 'office_edit': return base('edit_file', step.instructions);
   }
 }
 

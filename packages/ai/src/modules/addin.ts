@@ -15,6 +15,7 @@ import {
   addinTextWindows, emailMainText, mockAddinEmailSummary, mockAddinReply, mockAddinSuggestions, removeMarkers,
   repairAddinCitationQuotes, untrustedBlock, validateAddinSuggestions, type RawAddinSuggestion,
 } from '../addin/heuristics.js';
+import type { AddinExtra } from '../addin-p8/context.js';
 import {
   ADDIN_REPLY_SYSTEM, ADDIN_SUGGEST_SCHEMA, ADDIN_SUGGEST_SYSTEM, ADDIN_SUMMARY_SCHEMA, ADDIN_SUMMARY_SYSTEM,
 } from '../addin/prompts.js';
@@ -72,19 +73,22 @@ function playbookBlock(p: AddinPlaybookContext | null | undefined): string {
  */
 export async function suggestAddinEdits(a: AddinCtx & {
   text: string; scope: AddinEditScope; instruction: string; playbook?: AddinPlaybookContext | null;
+  /** Phase 8 — W: memories, writing style, organisation context, source passages, a picked model, and a mock override for presets. */
+  extra?: AddinExtra & { mockReply?: (windowText: string) => { suggestions: { original: string; replacement: string; rationale: string }[] } };
 }): Promise<AddinSuggestionsDTO> {
   const windows = addinTextWindows(a.text, ADDIN_WINDOW_CHARS);
   const tag = a.scope === 'selection' ? 'selection' : 'document';
   const raws = await mapLimit(windows, PARALLEL, async (w, i): Promise<RawAddinSuggestion[]> => {
     const part = windows.length > 1 ? ` part="${i + 1} of ${windows.length}"` : '';
     const res = await callLLM({
-      task: 'addin', tier: 'deep', model: modelFor('deep', a.allowedModelTiers), system: ADDIN_SUGGEST_SYSTEM,
+      task: 'addin', tier: a.extra?.model?.tier ?? 'deep', model: a.extra?.model?.model ?? modelFor('deep', a.allowedModelTiers), system: ADDIN_SUGGEST_SYSTEM,
+      systemDynamic: a.extra?.systemDynamic,
       messages: [{
         role: 'user',
-        content: `Instruction: ${a.instruction}${playbookBlock(a.playbook)}\n\n${untrustedBlock(tag, w.text, part.trim())}`,
+        content: `Instruction: ${a.instruction}${playbookBlock(a.playbook)}${a.extra?.sourcesBlock ?? ''}\n\n${untrustedBlock(tag, w.text, part.trim())}`,
       }],
       maxTokens: 8000, jsonSchema: ADDIN_SUGGEST_SCHEMA as unknown as Record<string, unknown>, signal: a.signal,
-      mock: { reply: mockAddinSuggestions(w.text, a.instruction, a.playbook?.rules ?? []) },
+      mock: { reply: a.extra?.mockReply ? a.extra.mockReply(w.text) : mockAddinSuggestions(w.text, a.instruction, a.playbook?.rules ?? []) },
     }, usage(a));
     const parsed = extractJson<{ suggestions?: RawAddinSuggestion[] }>(res.text);
     return (Array.isArray(parsed?.suggestions) ? parsed!.suggestions : []).map((s) => ({ ...s, windowStart: w.start }));
@@ -133,6 +137,8 @@ export async function summarizeAddinEmail(a: AddinCtx & { email: AddinEmailInput
  */
 export async function draftAddinReply(a: AddinCtx & {
   email: AddinEmailInput; instruction?: string | null; projectIds: string[];
+  /** Phase 8 — W: memories, writing style, organisation context, knowledge-source passages, a picked model. */
+  extra?: AddinExtra;
 }): Promise<AddinDraftReplyDTO> {
   const registry = new CitationRegistry();
   if (a.projectIds.length) {
@@ -145,10 +151,11 @@ export async function draftAddinReply(a: AddinCtx & {
     ? `Passages from the selected Vault projects (cite with their markers):\n\n${items.map((i) => formatCitable(i, 2500)).join('\n\n')}`
     : 'No Vault sources were selected or found. Do not cite anything; use placeholders for facts you cannot confirm.';
   const res = await callLLM({
-    task: 'addin', tier: 'deep', model: modelFor('deep', a.allowedModelTiers), system: ADDIN_REPLY_SYSTEM,
+    task: 'addin', tier: a.extra?.model?.tier ?? 'deep', model: a.extra?.model?.model ?? modelFor('deep', a.allowedModelTiers), system: ADDIN_REPLY_SYSTEM,
+    systemDynamic: a.extra?.systemDynamic,
     messages: [{
       role: 'user',
-      content: `${emailBlock(a.email)}\n\n${a.instruction?.trim() ? `How to reply: ${a.instruction.trim()}\n\n` : ''}${sources}`,
+      content: `${emailBlock(a.email)}\n\n${a.instruction?.trim() ? `How to reply: ${a.instruction.trim()}\n\n` : ''}${sources}${a.extra?.sourcesBlock ?? ''}`,
     }],
     maxTokens: 3000, signal: a.signal,
     mock: { reply: mockAddinReply(a.email, a.instruction, items.map((i) => ({ index: i.index, label: i.label, text: i.text }))) },

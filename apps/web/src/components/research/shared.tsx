@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { RESEARCH_STATUS_LABELS, type ResearchSearchStatus, type ResearchSourceId, type ResearchStatusValue } from '@edura/shared';
 import { Badge } from '@/components/ui';
 
@@ -9,7 +10,8 @@ const STATUS_TONE: Record<ResearchStatusValue, Tone> = {
 };
 
 export function ResearchStatusBadge({ status }: { status: ResearchStatusValue }) {
-  return <Badge tone={STATUS_TONE[status] ?? 'neutral'}>{RESEARCH_STATUS_LABELS[status] ?? status}</Badge>;
+  const t = useTranslations('research.shared');
+  return <Badge tone={STATUS_TONE[status] ?? 'neutral'}>{RESEARCH_STATUS_LABELS[status] ? t('status.' + status) : status}</Badge>;
 }
 
 export const SOURCE_LABEL: Record<ResearchSourceId, string> = {

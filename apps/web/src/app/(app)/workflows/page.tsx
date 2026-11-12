@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
@@ -15,6 +16,7 @@ import { ErrorNote, Skeleton } from '@/components/vault/shared';
 type Scope = 'all' | 'system' | 'workspace';
 
 export default function WorkflowsPage() {
+  const t = useTranslations('workflowsL.page');
   const me = useMe();
   const canCreate = me.data ? me.data.role !== 'viewer' : false;
   const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
@@ -40,18 +42,18 @@ export default function WorkflowsPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Workflows"
-        subtitle="Repeatable, multi-step legal work. Run a built-in workflow or build your own."
-        actions={canCreate && <Link href="/workflows/new"><Button><Plus className="h-4 w-4" />New workflow</Button></Link>}
+        title={t('title')}
+        subtitle={t('subtitle')}
+        actions={canCreate && <Link href="/workflows/new"><Button><Plus className="h-4 w-4" />{t('newWorkflow')}</Button></Link>}
       />
       <div className="min-h-0 flex-1 overflow-auto px-8 py-6">
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <div className="relative w-80 max-w-full">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search workflows" className="pl-8" aria-label="Search workflows" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} className="pl-8" aria-label={t('search')} />
           </div>
-          <div role="group" aria-label="Filter by origin" className="flex rounded-[var(--radius)] border border-border bg-surface p-0.5">
-            {([['all', 'All'], ['system', 'Built-in'], ['workspace', 'Workspace']] as const).map(([id, label]) => (
+          <div role="group" aria-label={t('filterOrigin')} className="flex rounded-[var(--radius)] border border-border bg-surface p-0.5">
+            {([['all', t('scopeAll')], ['system', t('scopeBuiltIn')], ['workspace', t('scopeWorkspace')]] as const).map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -74,9 +76,9 @@ export default function WorkflowsPage() {
         ) : groups.length === 0 ? (
           <EmptyState
             icon={<Workflow className="h-8 w-8" />}
-            title={q || scope !== 'all' ? 'No workflows match' : 'No workflows yet'}
-            description={q || scope !== 'all' ? 'Try a different search or filter.' : 'Build a workflow to capture how your team handles a recurring task.'}
-            action={canCreate && !q && <Link href="/workflows/new"><Button><Plus className="h-4 w-4" />New workflow</Button></Link>}
+            title={q || scope !== 'all' ? t('noMatch') : t('noneYet')}
+            description={q || scope !== 'all' ? t('noMatchDesc') : t('noneYetDesc')}
+            action={canCreate && !q && <Link href="/workflows/new"><Button><Plus className="h-4 w-4" />{t('newWorkflow')}</Button></Link>}
           />
         ) : (
           <div className="space-y-8">
@@ -100,29 +102,31 @@ export default function WorkflowsPage() {
 }
 
 function WorkflowCard({ w, onRun, canRun }: { w: WorkflowDTO; onRun: () => void; canRun: boolean }) {
+  const t = useTranslations('workflowsL.page');
+  const tp = useTranslations('workflowsL');
   const kinds = Array.from(new Set(w.definition.steps.map((s) => s.type)));
   return (
     <Card className="group relative flex h-full flex-col transition-colors hover:border-border-strong">
       <Link href={'/workflows/' + w.id} className="flex flex-1 flex-col rounded-lg p-4">
         <div className="flex items-center gap-1.5">
-          {w.system ? <Badge tone="accent">Built-in</Badge> : <Badge>Workspace</Badge>}
-          {!w.published && !w.system && <Badge tone="caution">Draft</Badge>}
+          {w.system ? <Badge tone="accent">{t('scopeBuiltIn')}</Badge> : <Badge>{t('scopeWorkspace')}</Badge>}
+          {!w.published && !w.system && <Badge tone="caution">{t('draft')}</Badge>}
         </div>
         <div className="mt-2.5 line-clamp-2 font-display text-[17px] leading-snug">{w.name}</div>
-        <p className="mt-1 line-clamp-3 flex-1 text-[13px] text-fg-muted">{w.description || 'No description'}</p>
+        <p className="mt-1 line-clamp-3 flex-1 text-[13px] text-fg-muted">{w.description || t('noDescription')}</p>
         <div className="mt-3 flex h-7 items-center gap-2 text-xs text-fg-subtle">
           <span className="flex items-center gap-1">
             {kinds.slice(0, 5).map((k) => {
               const Icon = STEP_META[k]?.icon;
-              return Icon ? <span key={k} title={STEP_META[k].label}><Icon className="h-3.5 w-3.5" /></span> : null;
+              return Icon ? <span key={k} title={tp('stepMeta.' + k + '.label')}><Icon className="h-3.5 w-3.5" /></span> : null;
             })}
           </span>
-          <span>{w.definition.steps.length} step{w.definition.steps.length === 1 ? '' : 's'}</span>
+          <span>{t('stepCount', { count: w.definition.steps.length })}</span>
         </div>
       </Link>
       {canRun && (w.published || w.system) && (
-        <Button variant="secondary" size="sm" onClick={onRun} className="absolute bottom-3.5 right-3.5" aria-label={`Run ${w.name}`}>
-          <Play className="h-3 w-3" />Run
+        <Button variant="secondary" size="sm" onClick={onRun} className="absolute bottom-3.5 right-3.5" aria-label={t('runNamed', { name: w.name })}>
+          <Play className="h-3 w-3" />{t('run')}
         </Button>
       )}
     </Card>

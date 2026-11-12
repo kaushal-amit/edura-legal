@@ -16,7 +16,7 @@ export interface AgentJob { runId: string; action: 'plan' | 'execute' | 'resume'
 /** Phase 2 — Contracts agent. `findingIds` re-runs just those findings. */
 export interface ContractJob { contractId: string; action: 'review' | 'obligations' | 'summary'; findingIds?: string[] }
 /** Phase 2 — Watch agent. */
-export interface WatchJob { action: 'fetch' | 'score' | 'digest'; feedId?: string; profileId?: string }
+export interface WatchJob { action: 'fetch' | 'score' | 'digest' | 'gap'; feedId?: string; profileId?: string; /** Phase 8 - H: gap analysis of one match. */ matchId?: string }
 /** Phase 3 — Facts & Chronologies. `extract` reads the given files (or all pending ones); `analyze` links entities and flags inconsistencies. */
 export interface ChronologyJob { chronologyId: string; action: 'extract' | 'analyze'; fileIds?: string[] }
 /** Phase 3 — Intake. `triage` classifies, routes and asks for missing details; `run` executes the routed agent. */

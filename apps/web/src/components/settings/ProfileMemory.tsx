@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { Brain, Check, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type { MeDTO, MemoryDTO, ModelTier } from '@edura/shared';
 import { api } from '@/lib/api';
@@ -31,37 +32,38 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function ProfileSection({ me }: { me: MeDTO }) {
+  const t = useTranslations('settingsL.profile');
   const { theme, setTheme } = useTheme();
   return (
     <div className="flex flex-col gap-8">
       <section>
-        <SectionHeading title="Profile" description="Your account in this workspace." />
+        <SectionHeading title={t('profileTitle')} description={t('profileDescription')} />
         <Card>
           <dl className="divide-y divide-border">
-            <Row label="Name">{me.user.name}</Row>
-            <Row label="Email">{me.user.email}</Row>
-            <Row label="Role"><Badge tone="accent" className="capitalize">{me.role}</Badge></Row>
-            <Row label="Workspace">{me.workspace.name}</Row>
-            <Row label="Data region">{me.workspace.region}</Row>
-            <Row label="Appearance">
-              <Select value={theme} onChange={(e) => setTheme(e.target.value === 'dark' ? 'dark' : 'light')} aria-label="Theme" className="w-40">
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
+            <Row label={t('name')}>{me.user.name}</Row>
+            <Row label={t('email')}>{me.user.email}</Row>
+            <Row label={t('role')}><Badge tone="accent" className="capitalize">{t(`roles.${me.role}`)}</Badge></Row>
+            <Row label={t('workspace')}>{me.workspace.name}</Row>
+            <Row label={t('dataRegion')}>{me.workspace.region}</Row>
+            <Row label={t('appearance')}>
+              <Select value={theme} onChange={(e) => setTheme(e.target.value === 'dark' ? 'dark' : 'light')} aria-label={t('theme')} className="w-40">
+                <option value="light">{t('light')}</option>
+                <option value="dark">{t('dark')}</option>
               </Select>
             </Row>
           </dl>
         </Card>
       </section>
       <section>
-        <SectionHeading title="Models" description="The model behind each tier. Your workspace admin decides which tiers are available." />
+        <SectionHeading title={t('modelsTitle')} description={t('modelsDescription')} />
         <Card>
           <dl className="divide-y divide-border">
-            {(Object.keys(TIER_LABELS) as ModelTier[]).map((t) => (
-              <Row key={t} label={TIER_LABELS[t].label}>
+            {(Object.keys(TIER_LABELS) as ModelTier[]).map((tier) => (
+              <Row key={tier} label={TIER_LABELS[tier].label}>
                 <span className="flex flex-wrap items-center gap-2">
-                  <code className="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{me.models[t]}</code>
-                  {me.settings.allowedModelTiers.includes(t) ? <Badge tone="positive">Enabled</Badge> : <Badge>Not enabled</Badge>}
-                  {me.mockLlm && <Badge tone="caution">Mock responses</Badge>}
+                  <code className="rounded bg-surface-2 px-1.5 py-0.5 text-xs">{me.models[tier]}</code>
+                  {me.settings.allowedModelTiers.includes(tier) ? <Badge tone="positive">{t('enabled')}</Badge> : <Badge>{t('notEnabled')}</Badge>}
+                  {me.mockLlm && <Badge tone="caution">{t('mockResponses')}</Badge>}
                 </span>
               </Row>
             ))}
@@ -73,15 +75,12 @@ export function ProfileSection({ me }: { me: MeDTO }) {
 }
 
 const CATEGORIES = [
-  { id: 'drafting', label: 'Drafting' },
-  { id: 'style', label: 'Style' },
-  { id: 'jurisdiction', label: 'Jurisdiction' },
-  { id: 'output', label: 'Output format' },
-  { id: 'other', label: 'Other' },
+  { id: 'drafting' }, { id: 'style' }, { id: 'jurisdiction' }, { id: 'output' }, { id: 'other' },
 ] as const;
-const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
 
 export function MemorySection({ me }: { me: MeDTO }) {
+  const t = useTranslations('settingsL.profile');
+  const categoryLabel = (id: string) => (CATEGORIES.some((c) => c.id === id) ? t(`categories.${id}`) : id);
   const qc = useQueryClient();
   const memories = useQuery({ queryKey: ['memories'], queryFn: () => api.get<MemoryDTO[]>('/memories') });
   const [adding, setAdding] = useState(false);
@@ -91,20 +90,20 @@ export function MemorySection({ me }: { me: MeDTO }) {
 
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/memories/${id}`),
-    onSuccess: () => { toast.success('Memory removed'); refresh(); },
+    onSuccess: () => { toast.success(t('memoryRemoved')); refresh(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
 
   return (
     <section>
       <SectionHeading
-        title="Memory"
-        description="Preferences the assistant applies to your work: drafting conventions, tone, default jurisdiction, output format. Only you can see and edit these."
-        actions={!readOnly && !adding && <Button onClick={() => { setAdding(true); setEditing(null); }}><Plus className="h-4 w-4" /> Add memory</Button>}
+        title={t('memoryTitle')}
+        description={t('memoryDescription')}
+        actions={!readOnly && !adding && <Button onClick={() => { setAdding(true); setEditing(null); }}><Plus className="h-4 w-4" /> {t('addMemory')}</Button>}
       />
       {!me.settings.memoryEnabled && (
         <div className="mb-4 rounded-md bg-caution-soft px-3 py-2 text-[13px] text-caution">
-          Memory is turned off for this workspace, so these preferences are not applied to answers at the moment.
+          {t('memoryOff')}
         </div>
       )}
       {adding && (
@@ -113,14 +112,14 @@ export function MemorySection({ me }: { me: MeDTO }) {
         </Card>
       )}
       {memories.isLoading && <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>}
-      {memories.isError && <EmptyState title="Memories could not be loaded" description={errorMessage(memories.error)} action={<Button variant="outline" onClick={() => memories.refetch()}>Retry</Button>} />}
+      {memories.isError && <EmptyState title={t('memoriesLoadError')} description={errorMessage(memories.error)} action={<Button variant="outline" onClick={() => memories.refetch()}>{t('retry')}</Button>} />}
       {memories.data?.length === 0 && !adding && (
         <Card>
           <EmptyState
             icon={<Brain className="h-7 w-7" />}
-            title="Nothing remembered yet"
-            description='Add a preference such as "Use English law defined terms and British spelling" and the assistant will follow it in every thread.'
-            action={!readOnly && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add memory</Button>}
+            title={t('emptyTitle')}
+            description={t('emptyDescription')}
+            action={!readOnly && <Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> {t('addMemory')}</Button>}
           />
         </Card>
       )}
@@ -137,13 +136,13 @@ export function MemorySection({ me }: { me: MeDTO }) {
                       <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{m.content}</p>
                       <div className="mt-1.5 flex items-center gap-1.5">
                         <Badge>{categoryLabel(m.category)}</Badge>
-                        {m.source === 'suggested' && <Badge tone="accent"><Sparkles className="h-3 w-3" /> Suggested by Edura</Badge>}
+                        {m.source === 'suggested' && <Badge tone="accent"><Sparkles className="h-3 w-3" /> {t('suggested')}</Badge>}
                       </div>
                     </div>
                     {!readOnly && (
                       <div className="flex shrink-0 gap-0.5">
-                        <Button variant="ghost" size="icon" aria-label="Edit memory" onClick={() => { setEditing(m.id); setAdding(false); }}><Pencil className="h-3.5 w-3.5" /></Button>
-                        <Button variant="ghost" size="icon" aria-label="Delete memory" disabled={remove.isPending} onClick={() => remove.mutate(m.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={t('editMemory')} onClick={() => { setEditing(m.id); setAdding(false); }}><Pencil className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="icon" aria-label={t('deleteMemory')} disabled={remove.isPending} onClick={() => remove.mutate(m.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
                       </div>
                     )}
                   </div>
@@ -158,6 +157,7 @@ export function MemorySection({ me }: { me: MeDTO }) {
 }
 
 function MemoryForm({ memory, onDone, onCancel }: { memory?: MemoryDTO; onDone: () => void; onCancel: () => void }) {
+  const t = useTranslations('settingsL.profile');
   const [content, setContent] = useState(memory?.content ?? '');
   const [category, setCategory] = useState(memory?.category ?? 'drafting');
   const save = useMutation({
@@ -165,20 +165,20 @@ function MemoryForm({ memory, onDone, onCancel }: { memory?: MemoryDTO; onDone: 
       const body = { content: content.trim(), category };
       return memory ? api.patch<MemoryDTO>(`/memories/${memory.id}`, body) : api.post<MemoryDTO>('/memories', body);
     },
-    onSuccess: () => { toast.success(memory ? 'Memory updated' : 'Memory added'); onDone(); },
+    onSuccess: () => { toast.success(memory ? t('memoryUpdated') : t('memoryAdded')); onDone(); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (content.trim()) save.mutate(); }} className="flex flex-col gap-3">
-      <Textarea autoFocus rows={3} maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} aria-label="Memory" placeholder="e.g. Prefer concise answers with a short conclusion first, then the supporting analysis." />
+      <Textarea autoFocus rows={3} maxLength={2000} value={content} onChange={(e) => setContent(e.target.value)} aria-label={t('memoryTitle')} placeholder={t('memoryPlaceholder')} />
       <div className="flex flex-wrap items-center gap-2">
-        <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category" className="w-44">
-          {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+        <Select value={category} onChange={(e) => setCategory(e.target.value)} aria-label={t('category')} className="w-44">
+          {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{t(`categories.${c.id}`)}</option>)}
         </Select>
         <span className="text-xs text-fg-subtle">{content.length} / 2,000</span>
         <div className="ml-auto flex gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={onCancel}><X className="h-3.5 w-3.5" /> Cancel</Button>
-          <Button type="submit" size="sm" loading={save.isPending} disabled={!content.trim()}><Check className="h-3.5 w-3.5" /> Save</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}><X className="h-3.5 w-3.5" /> {t('cancel')}</Button>
+          <Button type="submit" size="sm" loading={save.isPending} disabled={!content.trim()}><Check className="h-3.5 w-3.5" /> {t('save')}</Button>
         </div>
       </div>
     </form>

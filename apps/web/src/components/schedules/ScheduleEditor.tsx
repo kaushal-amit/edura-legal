@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -12,6 +13,7 @@ import { Button, Checkbox, Dialog, DialogContent, Field, Input, Select, Switch, 
 import { CronField, browserTimeZone } from './CronField';
 
 export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean; onOpenChange: (o: boolean) => void; schedule: AgentScheduleDTO | null }) {
+  const t = useTranslations('schedules.editor');
   const qc = useQueryClient();
   const projects = useProjects(open);
   const sources = useSources(open);
@@ -49,7 +51,7 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
       return schedule ? api.patch<AgentScheduleDTO>(`/agent-schedules/${schedule.id}`, body) : api.post<AgentScheduleDTO>('/agent-schedules', body);
     },
     onSuccess: () => {
-      toast.success(schedule ? 'Schedule updated' : 'Schedule created');
+      toast.success(schedule ? t('updated') : t('created'));
       qc.invalidateQueries({ queryKey: ['agent-schedules'] });
       onOpenChange(false);
     },
@@ -63,30 +65,30 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title={schedule ? 'Edit schedule' : 'New scheduled agent'}
-        description="Runs an agent task on a schedule. You are notified when each run finishes or needs you."
+        title={schedule ? t('editTitle') : t('newTitle')}
+        description={t('description')}
         className="w-[min(680px,calc(100vw-32px))]"
       >
         <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }} className="flex flex-col gap-4">
-          <Field label="Name" htmlFor="schedule-name">
-            <Input id="schedule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Weekly regulatory sweep" maxLength={200} autoFocus />
+          <Field label={t('name')} htmlFor="schedule-name">
+            <Input id="schedule-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} maxLength={200} autoFocus />
           </Field>
-          <Field label="Task" htmlFor="schedule-task" hint="What the agent should do each time. It plans the steps from this.">
-            <Textarea id="schedule-task" value={task} onChange={(e) => setTask(e.target.value)} rows={4} placeholder="Check new EU and UK data-protection guidance from the past week and prepare a short client alert." />
+          <Field label={t('task')} htmlFor="schedule-task" hint={t('taskHint')}>
+            <Textarea id="schedule-task" value={task} onChange={(e) => setTask(e.target.value)} rows={4} placeholder={t('taskPlaceholder')} />
           </Field>
-          <Field label="Workflow (optional)" htmlFor="schedule-workflow" hint="Use a published workflow's steps instead of a freshly planned task.">
+          <Field label={t('workflow')} htmlFor="schedule-workflow" hint={t('workflowHint')}>
             <Select id="schedule-workflow" value={workflowId} onChange={(e) => setWorkflowId(e.target.value)}>
-              <option value="">No workflow: plan from the task</option>
+              <option value="">{t('noWorkflow')}</option>
               {(workflows.data ?? []).filter((w) => w.published || w.system).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
           </Field>
 
           <fieldset className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <legend className="mb-1.5 text-xs font-medium text-fg-muted">Vault projects (max {MAX_PROJECTS_PER_QUERY})</legend>
+              <legend className="mb-1.5 text-xs font-medium text-fg-muted">{t('vaultProjects', { max: MAX_PROJECTS_PER_QUERY })}</legend>
               <div className="max-h-40 overflow-auto rounded-md border border-border p-2">
-                {projects.isLoading && <p className="px-1 text-xs text-fg-subtle">Loading…</p>}
-                {projects.data?.length === 0 && <p className="px-1 text-xs text-fg-subtle">No projects.</p>}
+                {projects.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
+                {projects.data?.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noProjects')}</p>}
                 {projects.data?.map((p) => (
                   <label key={p.id} className="flex items-center gap-2 rounded px-1 py-1 text-[13px] hover:bg-surface-2">
                     <Checkbox checked={projectIds.includes(p.id)} onCheckedChange={(v) => setProjectIds((l) => toggleIn(l, p.id, v === true, MAX_PROJECTS_PER_QUERY))} />
@@ -96,10 +98,10 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
               </div>
             </div>
             <div>
-              <legend className="mb-1.5 text-xs font-medium text-fg-muted">Knowledge sources (max {MAX_KNOWLEDGE_SOURCES_PER_QUERY})</legend>
+              <legend className="mb-1.5 text-xs font-medium text-fg-muted">{t('knowledgeSources', { max: MAX_KNOWLEDGE_SOURCES_PER_QUERY })}</legend>
               <div className="max-h-40 overflow-auto rounded-md border border-border p-2">
-                {sources.isLoading && <p className="px-1 text-xs text-fg-subtle">Loading…</p>}
-                {sources.data && usableSources.length === 0 && <p className="px-1 text-xs text-fg-subtle">No sources enabled.</p>}
+                {sources.isLoading && <p className="px-1 text-xs text-fg-subtle">{t('loading')}</p>}
+                {sources.data && usableSources.length === 0 && <p className="px-1 text-xs text-fg-subtle">{t('noSources')}</p>}
                 {usableSources.map((s) => (
                   <label key={s.id} className="flex items-center gap-2 rounded px-1 py-1 text-[13px] hover:bg-surface-2">
                     <Checkbox checked={sourceIds.includes(s.id)} onCheckedChange={(v) => setSourceIds((l) => toggleIn(l, s.id, v === true, MAX_KNOWLEDGE_SOURCES_PER_QUERY))} />
@@ -111,30 +113,30 @@ export function ScheduleEditor({ open, onOpenChange, schedule }: { open: boolean
           </fieldset>
 
           <div>
-            <div className="mb-1.5 text-xs font-medium text-fg-muted">When</div>
+            <div className="mb-1.5 text-xs font-medium text-fg-muted">{t('when')}</div>
             <CronField cron={cron} timezone={timezone} onChange={(v) => { setCron(v.cron); setTimezone(v.timezone); }} />
           </div>
 
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
               <span>
-                <span className="block text-[13px] font-medium">Auto-approve plan</span>
-                <span className="block text-xs text-fg-subtle">Off: each run waits for you to approve its plan.</span>
+                <span className="block text-[13px] font-medium">{t('autoApprove')}</span>
+                <span className="block text-xs text-fg-subtle">{t('autoApproveHint')}</span>
               </span>
-              <Switch checked={autoApprove} onCheckedChange={setAutoApprove} aria-label="Auto-approve plan" />
+              <Switch checked={autoApprove} onCheckedChange={setAutoApprove} aria-label={t('autoApprove')} />
             </label>
             <label className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
               <span>
-                <span className="block text-[13px] font-medium">Enabled</span>
-                <span className="block text-xs text-fg-subtle">Paused schedules keep their settings.</span>
+                <span className="block text-[13px] font-medium">{t('enabled')}</span>
+                <span className="block text-xs text-fg-subtle">{t('enabledHint')}</span>
               </span>
-              <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Enabled" />
+              <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('enabled')} />
             </label>
           </div>
 
           <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={!valid}>{schedule ? 'Save' : 'Create schedule'}</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{t('cancel')}</Button>
+            <Button type="submit" loading={save.isPending} disabled={!valid}>{schedule ? t('save') : t('createSchedule')}</Button>
           </div>
         </form>
       </DialogContent>

@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { MoreHorizontal, Pencil, Plus, Radar, Trash2 } from 'lucide-react';
@@ -20,6 +21,7 @@ export function ProfilesPane({
   selectedId: string | null;
   onSelect: (id: string | null) => void;
 }) {
+  const t = useTranslations('watchL.profiles');
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<{ open: boolean; profile: WatchProfileDTO | null }>({ open: false, profile: null });
 
@@ -28,19 +30,19 @@ export function ProfilesPane({
     onSuccess: (_d, id) => {
       if (selectedId === id) onSelect(null);
       void qc.invalidateQueries({ queryKey: ['watch'] });
-      toast.success('Profile deleted');
+      toast.success(t('deleted'));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not delete the profile')),
+    onError: (e) => toast.error(errMsg(e, t('deleteFailed'))),
   });
 
   const totalNew = (profiles ?? []).reduce((s, p) => s + p.newCount, 0);
 
   return (
-    <nav aria-label="Watch profiles" className="flex min-h-0 flex-col gap-1">
+    <nav aria-label={t('watchProfiles')} className="flex min-h-0 flex-col gap-1">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">Profiles</h2>
+        <h2 className="text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('profiles')}</h2>
         <Button size="sm" variant="secondary" onClick={() => setDialog({ open: true, profile: null })}>
-          <Plus className="h-3.5 w-3.5" />New profile
+          <Plus className="h-3.5 w-3.5" />{t('newProfile')}
         </Button>
       </div>
 
@@ -50,7 +52,7 @@ export function ProfilesPane({
         aria-current={selectedId === null ? 'true' : undefined}
         className={cn('flex items-center justify-between rounded-md px-2.5 py-2 text-left text-[13px] hover:bg-surface-2', selectedId === null && 'bg-surface-2 font-medium')}
       >
-        <span>All profiles</span>
+        <span>{t('allProfiles')}</span>
         {totalNew > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent">{totalNew}</span>}
       </button>
 
@@ -66,22 +68,22 @@ export function ProfilesPane({
           >
             <span className={cn('block truncate text-[13px]', selectedId === p.id && 'font-medium')}>{p.name}</span>
             <span className="mt-0.5 block text-[11px] text-fg-subtle">
-              {p.feedIds.length} {p.feedIds.length === 1 ? 'feed' : 'feeds'} · {p.digest === 'off' ? 'no digest' : `${p.digest} digest`}
+              {t('feedCount', { count: p.feedIds.length })} · {t('digestShort.' + p.digest)}
             </span>
           </button>
           <span className="flex shrink-0 items-center gap-1">
-            {p.newCount > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent" title="New items">{p.newCount}</span>}
+            {p.newCount > 0 && <span className="rounded-full bg-accent-soft px-1.5 text-[11px] text-accent" title={t('newItems')}>{p.newCount}</span>}
             <Menu>
               <MenuTrigger asChild>
-                <button type="button" aria-label={`Actions for ${p.name}`} className="rounded p-1 text-fg-subtle opacity-70 hover:bg-surface-3 hover:text-fg group-hover:opacity-100 focus:opacity-100">
+                <button type="button" aria-label={t('actionsFor', { name: p.name })} className="rounded p-1 text-fg-subtle opacity-70 hover:bg-surface-3 hover:text-fg group-hover:opacity-100 focus:opacity-100">
                   <MoreHorizontal className="h-3.5 w-3.5" />
                 </button>
               </MenuTrigger>
               <MenuContent align="end">
-                <MenuItem onSelect={() => setDialog({ open: true, profile: p })}><Pencil className="h-3.5 w-3.5" />Edit</MenuItem>
+                <MenuItem onSelect={() => setDialog({ open: true, profile: p })}><Pencil className="h-3.5 w-3.5" />{t('edit')}</MenuItem>
                 <MenuSeparator />
-                <MenuItem danger onSelect={() => { if (window.confirm(`Delete the profile "${p.name}"? Its matches are removed too.`)) remove.mutate(p.id); }}>
-                  <Trash2 className="h-3.5 w-3.5" />Delete
+                <MenuItem danger onSelect={() => { if (window.confirm(t('confirmDelete', { name: p.name }))) remove.mutate(p.id); }}>
+                  <Trash2 className="h-3.5 w-3.5" />{t('delete')}
                 </MenuItem>
               </MenuContent>
             </Menu>
@@ -92,9 +94,9 @@ export function ProfilesPane({
       {profiles && profiles.length === 0 && !loading && (
         <EmptyState
           icon={<Radar className="h-7 w-7" />}
-          title="No profiles yet"
-          description="A profile describes what your team tracks. Matching items from the regulator feeds appear here."
-          action={<Button size="sm" onClick={() => setDialog({ open: true, profile: null })}><Plus className="h-3.5 w-3.5" />Create a profile</Button>}
+          title={t('noProfiles')}
+          description={t('noProfilesDesc')}
+          action={<Button size="sm" onClick={() => setDialog({ open: true, profile: null })}><Plus className="h-3.5 w-3.5" />{t('createProfile')}</Button>}
         />
       )}
 

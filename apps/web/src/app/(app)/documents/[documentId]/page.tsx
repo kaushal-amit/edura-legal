@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import { ArrowLeft, Briefcase, Download, FolderOpen, Link2, MoreHorizontal, Share2, Trash2 } from 'lucide-react';
 import type { DocumentDetailDTO } from '@edura/shared';
 import { Button, EmptyState, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, Spinner } from '@/components/ui';
@@ -16,6 +17,7 @@ import { useMe } from '@/lib/hooks';
 const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 export default function DocumentPage() {
+  const t = useTranslations('documents.page');
   const { documentId } = useParams<{ documentId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -32,17 +34,17 @@ export default function DocumentPage() {
   const rename = useMutation({
     mutationFn: (t: string) => api.patch<DocumentDetailDTO>(`/documents/${documentId}`, { title: t }),
     onSuccess: (d) => { qc.setQueryData(['document', documentId], d); void qc.invalidateQueries({ queryKey: ['documents'] }); },
-    onError: (e) => { toast.error(err(e, 'Could not rename')); setTitle(doc.data?.title ?? ''); },
+    onError: (e) => { toast.error(err(e, t('renameError'))); setTitle(doc.data?.title ?? ''); },
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/documents/${documentId}`),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['documents'] }); toast.success('Document deleted'); router.push('/documents'); },
-    onError: (e) => toast.error(err(e, 'Could not delete')),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['documents'] }); toast.success(t('deleted')); router.push('/documents'); },
+    onError: (e) => toast.error(err(e, t('deleteError'))),
   });
 
   if (doc.isLoading) return <div className="flex flex-1 items-center justify-center"><Spinner /></div>;
   if (doc.isError || !doc.data) {
-    return <div className="p-8"><EmptyState title="Document not found" description="It may have been deleted, or you no longer have access." action={<Button variant="secondary" onClick={() => router.push('/documents')}>Back to documents</Button>} /></div>;
+    return <div className="p-8"><EmptyState title={t('notFound')} description={t('notFoundDescription')} action={<Button variant="secondary" onClick={() => router.push('/documents')}>{t('backToDocuments')}</Button>} /></div>;
   }
   const d = doc.data;
   const commitTitle = () => { const t = title.trim(); if (t && t !== d.title) rename.mutate(t); else setTitle(d.title); };
@@ -50,33 +52,33 @@ export default function DocumentPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 sm:px-4">
-        <Link href="/documents" aria-label="Back to documents" className="rounded-md p-1.5 text-fg-muted hover:bg-surface-2 hover:text-fg"><ArrowLeft className="h-4 w-4" /></Link>
+        <Link href="/documents" aria-label={t('backToDocuments')} className="rounded-md p-1.5 text-fg-muted hover:bg-surface-2 hover:text-fg"><ArrowLeft className="h-4 w-4" /></Link>
         <div className="min-w-0 flex-1">
           {canEdit ? (
             <Input
               value={title} onChange={(e) => setTitle(e.target.value)} onBlur={commitTitle}
               onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setTitle(d.title); (e.target as HTMLInputElement).blur(); } }}
-              maxLength={300} aria-label="Document title" className="h-8 border-transparent bg-transparent px-1 font-display text-lg hover:border-border"
+              maxLength={300} aria-label={t('documentTitle')} className="h-8 border-transparent bg-transparent px-1 font-display text-lg hover:border-border"
             />
           ) : <h1 className="truncate px-1 font-display text-lg">{d.title}</h1>}
           <div className="flex flex-wrap gap-x-3 px-1 text-xs text-fg-muted">
             {d.matterName && <Link href={`/matters/${d.matterId}`} className="inline-flex items-center gap-1 hover:text-fg"><Briefcase className="h-3 w-3" />{d.matterName}</Link>}
             {d.projectName && <Link href={`/vault/${d.projectId}`} className="inline-flex items-center gap-1 hover:text-fg"><FolderOpen className="h-3 w-3" />{d.projectName}</Link>}
-            <span>Owner: {d.ownerName}</span>
+            <span>{t('owner', { name: d.ownerName })}</span>
           </div>
         </div>
         <Button variant="outline" size="sm" onClick={() => { window.location.href = api.url(`/documents/${d.id}/export`); }}>
-          <Download className="h-3.5 w-3.5" /> Word
+          <Download className="h-3.5 w-3.5" /> {t('word')}
         </Button>
-        {canManage && <Button size="sm" onClick={() => setShareOpen(true)}><Share2 className="h-3.5 w-3.5" /> Share</Button>}
+        {canManage && <Button size="sm" onClick={() => setShareOpen(true)}><Share2 className="h-3.5 w-3.5" /> {t('share')}</Button>}
         {canManage && (
           <Menu>
-            <MenuTrigger asChild><Button size="icon" variant="ghost" aria-label="More"><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
+            <MenuTrigger asChild><Button size="icon" variant="ghost" aria-label={t('more')}><MoreHorizontal className="h-4 w-4" /></Button></MenuTrigger>
             <MenuContent align="end" className="w-56">
-              <MenuItem onSelect={() => setLinkOpen(true)}><Link2 className="h-4 w-4" /> Matter and project…</MenuItem>
-              <MenuItem asChild><a href={api.url(`/documents/${d.id}/export?comments=0`)}><Download className="h-4 w-4" /> Word without comments</a></MenuItem>
+              <MenuItem onSelect={() => setLinkOpen(true)}><Link2 className="h-4 w-4" /> {t('matterAndProject')}</MenuItem>
+              <MenuItem asChild><a href={api.url(`/documents/${d.id}/export?comments=0`)}><Download className="h-4 w-4" /> {t('wordWithoutComments')}</a></MenuItem>
               <MenuSeparator />
-              <MenuItem danger onSelect={() => { if (confirm(`Delete "${d.title}" for everyone? This cannot be undone.`)) remove.mutate(); }}><Trash2 className="h-4 w-4" /> Delete document</MenuItem>
+              <MenuItem danger onSelect={() => { if (confirm(t('confirmDelete', { title: d.title }))) remove.mutate(); }}><Trash2 className="h-4 w-4" /> {t('deleteDocument')}</MenuItem>
             </MenuContent>
           </Menu>
         )}

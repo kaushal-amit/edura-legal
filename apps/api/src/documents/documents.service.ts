@@ -187,7 +187,7 @@ export class DocumentsService {
       const rows = await getDb().select({ userId: shares.userId, permission: shares.permission, name: users.name, email: users.email })
         .from(shares).innerJoin(users, eq(users.id, shares.userId))
         .where(and(eq(shares.resourceType, 'document'), eq(shares.resourceId, d.id)));
-      shareList = rows.map((r) => ({ userId: r.userId, name: r.name, email: r.email, permission: r.permission }));
+      shareList = rows.map((r) => ({ userId: r.userId!, name: r.name, email: r.email, permission: r.permission })); // Phase 8 — P: user rows (inner join)
     }
     return { ...summary!, contentText: d.contentText, shares: shareList };
   }

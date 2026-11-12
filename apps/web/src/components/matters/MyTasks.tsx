@@ -4,12 +4,14 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
 import type { MatterTaskDTO, MatterTaskStatus } from '@edura/shared';
 import { EmptyState, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
 import { AssigneeChip, DueChip, ReviewChip, TaskStatusMenu, effectiveStatus } from './meta';
 
 export function MyTasks() {
+  const tm = useTranslations('matters.myTasks');
   const qc = useQueryClient();
   const [showDone, setShowDone] = React.useState(false);
   const q = useQuery({
@@ -22,35 +24,35 @@ export function MyTasks() {
     onSuccess: (t) => {
       qc.invalidateQueries({ queryKey: ['my-tasks'] });
       qc.invalidateQueries({ queryKey: ['matter', t.matterId] });
-      if (t.status === 'in_review') toast.success('Sent for review');
+      if (t.status === 'in_review') toast.success(tm('sentForReview'));
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not update the task'),
+    onError: (e) => toast.error(e instanceof Error ? e.message : tm('updateError')),
   });
 
   const groups = React.useMemo(() => {
     const now = Date.now();
     const list = q.data ?? [];
     return [
-      { id: 'review', label: 'Waiting for your review', items: list.filter((t) => t.canReview) },
-      { id: 'overdue', label: 'Overdue', items: list.filter((t) => !t.canReview && t.overdue) },
-      { id: 'week', label: 'Due this week', items: list.filter((t) => !t.canReview && !t.overdue && t.dueDate && new Date(t.dueDate).getTime() - now < 7 * 86_400_000 && t.status !== 'done') },
-      { id: 'later', label: 'Later / no date', items: list.filter((t) => !t.canReview && !t.overdue && (!t.dueDate || new Date(t.dueDate).getTime() - now >= 7 * 86_400_000) && t.status !== 'done') },
-      { id: 'done', label: 'Done', items: list.filter((t) => !t.canReview && t.status === 'done') },
+      { id: 'review', label: tm('groupReview'), items: list.filter((t) => t.canReview) },
+      { id: 'overdue', label: tm('groupOverdue'), items: list.filter((t) => !t.canReview && t.overdue) },
+      { id: 'week', label: tm('groupWeek'), items: list.filter((t) => !t.canReview && !t.overdue && t.dueDate && new Date(t.dueDate).getTime() - now < 7 * 86_400_000 && t.status !== 'done') },
+      { id: 'later', label: tm('groupLater'), items: list.filter((t) => !t.canReview && !t.overdue && (!t.dueDate || new Date(t.dueDate).getTime() - now >= 7 * 86_400_000) && t.status !== 'done') },
+      { id: 'done', label: tm('groupDone'), items: list.filter((t) => !t.canReview && t.status === 'done') },
     ].filter((g) => g.items.length);
-  }, [q.data]);
+  }, [q.data, tm]);
 
   return (
     <div className="flex flex-col gap-5">
       <label className="flex items-center gap-2 self-end text-[13px] text-fg-muted">
         <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} className="accent-[var(--accent)]" />
-        Show done
+        {tm('showDone')}
       </label>
       {q.isLoading ? (
         <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
       ) : q.isError ? (
-        <p className="text-sm text-negative">Could not load your tasks.</p>
+        <p className="text-sm text-negative">{tm('loadError')}</p>
       ) : groups.length === 0 ? (
-        <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title="Nothing on your plate" description="Tasks assigned to you, and tasks waiting for your review, show up here." />
+        <EmptyState icon={<CheckCircle2 className="h-8 w-8" />} title={tm('emptyTitle')} description={tm('emptyDescription')} />
       ) : groups.map((g) => (
         <section key={g.id} aria-label={g.label}>
           <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-fg-subtle">{g.label} · {g.items.length}</h2>

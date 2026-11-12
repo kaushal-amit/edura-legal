@@ -1,10 +1,12 @@
 import {
-  AlignmentType, BorderStyle, Document, ExternalHyperlink, FootnoteReferenceRun, HeadingLevel, LevelFormat, Packer,
-  Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType,
+  AlignmentType, BorderStyle, Document, ExternalHyperlink, Footer, FootnoteReferenceRun, HeadingLevel, LevelFormat, Packer,
+  PageNumber, Paragraph, ShadingType, Table, TableCell, TableRow, TextRun, WidthType,
   type ParagraphChild,
 } from 'docx';
 import { marked, type Token, type Tokens } from 'marked';
-import type { Citation } from '@edura/shared';
+import { DEFAULT_DOCX_FORMATTING, type Citation, type DocxFormatting } from '@edura/shared';
+import { currentExportContext, exportDefaultsFor } from './office-p8/prefs.js';
+import { applyDocxTemplate } from './office-p8/template.js';
 
 /** Private-use sentinels so citation markers survive markdown lexing untouched. */
 const OPEN = '\uE000';
@@ -31,7 +33,7 @@ class DocBuilder {
   private olInstance = 0;
   readonly used = new Set<number>();
 
-  constructor(private citations: Map<number, Citation>, private includeCitations: boolean) {}
+  constructor(private citations: Map<number, Citation>, private includeCitations: boolean, private paraAfter = 120) {}
 
   private citationRuns(index: number): ParagraphChild[] {
     const c = this.citations.get(index);
@@ -106,7 +108,7 @@ class DocBuilder {
           break;
         }
         case 'paragraph':
-          out.push(new Paragraph({ children: this.inline((t as Tokens.Paragraph).tokens), spacing: { after: 120 } }));
+          out.push(new Paragraph({ children: this.inline((t as Tokens.Paragraph).tokens), spacing: { after: this.paraAfter } }));
           break;
         case 'text': {
           const tt = t as Tokens.Text;
@@ -176,16 +178,37 @@ class DocBuilder {
   }
 }
 
+const ALIGN = { left: AlignmentType.LEFT, justify: AlignmentType.JUSTIFIED, center: AlignmentType.CENTER, right: AlignmentType.RIGHT } as const;
+const cmToTwip = (cm: number) => Math.round(cm * 566.93);
+const PAGE_SIZES = { a4: { width: 11906, height: 16838 }, letter: { width: 12240, height: 15840 } } as const;
+
+export interface MarkdownToDocxInput {
+  title: string; markdown: string; citations: Citation[]; includeCitations: boolean;
+  /**
+   * Phase 8 — F: formatting (font, size, spacing, margins, alignment, page numbers) and a Word template. When both are
+   * omitted, the saved export settings of the current request's user are used (see office-p8/prefs.ts); pass null for
+   * the built-in look.
+   */
+  formatting?: DocxFormatting | null;
+  template?: Buffer | null;
+}
+
 /**
  * Convert markdown (with [[c:n]] markers) to a .docx buffer.
  * includeCitations: markers become footnotes and a "Sources" list is appended; otherwise markers are removed.
  */
-export async function markdownToDocx(a: { title: string; markdown: string; citations: Citation[]; includeCitations: boolean }): Promise<Buffer> {
+export async function markdownToDocx(a: MarkdownToDocxInput): Promise<Buffer> {
+  let formatting = a.formatting ?? DEFAULT_DOCX_FORMATTING;
+  let template = a.template ?? null;
+  if (a.formatting === undefined && a.template === undefined) {
+    const d = await exportDefaultsFor(currentExportContext());
+    formatting = d.formatting; template = d.template;
+  }
   const byIndex = new Map(a.citations.map((c) => [c.index, c]));
   const md = a.markdown
     .replace(/\[\[c:(\d+(?:\s*,\s*(?:c:)?\d+)*)\]\]/g, (_m, list: string) =>
       list.split(',').map((n) => `${OPEN}${n.replace(/c:/, '').trim()}${CLOSE}`).join(''));
-  const b = new DocBuilder(byIndex, a.includeCitations);
+  const b = new DocBuilder(byIndex, a.includeCitations, Math.round(formatting.paragraphSpacing * 20));
   const tokens = marked.lexer(md, { gfm: true });
   // Skip a leading H1 identical to the title (avoid a duplicated heading).
   const firstHeading = tokens.find((t) => t.type !== 'space');
@@ -210,10 +233,21 @@ export async function markdownToDocx(a: { title: string; markdown: string; citat
     }
   }
 
+  const headingRun = formatting.headingFont ? { font: formatting.headingFont } : {};
   const doc = new Document({
     title: a.title,
     creator: 'Edura Legal',
-    styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } },
+    styles: {
+      default: {
+        document: {
+          run: { font: formatting.font, size: Math.round(formatting.fontSize * 2) },
+          paragraph: { spacing: { line: Math.round(formatting.lineSpacing * 240), after: Math.round(formatting.paragraphSpacing * 20) }, alignment: ALIGN[formatting.alignment] },
+        },
+        title: { run: { ...headingRun } },
+        heading1: { run: { ...headingRun } }, heading2: { run: { ...headingRun } }, heading3: { run: { ...headingRun } },
+        heading4: { run: { ...headingRun } }, heading5: { run: { ...headingRun } }, heading6: { run: { ...headingRun } },
+      },
+    },
     numbering: {
       config: [{
         reference: 'edura-ordered',
@@ -227,7 +261,25 @@ export async function markdownToDocx(a: { title: string; markdown: string; citat
       }],
     },
     footnotes: b.footnotes,
-    sections: [{ children }],
+    sections: [{
+      properties: {
+        page: {
+          size: PAGE_SIZES[formatting.pageSize],
+          margin: { top: cmToTwip(formatting.margins.top), bottom: cmToTwip(formatting.margins.bottom), left: cmToTwip(formatting.margins.left), right: cmToTwip(formatting.margins.right) },
+        },
+      },
+      ...(formatting.pageNumbers ? {
+        footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT, ' / ', PageNumber.TOTAL_PAGES], size: 18 })] })] }) },
+      } : {}),
+      children,
+    }],
   });
-  return Packer.toBuffer(doc);
+  const buffer = await Packer.toBuffer(doc);
+  if (!template) return buffer;
+  try {
+    return await applyDocxTemplate(buffer, template);
+  } catch (err) {
+    console.warn('[ai] Word template could not be applied:', err instanceof Error ? err.message : err);
+    return buffer;
+  }
 }

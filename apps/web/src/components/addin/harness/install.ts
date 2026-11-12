@@ -32,6 +32,11 @@ export function installHarness(kind: AddinKind): void {
 
   const fakeOffice = {
     __harness: true,
+    /** Word has no mailbox object; the harness records "Outlook opened a new message" in the document's activity log instead. */
+    __harnessNewMessage: kind === 'word' ? (m: { subject?: string; to?: string[] }) => {
+      wordDoc?.addLog({ kind: 'reply', detail: `Outlook draft: "${m.subject ?? ''}" to ${(m.to ?? []).join(', ') || '(no recipients)'}` });
+      wordDoc?.store.emit();
+    } : undefined,
     HostType: { Word: 'Word', Outlook: 'Outlook', Excel: 'Excel', PowerPoint: 'PowerPoint' },
     AsyncResultStatus: { Succeeded: 'succeeded', Failed: 'failed' },
     FileType: { Compressed: 'compressed', Text: 'text', Pdf: 'pdf' },

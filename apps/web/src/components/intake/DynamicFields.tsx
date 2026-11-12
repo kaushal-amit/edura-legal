@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import type { IntakeFieldDTO } from '@edura/shared';
 import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui';
 
@@ -14,6 +15,7 @@ export function DynamicFields({
   onChange: (key: string, value: string | boolean) => void;
   idPrefix: string;
 }) {
+  const t = useTranslations('intake.fields');
   if (!fields.length) return null;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -33,7 +35,7 @@ export function DynamicFields({
             return (
               <Field key={f.key} label={label} htmlFor={id} hint={f.help}>
                 <Select id={id} value={str} onChange={(e) => onChange(f.key, e.target.value)}>
-                  <option value="">Choose…</option>
+                  <option value="">{t('choose')}</option>
                   {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
                 </Select>
               </Field>
@@ -63,7 +65,7 @@ export function DynamicFields({
           case 'file':
             return (
               <p key={f.key} className="text-xs text-fg-muted sm:col-span-2">
-                {label}: attach the file below{f.help ? ` (${f.help})` : ''}.
+                {t('attachBelow', { label, help: f.help ? ` (${f.help})` : '' })}
               </p>
             );
           default:

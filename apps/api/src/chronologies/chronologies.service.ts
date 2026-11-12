@@ -11,6 +11,7 @@ import {
   type Citation,
 } from '@edura/shared';
 import { AccessService, assertUuid, type Need, type Permission } from '../common/access.service.js';
+import { ai } from '../common/lazy.js';
 import { wallBlocks } from '../common/screening.js';
 import type { AuthContext } from '../common/types.js';
 
@@ -282,5 +283,21 @@ export class ChronologiesService {
       metadata: sql`jsonb_set(${chronologies.metadata}, '{factsVersion}', to_jsonb(coalesce((${chronologies.metadata}->>'factsVersion')::int, 0) + 1))`,
       updatedAt: new Date(),
     }).where(eq(chronologies.id, chronologyId));
+    await this.syncMatter(chronologyId); // Phase 8 - H
+  }
+
+  /** Phase 8 - H3: refreshes the matter-level fact record after a fact change (marks dependent drafts outdated). Never throws. */
+  async syncMatter(chronologyId: string | null, matterId?: string | null): Promise<void> {
+    try {
+      const ids = new Set<string>();
+      if (matterId) ids.add(matterId);
+      if (chronologyId) {
+        const [c] = await getDb().select({ matterId: chronologies.matterId }).from(chronologies).where(eq(chronologies.id, chronologyId)).limit(1);
+        if (c?.matterId) ids.add(c.matterId);
+      }
+      for (const id of ids) await ai().syncMatterFacts(id);
+    } catch (err) {
+      console.warn('[chronologies] matter fact sync failed:', err instanceof Error ? err.message : err);
+    }
   }
 }

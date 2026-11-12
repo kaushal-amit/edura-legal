@@ -1,10 +1,12 @@
 'use client';
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 
 export interface LinePoint { label: string; value: number | null; hint?: string }
 
 /** Small dependency-free SVG line chart for a 0..1 metric over runs (oldest first). */
 export function MetricLineChart({ points, ariaLabel }: { points: LinePoint[]; ariaLabel: string }) {
+  const t = useTranslations('quality.chart');
   const W = 320;
   const H = 120;
   const pad = { l: 28, r: 8, t: 8, b: 18 };
@@ -35,7 +37,7 @@ export function MetricLineChart({ points, ariaLabel }: { points: LinePoint[]; ar
           <text x={W - pad.r} y={H - 4} fontSize={9} textAnchor="end" fill="currentColor">{points[points.length - 1]!.label}</text>
         )}
       </svg>
-      {valid === 0 && <figcaption className="mt-1 text-xs text-fg-muted">No completed runs in this period.</figcaption>}
+      {valid === 0 && <figcaption className="mt-1 text-xs text-fg-muted">{t('noRuns')}</figcaption>}
     </figure>
   );
 }

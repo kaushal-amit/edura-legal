@@ -1,4 +1,4 @@
-import { and, asc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, ne, isNull } from '@edura/db';
+import { and, asc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, ne, isNull, sql } from '@edura/db';
 import { getFileChunks, getFileText, hybridSearch } from '@edura/retrieval';
 import {
   GRID_COLUMN_TYPES, GridColumnInputSchema, VERDICTS,
@@ -12,14 +12,16 @@ import { GRID_ASK_SYSTEM, GRID_CELL_SYSTEM, GRID_COLUMNS_SYSTEM } from './prompt
 import { modelFor } from './routing.js';
 import { verifyCitations } from './verify.js';
 import { cellNotProtected, exactQuoteFrom, loadCellContext, normalizeDuration, p7CellContext } from './grid-p7-core.js';
+import { withGridAttribution } from './cost-attribution-p8.js'; // Phase 8 — M
 
 // ───────────────────────── Column proposals ─────────────────────────
 
-export async function proposeGridColumns(a: { workspaceId: string; projectId: string; fileIds?: string[]; goal?: string }): Promise<GridColumnInput[]> {
+export async function proposeGridColumns(a: { workspaceId: string; /** Phase 8 — G: null / omitted for standalone tables (then fileIds) */ projectId?: string | null; fileIds?: string[]; goal?: string }): Promise<GridColumnInput[]> {
   const db = getDb();
   const where = a.fileIds?.length
     ? and(eq(files.workspaceId, a.workspaceId), inArray(files.id, a.fileIds), isNull(files.deletedAt))
-    : and(eq(files.workspaceId, a.workspaceId), eq(files.projectId, a.projectId), eq(files.status, 'ready'), isNull(files.deletedAt));
+    : a.projectId ? and(eq(files.workspaceId, a.workspaceId), eq(files.projectId, a.projectId), eq(files.status, 'ready'), isNull(files.deletedAt))
+      : sql`false`; // Phase 8 — G
   const sample = await db.select({ id: files.id, name: files.name, docType: files.docType, summary: files.summary })
     .from(files).where(where).orderBy(asc(files.createdAt)).limit(6);
   const excerpts = await Promise.all(sample.map(async (f) => {
@@ -189,6 +191,12 @@ const GRID_CELL_SCHEMA: Record<string, unknown> = {
 
 /** Run one grid cell: loads the row's file and the column, runs the analysis, persists the result. */
 export async function runGridCell(cellId: string): Promise<CellResult> {
+  // Phase 8 — M: attribute the cell's model calls to the grid's matter.
+  const [g] = await getDb().select({ gridId: gridCells.gridId }).from(gridCells).where(eq(gridCells.id, cellId)).limit(1);
+  return g ? withGridAttribution(g.gridId, () => runGridCellInner(cellId)) : runGridCellInner(cellId);
+}
+
+async function runGridCellInner(cellId: string): Promise<CellResult> {
   const db = getDb();
   const [row] = await db.select({ cell: gridCells, column: gridColumns, grid: grids, fileId: gridRows.fileId, fileName: files.name })
     .from(gridCells)
@@ -236,6 +244,10 @@ const ASK_TABLE_CHAR_BUDGET = 80_000;
 
 /** Answer a question over the grid's cell values, citing the sources behind the cells. Streams events. */
 export async function askGrid(a: { gridId: string; question: string; emit: (e: StreamEvent) => void }): Promise<void> {
+  return withGridAttribution(a.gridId, () => askGridInner(a)); // Phase 8 — M
+}
+
+async function askGridInner(a: { gridId: string; question: string; emit: (e: StreamEvent) => void }): Promise<void> {
   const { emit } = a;
   const db = getDb();
   const [grid] = await db.select().from(grids).where(eq(grids.id, a.gridId));

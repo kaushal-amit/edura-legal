@@ -1,4 +1,5 @@
 'use client';
+import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ExportMenu } from '@/components/files-p7/ExportMenu';
 import Link from 'next/link';
@@ -15,11 +16,14 @@ import { PlanCard } from '@/components/agents/PlanCard';
 import { QuestionCard } from '@/components/agents/QuestionCard';
 import { RunSidePanel } from '@/components/agents/RunSidePanel';
 import { StepLog } from '@/components/agents/StepLog';
-import { RUN_STATUS, RunStatusBadge, isTerminal } from '@/components/agents/status';
+import { RunStatusBadge, isTerminal } from '@/components/agents/status';
 import { ErrorNote, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
+import { RunFilesP8 } from '@/components/agents/RunFilesP8'; // Phase 8 — F
 
 export default function AgentRunPage() {
+  const t = useTranslations('agentsL.run');
+  const ts = useTranslations('agentsL.status');
   const { runId } = useParams<{ runId: string }>();
   const qc = useQueryClient();
   const key = useMemo(() => ['agent-run', runId] as const, [runId]);
@@ -119,25 +123,31 @@ export default function AgentRunPage() {
 
   const setStatus = (status: AgentRunStatus, extra?: Partial<AgentRunDetailDTO>) => patch((r) => ({ ...r, status, ...extra }));
   const approve = useMutation({
-    mutationFn: (steps: Pick<PlanStep, 'id' | 'title' | 'detail' | 'kind'>[]) => api.post<void>(`/agents/runs/${runId}/approve`, { steps }),
-    onSuccess: (_d, steps) => { setStatus('running', { plan: steps.map((s) => ({ ...s, status: 'pending' as const })) }); refetchSoon(800); },
-    onError: (e) => toast.error(errMsg(e, 'Could not approve the plan')),
+    mutationFn: (steps: (Pick<PlanStep, 'id' | 'title' | 'detail' | 'kind' | 'optional'> & { skip?: boolean })[]) => api.post<void>(`/agents/runs/${runId}/approve`, { steps }),
+    onSuccess: (_d, steps) => { setStatus('running', { plan: steps.map(({ skip, ...s }) => ({ ...s, status: skip ? 'skipped' as const : 'pending' as const })) }); refetchSoon(800); },
+    onError: (e) => toast.error(errMsg(e, t('approveFailed'))),
   });
   const cancel = useMutation({
     mutationFn: () => api.post<void>(`/agents/runs/${runId}/cancel`),
     onSuccess: () => { setStatus('cancelled', { pendingQuestion: null }); setActivity(null); refetchSoon(400); },
-    onError: (e) => toast.error(errMsg(e, 'Could not cancel the run')),
+    onError: (e) => toast.error(errMsg(e, t('cancelFailed'))),
+  });
+  // Phase 8 — F: skip an optional step while the run is in progress.
+  const skip = useMutation({
+    mutationFn: (stepId: string) => api.post<{ plan: PlanStep[] }>(`/agents/runs/${runId}/steps/${stepId}/skip`, {}),
+    onSuccess: (_d, stepId) => { patch((r) => ({ ...r, plan: r.plan.map((s) => (s.id === stepId ? { ...s, status: 'skipped' as const } : s)) })); refetchSoon(600); },
+    onError: (e) => toast.error(errMsg(e, t('skipFailed'))),
   });
   const answer = useMutation({
     mutationFn: (text: string) => api.post<void>(`/agents/runs/${runId}/answer`, { questionId: run!.pendingQuestion!.questionId, answer: text }),
     onSuccess: () => { setStatus('running', { pendingQuestion: null }); refetchSoon(800); },
-    onError: (e) => toast.error(errMsg(e, 'Could not send your answer')),
+    onError: (e) => toast.error(errMsg(e, t('answerFailed'))),
   });
 
   if (runQ.isError) {
     return (
       <div className="px-8 py-10">
-        <EmptyState title="Run unavailable" description={errMsg(runQ.error, 'This run could not be loaded.')} action={<Link href="/agents"><Button variant="secondary">Back to agents</Button></Link>} />
+        <EmptyState title={t('unavailable')} description={errMsg(runQ.error, t('loadFailed'))} action={<Link href="/agents"><Button variant="secondary">{t('backToAgents')}</Button></Link>} />
       </div>
     );
   }
@@ -153,19 +163,19 @@ export default function AgentRunPage() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-4 border-b border-border px-8 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            <Link href="/agents" className="inline-flex shrink-0 items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />Agents</Link>
+            <Link href="/agents" className="inline-flex shrink-0 items-center gap-1 rounded text-xs text-fg-muted hover:text-fg"><ChevronLeft className="h-3.5 w-3.5" />{t('agents')}</Link>
             {run && <RunStatusBadge status={run.status} />}
-            {run && <span className="truncate text-xs text-fg-subtle">Started {timeAgo(run.createdAt)}</span>}
+            {run && <span className="truncate text-xs text-fg-subtle">{t('started', { when: timeAgo(run.createdAt) })}</span>}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {run && !terminal && !awaitingApproval && (
-              <Button variant="secondary" size="sm" loading={cancel.isPending} onClick={() => { if (window.confirm('Stop this run?')) cancel.mutate(); }}>
-                {!cancel.isPending && <Ban className="h-3.5 w-3.5" />}Cancel run
+              <Button variant="secondary" size="sm" loading={cancel.isPending} onClick={() => { if (window.confirm(t('confirmStop'))) cancel.mutate(); }}>
+                {!cancel.isPending && <Ban className="h-3.5 w-3.5" />}{t('cancelRun')}
               </Button>
             )}
             {run?.output && (
               <a href={api.url(`/agents/runs/${runId}/export`)} download>
-                <Button variant="secondary" size="sm"><Download className="h-3.5 w-3.5" />Export .docx</Button>
+                <Button variant="secondary" size="sm"><Download className="h-3.5 w-3.5" />{t('exportDocx')}</Button>
               </a>
             )}
             {run?.output && <ExportMenu source={{ kind: 'agent_run', runId }} />}
@@ -178,14 +188,14 @@ export default function AgentRunPage() {
               <><Skeleton className="h-20 w-full rounded-lg" /><Skeleton className="h-40 w-full rounded-lg" /><Skeleton className="h-24 w-full rounded-lg" /></>
             ) : (
               <>
-                <section aria-label="Task">
-                  <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">Task</div>
+                <section aria-label={t('task')}>
+                  <div className="mb-1 text-[11px] font-medium uppercase tracking-wide text-fg-subtle">{t('task')}</div>
                   <TaskText text={run.task} />
                 </section>
 
                 {run.status === 'planning' && run.plan.length === 0 && (
                   <Card className="flex items-center gap-3 p-4 text-sm text-fg-muted" aria-live="polite">
-                    <Spinner className="text-accent" />{activity ?? 'Working out a plan…'}
+                    <Spinner className="text-accent" />{activity ?? t('workingOutPlan')}
                   </Card>
                 )}
 
@@ -199,6 +209,8 @@ export default function AgentRunPage() {
                     cancelling={cancel.isPending}
                     onApprove={(steps) => approve.mutate(steps)}
                     onCancel={() => cancel.mutate()}
+                    onSkip={!terminal && !awaitingApproval ? (id) => skip.mutate(id) : undefined}
+                    skipping={skip.isPending ? skip.variables ?? null : null}
                   />
                 )}
 
@@ -213,22 +225,23 @@ export default function AgentRunPage() {
                 )}
 
                 {(run.steps.length > 0 || (working && run.plan.length > 0)) && (
-                  <StepLog steps={run.steps} plan={run.plan} activity={working ? activity ?? (run.status === 'running' ? 'Working…' : null) : null} />
+                  <StepLog steps={run.steps} plan={run.plan} activity={working ? activity ?? (run.status === 'running' ? t('working') : null) : null} />
                 )}
 
+                <RunFilesP8 steps={run.steps} />
                 {run.error && run.status !== 'cancelled' && <ErrorNote error={new Error(run.error)} />}
                 {run.status === 'cancelled' && (
-                  <div className="rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2 text-sm text-fg-muted">This run was cancelled.</div>
+                  <div className="rounded-[var(--radius)] border border-border bg-surface-2 px-3 py-2 text-sm text-fg-muted">{t('wasCancelled')}</div>
                 )}
 
                 {output && (
-                  <section aria-label="Output">
+                  <section aria-label={t('output')}>
                     <div className="mb-2 flex items-center justify-between">
                       <h2 className="flex items-center gap-2 text-sm font-medium">
-                        <FileCheck2 className="h-4 w-4 text-accent" />{run.output ? 'Result' : 'Writing the result…'}
+                        <FileCheck2 className="h-4 w-4 text-accent" />{run.output ? t('result') : t('writingResult')}
                       </h2>
                       {run.output && (
-                        <span className="text-xs text-fg-subtle">{outputCitations.length} citation{outputCitations.length === 1 ? '' : 's'}</span>
+                        <span className="text-xs text-fg-subtle">{t('citations', { count: outputCitations.length })}</span>
                       )}
                     </div>
                     <Card className="px-6 py-5">
@@ -238,7 +251,7 @@ export default function AgentRunPage() {
                 )}
 
                 {run.status === 'completed' && !run.output && (
-                  <p className="text-sm text-fg-muted">{RUN_STATUS.completed.label}. This run did not produce a written result; see the activity above.</p>
+                  <p className="text-sm text-fg-muted">{t('completedNoResult', { status: ts('completed') })}</p>
                 )}
               </>
             )}
@@ -259,6 +272,7 @@ export default function AgentRunPage() {
 }
 
 function TaskText({ text }: { text: string }) {
+  const t = useTranslations('agentsL.run');
   const [open, setOpen] = useState(false);
   const long = text.length > 420;
   return (
@@ -266,7 +280,7 @@ function TaskText({ text }: { text: string }) {
       <p className={'whitespace-pre-wrap font-display text-[19px] leading-snug ' + (long && !open ? 'line-clamp-4' : '')}>{text}</p>
       {long && (
         <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1 rounded text-xs text-fg-muted underline underline-offset-2 hover:text-fg">
-          {open ? 'Show less' : 'Show full task'}
+          {open ? t('showLess') : t('showFullTask')}
         </button>
       )}
     </div>

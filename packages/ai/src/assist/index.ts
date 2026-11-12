@@ -4,6 +4,7 @@ import { createPlanRun, generatePlan } from '../agents/plan.js';
 import { startMentionedAgentRun } from '../agent-builder/assist.js';
 import { buildCitations, CitationRegistry, stripMarkers } from '../citations.js';
 import { answerLanguageBlock, loadSettings, memoryBlock } from '../context.js';
+import { organisationContextBlock } from '../context-p8.js'; // Phase 8 - H
 import { callLLM, PolicyBlockedError, UsageLimitError } from '../llm/index.js';
 import type { MessageParam } from '../llm/types.js';
 import { ASSIST_SYSTEM } from '../prompts.js';
@@ -12,9 +13,12 @@ import { verifyCitations } from '../verify.js';
 import { redactWithWorkspacePolicy } from '../security/filter.js';
 import { planToMarkdown, runAssistLoop, type LoopResult } from './loop.js';
 import { allowedSources, makeAssistTools, makeConnectorAssistTools, type DocScope } from './tools.js';
+import { unreachableSources } from './source-health-p8.js'; // Phase 8 — S
+import { assistTurnExtras } from '../assist-p8/turn.js'; // Phase 8 — G
 // Phase 7 — A: writing styles, model picker, saved source filters, help guide (each behind its feature gate).
 import { isAssistFeatureOn } from '../assist-p7/features.js';
 import { runHelpTurn } from '../assist-p7/help.js';
+import { withResolvedAttribution } from '../cost-attribution-p8.js'; // Phase 8 — M
 import {
   loadAssistSettings, loadWritingStyle, resolveAssistModel, resolveSourceFilters, writingStyleBlock,
 } from '../assist-p7/settings.js';
@@ -61,6 +65,8 @@ async function scopeFiles(scope: DocScope): Promise<{ id: string; name: string; 
 function dynamicSystem(a: {
   mode: SendMessageInput['mode']; docs: { id: string; name: string; summary: string | null; docType: string | null }[];
   moreDocs: boolean; sources: string[]; requestedSources: string[]; memory: string;
+  /** Phase 8 — S (Q7): requested sources skipped because their reachability check failed. */
+  unreachable?: { id: string; name: string; issue: string }[];
 }): string {
   const lines: string[] = [`Today's date: ${new Date().toISOString().slice(0, 10)}.`];
   if (a.docs.length) {
@@ -71,7 +77,10 @@ function dynamicSystem(a: {
     lines.push('No documents are in scope for this turn.');
   }
   lines.push(a.sources.length ? `Public sources available via search_source: ${a.sources.join(', ')}.` : 'No public knowledge sources are enabled for this turn.');
-  const skipped = a.requestedSources.filter((s) => !a.sources.includes(s));
+  for (const u of a.unreachable ?? []) {
+    lines.push(`The source ${u.name} was requested but skipped because it is unavailable right now: ${u.issue} Tell the user that ${u.name} could not be searched and why, near the start of the answer.`);
+  }
+  const skipped = a.requestedSources.filter((s) => !a.sources.includes(s) && !(a.unreachable ?? []).some((u) => u.id === s));
   if (skipped.length) lines.push(`Requested but unavailable sources (disabled or not configured): ${skipped.join(', ')}. Mention this if it limits the answer.`);
   if (!a.docs.length && !a.sources.length) {
     lines.push('With no documents or sources, answer from general legal knowledge only, label it clearly as unsourced general information, and suggest which documents or sources would allow a cited answer. Do not use citation markers.');
@@ -86,11 +95,18 @@ function dynamicSystem(a: {
  * One Assist turn: agentic retrieval loop (search_documents, search_source, read_file, start_draft, propose_plan),
  * streamed as StreamEvents, then citation post-processing + verification and persistence of the assistant message.
  */
-export async function runAssistTurn(args: {
+export async function runAssistTurn(args: Parameters<typeof runAssistTurnInner>[0]): Promise<{ messageId: string }> {
+  // Phase 8 — M: usage in this turn is attributed to the thread's matter / client-matter.
+  return withResolvedAttribution({ workspaceId: args.workspaceId, threadId: args.threadId, projectIds: args.input.context?.projectIds }, () => runAssistTurnInner(args));
+}
+
+async function runAssistTurnInner(args: {
   workspaceId: string; userId: string; threadId: string; userMessageId: string;
   /** Phase 7: `assist` carries the turn options (writing style, model, source filters, help mode). */
   input: SendMessageInput & { assist?: AssistTurnOptions };
   emit: (e: StreamEvent) => void; signal?: AbortSignal;
+  /** Phase 8 — S: the surface can show a connector confirm card (web threads). Otherwise confirm-required tools are refused. */
+  confirmConnectorCalls?: boolean;
 }): Promise<{ messageId: string }> {
   const { workspaceId, userId, threadId, input, emit, signal } = args;
   const db = getDb();
@@ -106,6 +122,7 @@ export async function runAssistTurn(args: {
   const model = picked?.model ?? modelFor(tier, allowed);
   const context: QueryContext = {
     sources: input.context?.sources ?? [], projectIds: input.context?.projectIds ?? [], fileIds: input.context?.fileIds ?? [],
+    ...(input.context?.gridIds?.length ? { gridIds: input.context.gridIds } : {}), // Phase 8 — G
   };
   const mode = input.mode ?? 'auto';
 
@@ -127,6 +144,12 @@ export async function runAssistTurn(args: {
     };
     let sources = allowedSources(context, settings);
     if (sources.includes('web') && !(await gate('web_search'))) sources = sources.filter((s) => s !== 'web');
+    // Phase 8 — S (Q7): sources failing their reachability check are skipped, and the answer says why.
+    const unreachable = await unreachableSources(sources);
+    if (unreachable.length) {
+      sources = sources.filter((s) => !unreachable.some((u) => u.id === s));
+      for (const u of unreachable) emit({ type: 'status', label: `Skipped ${u.name}: ${u.issue}` });
+    }
     const registry = new CitationRegistry();
     const language = await answerLanguageBlock(userId, settings);
     // A4: the chosen writing style is applied to drafting. A3: saved source filters (explicit choice or default).
@@ -134,7 +157,8 @@ export async function runAssistTurn(args: {
     const filters = sources.length && await gate('source_filters')
       ? await resolveSourceFilters(workspaceId, userId, sources as KnowledgeSourceId[], opts.sourceFilters ?? {})
       : undefined;
-    const memory = [await memoryBlock(workspaceId, userId, settings), language, writingStyleBlock(style)].filter(Boolean).join('\n\n');
+    // Phase 8 - H: organisation context appended next to memory.
+    const memory = [await memoryBlock(workspaceId, userId, settings), await organisationContextBlock(workspaceId, userId), language, writingStyleBlock(style)].filter(Boolean).join('\n\n');
     const history = await loadHistory(threadId, messageId, args.userMessageId, input.content);
 
     let result: LoopResult;
@@ -166,11 +190,17 @@ export async function runAssistTurn(args: {
     } else {
       emit({ type: 'status', label: 'Thinking' });
       const docs = await scopeFiles(scope);
+      // Phase 8 — G: review tables (search_grid), agentic DMS search, web domain preferences.
+      const p8g = await assistTurnExtras({ workspaceId, userId, threadId, gridIds: context.gridIds ?? [], sources: sources as KnowledgeSourceId[], registry, filters });
       result = await runAssistLoop({
         tier, model, system: ASSIST_SYSTEM,
-        systemDynamic: dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory }),
+        systemDynamic: [dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory, unreachable }), p8g.system].filter(Boolean).join('\n'),
         history,
-        tools: [...makeAssistTools({ scope, sources, registry, filters }), ...await makeConnectorAssistTools({ workspaceId, userId, registry })],
+        tools: [
+          ...makeAssistTools({ scope, sources, registry, filters, domainPrefs: p8g.domainPrefs }),
+          ...p8g.tools,
+          ...await makeConnectorAssistTools({ workspaceId, userId, registry, ...(args.confirmConnectorCalls ? { emit, signal } : {}) }),
+        ],
         registry, emit, mode, signal,
         call: (req) => callLLM(req, usageCtx),
         onPlan: async (plan) => {
@@ -179,12 +209,15 @@ export async function runAssistTurn(args: {
         },
         mock: { query: input.content, sources },
       });
+      result.steps.unshift(...p8g.steps); // Phase 8 — G
       partial = result;
     }
 
     // Phase 7: show the applied writing style and source filters in the "Work" disclosure.
     if (style && !helpMode) result.steps.unshift({ tool: 'writing_style', label: `Applied writing style "${style.name}"` });
     for (const [s, f] of filters ?? []) if (!helpMode) result.steps.unshift({ tool: 'source_filter', label: `Filter "${f.name}" applied to ${s}` });
+    // Phase 8 — S (Q7): say which sources were skipped and why.
+    for (const u of unreachable) result.steps.unshift({ tool: 'source_unavailable', label: `Skipped ${u.name}: ${u.issue}` });
 
     // ── Citations: anchor check + quote extraction, then fast-tier verification. ──
     let citations: Citation[] = [];

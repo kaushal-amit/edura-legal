@@ -281,6 +281,8 @@ export interface ChronologyDraftDTO {
   factsVersion: number;
   /** Facts changed after the draft was generated. */
   outdated: boolean;
+  /** Phase 8 - H: which accepted fact changed or was rejected (from the matter fact record), when known. */
+  outdatedReason?: string | null;
 }
 
 /** Events on channel.chronology(id) (GET /chronologies/:id/events). */

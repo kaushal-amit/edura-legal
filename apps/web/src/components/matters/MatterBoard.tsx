@@ -1,5 +1,6 @@
 'use client';
 import * as React from 'react';
+import { useTranslations } from 'next-intl';
 import { GripVertical, Plus } from 'lucide-react';
 import type { MatterDetailDTO, MatterTaskDTO, MatterTaskStatus } from '@edura/shared';
 import { MATTER_TASK_STATUSES } from '@edura/shared';
@@ -20,18 +21,20 @@ export function MatterBoard({ matter, view, onOpenTask, onStatus, onMovePhase, o
   onMovePhase: (task: MatterTaskDTO, phaseId: string | null) => void;
   onQuickAdd: (title: string, col: { phaseId?: string | null; status?: MatterTaskStatus }) => Promise<unknown>;
 }) {
+  const tm = useTranslations('matters.board');
+  const tmeta = useTranslations('matters.meta');
   const [dragId, setDragId] = React.useState<string | null>(null);
   const [overCol, setOverCol] = React.useState<string | null>(null);
 
   const columns: Column[] = React.useMemo(() => {
     if (view === 'status') {
-      return MATTER_TASK_STATUSES.map((s) => ({ id: 's:' + s, title: TASK_STATUS[s].label, status: s, tasks: matter.tasks.filter((t) => t.status === s) }));
+      return MATTER_TASK_STATUSES.map((s) => ({ id: 's:' + s, title: tmeta(`taskStatus.${TASK_STATUS[s].key}`), status: s, tasks: matter.tasks.filter((t) => t.status === s) }));
     }
     const cols: Column[] = matter.phases.map((p) => ({ id: 'p:' + p.id, title: p.title, phaseId: p.id, tasks: matter.tasks.filter((t) => t.phaseId === p.id) }));
     const loose = matter.tasks.filter((t) => !t.phaseId || !matter.phases.some((p) => p.id === t.phaseId));
-    if (loose.length) cols.push({ id: 'p:none', title: 'No phase', phaseId: null, tasks: loose });
+    if (loose.length) cols.push({ id: 'p:none', title: tm('noPhase'), phaseId: null, tasks: loose });
     return cols;
-  }, [matter, view]);
+  }, [matter, view, tm, tmeta]);
 
   const dragged = dragId ? matter.tasks.find((t) => t.id === dragId) : undefined;
   const canDrop = (col: Column) => !!dragged && (view === 'status' ? dragged.canUpdateStatus : dragged.canEdit);
@@ -45,7 +48,7 @@ export function MatterBoard({ matter, view, onOpenTask, onStatus, onMovePhase, o
   };
 
   return (
-    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-8 pb-6 pt-4" role="list" aria-label="Board">
+    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-8 pb-6 pt-4" role="list" aria-label={tm('boardAria')}>
       {columns.map((col) => (
         <section
           key={col.id}
@@ -92,6 +95,7 @@ function TaskCard({ task, showPhase, dragging, onDragStart, onDragEnd, onOpen, o
   task: MatterTaskDTO; showPhase?: string; dragging: boolean;
   onDragStart: () => void; onDragEnd: () => void; onOpen: () => void; onStatus: (s: MatterTaskStatus) => void;
 }) {
+  const tm = useTranslations('matters.board');
   const draggable = task.canUpdateStatus || task.canEdit;
   return (
     <div
@@ -102,7 +106,7 @@ function TaskCard({ task, showPhase, dragging, onDragStart, onDragEnd, onOpen, o
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }}
       tabIndex={0}
       role="button"
-      aria-label={`Open task ${task.title}`}
+      aria-label={tm('openTask', { title: task.title })}
       className={cn(
         'group cursor-pointer rounded-md border border-border bg-surface p-2.5 shadow-card transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]',
         dragging && 'opacity-50',
@@ -126,13 +130,15 @@ function TaskCard({ task, showPhase, dragging, onDragStart, onDragEnd, onOpen, o
 }
 
 function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {
+  const tm = useTranslations('matters.board');
+  const tc = useTranslations('common');
   const [open, setOpen] = React.useState(false);
   const [title, setTitle] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   if (!open) {
     return (
       <button type="button" onClick={() => setOpen(true)} className="mx-2 mb-2 flex items-center gap-1.5 rounded px-2 py-1.5 text-[12px] text-fg-muted hover:bg-surface-3 hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]">
-        <Plus className="h-3.5 w-3.5" />Add task
+        <Plus className="h-3.5 w-3.5" />{tm('addTask')}
       </button>
     );
   }
@@ -143,11 +149,11 @@ function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {
   };
   return (
     <form className="flex flex-col gap-1.5 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title" aria-label="New task title" className="h-8 text-[13px]"
+      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tm('taskTitle')} aria-label={tm('newTaskTitle')} className="h-8 text-[13px]"
         onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setTitle(''); } }} maxLength={300} />
       <div className="flex justify-end gap-1">
-        <Button type="button" variant="ghost" size="sm" onClick={() => { setOpen(false); setTitle(''); }}>Cancel</Button>
-        <Button type="submit" size="sm" loading={busy} disabled={!title.trim()}>Add</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => { setOpen(false); setTitle(''); }}>{tc('cancel')}</Button>
+        <Button type="submit" size="sm" loading={busy} disabled={!title.trim()}>{tm('add')}</Button>
       </div>
     </form>
   );

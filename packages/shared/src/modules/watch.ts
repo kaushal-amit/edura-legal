@@ -53,12 +53,15 @@ export const CreateWatchProfileSchema = z.object({
   description: z.string().trim().min(3).max(2000),
   feedIds: z.array(z.string().uuid()).min(1).max(50),
   digest: z.enum(WATCH_DIGESTS).default('daily'),
+  /** Phase 8 - H: Vault projects (policies, contracts) searched for gap findings on relevant items. Empty = no gap analysis. */
+  gapProjectIds: z.array(z.string().uuid()).max(20).optional(),
 });
 export const UpdateWatchProfileSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   description: z.string().trim().min(3).max(2000).optional(),
   feedIds: z.array(z.string().uuid()).min(1).max(50).optional(),
   digest: z.enum(WATCH_DIGESTS).optional(),
+  gapProjectIds: z.array(z.string().uuid()).max(20).optional(),
 });
 
 export interface WatchProfileDTO {
@@ -68,6 +71,8 @@ export interface WatchProfileDTO {
   feedIds: string[];
   digest: WatchDigest;
   lastDigestAt: string | null;
+  /** Phase 8 - H: projects searched for gap findings. */
+  gapProjectIds: string[];
   /** Matches with status 'new'. */
   newCount: number;
   /** Matches with relevance 'high' that are not dismissed. */

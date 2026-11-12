@@ -35,7 +35,7 @@ async function reachable(): Promise<boolean> {
   }
 }
 const ok = await reachable();
-if (!ok) console.warn('[grids-p7 e2e] Postgres (with phase7-b.sql applied) / Redis not reachable: skipping');
+if (!ok) console.warn('[grids-p7 e2e] Postgres (with migration 0007) / Redis not reachable: skipping');
 
 const run = randomUUID().slice(0, 8);
 const email = (who: string) => `${who}-${run}@grids-p7-e2e.edura.test`;
@@ -187,6 +187,21 @@ describe.skipIf(!ok)('Review grids (Phase 7 — B) e2e', () => {
     llmCalls.length = 0;
     await runJob([cellOf(await grid(), 'msa.txt', 'Governing law').id]);
     expect(llmCalls.find((c) => c.task === 'grid_cell')!.content).toContain('<reference_document>');
+
+    // Editing an input cell by hand re-answers the dependent column in that row only (other rows untouched).
+    const termCell = cellOf(await grid(), 'msa.txt', 'Term');
+    const edit = await owner.patch(`/api/grids/${gridId}/cells/${termCell.id}`).send({ value: '5 years' });
+    expect(edit.status).toBe(200);
+    const afterEdit = await grid();
+    expect(cellOf(afterEdit, 'msa.txt', 'Governing law').status).toBe('pending');
+    for (const c of afterEdit.cells.filter((x) => x.columnId === law && x.rowId !== termCell.rowId)) expect(c.status).not.toBe('pending');
+    llmCalls.length = 0;
+    await runJob([cellOf(afterEdit, 'msa.txt', 'Governing law').id]);
+    expect(llmCalls.find((c) => c.task === 'grid_cell' && c.content.includes('Column: Governing law'))!.content).toContain('- Term: 5 years');
+    // Put the model's answer back for the tests that follow.
+    expect((await owner.post(`/api/grids/${gridId}/cells/${termCell.id}/rerun`)).status).toBe(202);
+    await runJob([termCell.id]);
+    expect(cellOf(await grid(), 'msa.txt', 'Term')).toMatchObject({ status: 'done', value: '3 years' });
   });
 
   it('B6: lock and verify protect cells from edit, re-run and overwrite (enforced in the runner)', async () => {
@@ -315,11 +330,14 @@ describe.skipIf(!ok)('Review grids (Phase 7 — B) e2e', () => {
 
     const created = await member.post(`/api/grids/${gridId}/exports`).send({ format: 'xlsx', snippets: true });
     expect(created.body).toMatchObject({ status: 'pending', format: 'xlsx', snippets: true });
-    let status = 'pending';
-    for (let i = 0; i < 50 && status === 'pending'; i++) {
-      await new Promise((r) => setTimeout(r, 100));
-      status = (await member.get(`/api/grids/${gridId}/exports`)).body.find((e: { id: string }) => e.id === created.body.id)?.status;
-    }
+    // The API only queues the export; the worker's handler builds it and sends the notification.
+    const [queued] = await db.getDb().select().from(db.gridExports).where(db.eq(db.gridExports.id, created.body.id));
+    expect(queued!.status).toBe('queued');
+    expect((await member.get(`/api/grids/${gridId}/exports/${created.body.id}/download`)).status).toBe(400); // not ready yet
+    const { process: processExport } = await import('../../worker/src/handlers/exports.ts');
+    await processExport({ data: { kind: 'grid', exportId: created.body.id } } as never);
+    await processExport({ data: { kind: 'grid', exportId: created.body.id } } as never); // duplicate job: no second notification
+    const status = (await member.get(`/api/grids/${gridId}/exports`)).body.find((e: { id: string }) => e.id === created.body.id)?.status;
     expect(status).toBe('ready');
     const dl = await member.get(`/api/grids/${gridId}/exports/${created.body.id}/download`).buffer(true).parse((res, cb) => {
       const parts: Buffer[] = []; res.on('data', (c: Buffer) => parts.push(c)); res.on('end', () => cb(null, Buffer.concat(parts)));
@@ -328,7 +346,7 @@ describe.skipIf(!ok)('Review grids (Phase 7 — B) e2e', () => {
     expect((dl.body as Buffer).subarray(0, 2).toString()).toBe('PK');
     expect((await owner.get(`/api/grids/${gridId}/exports/${created.body.id}/download`)).status).toBe(404);
     const notes = await db.getDb().select().from(db.notifications).where(db.and(db.eq(db.notifications.userId, memberId), db.eq(db.notifications.kind, 'grid.export_ready')));
-    expect(notes[0]?.link).toBe(`/vault/${projectId}/grids/${gridId}?export=${created.body.id}`);
+    expect(notes.filter((n) => n.link === `/vault/${projectId}/grids/${gridId}?export=${created.body.id}`)).toHaveLength(1);
   });
 
   it('B11: natural-language table actions — plan, confirm, apply with the user’s permissions, audited', async () => {

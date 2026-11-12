@@ -7,7 +7,7 @@ import { domainEvents, getDb, loadEnv } from '@edura/db';
 export const QUEUES = { ingest: 'ingest', grid: 'grid', agent: 'agent', contract: 'contract', watch: 'watch', chronology: 'chronology', intake: 'intake',
   research: 'research', citecheck: 'citecheck', precedent: 'precedent', dms: 'dms', channels: 'channels',
   graph: 'graph', eval: 'eval', siem: 'siem', mail: 'mail',
-  webhooks: 'webhooks', reembed: 'reembed',
+  webhooks: 'webhooks', reembed: 'reembed', exports: 'exports',
 } as const;
 export interface IngestJob { fileId: string }
 /** Run the given cells (or all pending cells of the grid when cellIds is omitted). */
@@ -46,6 +46,8 @@ export interface MailJob { action: 'sync' | 'file'; connectionId: string; filing
 export interface WebhooksJob { action: 'fanout' | 'deliver'; eventId?: string; deliveryId?: string }
 /** Phase 6 — Multilingual: re-embed one file's chunks, or every file of a workspace, with `model`. */
 export interface ReembedJob { action: 'file' | 'workspace'; workspaceId: string; fileId?: string; model: string }
+/** Phase 7 — background exports: an admin CSV export (`admin_exports` row) or a large review-grid export (`grid_exports` row). */
+export interface ExportsJob { kind: 'admin' | 'grid'; exportId: string }
 
 let conn: Redis | null = null;
 function redisUrl(): string {
@@ -102,6 +104,7 @@ export const enqueueMail = (job: MailJob) => q(QUEUES.mail).add(job.action, job,
 export const enqueueWebhooks = (job: WebhooksJob, opts: { delayMs?: number } = {}) =>
   q(QUEUES.webhooks).add(job.action, job, { ...defaults, attempts: 1, ...(opts.delayMs ? { delay: opts.delayMs } : {}) });
 export const enqueueReembed = (job: ReembedJob) => q(QUEUES.reembed).add(job.action, job, { ...defaults, attempts: 2 });
+export const enqueueExports = (job: ExportsJob) => q(QUEUES.exports).add(job.kind, job, { ...defaults, attempts: 3, backoff: { type: 'exponential', delay: 5000 } });
 
 /**
  * Phase 6 — records a domain event (what webhooks and `/api/v1/events` expose) and queues its webhook fan-out.

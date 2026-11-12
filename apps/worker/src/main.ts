@@ -5,7 +5,7 @@ import {
 } from '@edura/db';
 import {
   QUEUES, channel, emitDomainEvent, publish, queuePrefix, redisConnection, tryLock, type AgentJob, type ChannelsJob, type ChronologyJob, type CiteCheckJob, type ContractJob, type DmsJob, type GridJob, type IntakeJob, type PrecedentJob,
-  type ResearchJob, type GraphJob, type EvalJob, type SiemJob, type MailJob, type WebhooksJob, type ReembedJob, type IngestJob, type WatchJob,
+  type ResearchJob, type GraphJob, type EvalJob, type SiemJob, type MailJob, type WebhooksJob, type ReembedJob, type ExportsJob, type IngestJob, type WatchJob,
 } from '@edura/queue';
 // Phase 2 handlers (one file per module, owned by that module's agent).
 import * as contractsHandler from './handlers/contracts.js';
@@ -28,6 +28,7 @@ import { startHealthServer } from './health.js';
 // Phase 6 handlers.
 import * as webhooksHandler from './handlers/webhooks.js';
 import * as reembedHandler from './handlers/reembed.js';
+import * as exportsHandler from './handlers/exports.js'; // Phase 7
 import { sweepWorkspace } from './retention.js';
 import { vaultGovernanceSweep } from './vault-p7.js'; // Phase 7 — C
 import { deleteFile, ingestFile } from '@edura/retrieval';
@@ -243,6 +244,10 @@ async function main(): Promise<void> {
     attach(new Worker<ReembedJob>(QUEUES.reembed, reembedHandler.process, {
       connection, prefix: queuePrefix(), concurrency: Number(process.env.REEMBED_JOB_CONCURRENCY ?? 1), lockDuration: 10 * 60 * 1000,
     }), 'reembed'),
+    // Phase 7 — admin and large grid exports (formerly in-process in the API)
+    attach(new Worker<ExportsJob>(QUEUES.exports, exportsHandler.process, {
+      connection, prefix: queuePrefix(), concurrency: Number(process.env.EXPORTS_JOB_CONCURRENCY ?? 2), lockDuration: 10 * 60 * 1000,
+    }), 'exports'),
   ];
   log.info({ queues: Object.values(QUEUES) }, 'worker started');
 
@@ -256,7 +261,7 @@ async function main(): Promise<void> {
     chronology: chronologyHandler, intake: intakeHandler,
     research: researchHandler, citecheck: citecheckHandler, precedent: precedentHandler, dms: dmsHandler, channels: channelsHandler,
     graph: graphHandler, eval: evalHandler, siem: siemHandler, mail: mailHandler,
-    webhooks: webhooksHandler, reembed: reembedHandler,
+    webhooks: webhooksHandler, reembed: reembedHandler, exports: exportsHandler,
   };
   const runTicks = async () => {
     for (const [name, mod] of Object.entries(tickers)) {

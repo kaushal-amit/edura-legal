@@ -2,6 +2,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { and, clientMatters, clientMatterTags, eq, getDb, projectControls, type files } from '@edura/db';
 import type { ClientMatterDTO } from '@edura/shared';
 import type { Permission } from '../common/access.service.js';
+import { ai } from '../common/lazy.js';
 import type { AuthContext } from '../common/types.js';
 
 // Phase 7 — C: shared helpers (no DI, so existing controllers can call them directly).
@@ -38,14 +39,9 @@ export async function clientMatterOf(resourceType: 'thread' | 'project' | 'grid'
   return r ? toClientMatterDTO(r.cm) : null;
 }
 
-/** Quotes a CSV cell; neutralises spreadsheet formulas (=, +, -, @). */
-export function csvCell(v: unknown): string {
-  if (v == null) return '';
-  let s = v instanceof Date ? v.toISOString() : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-export const csvRow = (cells: unknown[]): string => cells.map(csvCell).join(',');
+/** Quotes a CSV cell; neutralises spreadsheet formulas (=, +, -, @). Implemented in @edura/ai (shared with the worker). */
+export const csvCell = (v: unknown): string => ai().csvCell(v);
+export const csvRow = (cells: unknown[]): string => ai().csvRow(cells);
 
 /** Minimal RFC 4180 parser (quoted fields, doubled quotes, CRLF). */
 export function parseCsv(text: string): string[][] {

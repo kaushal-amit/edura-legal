@@ -295,7 +295,10 @@ export class GridsController {
       .set({ value: body.value, status: 'edited', error: null, editedBy: auth.user.id, updatedAt: new Date() })
       .where(eq(gridCells.id, cellId)).returning();
     await this.touch(id);
-    await this.audit.log(auth, 'grid.cell_edit', { type: 'grid', id }, { cellId, previousStatus: before.status });
+    // Columns that use this column's answers are re-answered for this row (verified, locked and edited cells are kept).
+    const dependents = await ai().markDependentCellsPending(id, cell!.columnId, cell!.rowId);
+    if (dependents.length) await this.enqueue(id, dependents);
+    await this.audit.log(auth, 'grid.cell_edit', { type: 'grid', id }, { cellId, previousStatus: before.status, dependents: dependents.length });
     return toCellDTO(cell!);
   }
 

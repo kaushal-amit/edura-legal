@@ -4,7 +4,7 @@ import {
   and, asc, eq, files, getDb, gridActionPlans, gridCellComments, gridCellMarks, gridCells, gridColumnConfigs, gridColumns,
   gridExports, gridRowFiles, gridRowMeta, gridRows, grids, ilike, inArray, isNull, memberships, ne, sql, users,
 } from '@edura/db';
-import { enqueueGrid } from '@edura/queue';
+import { enqueueExports, enqueueGrid } from '@edura/queue';
 import {
   GRID_EXPORT_TTL_DAYS, isManualColumnType,
   type GridCellFlag, type GridCellMarkDTO, type GridColumnType, type GridExportDTO, type GridMemberDTO, type RowCriteria,
@@ -15,7 +15,6 @@ import { ai } from '../common/lazy.js';
 import { iso, slugify } from '../common/mappers.js';
 import type { AuthContext } from '../common/types.js';
 import { sendNotification } from '../notifications/notifier.js';
-import { exportTable, loadExportData, renderExport } from './grid-export.js';
 import { cellNotProtected } from './grid-guards.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -32,7 +31,7 @@ export const toMarkDTO = (cellId: string, m: MarkRow | undefined, counts?: { tot
 });
 
 export const toExportDTO = (e: typeof gridExports.$inferSelect): GridExportDTO => ({
-  id: e.id, gridId: e.gridId, format: e.format, snippets: e.snippets, status: e.status, fileName: e.fileName,
+  id: e.id, gridId: e.gridId, format: e.format, snippets: e.snippets, status: e.status === 'queued' || e.status === 'running' ? 'pending' : e.status, fileName: e.fileName,
   sizeBytes: e.sizeBytes, error: e.error, createdAt: iso(e.createdAt), expiresAt: iso(e.expiresAt),
 });
 
@@ -221,38 +220,14 @@ export class GridsP7Service {
 
   async createExport(auth: AuthContext, grid: { id: string; name: string; projectId: string }, format: 'csv' | 'xlsx', snippets: boolean): Promise<GridExportDTO> {
     const [row] = await getDb().insert(gridExports).values({
-      workspaceId: auth.workspace.id, gridId: grid.id, userId: auth.user.id, format, snippets,
+      workspaceId: auth.workspace.id, gridId: grid.id, userId: auth.user.id, format, snippets, status: 'queued',
       fileName: `${slugify(grid.name, 'grid')}.${format}`, expiresAt: new Date(Date.now() + GRID_EXPORT_TTL_DAYS * 86400_000),
     }).returning();
-    setImmediate(() => { void this.buildExport(auth, grid, row!.id); });
+    // The worker builds the file, stores it and notifies the requester (grid.export_ready). If enqueueing fails the row
+    // stays 'queued' and the worker's tick re-queues it.
+    await enqueueExports({ kind: 'grid', exportId: row!.id })
+      .catch((e: Error) => this.logger.warn(`grid export ${row!.id} not queued (the worker tick will retry): ${e.message}`));
     return toExportDTO(row!);
-  }
-
-  /** Builds the file in the background, stores it, and notifies the requester (in-app, live). */
-  async buildExport(auth: AuthContext, grid: { id: string; name: string; projectId: string }, exportId: string): Promise<void> {
-    const db = getDb();
-    try {
-      const [e] = await db.select().from(gridExports).where(eq(gridExports.id, exportId)).limit(1);
-      if (!e) return;
-      const d = await loadExportData(grid.id);
-      const out = renderExport(exportTable(d, { snippets: e.snippets, groupNames: d.groupNames }), e.format);
-      await db.update(gridExports).set({ status: 'ready', data: out.buffer, sizeBytes: out.buffer.length, metadata: { rows: d.rows.length, columns: d.columns.length } })
-        .where(eq(gridExports.id, exportId));
-      await this.audit.log(auth, 'grid.export_ready', { type: 'grid', id: grid.id }, { exportId, format: e.format, rows: d.rows.length, snippets: e.snippets });
-      await sendNotification({
-        workspaceId: auth.workspace.id, userIds: [auth.user.id], kind: 'grid.export_ready',
-        title: `Your export of "${grid.name}" is ready`,
-        body: `${d.rows.length} documents × ${d.columns.length} columns (${e.format.toUpperCase()}). The file is kept for ${GRID_EXPORT_TTL_DAYS} days.`,
-        link: `/vault/${grid.projectId}/grids/${grid.id}?export=${exportId}`,
-      });
-    } catch (err) {
-      this.logger.error(`grid export ${exportId} failed: ${(err as Error).message}`);
-      await db.update(gridExports).set({ status: 'failed', error: 'The export could not be created.' }).where(eq(gridExports.id, exportId)).catch(() => undefined);
-      await sendNotification({
-        workspaceId: auth.workspace.id, userIds: [auth.user.id], kind: 'grid.export_failed',
-        title: `Your export of "${grid.name}" failed`, link: `/vault/${grid.projectId}/grids/${grid.id}`,
-      });
-    }
   }
 
   // ───────────────────────── table actions (B11) ─────────────────────────

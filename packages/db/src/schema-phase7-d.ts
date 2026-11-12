@@ -4,7 +4,7 @@ import { playbooks } from './schema-phase2.js';
 
 // Phase 7 — D (playbook review upgrades). Every table has `metadata jsonb`.
 // Columns added to existing tables (playbook_rules) are declared in schema-phase2.ts, marked "Phase 7 — D".
-// Dev SQL: packages/db/dev/phase7-d.sql.
+// Created by migration 0007_phase7.
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();

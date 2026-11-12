@@ -21,29 +21,46 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** Subscribes to /notifications/stream (SSE) and refreshes the list on each event; reconnects with backoff. */
+/**
+ * One shared /notifications/stream (SSE) connection for every bell on the page (the mobile header and the sidebar
+ * each render one): the first subscriber connects, the last one disconnects. Reconnects with backoff.
+ */
+const streamSubscribers = new Set<(n: NotificationDTO) => void>();
+let streamStop: (() => void) | null = null;
+
+function startSharedStream(): () => void {
+  const ctrl = new AbortController();
+  let delay = 3000;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const connect = async () => {
+    try {
+      for await (const e of streamEvents('/notifications/stream', { method: 'GET', signal: ctrl.signal })) {
+        delay = 3000;
+        const ev = e as unknown as { type: string; notification?: NotificationDTO };
+        // The first mounted bell handles each event, so toasts and refreshes happen once.
+        if (ev.type === 'notification' && ev.notification) streamSubscribers.values().next().value?.(ev.notification);
+      }
+    } catch { /* network error or abort */ }
+    if (!ctrl.signal.aborted) {
+      timer = setTimeout(() => void connect(), delay);
+      delay = Math.min(delay * 2, 60_000);
+    }
+  };
+  void connect();
+  return () => { ctrl.abort(); if (timer) clearTimeout(timer); };
+}
+
 function useNotificationStream(onEvent: (n: NotificationDTO) => void) {
   const cb = React.useRef(onEvent);
   cb.current = onEvent;
   React.useEffect(() => {
-    const ctrl = new AbortController();
-    let delay = 3000;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const connect = async () => {
-      try {
-        for await (const e of streamEvents('/notifications/stream', { method: 'GET', signal: ctrl.signal })) {
-          delay = 3000;
-          const ev = e as unknown as { type: string; notification?: NotificationDTO };
-          if (ev.type === 'notification' && ev.notification) cb.current(ev.notification);
-        }
-      } catch { /* network error or abort */ }
-      if (!ctrl.signal.aborted) {
-        timer = setTimeout(() => void connect(), delay);
-        delay = Math.min(delay * 2, 60_000);
-      }
+    const fn = (n: NotificationDTO) => cb.current(n);
+    streamSubscribers.add(fn);
+    if (!streamStop) streamStop = startSharedStream();
+    return () => {
+      streamSubscribers.delete(fn);
+      if (streamSubscribers.size === 0 && streamStop) { streamStop(); streamStop = null; }
     };
-    void connect();
-    return () => { ctrl.abort(); if (timer) clearTimeout(timer); };
   }, []);
 }
 

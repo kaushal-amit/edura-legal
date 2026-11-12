@@ -3,7 +3,7 @@ import { groups } from './schema-phase2.js';
 import { memories, messages, threads, users, workspaces } from './schema.js';
 
 // Phase 7 — F (file outputs, Outlook agents, memory). Every table has `metadata jsonb`.
-// Dev SQL: packages/db/dev/phase7-f.sql
+// Created by migration 0007_phase7
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();

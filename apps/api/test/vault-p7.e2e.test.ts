@@ -462,13 +462,13 @@ describe.skipIf(!ok)('Phase 7 C: Vault and governance e2e', () => {
   });
 
   describe('C7 admin exports', () => {
+    // The API only queues the job; the worker's handler builds the file (called directly, as the 'exports' worker would).
     async function waitReady(id: string) {
-      for (let i = 0; i < 50; i++) {
-        const r = await owner.get(`/api/admin/exports/${id}`);
-        if (r.body.status === 'ready' || r.body.status === 'failed') return r.body;
-        await new Promise((res) => setTimeout(res, 200));
-      }
-      throw new Error('export did not finish');
+      const { process: processExport } = await import('../../worker/src/handlers/exports.ts');
+      await processExport({ data: { kind: 'admin', exportId: id } } as never);
+      const r = await owner.get(`/api/admin/exports/${id}`);
+      if (r.body.status !== 'ready' && r.body.status !== 'failed') throw new Error('export did not finish');
+      return r.body;
     }
 
     it('creates audit, usage and query-history exports in the background; admins download decrypted CSV', async () => {
@@ -480,7 +480,10 @@ describe.skipIf(!ok)('Phase 7 C: Vault and governance e2e', () => {
       expect((await owner.post('/api/admin/exports').send({ kind: 'bogus' })).status).toBe(400);
       const made = await owner.post('/api/admin/exports').send({ kind: 'audit', days: 7 });
       expect(made.status).toBe(202);
-      expect(['pending', 'running', 'ready']).toContain(made.body.status);
+      expect(made.body.status).toBe('pending'); // queued, not built by the API
+      const [queued] = await db.getDb().select().from(db.adminExports).where(db.eq(db.adminExports.id, made.body.id));
+      expect(queued!.status).toBe('queued');
+      expect((await owner.get(`/api/admin/exports/${made.body.id}/download`)).status).toBe(404); // not ready yet
 
       const done = await waitReady(made.body.id);
       expect(done.status).toBe('ready');
@@ -509,6 +512,32 @@ describe.skipIf(!ok)('Phase 7 C: Vault and governance e2e', () => {
       expect(qCsv.text).toContain(`'=HYPERLINK`); // spreadsheet formulas are neutralised
 
       expect((await owner.get('/api/admin/exports')).body.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('processing is idempotent, and the worker tick re-queues exports stuck in queued / running', async () => {
+      const { process: processExport, tick } = await import('../../worker/src/handlers/exports.ts');
+      const made = await owner.post('/api/admin/exports').send({ kind: 'usage', days: 1 });
+      const id = made.body.id as string;
+      const d = db.getDb();
+      const setRow = (v: Partial<typeof db.adminExports.$inferInsert>) => d.update(db.adminExports).set(v).where(db.eq(db.adminExports.id, id));
+      const row = async () => (await d.select().from(db.adminExports).where(db.eq(db.adminExports.id, id)))[0]!;
+
+      // A recent running job is left alone; a running job older than 10 minutes (worker died) goes back to queued.
+      await setRow({ status: 'running' });
+      await tick(new Date());
+      expect((await row()).status).toBe('running');
+      await setRow({ status: 'running', createdAt: new Date(Date.now() - 11 * 60_000) });
+      await tick(new Date());
+      expect((await row()).status).toBe('queued');
+      expect((await row()).metadata).toHaveProperty('requeuedAt');
+
+      // The re-queued job generates it; running it again (duplicate job) is a no-op that does not rewrite the file.
+      await processExport({ data: { kind: 'admin', exportId: id } } as never);
+      const first = await row();
+      expect(first.status).toBe('ready');
+      await processExport({ data: { kind: 'admin', exportId: id } } as never);
+      expect((await row()).finishedAt!.getTime()).toBe(first.finishedAt!.getTime());
+      expect((await owner.get(`/api/admin/exports/${id}/download`).buffer(true)).status).toBe(200);
     });
 
     it('expired exports are removed from storage and can no longer be downloaded', async () => {

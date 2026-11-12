@@ -43,7 +43,7 @@ async function reachable(): Promise<boolean> {
   }
 }
 const ok = await reachable();
-if (!ok) console.warn('[assist-p7 e2e] Postgres/Redis not reachable or phase7-a.sql not applied: skipping');
+if (!ok) console.warn('[assist-p7 e2e] Postgres/Redis not reachable or migration 0007 not applied: skipping');
 
 const run = randomUUID().slice(0, 8);
 const DOMAIN = 'assist-p7-e2e.edura.test';

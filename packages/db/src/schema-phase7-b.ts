@@ -97,7 +97,7 @@ export const gridExports = pgTable('grid_exports', {
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   format: text('format').$type<'csv' | 'xlsx'>().notNull(),
   snippets: boolean('snippets').notNull().default(false),
-  status: text('status').$type<'pending' | 'ready' | 'failed'>().notNull().default('pending'),
+  status: text('status').$type<'queued' | 'pending' | 'running' | 'ready' | 'failed'>().notNull().default('pending'),
   fileName: text('file_name').notNull(),
   data: bytea('data'),
   sizeBytes: integer('size_bytes'),

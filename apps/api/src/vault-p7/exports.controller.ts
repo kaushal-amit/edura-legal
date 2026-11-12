@@ -1,30 +1,26 @@
 import { Controller, Delete, Get, HttpCode, Injectable, Logger, NotFoundException, BadRequestException, Param, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
-import {
-  adminExports, and, auditEvents, decryptBytes, desc, encryptBytes, eq, getDb, gte, lt, messages, threads, usageEvents, users,
-} from '@edura/db';
+import { adminExports, and, decryptBytes, desc, eq, getDb } from '@edura/db';
 import { AUDIT_ACTIONS, CreateAdminExportSchema, type AdminExportDTO } from '@edura/shared';
 import { assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
-import { retrieval } from '../common/lazy.js';
+import { enqueueExports } from '@edura/queue';
+import { ai, retrieval } from '../common/lazy.js';
 import { contentDisposition, iso } from '../common/mappers.js';
 import { Auth, Roles, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
-import { csvRow } from './controls.js';
 
-/** How long a finished export stays downloadable. */
+/** How long a finished export stays downloadable (same value as the worker's). */
 export const EXPORT_TTL_MS = 7 * 86_400_000;
-const PAGE = 5000;
-const MAX_ROWS = 500_000;
 
 type ExportRow = typeof adminExports.$inferSelect;
 const toDto = (r: ExportRow): AdminExportDTO => ({
-  id: r.id, kind: r.kind, status: r.status, days: Number((r.params as { days?: number }).days ?? 30), rowCount: r.rowCount, sizeBytes: r.sizeBytes,
+  id: r.id, kind: r.kind, status: r.status === 'queued' ? 'pending' : r.status, days: Number((r.params as { days?: number }).days ?? 30), rowCount: r.rowCount, sizeBytes: r.sizeBytes,
   error: r.error, requestedBy: r.requestedBy, createdAt: iso(r.createdAt), finishedAt: r.finishedAt ? iso(r.finishedAt) : null, expiresAt: iso(r.expiresAt),
 });
 
-/** Phase 7 — C7: CSV exports generated in the background (in-process job), stored encrypted with an expiry. */
+/** Phase 7 — C7: CSV exports generated in the background by the worker ('exports' queue), stored encrypted with an expiry. */
 @Injectable()
 export class ExportsService {
   private readonly logger = new Logger('AdminExports');
@@ -32,79 +28,18 @@ export class ExportsService {
   async create(auth: AuthContext, input: z.infer<typeof CreateAdminExportSchema>): Promise<ExportRow> {
     if (input.action && !(AUDIT_ACTIONS as readonly string[]).includes(input.action)) throw new BadRequestException('Unknown audit action');
     const [row] = await getDb().insert(adminExports).values({
-      workspaceId: auth.workspace.id, requestedBy: auth.user.id, kind: input.kind,
+      workspaceId: auth.workspace.id, requestedBy: auth.user.id, kind: input.kind, status: 'queued',
       params: { days: input.days, ...(input.action ? { action: input.action } : {}) }, expiresAt: new Date(Date.now() + EXPORT_TTL_MS),
     }).returning();
-    // Fire and forget: the request returns at once, the CSV is built in the background.
-    setImmediate(() => { void this.run(row!.id); });
+    // The request returns at once; the worker builds the CSV. If enqueueing fails the row stays 'queued' and the worker's tick picks it up.
+    await enqueueExports({ kind: 'admin', exportId: row!.id })
+      .catch((e: Error) => this.logger.warn(`export ${row!.id} not queued (the worker tick will retry): ${e.message}`));
     return row!;
   }
 
-  /** Builds the CSV page by page, encrypts it with the workspace data key and stores it. */
-  async run(id: string): Promise<void> {
-    const db = getDb();
-    const [row] = await db.update(adminExports).set({ status: 'running' }).where(and(eq(adminExports.id, id), eq(adminExports.status, 'pending'))).returning();
-    if (!row) return;
-    try {
-      const days = Number((row.params as { days?: number }).days ?? 30);
-      const since = new Date(Date.now() - days * 86_400_000);
-      const lines: string[] = [];
-      const ws = row.workspaceId;
-      if (row.kind === 'audit') {
-        const action = (row.params as { action?: string }).action;
-        lines.push(csvRow(['time', 'user', 'action', 'resource_type', 'resource_id', 'ip', 'details']));
-        for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
-          const rows = await db.select({ e: auditEvents, email: users.email }).from(auditEvents).leftJoin(users, eq(users.id, auditEvents.userId))
-            .where(and(eq(auditEvents.workspaceId, ws), gte(auditEvents.createdAt, since), action ? eq(auditEvents.action, action as never) : undefined))
-            .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id)).limit(PAGE).offset(offset);
-          for (const { e, email } of rows) lines.push(csvRow([e.createdAt, email ?? '', e.action, e.resourceType ?? '', e.resourceId ?? '', e.ip ?? '', JSON.stringify(e.metadata ?? {})]));
-          if (rows.length < PAGE) break;
-        }
-      } else if (row.kind === 'usage') {
-        lines.push(csvRow(['time', 'user', 'feature', 'model', 'tier', 'input_tokens', 'output_tokens', 'latency_ms']));
-        for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
-          const rows = await db.select({ u: usageEvents, email: users.email }).from(usageEvents).leftJoin(users, eq(users.id, usageEvents.userId))
-            .where(and(eq(usageEvents.workspaceId, ws), gte(usageEvents.createdAt, since)))
-            .orderBy(desc(usageEvents.createdAt), desc(usageEvents.id)).limit(PAGE).offset(offset);
-          for (const { u, email } of rows) lines.push(csvRow([u.createdAt, email ?? '', u.feature, u.model, u.tier ?? '', u.inputTokens, u.outputTokens, u.latencyMs ?? '']));
-          if (rows.length < PAGE) break;
-        }
-      } else {
-        lines.push(csvRow(['time', 'user', 'thread_id', 'thread_title', 'query']));
-        for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
-          const rows = await db.select({ m: messages, t: threads, email: users.email }).from(messages)
-            .innerJoin(threads, eq(threads.id, messages.threadId)).leftJoin(users, eq(users.id, threads.ownerId))
-            .where(and(eq(threads.workspaceId, ws), eq(messages.role, 'user'), gte(messages.createdAt, since)))
-            .orderBy(desc(messages.createdAt), desc(messages.id)).limit(PAGE).offset(offset);
-          for (const { m, t, email } of rows) lines.push(csvRow([m.createdAt, email ?? '', t.id, t.title, m.content.slice(0, 10_000)]));
-          if (rows.length < PAGE) break;
-        }
-      }
-      const csv = Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8');
-      const key = await retrieval().workspaceDataKey(ws);
-      const storageKey = `${ws}/exports/${id}.csv.enc`;
-      await retrieval().getStorage().put(storageKey, encryptBytes(key, csv));
-      await db.update(adminExports).set({ status: 'ready', storageKey, rowCount: lines.length - 1, sizeBytes: csv.length, finishedAt: new Date(), error: null })
-        .where(eq(adminExports.id, id));
-    } catch (e) {
-      this.logger.error(`export ${id} failed: ${(e as Error).message}`);
-      await db.update(adminExports).set({ status: 'failed', error: (e as Error).message.slice(0, 500), finishedAt: new Date() }).where(eq(adminExports.id, id));
-    }
-  }
-
-  /** Marks past-expiry exports expired and deletes their blobs; stale running jobs (process restart) are failed. */
+  /** Marks past-expiry exports expired and deletes their blobs (the worker does this too). Interrupted jobs are re-queued by the worker tick. */
   async expire(workspaceId?: string): Promise<number> {
-    const db = getDb();
-    const now = new Date();
-    const scope = workspaceId ? eq(adminExports.workspaceId, workspaceId) : undefined;
-    const old = await db.select().from(adminExports).where(and(lt(adminExports.expiresAt, now), eq(adminExports.status, 'ready'), scope));
-    for (const r of old) {
-      if (r.storageKey) await retrieval().getStorage().delete(r.storageKey).catch(() => undefined);
-      await db.update(adminExports).set({ status: 'expired', storageKey: null }).where(eq(adminExports.id, r.id));
-    }
-    await db.update(adminExports).set({ status: 'failed', error: 'Interrupted' })
-      .where(and(eq(adminExports.status, 'running'), lt(adminExports.createdAt, new Date(Date.now() - 30 * 60_000)), scope));
-    return old.length;
+    return ai().expireAdminExports(workspaceId);
   }
 }
 

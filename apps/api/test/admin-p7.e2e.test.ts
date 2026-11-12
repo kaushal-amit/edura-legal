@@ -1,7 +1,7 @@
 /**
  * Phase 7 agent G: feature controls, branding, notice, notifications hub, space templates, view-as-guest preview,
  * per-organisation access levels, agents export. Runs against the compiled API (dist/) and the dev Postgres
- * (apply packages/db/dev/phase7-g.sql first). Skipped when the DB or the G tables are unavailable.
+ * (needs migration 0007). Skipped when the DB or the G tables are unavailable.
  */
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
@@ -29,7 +29,7 @@ async function dbReachable(): Promise<boolean> {
   }
 }
 const hasDb = await dbReachable();
-if (!hasDb) console.warn('[admin-p7 e2e] Postgres not reachable or phase7-g.sql not applied: skipping');
+if (!hasDb) console.warn('[admin-p7 e2e] Postgres not reachable or migration 0007 not applied: skipping');
 
 const run = randomUUID().slice(0, 8);
 const email = (who: string) => `${who}-${run}@admin-p7.edura.test`;

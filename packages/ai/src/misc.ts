@@ -16,14 +16,25 @@ export async function improvePrompt(workspaceId: string, text: string): Promise<
   return res.text.trim().replace(/^<prompt>\s*|\s*<\/prompt>$/g, '') || text;
 }
 
+/** A model title tidied for display: one line, no quotes, labels or trailing punctuation; falls back to the message. */
+export function cleanTitle(raw: unknown, firstMessage: string): string {
+  const t = String(raw ?? '').split('\n')[0]!
+    .replace(/^\s*(thread\s+)?title\s*:\s*/i, '')
+    .replace(/^["'“”‘’#*\s]+|["'“”‘’.*\s]+$/g, '')
+    .trim();
+  return (t || mockTitle(firstMessage)).slice(0, 120);
+}
+
 export async function generateThreadTitle(firstMessage: string): Promise<string> {
   try {
     const res = await callLLM({
       task: 'title', tier: 'fast', model: modelFor('fast'), system: TITLE_SYSTEM,
-      messages: [{ role: 'user', content: firstMessage.slice(0, 4000) }], maxTokens: 1000, mock: { query: firstMessage },
+      messages: [{ role: 'user', content: firstMessage.slice(0, 4000) }], maxTokens: 1000,
+      // Structured output: only the title comes back (no "Title:" framing or extra lines).
+      jsonSchema: { type: 'object', additionalProperties: false, required: ['title'], properties: { title: { type: 'string' } } },
+      mock: { reply: { title: mockTitle(firstMessage) } },
     }, { feature: 'title' }); // no workspace in this signature => not logged
-    const t = res.text.split('\n')[0]!.replace(/^["'#\s]+|["'.\s]+$/g, '').trim();
-    return (t || mockTitle(firstMessage)).slice(0, 120);
+    return cleanTitle(extractJson<{ title?: unknown }>(res.text)?.title, firstMessage);
   } catch {
     return mockTitle(firstMessage).slice(0, 120);
   }

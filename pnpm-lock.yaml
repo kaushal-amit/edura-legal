@@ -387,6 +387,9 @@ importers:
       marked:
         specifier: ^15.0.0
         version: 15.0.12
+      papaparse:
+        specifier: ^5.7.0
+        version: 5.7.0
       pdf-lib:
         specifier: ^1.17.1
         version: 1.17.1
@@ -406,6 +409,9 @@ importers:
         specifier: ^3.25.0
         version: 3.25.76
     devDependencies:
+      '@types/papaparse':
+        specifier: ^5.5.2
+        version: 5.5.2
       typescript:
         specifier: ^5.9.0
         version: 5.9.3

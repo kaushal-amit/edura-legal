@@ -37,7 +37,7 @@ async function reachable(): Promise<boolean> {
   }
 }
 const ok = await reachable();
-if (!ok) console.warn('[playbook-p7 e2e] Postgres/Redis not reachable (or phase7-d.sql not applied): skipping');
+if (!ok) console.warn('[playbook-p7 e2e] Postgres/Redis not reachable (or migration 0007 not applied): skipping');
 
 const run = randomUUID().slice(0, 8);
 const email = (who: string) => `${who}-${run}@playbook-p7-e2e.edura.test`;
@@ -145,8 +145,10 @@ describe.skipIf(!ok)('Playbook review upgrades (Phase 7 — D) e2e', () => {
       expect(liability.fallbacks.map((f: { position: string }) => f.position)).toEqual(liability.fallbackPositions);
       expect(liability.unacceptable.map((u: { deviation: string }) => u.deviation)).toEqual(liability.redFlags);
       expect(liability.absenceAcceptable).toBe(false);
-      // Apply the idempotent dev SQL again (as the lead's migration will) and check the stored columns.
-      await db.getDb().execute(db.sql.raw(readFileSync(join(process.cwd(), '../../packages/db/dev/phase7-d.sql'), 'utf8')));
+      // Re-run the backfill from the real migration (0007, idempotent) and check the stored columns.
+      const migration = readFileSync(join(process.cwd(), '../../packages/db/drizzle/0007_phase7.sql'), 'utf8');
+      const backfill = migration.slice(migration.indexOf('-- Phase 7 D:')).split('--> statement-breakpoint');
+      for (const stmt of backfill) if (stmt.trim()) await db.getDb().execute(db.sql.raw(stmt));
       const [row] = await db.getDb().select().from(db.playbookRules).where(db.eq(db.playbookRules.id, liability.id));
       expect(row!.fallbacks).toEqual(row!.fallbackPositions.map((position) => ({ position, note: '' })));
       expect(row!.unacceptable).toEqual(row!.redFlags.map((deviation) => ({ deviation, reason: '' })));

@@ -45,6 +45,28 @@ async function mapLimit<T>(items: T[], limit: number, fn: (t: T) => Promise<void
  * or every pending cell. Columns run level by level so conditional columns see the answers they depend on.
  * Verified / locked cells, manually edited cells and manual-input columns are never sent to the model or overwritten.
  */
+/**
+ * After a user edits a cell by hand, the cells of columns that depend on it (directly or transitively) in the same
+ * row need a fresh answer. Marks those that may run (not edited, verified or locked; not manual columns) pending
+ * and returns their ids for the caller to queue.
+ */
+export async function markDependentCellsPending(gridId: string, columnId: string, rowId: string): Promise<string[]> {
+  const db = getDb();
+  const [columns, configs] = await Promise.all([
+    db.select({ id: gridColumns.id, type: gridColumns.type }).from(gridColumns).where(eq(gridColumns.gridId, gridId)),
+    db.select({ columnId: gridColumnConfigs.columnId, dependsOn: gridColumnConfigs.dependsOn }).from(gridColumnConfigs).where(eq(gridColumnConfigs.gridId, gridId)),
+  ]);
+  const deps = new Map(configs.map((c) => [c.columnId, c.dependsOn ?? []]));
+  const graph = columns.map((c) => ({ id: c.id, dependsOn: deps.get(c.id) ?? [] }));
+  const manualCols = new Set(columns.filter((c) => isManualColumnType(c.type)).map((c) => c.id));
+  const dependents = dependentsOf(graph, [columnId]).filter((id) => id !== columnId && !manualCols.has(id));
+  if (!dependents.length) return [];
+  const rows = await db.update(gridCells).set({ status: 'pending', error: null, updatedAt: new Date() })
+    .where(and(eq(gridCells.gridId, gridId), eq(gridCells.rowId, rowId), inArray(gridCells.columnId, dependents), ne(gridCells.status, 'edited'), cellNotProtected()))
+    .returning({ id: gridCells.id });
+  return rows.map((r) => r.id);
+}
+
 export async function runGridJob(job: { gridId: string; cellIds?: string[] }, hooks: GridJobHooks): Promise<{ done: number; failed: number; skipped: number }> {
   const { gridId } = job;
   const db = getDb();

@@ -45,7 +45,7 @@ async function reachable(): Promise<boolean> {
   }
 }
 const ok = await reachable();
-if (!ok) console.warn('[files-p7 e2e] Postgres/Redis (or phase7-f.sql) not available: skipping');
+if (!ok) console.warn('[files-p7 e2e] Postgres/Redis (or migration 0007) not available: skipping');
 
 const run = randomUUID().slice(0, 8);
 const email = (who: string) => `${who}-${run}@filesp7-e2e.edura.test`;

@@ -64,3 +64,6 @@ export * from './modules/assist-p7.js';
 export * from './modules/playbook-p7.js';
 // Review grid — Phase 7 — B
 export * from './grid-p7.js';
+
+// Phase 7 - background exports (API + worker)
+export * from './exports-p7.js';

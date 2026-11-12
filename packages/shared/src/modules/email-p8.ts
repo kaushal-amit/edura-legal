@@ -4,7 +4,7 @@ import { z } from 'zod';
 
 // ───────────────────────── Email types ─────────────────────────
 
-export const EMAIL_TYPES = ['task_assigned', 'review_requested', 'sharing', 'intake_update', 'retention_deadline', 'export_ready', 'agent_finished'] as const;
+export const EMAIL_TYPES = ['task_assigned', 'review_requested', 'sharing', 'intake_update', 'retention_deadline', 'export_ready', 'agent_finished', 'support_update'] as const;
 export type EmailType = (typeof EMAIL_TYPES)[number];
 
 export const EMAIL_TYPE_INFO: Record<EmailType, { label: string; description: string }> = {
@@ -15,6 +15,7 @@ export const EMAIL_TYPE_INFO: Record<EmailType, { label: string; description: st
   retention_deadline: { label: 'Deadlines and retention', description: 'Task due dates, contract obligations and data about to be removed by retention.' },
   export_ready: { label: 'Exports ready', description: 'A table export you asked for is ready to download.' },
   agent_finished: { label: 'Agent runs finished', description: 'A scheduled agent, research run, contract review or chronology finished.' },
+  support_update: { label: 'Support requests', description: 'A support request you opened (or, for admins, any in the workspace) gets a reply or changes status; weekly analytics reports.' }, // Phase 11 — B3
 };
 
 /** Notification kinds (notifications.kind) that can be emailed, by email type. Anything else stays in-app only. */
@@ -31,6 +32,7 @@ export function emailTypeForKind(kind: string): EmailType | null {
       if (kind.startsWith('share.')) return 'sharing';
       if (kind.startsWith('retention.')) return 'retention_deadline';
       if (kind.startsWith('export.') && kind.endsWith('_ready')) return 'export_ready';
+      if (kind.startsWith('support.') || kind === 'insights.weekly_report') return 'support_update'; // Phase 11 — B3
       return null;
   }
 }

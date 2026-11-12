@@ -12,11 +12,18 @@ export const FEATURE_KEYS = [
   'dictation', // Phase 8 — S
   'office_editing', // Phase 8 — F
   'dms_agent', 'vault_organise', 'assist_suggestions', // Phase 8 — G
+  'mcp_server', 'watch_gap_analysis', 'agent_schedules', 'agent_simulation', // Phase 11 — B3/B5 (preview features)
 ] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
 
+/** Phase 11 — B3: release stage. Preview features need the workspace's preview terms accepted before they can be enabled. */
+export const FEATURE_STAGES = ['ga', 'preview'] as const;
+export type FeatureStage = (typeof FEATURE_STAGES)[number];
+
 export interface FeatureDefinition {
   key: FeatureKey;
+  /** Phase 11 — B3: omitted = 'ga'. */
+  stage?: FeatureStage;
   /** Value used until an admin saves a setting for the feature. */
   defaultEnabled: boolean;
   label: string;
@@ -42,7 +49,16 @@ export const FEATURE_DEFINITIONS: Record<FeatureKey, FeatureDefinition> = {
   dms_agent: { key: 'dms_agent', defaultEnabled: true, label: 'Agentic DMS search', description: 'Assist plans searches of your connected Drive or SharePoint, narrows them and imports the files you approve.' }, // Phase 8 — G
   vault_organise: { key: 'vault_organise', defaultEnabled: true, label: 'Organise Vault', description: 'An agent proposes folder moves and renames for a Vault project; nothing changes until you confirm.' }, // Phase 8 — G
   assist_suggestions: { key: 'assist_suggestions', defaultEnabled: true, label: 'Assist suggestions', description: 'Suggest sources, Vault projects, review tables, workflows and agents while you type.' }, // Phase 8 — G
+  // Phase 11 — B3: preview features. Off until an admin accepts the preview terms and switches them on.
+  mcp_server: { key: 'mcp_server', stage: 'preview', defaultEnabled: false, label: 'MCP server access', description: 'Let members connect outside AI assistants to Edura over the hosted MCP server.' },
+  watch_gap_analysis: { key: 'watch_gap_analysis', stage: 'preview', defaultEnabled: false, label: 'Horizon-scanning gap analysis', description: 'Compare relevant regulatory updates with your policy and contract projects and list the gaps.' },
+  agent_schedules: { key: 'agent_schedules', stage: 'preview', defaultEnabled: false, label: 'Agent schedules', description: 'Run agents and workflows automatically on a recurring schedule.' },
+  agent_simulation: { key: 'agent_simulation', stage: 'preview', defaultEnabled: false, label: 'Agent simulation', description: 'Test agents and workflows against sample inputs in a sandbox before publishing.' },
 };
+
+/** Phase 11 — B3 */
+export const featureStage = (key: FeatureKey): FeatureStage => FEATURE_DEFINITIONS[key]?.stage ?? 'ga';
+export const PREVIEW_FEATURE_KEYS: FeatureKey[] = FEATURE_KEYS.filter((k) => featureStage(k) === 'preview');
 
 export const isFeatureKey = (k: string): k is FeatureKey => (FEATURE_KEYS as readonly string[]).includes(k);
 
@@ -62,7 +78,15 @@ export const UpdateFeaturesSchema = z.object({ features: z.array(FeatureSettingS
 export type UpdateFeaturesInput = z.infer<typeof UpdateFeaturesSchema>;
 
 /** GET /features: the caller's effective flags. */
-export interface FeatureFlagsDTO { flags: Record<FeatureKey, boolean> }
+export interface FeatureFlagsDTO {
+  flags: Record<FeatureKey, boolean>;
+  /** Phase 11 — B1: features switched off by the workspace's plan (show an upgrade prompt rather than hiding them). */
+  locked?: FeatureKey[];
+  /** Phase 11 — B3: preview-stage features (the web shows a "Preview" badge wherever they appear). */
+  preview?: FeatureKey[];
+  /** Phase 11 — B3: features off only because an optional AI service has not been accepted by an admin. */
+  servicesPending?: FeatureKey[];
+}
 
 export interface AdminFeatureDTO {
   key: FeatureKey;
@@ -75,6 +99,11 @@ export interface AdminFeatureDTO {
   /** False until an admin saved an explicit setting. */
   customized: boolean;
   updatedAt: string | null;
+  /** Phase 11 — B3: release stage and, for preview features, whether the workspace accepted the current preview terms. */
+  stage?: FeatureStage;
+  previewTermsAccepted?: boolean;
+  /** Phase 11 — B3: optional AI services this feature needs that an admin has not accepted yet (the feature stays off). */
+  servicesPending?: string[];
 }
 
 /** Pure rule shared by the API, the worker and tests: is the feature on for a user in these groups? */

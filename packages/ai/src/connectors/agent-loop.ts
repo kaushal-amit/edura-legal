@@ -48,6 +48,8 @@ export interface AgentToolLoopArgs {
   maxRounds?: number;
   /** Called for each executed / denied call (for agent_steps logging). */
   onCall?: (e: { binding: ConnectorBinding; status: string; summary: string }) => void | Promise<void>;
+  /** Phase 11 — B5: replaces the real call (simulation sandbox: record what would have been called). */
+  execute?: typeof executeConnectorCall;
 }
 
 const BUDGET = 'Tool budget exhausted. Do not call more tools; write your final answer for this step now.';
@@ -78,7 +80,7 @@ export async function runConnectorToolLoop(a: AgentToolLoopArgs): Promise<{ text
       if (!b) {
         st.results.push({ type: 'tool_result', tool_use_id: tu.id, content: `Tool ${tu.name} is no longer available.`, is_error: true });
       } else if (isConnectorAllowAnswer(a.resume.answer)) {
-        const out = await executeConnectorCall(b, tu.input, a.ctx);
+        const out = await (a.execute ?? executeConnectorCall)(b, tu.input, a.ctx);
         await a.onCall?.({ binding: b, status: out.status, summary: out.summary });
         st.results.push({ type: 'tool_result', tool_use_id: tu.id, content: out.content, ...(out.isError ? { is_error: true } : {}) });
       } else {
@@ -103,7 +105,7 @@ export async function runConnectorToolLoop(a: AgentToolLoopArgs): Promise<{ text
       } else if (b.requiresConfirmation) {
         throw new ConnectorConfirmationPause({ questionId: a.nextQuestionId(), question: confirmationQuestion(b, tu.input), options: ['Allow', 'Deny'] }, structuredClone(st), false, b);
       } else {
-        const out = await executeConnectorCall(b, tu.input, a.ctx);
+        const out = await (a.execute ?? executeConnectorCall)(b, tu.input, a.ctx);
         await a.onCall?.({ binding: b, status: out.status, summary: out.summary });
         st.results.push({ type: 'tool_result', tool_use_id: tu.id, content: out.content, ...(out.isError ? { is_error: true } : {}) });
       }

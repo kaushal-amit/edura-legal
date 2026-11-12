@@ -7,6 +7,8 @@ import { dlpPromptFilter } from './filter.js';
 import { resolveWorkspaceDataKey } from './keys/service.js';
 import { invalidateWorkspaceRegion, modelEndpointForWorkspace, workspaceRegion } from './region.js';
 import { invalidateUsageLimits, noteUsage, usageLimitGuard } from './usage.js';
+import { creditGuard, invalidateCredits, noteCreditUsage } from '../billing-p11/credits.js'; // Phase 11 — B1
+import { invalidateBilling } from '../billing-p11/core.js'; // Phase 11 — B1
 
 /** Optional llm-layer hook for per-region model endpoints (see the S integration request); used when present. */
 type EndpointHookHost = { setModelEndpointResolver?: (fn: ((workspaceId: string) => Promise<string | null>) | null) => void };
@@ -19,8 +21,9 @@ let registered = false;
  */
 export function registerSecurityHooks(): void {
   llm.setPromptFilter(dlpPromptFilter);
-  llm.setUsageGuard(usageLimitGuard);
-  llm.setUsageListener(noteUsage);
+  // Phase 11 — B1: the plan's AI credits are checked after the admin usage limits (F13: per-workspace spend cap).
+  llm.setUsageGuard(async (ctx) => { await usageLimitGuard(ctx); await creditGuard(ctx); });
+  llm.setUsageListener((u) => { noteUsage(u); noteCreditUsage(u); });
   setDataKeyResolver(resolveWorkspaceDataKey);
   setStorageRegionResolver(workspaceRegion);
   (llm as unknown as EndpointHookHost).setModelEndpointResolver?.(modelEndpointForWorkspace);
@@ -37,6 +40,8 @@ export function unregisterSecurityHooks(): void {
   (llm as unknown as EndpointHookHost).setModelEndpointResolver?.(null);
   invalidateDlpPolicy();
   invalidateUsageLimits();
+  invalidateCredits();
+  invalidateBilling();
   invalidateWorkspaceRegion();
   invalidateWorkspaceDataKey();
   registered = false;

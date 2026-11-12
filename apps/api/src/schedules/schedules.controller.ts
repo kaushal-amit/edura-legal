@@ -13,6 +13,7 @@ import { ai } from '../common/lazy.js';
 import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
 import { cronError, nextCronRuns } from './cron.js';
+import { Feature } from '../common/features.js'; // Phase 11 — B3 (preview feature)
 
 type ScheduleRow = typeof agentSchedules.$inferSelect;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -34,6 +35,7 @@ function assertCron(cron: string, timezone: string): void {
   if (err) throw new BadRequestException(err);
 }
 
+@Feature('agent_schedules') // Phase 11 — B3: preview feature (terms accepted + switched on in Settings → Features)
 @Controller('agent-schedules')
 export class SchedulesController {
   constructor(private readonly access: AccessService, private readonly audit: AuditService) {}

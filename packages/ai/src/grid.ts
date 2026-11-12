@@ -190,13 +190,19 @@ const GRID_CELL_SCHEMA: Record<string, unknown> = {
 };
 
 /** Run one grid cell: loads the row's file and the column, runs the analysis, persists the result. */
-export async function runGridCell(cellId: string): Promise<CellResult> {
+/**
+ * Phase 11 — J (F7): `claimedAt` is the `updated_at` the caller wrote when it atomically claimed the cell
+ * (pending → running, see runGridJob). The cell is then not claimed again here, and the answer is saved only while
+ * that claim still holds (status running, updated_at unchanged), so a job whose claim was taken over (stale-cell
+ * recovery, a re-run) never overwrites the newer answer.
+ */
+export async function runGridCell(cellId: string, opts: { claimedAt?: Date } = {}): Promise<CellResult> {
   // Phase 8 — M: attribute the cell's model calls to the grid's matter.
   const [g] = await getDb().select({ gridId: gridCells.gridId }).from(gridCells).where(eq(gridCells.id, cellId)).limit(1);
-  return g ? withGridAttribution(g.gridId, () => runGridCellInner(cellId)) : runGridCellInner(cellId);
+  return g ? withGridAttribution(g.gridId, () => runGridCellInner(cellId, opts)) : runGridCellInner(cellId, opts);
 }
 
-async function runGridCellInner(cellId: string): Promise<CellResult> {
+async function runGridCellInner(cellId: string, opts: { claimedAt?: Date } = {}): Promise<CellResult> {
   const db = getDb();
   const [row] = await db.select({ cell: gridCells, column: gridColumns, grid: grids, fileId: gridRows.fileId, fileName: files.name })
     .from(gridCells)
@@ -207,13 +213,17 @@ async function runGridCellInner(cellId: string): Promise<CellResult> {
     .where(eq(gridCells.id, cellId));
   if (!row) throw new Error(`Grid cell ${cellId} not found`);
   // Phase 7 — B: verified / locked cells are never overwritten; manual columns are never sent to the model.
-  const writable = and(eq(gridCells.id, cellId), ne(gridCells.status, 'edited'), cellNotProtected());
+  const writable = opts.claimedAt
+    ? and(eq(gridCells.id, cellId), eq(gridCells.status, 'running'), eq(gridCells.updatedAt, opts.claimedAt), cellNotProtected())
+    : and(eq(gridCells.id, cellId), ne(gridCells.status, 'edited'), cellNotProtected());
   if (row.column.type === 'manual') {
     await db.update(gridCells).set({ status: 'done', error: null, updatedAt: new Date() })
       .where(and(writable, inArray(gridCells.status, ['pending', 'running', 'error'])));
     return { value: row.cell.value, verdict: row.cell.verdict, rationale: row.cell.rationale ?? '', citations: row.cell.citations ?? [] };
   }
-  const claimed = await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() }).where(writable).returning({ id: gridCells.id });
+  const claimed = opts.claimedAt
+    ? await db.select({ id: gridCells.id }).from(gridCells).where(writable)
+    : await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() }).where(writable).returning({ id: gridCells.id });
   if (!claimed.length) {
     return { value: row.cell.value, verdict: row.cell.verdict, rationale: row.cell.rationale ?? '', citations: row.cell.citations ?? [], skipped: true };
   }

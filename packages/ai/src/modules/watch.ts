@@ -7,7 +7,7 @@ import { modelFor } from '../routing.js';
 import { keywordRelevance, leadText } from '../watch/relevance.js';
 import { WATCH_SCORE_SYSTEM, WATCH_DIGEST_SYSTEM, WATCH_EMAIL_SYSTEM } from '../watch/prompts.js';
 
-export { parseWatchFeed, fetchWatchFeed, assertWatchFeedUrl, watchUserAgent, WATCH_MAX_ITEMS } from '../watch/feeds.js';
+export { parseWatchFeed, fetchWatchFeed, assertWatchFeedUrl, assertWatchFeedUrlResolved, setWatchFetchForTesting, watchUserAgent, WATCH_MAX_ITEMS } from '../watch/feeds.js';
 export type { WatchParsedItem } from '../watch/feeds.js';
 export { keywordRelevance as watchKeywordRelevance } from '../watch/relevance.js';
 

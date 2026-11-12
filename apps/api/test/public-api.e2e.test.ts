@@ -5,6 +5,7 @@
  * documents, events; OpenAPI + docs. Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -63,16 +64,16 @@ describe.skipIf(!ok)('Public API v1 e2e', () => {
     app = await createPublicApiApp();
     http = app.getHttpServer();
     [owner, member, viewer, guest] = Array.from({ length: 4 }, () => request.agent(http));
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `PublicAPI ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `PublicAPI ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     for (const [who, role] of [['member', 'member'], ['viewer', 'viewer'], ['guest', 'guest']] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
     }
-    memberId = (await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).body.user.id;
-    await viewer.post('/api/auth/signup').send({ email: email('viewer'), password: PASSWORD, name: 'Vi Viewer', workspaceName: 'x' });
-    await guest.post('/api/auth/signup').send({ email: email('guest'), password: PASSWORD, name: 'Gus Guest', workspaceName: 'x' });
+    memberId = (await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).body.user.id;
+    await signupVerified(viewer, { email: email('viewer'), password: PASSWORD, name: 'Vi Viewer', workspaceName: 'x' });
+    await signupVerified(guest, { email: email('guest'), password: PASSWORD, name: 'Gus Guest', workspaceName: 'x' });
   });
 
   afterAll(async () => {

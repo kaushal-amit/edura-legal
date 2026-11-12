@@ -49,10 +49,27 @@ export async function generatePlan(a: {
   return { title: parsed?.title ? String(parsed.title) : a.task.slice(0, 80), steps };
 }
 
+/** Longest value substituted into a plan label; the plan is a summary, not the full answer. */
+const PLAN_INPUT_CHARS = 200;
+
+/**
+ * Fill {{inputs.key}} (and the short {{key}} form) in plan text with the run inputs provided so far. Values are
+ * flattened to one line and capped; a value is never re-scanned for placeholders. Unknown keys stay as written
+ * (they are filled once the user answers).
+ */
+export function fillPlanInputs(text: string, inputs: Record<string, string>): string {
+  return text.replace(/\{\{\s*(?:inputs\.)?([\w-]+)\s*\}\}/g, (m, k: string) => {
+    const v = inputs[k];
+    if (v === undefined || v === '') return m;
+    const flat = v.replace(/\s+/g, ' ').trim();
+    return flat.length > PLAN_INPUT_CHARS ? `${flat.slice(0, PLAN_INPUT_CHARS - 1)}…` : flat;
+  });
+}
+
 /** Map a workflow step to a plan step (same id so execution can find the definition). */
 export function workflowStepToPlan(step: WorkflowStep, inputs: Record<string, string>): PlanStep {
   const base = (kind: string, detail: string | undefined): PlanStep => ({
-    id: step.id, title: step.title, ...(detail !== undefined ? { detail } : {}), kind, status: 'pending',
+    id: step.id, title: fillPlanInputs(step.title, inputs), ...(detail !== undefined ? { detail: fillPlanInputs(detail, inputs) } : {}), kind, status: 'pending',
     ...(step.optional ? { optional: true } : {}), // Phase 8 — F
   });
   switch (step.type) {

@@ -108,7 +108,7 @@ export function ReviewSetupDialog({ contractId, open, onOpenChange, current, onS
 function PrecedentPicker({ projectId, selected, onChange, onNames }: {
   projectId: string; selected: string[]; onChange: (ids: string[]) => void; onNames: (m: Record<string, string>) => void;
 }) {
-  const files = useQuery({ queryKey: ['files', projectId, { folderId: null, q: '' }], queryFn: () => api.get<Array<{ id: string; name: string }>>(`/projects/${projectId}/files`) });
+  const files = useQuery({ queryKey: ['files', projectId, { folderId: null, q: '' }], queryFn: () => api.get<Array<{ id: string; name: string }>>(`/projects/${projectId}/files?limit=1000`) });
   useEffect(() => { if (files.data) onNames(Object.fromEntries(files.data.map((f) => [f.id, f.name]))); }, [files.data, onNames]);
   return <FilePicker projectId={projectId} selected={selected} onChange={onChange} maxHeight={160} />;
 }

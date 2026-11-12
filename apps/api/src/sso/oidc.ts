@@ -79,14 +79,21 @@ const discoveryCache = new Map<string, { at: number; doc: OidcDiscovery }>();
 const jwksCache = new Map<string, { at: number; keys: JsonWebKey[] }>();
 const CACHE_MS = 10 * 60 * 1000;
 
-/** fetch for IdP endpoints: the connector SSRF guard (https only; http://localhost in development), no redirects, 10 s. */
-async function idpFetch(url: string, init: RequestInit = {}): Promise<Response> {
+/**
+ * fetch for IdP endpoints (the issuer and discovery URL are typed by a workspace admin). Phase 11 — S1 (F4): the
+ * shared safeFetch: https only (http://localhost in development), DNS checked and pinned at connect time, no
+ * redirects, 10 s including the body, 1 MB cap.
+ */
+async function idpFetch(url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Response> {
+  let r;
   try {
-    await ai().assertSafeConnectorUrl(url);
+    r = await ai().safeFetch(url, { ...init, maxRedirects: 0, timeoutMs: 10_000, maxBytes: 1024 * 1024, label: 'Identity providers' });
   } catch (err) {
-    throw new OidcError('not_configured', `Identity provider URL refused: ${(err as Error).message}`);
+    if (err instanceof ai().UnsafeUrlError) throw new OidcError('not_configured', `Identity provider URL refused: ${(err as Error).message}`);
+    throw err;
   }
-  return fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10_000) });
+  const noBody = r.status === 204 || r.status === 205 || r.status === 304;
+  return new Response(noBody ? null : Buffer.from(r.body), { status: r.status, statusText: r.statusText, headers: r.headers });
 }
 
 export function discoveryUrlOf(cfg: Pick<OidcConfigRow, 'issuer' | 'discoveryUrl'>): string {

@@ -7,17 +7,19 @@ import type { HelpArticleDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useAssistConfig } from '@/lib/assist-p7';
 import { errorMessage } from '@/lib/hooks';
-import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from '@/components/ui';
+import { Card, EmptyState, ErrorState, PageHeader, Skeleton, buttonVariants } from '@/components/ui';
 
 /** A8 — the help guide: every in-app help article (answers in the "Help guide" mode cite these). */
 export default function HelpIndexPage() {
   const t = useTranslations('assistP7.help');
+  const tp = useTranslations('p11.support'); // Phase 11 — B3
   const cfg = useAssistConfig();
   const on = Boolean(cfg.data?.features.help);
   const articles = useQuery({ queryKey: ['help-articles'], queryFn: () => api.get<HelpArticleDTO[]>('/assist-p7/help'), enabled: on });
   return (
     <div className="flex min-h-full flex-col">
-      <PageHeader title={t('title')} subtitle={t('subtitle')} />
+      <PageHeader title={t('title')} subtitle={t('subtitle')}
+        actions={<Link href="/support" className={buttonVariants({ variant: 'secondary' })}><LifeBuoy className="h-4 w-4" />{tp('nav')}</Link>} />
       <div className="w-full max-w-[1040px] px-4 py-6 sm:px-8 sm:py-8">
         {cfg.data && !on && <EmptyState icon={<LifeBuoy />} title={t('disabled')} />}
         {(cfg.isLoading || articles.isLoading) && (

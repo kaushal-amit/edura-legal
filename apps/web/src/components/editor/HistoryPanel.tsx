@@ -12,6 +12,7 @@ import type { DocumentSnapshotDetailDTO, DocumentSnapshotDTO } from '@edura/shar
 import { Button, Dialog, DialogContent, DialogFooter, EmptyState, Input, Skeleton, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Citation, SuggestionDelete, SuggestionInsert } from './extensions';
+import { confirmAsync } from '@/components/common/confirm';
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -87,7 +88,7 @@ export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }:
           <DialogFooter className="mt-4">
             <Button variant="ghost" onClick={() => setPreviewId(null)}>{t('close')}</Button>
             {canEdit && previewId && (
-              <Button onClick={() => { if (confirm(t('confirmRestore'))) restore.mutate(previewId); }} loading={restore.isPending}>
+              <Button onClick={() => { void confirmAsync(t('confirmRestore')).then((ok) => { if (ok) restore.mutate(previewId); }); }} loading={restore.isPending}>
                 <RotateCcw className="h-4 w-4" /> {t('restore')}
               </Button>
             )}

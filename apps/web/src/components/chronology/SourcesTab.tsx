@@ -1,64 +1,84 @@
 'use client';
 import { useState } from 'react';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FilePlus2, Play, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { ChronologyDetailDTO, ChronologySourceDTO, ProjectDTO } from '@edura/shared';
-import { Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Select, Skeleton, SkeletonRows } from '@/components/ui';
+import { Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Select, Skeleton, SkeletonRows } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { FilePicker } from '@/components/vault/FilePicker';
 import { FileIcon } from '@/components/vault/shared';
 import { api } from '@/lib/api';
 import { errText, SourceStatusBadge, when } from './shared';
+import { confirmAsync } from '@/components/common/confirm';
+
+// Mirrors AddChronologySourcesSchema: a whole project, or up to 500 of its files.
+const sourcesSchema = z.object({
+  projectId: z.string().min(1, { message: 'validation.choose' }),
+  all: z.boolean(),
+  fileIds: z.array(z.string()).max(500),
+  extract: z.boolean(),
+}).superRefine((v, ctx) => {
+  if (v.projectId && !v.all && !v.fileIds.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fileIds'], message: 'validation.chooseAtLeastOne' });
+});
 
 function AddSourcesDialog({ chronology, open, onOpenChange }: { chronology: ChronologyDetailDTO; open: boolean; onOpenChange: (v: boolean) => void }) {
   const t = useTranslations('chronologies.sources');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [projectId, setProjectId] = useState(chronology.projectId ?? '');
-  const [fileIds, setFileIds] = useState<string[]>([]);
-  const [all, setAll] = useState(false);
-  const [extract, setExtract] = useState(true);
+  const form = useZodForm(sourcesSchema, { defaultValues: { projectId: chronology.projectId ?? '', all: false, fileIds: [], extract: true } });
+  const [projectId, all, extract] = form.watch(['projectId', 'all', 'extract']);
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: open });
   const add = useMutation({
-    mutationFn: () => api.post<{ added: number; queued: number }>(`/chronologies/${chronology.id}/sources`, {
-      ...(all ? { projectId } : { fileIds }), extract,
+    mutationFn: (v: z.output<typeof sourcesSchema>) => api.post<{ added: number; queued: number }>(`/chronologies/${chronology.id}/sources`, {
+      ...(v.all ? { projectId: v.projectId } : { fileIds: v.fileIds }), extract: v.extract,
     }),
     onSuccess: (r) => {
       toast.success(r.added ? (r.queued ? t('addedExtracting', { count: r.added }) : t('added', { count: r.added })) : t('alreadySources'));
       for (const k of ['chronology-sources', 'chronology']) void qc.invalidateQueries({ queryKey: [k, chronology.id] });
-      onOpenChange(false); setFileIds([]); setAll(false);
+      onOpenChange(false); form.reset({ ...form.getValues(), fileIds: [], all: false });
     },
-    onError: (e) => toast.error(errText(e, t('addError'))),
+    onError: (e) => form.setError('root', { message: errText(e, t('addError')) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('addSources')} description={t('addDescription')} className="w-[min(640px,calc(100vw-32px))]">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-          <Field label={t('vaultProject')} htmlFor="src-project">
-            <Select id="src-project" value={projectId} onChange={(e) => { setProjectId(e.target.value); setFileIds([]); }}>
-              <option value="">{t('chooseProject')}</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === chronology.projectId ? ` ${t('thisChronology')}` : ''}</option>)}
-            </Select>
-          </Field>
+        <Form form={form} className="space-y-3" onSubmit={(v) => add.mutate(v)}>
+          <FormField
+            form={form} name="projectId" label={t('vaultProject')} required
+            render={({ value, setValue, id, invalid }) => (
+              <Select id={id} aria-invalid={invalid || undefined} value={value} onChange={(e) => { setValue(e.target.value); form.setValue('fileIds', []); }}>
+                <option value="">{t('chooseProject')}</option>
+                {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === chronology.projectId ? ` ${t('thisChronology')}` : ''}</option>)}
+              </Select>
+            )}
+          />
           {projectId && (
             <>
               <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={all} onCheckedChange={(v) => setAll(v === true)} />
+                <Checkbox checked={all} onCheckedChange={(v) => form.setValue('all', v === true, { shouldValidate: form.formState.isSubmitted })} />
                 {t('addAll')}
               </label>
-              {!all && <FilePicker projectId={projectId} selected={fileIds} onChange={setFileIds} maxHeight={240} />}
+              {!all && (
+                <FormField
+                  form={form} name="fileIds" label={t('files')}
+                  render={({ value, setValue }) => <FilePicker projectId={projectId} selected={value} onChange={setValue} maxHeight={240} />}
+                />
+              )}
             </>
           )}
           <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={extract} onCheckedChange={(v) => setExtract(v === true)} />
+            <Checkbox checked={extract} onCheckedChange={(v) => form.setValue('extract', v === true)} />
             {t('extractNow')}
           </label>
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button>
-            <Button type="submit" disabled={!projectId || (!all && !fileIds.length)} loading={add.isPending}>{t('add')}</Button>
+            <SubmitButton form={form} loading={add.isPending}>{t('add')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -111,7 +131,7 @@ export function SourcesTab({ chronology, canEdit, onFilter }: { chronology: Chro
               {s.status === 'done' && s.factCount > 0 && <Button size="sm" variant="ghost" onClick={() => onFilter(s.fileId)}>{t('showFacts')}</Button>}
               {canEdit && (
                 <Button size="sm" variant="ghost" aria-label={t('removeNamed', { name: s.name })} disabled={s.status === 'extracting'}
-                  onClick={() => { if (confirm(t('confirmRemove', { name: s.name }))) remove.mutate(s.fileId); }}>
+                  onClick={() => { void confirmAsync(t('confirmRemove', { name: s.name })).then((ok) => { if (ok) remove.mutate(s.fileId); }); }}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}

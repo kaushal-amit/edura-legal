@@ -11,6 +11,7 @@ import { errorMessage } from '@/lib/hooks';
 import { z } from 'zod';
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Switch } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { confirmAsync } from '@/components/common/confirm';
 
 const fmt = (iso: string | null, never: string) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : never);
 
@@ -133,7 +134,7 @@ export function EmailChannelCard() {
                 <Switch checked={ib.enabled} onCheckedChange={(v) => update.mutate({ id: ib.id, patch: { enabled: v } })} aria-label={t('enableInbox')} /> {t('on')}
               </label>
               <Button size="sm" variant="secondary" onClick={() => rotate.mutate(ib.id)} loading={rotate.isPending && rotate.variables === ib.id}><KeyRound className="h-3.5 w-3.5" /> {t('newSecret')}</Button>
-              <Button size="icon" variant="ghost" aria-label={t('removeInbox')} onClick={() => { if (confirm(t('removeConfirm'))) remove.mutate(ib.id); }}><Trash2 className="h-4 w-4" /></Button>
+              <Button size="icon" variant="ghost" aria-label={t('removeInbox')} onClick={() => { void confirmAsync(t('removeConfirm')).then((ok) => { if (ok) remove.mutate(ib.id); }); }}><Trash2 className="h-4 w-4" /></Button>
             </div>
           </li>
         ))}

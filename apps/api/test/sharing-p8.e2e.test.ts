@@ -7,6 +7,7 @@
  * grants never reach guests; ethical walls beat every grant; legacy user shares keep their meaning.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -50,7 +51,7 @@ describe.skipIf(!hasDb)('Sharing (Phase 8 — P) e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     [owner, admin, alice, bob, carol, viewer, guest, ext, outsider] = Array.from({ length: 9 }, () => request.agent(http));
-    const o = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `Sharing ${run}` });
+    const o = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `Sharing ${run}` });
     expect(o.status).toBe(201);
     workspaceId = o.body.workspace.id;
     ids.owner = o.body.user.id;
@@ -61,13 +62,13 @@ describe.skipIf(!hasDb)('Sharing (Phase 8 — P) e2e', () => {
     ];
     for (const [, e, role] of invites) expect((await owner.post('/api/admin/invitations').send({ email: e, role })).status).toBe(201);
     for (const [agent, e, , name] of invites) {
-      const r = await agent.post('/api/auth/signup').send({ email: e, password: PASSWORD, name, workspaceName: 'x' });
+      const r = await signupVerified(agent, { email: e, password: PASSWORD, name, workspaceName: 'x' });
       expect(r.status).toBe(201);
       expect(r.body.workspace.id).toBe(workspaceId);
       ids[e.split('-')[0]!] = r.body.user.id;
     }
     await db.getDb().update(db.workspaces).set({ settings: db.sql`settings || '{"sharingEnabled": true}'::jsonb` }).where(db.eq(db.workspaces.id, workspaceId));
-    const x = await outsider.post('/api/auth/signup').send({ email: email('outsider'), password: PASSWORD, name: 'Otto Outsider', workspaceName: `Other ${run}` });
+    const x = await signupVerified(outsider, { email: email('outsider'), password: PASSWORD, name: 'Otto Outsider', workspaceName: `Other ${run}` });
     otherWorkspaceId = x.body.workspace.id;
   });
 

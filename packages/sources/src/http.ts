@@ -32,11 +32,19 @@ export interface HttpOptions {
   timeoutMs?: number;
 }
 
-/** fetch with a hard timeout and polite per-host spacing. Throws on non-2xx. */
+/** Largest response body read from a source (bytes). */
+export const MAX_BODY_BYTES = 25 * 1024 * 1024;
+
+/**
+ * fetch with a hard timeout and polite per-host spacing. Throws on non-2xx.
+ * Phase 11 — S1 (F18): the timeout covers reading the body too. The body is read here, inside the timer, and the
+ * caller gets a Response over the buffered bytes, so a slow-drip server cannot hang a research or agent step.
+ */
 export async function httpFetch(url: string, opts: HttpOptions = {}): Promise<Response> {
   await politeWait(url);
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const timer = setTimeout(() => ctrl.abort(new Error(`Timed out after ${timeoutMs} ms for ${url}`)), timeoutMs);
   try {
     const res = await fetch(url, {
       method: opts.method ?? 'GET',
@@ -45,11 +53,43 @@ export async function httpFetch(url: string, opts: HttpOptions = {}): Promise<Re
       signal: ctrl.signal,
     });
     // 202 with empty body = CDN bot challenge (e.g. AWS WAF). Treat as failure.
-    if (!res.ok || res.status === 202) throw new Error(`HTTP ${res.status} for ${url}`);
-    return res;
+    if (!res.ok || res.status === 202) {
+      await res.body?.cancel().catch(() => undefined);
+      throw new Error(`HTTP ${res.status} for ${url}`);
+    }
+    const body = await readCapped(res, MAX_BODY_BYTES, ctrl.signal);
+    return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+  } catch (err) {
+    if (ctrl.signal.aborted) throw ctrl.signal.reason instanceof Error ? ctrl.signal.reason : new Error(`Timed out for ${url}`);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function readCapped(res: Response, max: number, signal: AbortSignal): Promise<Uint8Array> {
+  if (!res.body) return new Uint8Array(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  const onAbort = (): void => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener('abort', onAbort, { once: true });
+  try {
+    for (;;) {
+      if (signal.aborted) throw signal.reason instanceof Error ? signal.reason : new Error('aborted');
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > max) { await reader.cancel().catch(() => undefined); throw new Error(`Response larger than ${max} bytes`); }
+      chunks.push(value);
+    }
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.byteLength; }
+  return out;
 }
 
 export async function getJson<T = unknown>(url: string, opts: HttpOptions = {}): Promise<T> {

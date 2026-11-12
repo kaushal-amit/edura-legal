@@ -10,6 +10,15 @@ import { MatterCostPanel, ProfileBreakdownPanel, RecommendationsPanel } from '@/
 import { AskPanel, GroupsTable, KpiTiles, ModelTable, RoiCard, UsersTable } from '@/components/insights/InsightsPanels';
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
+import dynamic from 'next/dynamic';
+
+// Phase 11 — B3: Command Center extras (saved questions, releases) and the report export, loaded after first paint.
+const InsightsExtras = dynamic(() => import('@/components/p11/InsightsExtras').then((m) => m.InsightsExtras), {
+  loading: () => <div className="grid gap-6 xl:grid-cols-2"><Skeleton className="h-64 rounded-lg" /><Skeleton className="h-64 rounded-lg" /></div>,
+});
+const InsightsExportMenu = dynamic(() => import('@/components/p11/InsightsExtras').then((m) => m.InsightsExportMenu), {
+  loading: () => <Skeleton className="h-8 w-24 rounded-md" />,
+});
 
 const PERIODS = [7, 30, 90, 365];
 
@@ -58,9 +67,12 @@ export default function InsightsPage() {
         title={t('title')}
         subtitle={t('subtitle')}
         actions={
-          <Select aria-label={t('period')} value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-44">
-            {PERIODS.map((p) => <option key={p} value={p}>{p === 365 ? t('last12Months') : t('lastDays', { days: p })}</option>)}
-          </Select>
+          <>
+            <Select aria-label={t('period')} value={String(days)} onChange={(e) => setDays(Number(e.target.value))} className="w-44">
+              {PERIODS.map((p) => <option key={p} value={p}>{p === 365 ? t('last12Months') : t('lastDays', { days: p })}</option>)}
+            </Select>
+            <InsightsExportMenu days={days} />
+          </>
         }
       />
       <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-8 px-4 py-6 sm:px-8">
@@ -86,6 +98,8 @@ export default function InsightsPage() {
           <ProfileBreakdownPanel days={days} />
         </div>
         <RecommendationsPanel />
+
+        <InsightsExtras days={days} />
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
           <div className="flex min-w-0 flex-col gap-8">

@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import dynamic from 'next/dynamic';
 import { errMsg } from './shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 // The profile form loads when it is opened.
 const ProfileDialog = dynamic(() => import('./ProfileDialog').then((m) => m.ProfileDialog), { ssr: false });
@@ -85,7 +86,7 @@ export function ProfilesPane({
               <MenuContent align="end">
                 <MenuItem onSelect={() => setDialog({ open: true, profile: p })}><Pencil className="h-3.5 w-3.5" />{t('edit')}</MenuItem>
                 <MenuSeparator />
-                <MenuItem danger onSelect={() => { if (window.confirm(t('confirmDelete', { name: p.name }))) remove.mutate(p.id); }}>
+                <MenuItem danger onSelect={() => { void confirmAsync(t('confirmDelete', { name: p.name })).then((ok) => { if (ok) remove.mutate(p.id); }); }}>
                   <Trash2 className="h-3.5 w-3.5" />{t('delete')}
                 </MenuItem>
               </MenuContent>

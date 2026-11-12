@@ -30,6 +30,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
       // body-parser and similar middleware errors
       statusCode = exception.status;
       message = statusCode < 500 ? exception.message : message;
+      // Phase 11 — B1: coded refusals from the model layer (e.g. credits_exhausted, HTTP 402) keep their details.
+      const d = (exception as { details?: { code?: unknown } }).details;
+      if (statusCode < 500 && d && typeof d.code === 'string') details = d;
     } else {
       const err = exception as Error;
       this.logger.error(err?.stack ?? String(exception));

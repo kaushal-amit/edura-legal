@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, Controller, ForbiddenException, Get, HttpCode, Param, Patch, Post, Req, Res,
+  BadRequestException, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Req, Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
@@ -104,7 +104,7 @@ export class ResearchController {
   @Get(':id/events')
   async events(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.svc.run(auth, id);
-    await this.sse.relay(req, res, channel.research(id));
+    await this.sse.relay(req, res, channel.research(id), { recheck: (a) => this.svc.run(a, id).then(() => true) });
   }
 
   /** Save an edited plan (and budget) while it awaits approval. */
@@ -148,6 +148,16 @@ export class ResearchController {
     await this.audit.log(auth, 'research.cancel', RES(id), { from: run.status });
     await this.publish(id, { type: 'research.status', status: 'cancelled' });
     return this.svc.detail(row!);
+  }
+
+  /** Permanently remove one of your own finished (or not yet started) runs. Active runs must be stopped first. */
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@Auth() auth: AuthContext, @Param('id') id: string): Promise<void> {
+    const run = await this.svc.run(auth, id);
+    if (['planning', 'running'].includes(run.status)) throw new ConflictException('Stop this run before deleting it');
+    await getDb().delete(researchRuns).where(eq(researchRuns.id, id));
+    await this.audit.log(auth, 'research.delete', RES(id), { status: run.status });
   }
 
   /** Plan again (after a failure or a cancellation, or to start over from a fresh plan). */

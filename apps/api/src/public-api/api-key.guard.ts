@@ -17,7 +17,8 @@ import { Reflector } from '@nestjs/core';
 import type { Response } from 'express';
 import { and, apiKeys, eq, getDb, memberships, sql, ssoConfigs, users, workspaces } from '@edura/db';
 import { redisConnection } from '@edura/queue';
-import { hasScope, type ApiScope } from '@edura/shared';
+import { apiRateCategory, apiRateLimitFor, hasScope, parseApiRateOverrides, type ApiRateCategory, type ApiScope } from '@edura/shared';
+import { ai } from '../common/lazy.js';
 import { AuditService } from '../common/audit.service.js';
 import { IpAllowlistGuard, RolesGuard, sessionTokenFrom } from '../common/guards.js';
 import { clientIp, type AuthedRequest } from '../common/types.js';
@@ -41,6 +42,20 @@ export async function hitRateLimit(keyId: string, now = Date.now()): Promise<{ c
   const count = await redis.incr(redisKey);
   if (count === 1) await redis.pexpire(redisKey, 120_000);
   return { count, reset: (window + 1) * 60 };
+}
+
+/** Phase 11 — B3: per-workspace, per-endpoint-category fixed-window counter (one minute). */
+export async function hitCategoryLimit(workspaceId: string, category: ApiRateCategory, now = Date.now()): Promise<{ count: number; reset: number }> {
+  const window = Math.floor(now / 60_000);
+  const redisKey = `edura:apirlc:${workspaceId}:${category}:${window}`;
+  const redis = redisConnection();
+  const count = await redis.incr(redisKey);
+  if (count === 1) await redis.pexpire(redisKey, 120_000);
+  return { count, reset: (window + 1) * 60 };
+}
+
+async function planIdFor(workspaceId: string): Promise<string | null> {
+  try { return (await ai().loadBillingContext(workspaceId)).version.planId; } catch { return null; }
 }
 
 @Injectable()
@@ -85,7 +100,8 @@ export class ApiKeyGuard implements CanActivate {
     // Phase 7: the public API can be switched off for the workspace, or for the key creator's groups (Settings → Features).
     if (!(await isFeatureOn(req.auth, 'public_api'))) throw new ForbiddenException('The public API is not enabled for this workspace');
 
-    await this.rateLimit(row.key, res);
+    const routePath = (req.route as { path?: unknown } | undefined)?.path;
+    await this.rateLimit(row.key, res, row.workspace.id, apiRateCategory(typeof routePath === 'string' ? routePath : req.path));
 
     const needed = this.reflector.getAllAndOverride<ApiScope | null | undefined>(API_SCOPE, [ctx.getHandler(), ctx.getClass()]);
     if (needed && !hasScope(row.key.scopes, needed)) {
@@ -108,10 +124,14 @@ export class ApiKeyGuard implements CanActivate {
     return true;
   }
 
-  private async rateLimit(key: ApiKeyRow, res: Response): Promise<void> {
+  private async rateLimit(key: ApiKeyRow, res: Response, workspaceId: string, category: ApiRateCategory): Promise<void> {
     let hit: { count: number; reset: number };
+    let cat: { count: number; reset: number; limit: number } | null = null;
     try {
       hit = await hitRateLimit(key.id);
+      // Phase 11 — B3: per-category limit for the workspace (scaled by plan; API_RATE_LIMITS overrides, e.g. "audit=60").
+      const catLimit = apiRateLimitFor(category, await planIdFor(workspaceId), parseApiRateOverrides(process.env.API_RATE_LIMITS));
+      if (catLimit != null) cat = { ...(await hitCategoryLimit(workspaceId, category)), limit: catLimit };
     } catch (err) {
       // Redis unavailable: fail open (the rest of the API is degraded anyway), but say so once.
       if (!this.redisWarned) this.logger.warn(`rate limiting unavailable: ${(err as Error).message}`);
@@ -119,12 +139,26 @@ export class ApiKeyGuard implements CanActivate {
       return;
     }
     const limit = key.rateLimitPerMinute;
+    const nowSec = Math.floor(Date.now() / 1000);
     res.setHeader('X-RateLimit-Limit', String(limit));
     res.setHeader('X-RateLimit-Remaining', String(Math.max(0, limit - hit.count)));
     res.setHeader('X-RateLimit-Reset', String(hit.reset));
+    // Standard headers (IETF RateLimit fields): the tightest applicable limit; Reset is seconds until the window ends.
+    const keyLeft = limit - hit.count;
+    const catLeft = cat ? cat.limit - cat.count : Number.POSITIVE_INFINITY;
+    const tight = cat && catLeft < keyLeft ? { limit: cat.limit, left: catLeft, reset: cat.reset } : { limit, left: keyLeft, reset: hit.reset };
+    res.setHeader('RateLimit-Limit', String(tight.limit));
+    res.setHeader('RateLimit-Remaining', String(Math.max(0, tight.left)));
+    res.setHeader('RateLimit-Reset', String(Math.max(0, tight.reset - nowSec)));
+    res.setHeader('RateLimit-Policy', [`${limit};w=60`, ...(cat ? [`${cat.limit};w=60;category="${category}"`] : [])].join(', '));
+    res.setHeader('X-RateLimit-Category', category);
     if (hit.count > limit) {
-      res.setHeader('Retry-After', String(Math.max(1, hit.reset - Math.floor(Date.now() / 1000))));
+      res.setHeader('Retry-After', String(Math.max(1, hit.reset - nowSec)));
       throw new HttpException(v1Error(429, `Rate limit of ${limit} requests per minute exceeded`), 429);
+    }
+    if (cat && cat.count > cat.limit) {
+      res.setHeader('Retry-After', String(Math.max(1, cat.reset - nowSec)));
+      throw new HttpException(v1Error(429, `The workspace limit of ${cat.limit} ${category.replace('_', ' ')} requests per minute was exceeded`, { category, limit: cat.limit }), 429);
     }
   }
 }

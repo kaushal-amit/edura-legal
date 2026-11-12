@@ -8,6 +8,8 @@ import type { GridCellDTO, GridColumnDTO, GridRowDTO } from '../dto.js';
 export const GRID_PAGE_THRESHOLD = 500;
 export const GRID_PAGE_SIZE_DEFAULT = 200;
 export const GRID_PAGE_SIZE_MAX = 1000;
+/** Phase 11 — J (F6): a cell `running` for longer than this (no live job is working on it) is recovered to `pending`. */
+export const GRID_CELL_STALE_MS = 10 * 60_000;
 
 export const GridRowsPageQuerySchema = z.object({
   /** Opaque cursor from the previous page (`nextCursor`). */

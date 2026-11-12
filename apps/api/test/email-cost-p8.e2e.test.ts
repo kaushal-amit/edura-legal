@@ -4,6 +4,7 @@
  * Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -60,12 +61,12 @@ describe.skipIf(!ok)('Email, cost attribution and SCIM profile attributes (Phase
     app = await createP8MApp();
     http = app.getHttpServer();
     [owner, member] = Array.from({ length: 2 }, () => request.agent(http));
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `P8M2 ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `P8M2 ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     expect((await owner.post('/api/admin/invitations').send({ email: email('member'), role: 'member' })).status).toBe(201);
-    const m = await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' });
+    const m = await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' });
     memberId = m.body.user.id;
   });
 
@@ -119,7 +120,7 @@ describe.skipIf(!ok)('Email, cost attribution and SCIM profile attributes (Phase
     const def = await member.get('/api/email/preferences');
     expect(def.status).toBe(200);
     expect(def.body.digest).toBe(false);
-    expect(def.body.types.map((t: { type: string }) => t.type)).toEqual(['task_assigned', 'review_requested', 'sharing', 'intake_update', 'retention_deadline', 'export_ready', 'agent_finished']);
+    expect(def.body.types.map((t: { type: string }) => t.type)).toEqual(['task_assigned', 'review_requested', 'sharing', 'intake_update', 'retention_deadline', 'export_ready', 'agent_finished', 'support_update']); // Phase 11 — B3
     expect(def.body.types.every((t: { enabled: boolean }) => t.enabled)).toBe(true);
     expect(def.body.delivering).toBe(false); // log transport
 

@@ -4,7 +4,8 @@ import {
   and, asc, eq, files, getDb, gridActionPlans, gridCellComments, gridCellMarks, gridCells, gridColumnConfigs, gridColumns,
   gridExports, gridRowFiles, gridRowMeta, gridRows, grids, ilike, inArray, isNull, memberships, ne, sql, users,
 } from '@edura/db';
-import { enqueueExports, enqueueGrid } from '@edura/queue';
+import { enqueueExports } from '@edura/queue';
+import { enqueueGridCells, insertGridCells, insertGridRows } from './grid-bulk.js'; // Phase 11 — J
 import {
   GRID_EXPORT_TTL_DAYS, isManualColumnType,
   type GridCellFlag, type GridCellMarkDTO, type GridColumnType, type GridExportDTO, type GridMemberDTO, type RowCriteria,
@@ -44,7 +45,7 @@ export class GridsP7Service {
   // ───────────────────────── shared helpers ─────────────────────────
 
   async enqueue(gridId: string, cellIds: string[]): Promise<void> {
-    if (cellIds.length) await enqueueGrid({ gridId, cellIds });
+    await enqueueGridCells(gridId, cellIds);
   }
 
   touch(gridId: string) {
@@ -425,12 +426,12 @@ export class GridsP7Service {
         const missing = candidates.filter((f) => !have.has(f.id));
         if (!missing.length) return { message: 'No matching documents to add', affected: 0 };
         let next = (await db.select({ max: sql<number>`coalesce(max(${gridRows.ordinal}), -1)::int` }).from(gridRows).where(eq(gridRows.gridId, grid.id)))[0]!.max + 1;
-        const rows = await db.insert(gridRows).values(missing.map((f) => ({ gridId: grid.id, fileId: f.id, ordinal: next++ }))).onConflictDoNothing().returning({ id: gridRows.id });
-        const aiCols = state.cols.filter((c) => !isManualColumnType(c.type));
+        // Phase 11 — J (F9): chunked inserts (Postgres allows 65,535 bind parameters per statement).
+        const rows = await insertGridRows(db, grid.id, missing.map((f) => f.id), next);
+        const aiCols = new Set(state.cols.filter((c) => !isManualColumnType(c.type)).map((c) => c.id));
         if (rows.length && state.cols.length) {
-          const cells = await db.insert(gridCells).values(rows.flatMap((r) => state.cols.map((c) => ({ gridId: grid.id, rowId: r.id, columnId: c.id }))))
-            .onConflictDoNothing().returning({ id: gridCells.id, columnId: gridCells.columnId });
-          cells.filter((c) => aiCols.some((a) => a.id === c.columnId)).forEach((c) => toRun.add(c.id));
+          const cells = await insertGridCells(db, grid.id, rows.map((r) => r.id), state.cols.map((c) => c.id));
+          cells.filter((c) => aiCols.has(c.columnId)).forEach((c) => toRun.add(c.id));
         }
         return { message: `Added ${rows.length} document${rows.length === 1 ? '' : 's'}`, affected: rows.length };
       }

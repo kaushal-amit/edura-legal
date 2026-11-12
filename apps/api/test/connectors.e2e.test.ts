@@ -3,6 +3,8 @@
  * an in-process MCP test server (apps/api/scripts/dev-mcp-server.mjs) on a random port.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
+import { enablePreview } from './p11-preview-helper.js'; // Phase 11 — B3
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -61,14 +63,15 @@ describe.skipIf(!ok)('Connectors + schedules e2e', () => {
     owner = request.agent(http);
     member = request.agent(http);
     viewer = request.agent(http);
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Conn ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Conn ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
       expect(r.body.role).toBe(role);
     }
+    await enablePreview(owner, ['agent_schedules']); // Phase 11 — B3: agent schedules are a preview feature
   });
 
   afterAll(async () => {

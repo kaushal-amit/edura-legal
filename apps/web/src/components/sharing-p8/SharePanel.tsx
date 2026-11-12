@@ -6,18 +6,31 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Building2, Search, Trash2, User, Users } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { ShareEntryDTO, ShareListDTO, SharePrincipalKind, SharePrincipalOptionDTO, ShareableResourceType } from '@edura/shared';
+import { SHARE_PRINCIPAL_KINDS, type ShareEntryDTO, type ShareListDTO, type SharePrincipalKind, type SharePrincipalOptionDTO, type ShareableResourceType } from '@edura/shared';
 import { z } from 'zod';
 import { Badge, Button, Dialog, DialogContent, Input, SegmentedControl, Select, Skeleton } from '@/components/ui';
-import { Form, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { Form, FormRootError, SubmitButton, translateMessage, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 
 const ICON: Record<SharePrincipalKind, typeof User> = { user: User, group: Users, workspace: Building2 };
 
-/** The invite form: the search text (or a typed email) and the access level. The picked person or group is checked on submit. */
-const inviteSchema = z.object({ q: z.string().trim().max(320), access: z.string().min(1) });
+const emailSchema = z.string().trim().email().max(320);
+/**
+ * The invite form, mirroring GrantShareSchema: who to share with (a picked person or group, a typed email, or the
+ * whole workspace) and the access level.
+ */
+const inviteSchema = z.object({
+  kind: z.enum(SHARE_PRINCIPAL_KINDS),
+  q: z.string().trim().max(320),
+  principalId: z.string(),
+  access: z.string().min(1),
+}).superRefine((v, ctx) => {
+  if (v.kind === 'workspace' || v.principalId) return;
+  const message = v.kind === 'user' && v.q ? (emailSchema.safeParse(v.q).success ? null : 'validation.email') : 'validation.choose';
+  if (message) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['q'], message });
+});
 
 export const shareKeys = {
   list: (type: ShareableResourceType, id: string) => ['sharing-p8', type, id] as const,
@@ -37,13 +50,14 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
   const t = useTranslations('sharingP8');
   const qc = useQueryClient();
   const list = useQuery({ queryKey: shareKeys.list(resourceType, resourceId), queryFn: () => api.get<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`) });
-  const tv = useTranslations('validation');
-  const [kind, setKind] = useState<SharePrincipalKind>('user');
-  const [picked, setPicked] = useState<SharePrincipalOptionDTO | null>(null);
+  const tv = useTranslations('validation') as unknown as (key: string) => string;
+  // The picked person or group (its id is the form's principalId; the object is kept for its name).
+  const [picked, setPickedState] = useState<SharePrincipalOptionDTO | null>(null);
   const choices = list.data?.choices ?? ['view', 'edit'];
-  const form = useZodForm(inviteSchema, { defaultValues: { q: '', access: choices[0] ?? 'view' } });
-  const [q, access] = form.watch(['q', 'access']);
+  const form = useZodForm(inviteSchema, { defaultValues: { kind: 'user', q: '', principalId: '', access: choices[0] ?? 'view' } });
+  const [kind, q, access] = form.watch(['kind', 'q', 'access']) as [SharePrincipalKind, string, string];
   const setQ = (v: string) => form.setValue('q', v, { shouldDirty: true });
+  const setPicked = (o: SharePrincipalOptionDTO | null) => { setPickedState(o); form.setValue('principalId', o?.principalId ?? ''); };
   useEffect(() => { if (!choices.includes(access)) form.setValue('access', choices[0] ?? 'view'); }, [choices, access, form]);
   const needle = useDebounced(q.trim());
   const principals = useQuery({
@@ -52,7 +66,7 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
     enabled: kind !== 'workspace' && list.isSuccess,
   });
   const options = useMemo(() => (principals.data ?? []).filter((p) => p.principalType === kind), [principals.data, kind]);
-  const typedEmail = kind === 'user' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(q.trim()) ? q.trim() : null;
+  const typedEmail = kind === 'user' && emailSchema.safeParse(q).success ? q.trim() : null;
   const isAgent = resourceType === 'custom_agent';
 
   const done = (data: ShareListDTO, msg: string) => {
@@ -61,12 +75,12 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
     onChanged?.();
   };
   const grant = useMutation({
-    mutationFn: (_v: z.output<typeof inviteSchema>) => api.post<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`, {
-      principalType: kind,
-      ...(kind === 'workspace' ? {} : picked ? { principalId: picked.principalId } : { email: typedEmail }),
-      ...(isAgent ? { level: access } : { permission: access }),
+    mutationFn: (v: z.output<typeof inviteSchema>) => api.post<ShareListDTO>(`/sharing/${resourceType}/${resourceId}`, {
+      principalType: v.kind,
+      ...(v.kind === 'workspace' ? {} : v.principalId ? { principalId: v.principalId } : { email: v.q }),
+      ...(isAgent ? { level: v.access } : { permission: v.access }),
     }),
-    onSuccess: (data) => { done(data, t('shared')); setPicked(null); form.reset({ q: '', access: form.getValues('access') }); },
+    onSuccess: (data) => { done(data, t('shared')); setPickedState(null); form.reset({ kind: form.getValues('kind'), q: '', principalId: '', access: form.getValues('access') }); },
     onError: (e) => form.setError('root', { message: errorMessage(e) }),
   });
   const change = useMutation({
@@ -95,17 +109,11 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
       <Form
         form={form}
         className="flex flex-col gap-3"
-        onSubmit={(v) => {
-          if (kind !== 'workspace' && !picked && !typedEmail) {
-            form.setError('q', { message: kind === 'user' && v.q ? tv('email') : tv('choose') }, { shouldFocus: true });
-            return;
-          }
-          grant.mutate(v);
-        }}
+        onSubmit={(v) => grant.mutate(v)}
       >
         <SegmentedControl
           value={kind}
-          onValueChange={(k) => { setKind(k as typeof kind); setPicked(null); setQ(''); }}
+          onValueChange={(k) => { form.setValue('kind', k as SharePrincipalKind); setPicked(null); setQ(''); form.clearErrors(); }}
           aria-label={t('shareWith')}
           size="sm"
           className="w-fit"
@@ -120,7 +128,7 @@ export function SharePanel({ resourceType, resourceId, onChanged }: {
                 name="q" ref={(el) => form.register('q').ref(el)}
                 aria-invalid={form.formState.errors.q ? true : undefined} aria-describedby={form.formState.errors.q ? 'share-q-error' : undefined} />
             </div>
-            {form.formState.errors.q && <p id="share-q-error" role="alert" className="text-xs text-negative">{form.formState.errors.q.message}</p>}
+            {form.formState.errors.q && <p id="share-q-error" role="alert" className="text-xs text-negative">{translateMessage(form.formState.errors.q.message, tv)}</p>}
             {!picked && (
               <ul className="max-h-40 overflow-y-auto rounded-md border border-border" role="listbox" aria-label={t('results')}>
                 {options.length === 0 ? (

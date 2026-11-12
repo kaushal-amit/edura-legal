@@ -30,7 +30,7 @@ export class NotificationsController {
   /** SSE of `{type:'notification', notification}` events from `channel.notifications(userId)`. */
   @Get('stream')
   async stream(@Auth() auth: AuthContext, @Req() req: Request, @Res() res: Response): Promise<void> {
-    const stream = await this.sse.relay(req, res, channel.notifications(auth.user.id));
+    const stream = await this.sse.relay(req, res, channel.notifications(auth.user.id), { recheck: async () => true }); // session re-check only
     if (stream.closed) return;
     stream.send({ type: 'ready' });
   }

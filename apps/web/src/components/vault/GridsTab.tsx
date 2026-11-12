@@ -14,6 +14,7 @@ import {
 import { api } from '@/lib/api';
 import { NewGridDialog } from '@/components/grid/NewGridDialog';
 import { errMsg, timeAgo } from './shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 export function GridsTab({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
   const t = useTranslations('vault.grids');
@@ -78,7 +79,7 @@ export function GridsTab({ projectId, canEdit }: { projectId: string; canEdit: b
                       label={t('actionsFor', { name: g.name })}
                       actions={[{
                         id: 'delete', label: t('deleteGrid'), icon: <Trash2 />, danger: true, hidden: !canEdit,
-                        onSelect: () => { if (window.confirm(t('confirmDelete', { name: g.name }))) remove.mutate(g.id); },
+                        onSelect: () => { void confirmAsync(t('confirmDelete', { name: g.name })).then((ok) => { if (ok) remove.mutate(g.id); }); },
                       }]}
                     />
                   </TableCell>

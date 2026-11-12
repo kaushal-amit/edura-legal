@@ -120,6 +120,10 @@ export class AccessService {
     } else {
       p = file.uploadedBy === auth.user.id ? 'owner' : isAdminRole(auth.role) ? 'admin' : null;
     }
+    // Phase 11 — S1 (F2): the contract and chronology fallbacks below never reach past an ethical wall (or the
+    // recycle bin) on the file's own project or thread. Otherwise someone screened from project P could read P's files
+    // through a chronology or contract that an unscreened colleague built from them and shared.
+    if (!p && await this.fileScreened(auth, file)) throw new NotFoundException('File not found');
     if (!p) {
       // Phase 2: a contract's files (any version) are also reachable through the contract itself, so someone
       // who can see the contract (share, space grant, matter) can read its text even without the Vault project.
@@ -153,6 +157,20 @@ export class AccessService {
     }
     const permission = this.check(p, need, 'File');
     return { file, permission };
+  }
+
+  /**
+   * Phase 11 — S1 (F2): true when the file's home (its project or thread) is closed to the caller for reasons no
+   * derived grant may override: an ethical wall on the project or thread, or a project in the recycle bin.
+   */
+  private async fileScreened(auth: AuthContext, file: typeof files.$inferSelect): Promise<boolean> {
+    if (file.projectId) {
+      if (await wallBlocks(auth, 'project', file.projectId)) return true;
+      const [project] = await getDb().select({ deletedAt: projects.deletedAt }).from(projects).where(eq(projects.id, file.projectId)).limit(1);
+      if (!project || project.deletedAt) return true;
+    }
+    if (file.threadId && await wallBlocks(auth, 'thread', file.threadId)) return true;
+    return false;
   }
 
   /** A grid is reachable by its owner, a grid share, or through access to its project. */

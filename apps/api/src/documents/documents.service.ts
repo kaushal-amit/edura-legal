@@ -206,7 +206,16 @@ export class DocumentsService {
       createdAt: documentSnapshots.createdAt, name: users.name,
     }).from(documentSnapshots).leftJoin(users, eq(users.id, documentSnapshots.createdBy))
       .where(eq(documentSnapshots.documentId, documentId)).orderBy(sql`${documentSnapshots.createdAt} desc`).limit(500);
-    return rows.map((r) => toSnapshotDTO(r, r.name));
+    // Versions are numbered by order of saving (1 for the first); the document's change counter is not a version number.
+    return rows.map((r, i) => toSnapshotDTO(r, r.name, rows.length - i));
+  }
+
+  /** 1-based position of a snapshot among the document's snapshots, by time saved. */
+  async snapshotNumber(documentId: string, snapshotId: string): Promise<number> {
+    const [r] = await getDb().select({ n: sql<number>`count(*)::int` }).from(documentSnapshots)
+      .where(and(eq(documentSnapshots.documentId, documentId),
+        sql`${documentSnapshots.createdAt} <= (select s.created_at from document_snapshots s where s.id = ${snapshotId})`));
+    return Number(r?.n ?? 1) || 1;
   }
 
   async createSnapshot(auth: AuthContext | null, d: DocumentRow, label: string): Promise<SnapshotRow> {
@@ -242,8 +251,8 @@ export function toCommentDTO(c: CommentRow, authorName: string): DocumentComment
   };
 }
 
-export function toSnapshotDTO(r: { id: string; label: string; createdBy: string | null; metadata: Record<string, unknown> | null; createdAt: Date }, name: string | null): DocumentSnapshotDTO {
+export function toSnapshotDTO(r: { id: string; label: string; createdBy: string | null; metadata: Record<string, unknown> | null; createdAt: Date }, name: string | null, number?: number): DocumentSnapshotDTO {
   return {
-    id: r.id, label: r.label, createdBy: r.createdBy, createdByName: name, version: Number(r.metadata?.version ?? 0) || 0, createdAt: iso(r.createdAt)!,
+    id: r.id, label: r.label, createdBy: r.createdBy, createdByName: name, version: number ?? (Number(r.metadata?.version ?? 0) || 0), createdAt: iso(r.createdAt)!,
   };
 }

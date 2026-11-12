@@ -1,5 +1,7 @@
 // Shared bootstrap for the Phase 8 - H e2e suites (org context, watch gap analysis, matter facts).
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
+import { enablePreview } from './p11-preview-helper.js'; // Phase 11 — B3
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -51,14 +53,15 @@ export async function boot(tag: string): Promise<World> {
   await app.init();
   const http = app.getHttpServer();
   const owner = request.agent(http); const member = request.agent(http); const viewer = request.agent(http);
-  const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `${tag} ${run}` });
+  const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `${tag} ${run}` });
   const workspaceId = res.body.workspace.id as string; const ownerId = res.body.user.id as string;
   let memberId = '';
   for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
     await owner.post('/api/admin/invitations').send({ email: email(who), role });
-    const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+    const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
     if (who === 'member') memberId = r.body.user.id;
   }
+  await enablePreview(owner, ['watch_gap_analysis']); // Phase 11 — B3: gap analysis is a preview feature
   const cleanup = async () => {
     const d = db.getDb();
     if (workspaceId) {

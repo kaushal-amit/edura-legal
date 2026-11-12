@@ -1,8 +1,8 @@
-import { BadRequestException, Controller, Get, Put } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Put } from '@nestjs/common';
 import type { z } from 'zod';
 import { and, eq, featureSettings, getDb, groups, inArray } from '@edura/db';
 import {
-  FEATURE_DEFINITIONS, FEATURE_KEYS, UpdateFeaturesSchema,
+  FEATURE_DEFINITIONS, FEATURE_KEYS, PREVIEW_FEATURE_KEYS, UpdateFeaturesSchema, featureStage, servicesForFeature,
   type AdminFeatureDTO, type FeatureFlagsDTO,
 } from '@edura/shared';
 import { AuditService } from '../common/audit.service.js';
@@ -18,19 +18,28 @@ export class FeaturesController {
 
   @Get('features')
   async mine(@Auth() auth: AuthContext): Promise<FeatureFlagsDTO> {
-    return { flags: await ai().featureFlagsFor(auth.workspace.id, auth.user.id) };
+    // Phase 11 — B1: `locked` = off because of the plan (the web shows an upgrade prompt instead of hiding it).
+    const [flags, locked, gates] = await Promise.all([
+      ai().featureFlagsFor(auth.workspace.id, auth.user.id), ai().planLockedFeatures(auth.workspace.id), ai().previewGates(auth.workspace.id),
+    ]);
+    // Phase 11 — B3: preview badges, and features waiting for an optional AI service to be accepted.
+    return { flags, locked, preview: PREVIEW_FEATURE_KEYS, servicesPending: ai().featuresPendingServices(gates.services, FEATURE_KEYS) };
   }
 
   private async adminList(workspaceId: string): Promise<AdminFeatureDTO[]> {
     const rows = await getDb().select().from(featureSettings).where(eq(featureSettings.workspaceId, workspaceId));
     const byKey = new Map(rows.map((r) => [r.key, r]));
+    const gates = await ai().previewGates(workspaceId); // Phase 11 — B3
     return FEATURE_KEYS.map((key) => {
       const def = FEATURE_DEFINITIONS[key];
       const row = byKey.get(key);
+      const stage = featureStage(key);
       return {
         key, label: def.label, description: def.description, defaultEnabled: def.defaultEnabled,
         enabled: row ? row.enabled : def.defaultEnabled, scope: row?.scope ?? 'workspace', groupIds: row?.groupIds ?? [],
         customized: !!row, updatedAt: row ? iso(row.updatedAt) : null,
+        stage, previewTermsAccepted: stage === 'preview' ? gates.termsAccepted : undefined,
+        servicesPending: servicesForFeature(key).filter((s) => !gates.services.has(s)),
       };
     });
   }
@@ -52,6 +61,11 @@ export class FeaturesController {
       if (found.length !== groupIds.length) throw new BadRequestException('Unknown group');
     }
     const before = await this.adminList(auth.workspace.id);
+    // Phase 11 — B3: a preview feature can only be switched on once the workspace accepted the current preview terms.
+    const needsTerms = [...wanted.values()].filter((f) => f.enabled && featureStage(f.key) === 'preview' && !before.find((b) => b.key === f.key)?.previewTermsAccepted);
+    if (needsTerms.length) {
+      throw new ForbiddenException(`Accept the preview terms before enabling ${needsTerms.map((f) => FEATURE_DEFINITIONS[f.key].label).join(', ')}`);
+    }
     const db = getDb();
     const changed: Array<{ key: string; enabled: boolean; scope: string; groups: number }> = [];
     for (const f of wanted.values()) {

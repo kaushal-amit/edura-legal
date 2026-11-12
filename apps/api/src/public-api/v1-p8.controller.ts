@@ -1,7 +1,7 @@
 // Phase 8 — M: public API completeness. Review-table rows, cells, run and export; custom-agent and workflow runs;
 // playbook review; usage and query-history endpoints. Same pattern as the Phase 6 controllers: the key's AuthContext
 // goes to the internal controllers in-process (access rules, walls, DLP and audit all apply), v1 only validates and maps.
-import { BadRequestException, ForbiddenException, Get, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Get, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z as z4 } from 'zod/v4';
 import {
@@ -13,7 +13,9 @@ import { and, desc, eq, getDb, lt, messages, sql, threads, usageEvents, gte } fr
 import { usageCostSql } from '@edura/ai';
 import { Auth, type AuthContext } from '../common/types.js';
 import { CostService } from '../p8-m/cost.service.js';
-import { Scope } from './api-key.guard.js';
+import { Scope, type ApiKeyRequest } from './api-key.guard.js';
+import { keySensitiveExports } from './keys.js';
+import { roleHasSensitiveExports } from '../preview-p11/p11.service.js';
 import { Internal, list, V1Controller } from './v1.common.js';
 import { v1AgentRun, v1Grid } from './v1.mappers.js';
 import { V1Body } from './v1.pipe.js';
@@ -127,8 +129,11 @@ export class V1UsageController {
 
   @Get('usage')
   @Scope('usage:read')
-  async usage(@Auth() auth: AuthContext, @Query('days') daysRaw?: string): Promise<V1UsageDTO> {
+  async usage(@Auth() auth: AuthContext, @Req() req: ApiKeyRequest, @Query('days') daysRaw?: string): Promise<V1UsageDTO> {
     if (auth.role !== 'owner' && auth.role !== 'admin') throw new ForbiddenException('Usage reports need a key created by a workspace owner or admin');
+    // Phase 11: workspace usage with matter names is a sensitive export (role capability + per-key grant), like the audit API.
+    if (!(await roleHasSensitiveExports(auth.workspace.id, auth.role))) throw new ForbiddenException("The key owner's role does not hold the sensitive-exports capability");
+    if (!req.apiKey || !keySensitiveExports(req.apiKey)) throw new ForbiddenException('This API key does not have the sensitive-exports capability (grant it in Settings → API keys)');
     const days = num(daysRaw, 30, 1, 365);
     const since = new Date(Date.now() - days * 86_400_000);
     const db = getDb();

@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { z as z4 } from 'zod/v4';
 import { DOMAIN_EVENT_TYPES, FILE_STATUSES, GRID_COLUMN_TYPES, KNOWLEDGE_SOURCE_IDS, MODEL_TIERS } from '../enums.js';
+import { INTAKE_PRIORITIES, INTAKE_REQUEST_STATUSES } from './intake.js'; // Phase 11 — B3
 
 // ───────────────────────── 1. Keys, scopes, webhooks (Settings) ─────────────────────────
 
@@ -22,6 +23,10 @@ export const API_SCOPES = [
   'files:read', 'files:write', 'assist', 'grids', 'contracts', 'intake', 'research', 'agents', 'documents:read', 'events:read',
   // Phase 8 — M
   'usage:read', 'history:read',
+  // Phase 11 — B1
+  'billing:read',
+  // Phase 11 — B3
+  'audit:read', 'client_matters',
 ] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 export const API_SCOPE_LABELS: Record<ApiScope, string> = {
@@ -37,9 +42,12 @@ export const API_SCOPE_LABELS: Record<ApiScope, string> = {
   'events:read': 'List workspace events (admins only)',
   'usage:read': 'Read workspace usage and cost reports (admins only)',
   'history:read': 'Read your own Assist query history',
+  'billing:read': 'Read the plan, credits and invoices (admins only)',
+  'audit:read': 'Query the workspace audit log (admins only; the key also needs the sensitive-exports capability)',
+  client_matters: 'Create, update and delete client-matter numbers (admins only)',
 };
 /** Scopes only workspace owners and admins may grant (workspace-wide data). */
-export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['events:read', 'usage:read'];
+export const ADMIN_ONLY_SCOPES: readonly ApiScope[] = ['events:read', 'usage:read', 'billing:read', 'audit:read', 'client_matters'];
 /** A held scope that implies another one. */
 export const SCOPE_IMPLIES: Partial<Record<ApiScope, ApiScope[]>> = { 'files:write': ['files:read'] };
 export function hasScope(held: readonly string[], needed: ApiScope): boolean {
@@ -55,6 +63,8 @@ export const CreateApiKeySchema = z.object({
   rateLimitPerMinute: z.number().int().min(10).max(API_KEY_MAX_RATE).default(API_KEY_DEFAULT_RATE),
   /** Days until the key expires; omit for no expiry. */
   expiresInDays: z.number().int().min(1).max(730).optional(),
+  /** Phase 11 — B3: grant the sensitive-exports capability (audit-log query; admins only). */
+  sensitiveExports: z.boolean().default(false),
 });
 export type CreateApiKeyInput = z.infer<typeof CreateApiKeySchema>;
 
@@ -71,6 +81,8 @@ export interface ApiKeyDTO {
   expiresAt: string | null;
   revokedAt: string | null;
   status: 'active' | 'expired' | 'revoked';
+  /** Phase 11 — B3: the key holds the sensitive-exports capability. */
+  sensitiveExports?: boolean;
 }
 /** Returned once, on creation. `key` is never shown again. */
 export interface ApiKeyCreatedDTO { apiKey: ApiKeyDTO; key: string }
@@ -317,8 +329,42 @@ export const V1Usage = res('Usage', z4.object({
   byDay: z4.array(z4.object({ day: z4.string(), calls: z4.number().int(), costUsd: z4.number() })),
   byMatter: z4.array(z4.object({ matterId: z4.string().nullable(), clientMatterId: z4.string().nullable(), label: z4.string(), calls: z4.number().int(), costUsd: z4.number() })),
 }), 'Estimated cost uses list prices per model tier; it is an estimate, not a bill.');
+// Phase 11 — B1: plan, seats, credits and invoices (billing:read).
+export const V1BillingSubscription = res('BillingSubscription', z4.object({
+  planId: z4.string(), planName: z4.string(), status: z4.enum(['trialing', 'active', 'past_due', 'canceled']), access: z4.enum(['full', 'read_only', 'suspended']),
+  interval: z4.enum(['month', 'year']), seatsFull: z4.number().int().nullable(), seatsViewer: z4.number().int().nullable(),
+  currentPeriodStart: isoDate(), currentPeriodEnd: isoDate(), trialEndsAt: isoDate().nullable(), cancelAtPeriodEnd: z4.boolean(),
+  credits: z4.object({ unlimited: z4.boolean(), balance: z4.number(), allowance: z4.number().nullable(), usedThisPeriod: z4.number() }),
+  limits: z4.record(z4.string(), z4.number().nullable()),
+}), 'Credits: 1 credit = USD 0.01 of model cost at list prices.');
+export const V1BillingInvoice = res('BillingInvoice', z4.object({
+  id: z4.string(), number: z4.string(), status: z4.enum(['draft', 'open', 'paid', 'void']), currency: z4.string(), totalCents: z4.number().int(),
+  issuedAt: isoDate().nullable(), dueAt: isoDate().nullable(), paidAt: isoDate().nullable(),
+}));
 export const V1QueryHistoryItem = res('QueryHistoryItem', z4.object({
   messageId: z4.string(), threadId: z4.string(), threadTitle: z4.string(), query: z4.string(), createdAt: isoDate(),
+}));
+
+// Phase 11 — B3: Vault search, project members, client matters, audit log, intake comments.
+export const V1SearchHit = res('SearchHit', z4.object({
+  fileId: z4.string(), fileName: z4.string(), page: z4.number().int().nullable(), section: z4.string().nullable(), text: z4.string(), score: z4.number(),
+}), 'A passage of a ready file that matches the query (hybrid semantic and keyword search).');
+export const V1ProjectMember = res('ProjectMember', z4.object({
+  principalType: z4.enum(['user', 'group', 'workspace']), principalId: z4.string(), name: z4.string(), detail: z4.string(),
+  permission: z4.enum(['view', 'edit']), createdAt: isoDate().nullable(),
+}));
+export const V1ClientMatter = res('ClientMatter', z4.object({
+  id: z4.string(), clientNumber: z4.string(), matterNumber: z4.string(), clientName: z4.string(), matterName: z4.string(), active: z4.boolean(), createdAt: isoDate(),
+}));
+export const V1AuditEvent = res('AuditEvent', z4.object({
+  id: z4.string(), action: z4.string(), userId: z4.string().nullable(), userEmail: z4.string().nullable(),
+  resourceType: z4.string().nullable(), resourceId: z4.string().nullable(), metadata: z4.record(z4.string(), z4.unknown()),
+  ip: z4.string().nullable(), createdAt: isoDate(),
+}));
+export const V1AuditPage = res('AuditPage', z4.object({ data: z4.array(V1AuditEvent), nextCursor: z4.string().nullable() }));
+export const V1AuditRange = res('AuditRange', z4.object({ earliest: isoDate().nullable(), latest: isoDate().nullable(), count: z4.number().int() }));
+export const V1IntakeComment = res('IntakeComment', z4.object({
+  id: z4.string(), authorName: z4.string(), fromRequester: z4.boolean(), internal: z4.boolean(), body: z4.string(), createdAt: isoDate(),
 }));
 
 // Requests
@@ -383,6 +429,29 @@ export const V1RunWorkflow = req('RunWorkflowRequest', z4.object({
   projectId: uuid4().optional(),
 }));
 export const V1ReviewWithPlaybook = req('PlaybookReviewRequest', z4.object({ contractId: uuid4() }));
+// Phase 11 — B3
+export const V1SearchProject = req('SearchProjectRequest', z4.object({
+  query: z4.string().trim().min(1).max(500),
+  limit: z4.number().int().min(1).max(50).default(10),
+}));
+export const V1AddProjectMember = req('AddProjectMemberRequest', z4.object({
+  principalType: z4.enum(['user', 'group', 'workspace']).default('user'),
+  /** principalType user: the member's email, or their id in principalId. */
+  email: z4.string().email().optional(),
+  principalId: uuid4().optional(),
+  permission: z4.enum(['view', 'edit']).default('view'),
+}).refine((v) => v.principalType === 'workspace' || !!v.principalId || (v.principalType === 'user' && !!v.email), { message: 'Give principalId (or email for a user)' }));
+export const V1UpsertClientMatter = req('UpsertClientMatterRequest', z4.object({
+  clientNumber: z4.string().trim().min(1).max(60), matterNumber: z4.string().trim().min(1).max(60),
+  clientName: z4.string().trim().max(200).optional(), matterName: z4.string().trim().max(200).optional(), active: z4.boolean().optional(),
+}), 'Matched on clientNumber + matterNumber: updates the existing entry or creates a new one.');
+export const V1UpdateIntake = req('UpdateIntakeRequest', z4.object({
+  status: z4.enum(INTAKE_REQUEST_STATUSES).optional(), priority: z4.enum(INTAKE_PRIORITIES).optional(),
+  assigneeId: uuid4().nullable().optional(), dueAt: z4.string().datetime().nullable().optional(),
+}));
+export const V1CreateIntakeComment = req('CreateIntakeCommentRequest', z4.object({
+  body: z4.string().trim().min(1).max(10_000), internal: z4.boolean().default(false),
+}));
 
 export type V1ErrorBody = z4.infer<typeof V1Error>;
 export type V1MeDTO = z4.infer<typeof V1Me>;
@@ -413,6 +482,13 @@ export type V1UsageDTO = z4.infer<typeof V1Usage>;
 export type V1QueryHistoryItemDTO = z4.infer<typeof V1QueryHistoryItem>;
 export type V1EventDTO = z4.infer<typeof V1Event>;
 export type V1EventPageDTO = z4.infer<typeof V1EventPage>;
+export type V1SearchHitDTO = z4.infer<typeof V1SearchHit>;
+export type V1ProjectMemberDTO = z4.infer<typeof V1ProjectMember>;
+export type V1ClientMatterDTO = z4.infer<typeof V1ClientMatter>;
+export type V1AuditEventDTO = z4.infer<typeof V1AuditEvent>;
+export type V1AuditPageDTO = z4.infer<typeof V1AuditPage>;
+export type V1AuditRangeDTO = z4.infer<typeof V1AuditRange>;
+export type V1IntakeCommentDTO = z4.infer<typeof V1IntakeComment>;
 
 /** Server-Sent Events of `POST /v1/threads/{id}/messages` with `stream: true` (each `data:` line is one JSON event). */
 export type V1StreamEvent =
@@ -426,7 +502,7 @@ export type V1StreamEvent =
 // ───────────────────────── 3. Route table + OpenAPI ─────────────────────────
 
 export interface V1Route {
-  method: 'get' | 'post' | 'patch' | 'delete';
+  method: 'get' | 'post' | 'patch' | 'put' | 'delete';
   /** OpenAPI path under /api, e.g. `/v1/projects/{id}`. */
   path: string;
   operationId: string;
@@ -466,6 +542,17 @@ export const V1_ROUTES: V1Route[] = [
     scope: 'files:write', multipart: { files: 'One or more files' }, response: 'list:File', status: 201,
   }),
   r({ method: 'get', path: '/v1/files/{id}', operationId: 'getFile', tag: 'Files', summary: 'Get a file', scope: 'files:read', response: 'File' }),
+  // Phase 11 — B3: Vault search, deletes and members
+  r({
+    method: 'post', path: '/v1/projects/{id}/search', operationId: 'searchProject', tag: 'Projects', summary: 'Semantic search over a project\'s files',
+    description: 'Hybrid (semantic + keyword) search over the ready files of one project you can read. Returns the best matching passages.',
+    scope: 'files:read', body: 'SearchProjectRequest', response: 'list:SearchHit',
+  }),
+  r({ method: 'delete', path: '/v1/projects/{id}', operationId: 'deleteProject', tag: 'Projects', summary: 'Delete a project (to the recycle bin)', description: 'Only the project owner. The project and its files can be restored from the recycle bin until it is purged.', scope: 'files:write', response: null, status: 204 }),
+  r({ method: 'delete', path: '/v1/files/{id}', operationId: 'deleteFile', tag: 'Files', summary: 'Delete a file', description: 'Project files go to the recycle bin.', scope: 'files:write', response: null, status: 204 }),
+  r({ method: 'get', path: '/v1/projects/{id}/members', operationId: 'listProjectMembers', tag: 'Projects', summary: 'People, groups or the workspace a project is shared with', description: 'Requires owner-level access to the project.', scope: 'files:read', response: 'list:ProjectMember' }),
+  r({ method: 'post', path: '/v1/projects/{id}/members', operationId: 'addProjectMember', tag: 'Projects', summary: 'Share a project (add or update a member)', scope: 'files:write', body: 'AddProjectMemberRequest', response: 'list:ProjectMember' }),
+  r({ method: 'delete', path: '/v1/projects/{id}/members/{principalType}/{principalId}', operationId: 'removeProjectMember', tag: 'Projects', summary: 'Remove a member from a project', scope: 'files:write', response: 'list:ProjectMember' }),
   r({ method: 'get', path: '/v1/files/{id}/text', operationId: 'getFileText', tag: 'Files', summary: 'Extracted text of a ready file', scope: 'files:read', response: 'FileText' }),
 
   r({ method: 'post', path: '/v1/threads', operationId: 'createThread', tag: 'Assist', summary: 'Create an Assist thread', scope: 'assist', body: 'CreateThreadRequest', response: 'Thread', status: 201 }),
@@ -522,6 +609,29 @@ export const V1_ROUTES: V1Route[] = [
   r({ method: 'get', path: '/v1/intake/requests', operationId: 'listIntakeRequests', tag: 'Intake', summary: 'List intake requests you can see', scope: 'intake', response: 'list:IntakeRequest' }),
   r({ method: 'post', path: '/v1/intake/requests', operationId: 'createIntakeRequest', tag: 'Intake', summary: 'Submit an intake request', scope: 'intake', body: 'CreateIntakeRequest', response: 'IntakeSubmitted', status: 201 }),
   r({ method: 'get', path: '/v1/intake/requests/{id}', operationId: 'getIntakeRequest', tag: 'Intake', summary: 'Get an intake request', scope: 'intake', response: 'IntakeRequest' }),
+  // Phase 11 — B3
+  r({ method: 'patch', path: '/v1/intake/requests/{id}', operationId: 'updateIntakeRequest', tag: 'Intake', summary: 'Update status, priority, assignee or due date', description: 'Intake team members only. Resolve a request in the web app (it needs a resolution).', scope: 'intake', body: 'UpdateIntakeRequest', response: 'IntakeRequest' }),
+  r({ method: 'get', path: '/v1/intake/requests/{id}/comments', operationId: 'listIntakeComments', tag: 'Intake', summary: 'Comments on a request (internal notes for the team only)', scope: 'intake', response: 'list:IntakeComment' }),
+  r({ method: 'post', path: '/v1/intake/requests/{id}/comments', operationId: 'createIntakeComment', tag: 'Intake', summary: 'Comment on a request', description: '`internal: true` posts a team-only note.', scope: 'intake', body: 'CreateIntakeCommentRequest', response: 'IntakeComment', status: 201 }),
+  r({ method: 'get', path: '/v1/client-matters', operationId: 'listClientMatters', tag: 'Client matters', summary: 'List client-matter numbers', scope: 'client_matters', response: 'list:ClientMatter', query: [{ name: 'q', description: 'Filter by number or name' }] }),
+  r({ method: 'put', path: '/v1/client-matters', operationId: 'upsertClientMatter', tag: 'Client matters', summary: 'Create or update a client matter (matched on the two numbers)', description: 'Answers 201 when created, 200 when updated. Requires a key created by a workspace owner or admin.', scope: 'client_matters', body: 'UpsertClientMatterRequest', response: 'ClientMatter' }),
+  r({ method: 'delete', path: '/v1/client-matters/{id}', operationId: 'deleteClientMatter', tag: 'Client matters', summary: 'Delete a client matter (its tags go too)', scope: 'client_matters', response: null, status: 204 }),
+  r({
+    method: 'get', path: '/v1/audit/events', operationId: 'queryAuditLog', tag: 'Audit', summary: 'Query the audit log (newest first)',
+    description: 'Sensitive export: needs a key created by a workspace owner or admin whose role holds the sensitive-exports capability, and the key itself must have the capability (Settings → API keys). The data is not filtered by ethical walls or client-matter boundaries. Pass `nextCursor` as `cursor` to page.',
+    scope: 'audit:read', response: 'AuditPage',
+    query: [
+      { name: 'action', description: 'Exact action, or a prefix ending in "." (e.g. "project.")' },
+      { name: 'userId', description: 'Only events by this user' },
+      { name: 'resourceType', description: 'Only this resource type' },
+      { name: 'resourceId', description: 'Only this resource id' },
+      { name: 'from', description: 'ISO time: events at or after' },
+      { name: 'to', description: 'ISO time: events before' },
+      { name: 'cursor', description: 'From a previous page' },
+      { name: 'limit', description: '1–200 (default 50)', type: 'integer' },
+    ],
+  }),
+  r({ method: 'get', path: '/v1/audit/range', operationId: 'getAuditRange', tag: 'Audit', summary: 'Earliest and latest audit event times', description: 'Same capability rules as the audit-log query.', scope: 'audit:read', response: 'AuditRange' }),
 
   r({ method: 'get', path: '/v1/research/runs', operationId: 'listResearchRuns', tag: 'Research', summary: 'List your research runs', scope: 'research', response: 'list:ResearchRun' }),
   r({
@@ -563,6 +673,9 @@ export const V1_ROUTES: V1Route[] = [
     description: 'Requires a key created by a workspace owner or admin.', scope: 'usage:read', response: 'Usage',
     query: [{ name: 'days', description: '1–365 (default 30)', type: 'integer' }],
   }),
+  // Phase 11 — B1
+  r({ method: 'get', path: '/v1/billing/subscription', operationId: 'getBillingSubscription', tag: 'Billing', summary: 'The plan, seats, credits and access state', description: 'Requires a key created by a workspace owner or admin.', scope: 'billing:read', response: 'BillingSubscription' }),
+  r({ method: 'get', path: '/v1/billing/invoices', operationId: 'listBillingInvoices', tag: 'Billing', summary: 'Invoices, newest first', description: 'Requires a key created by a workspace owner or admin.', scope: 'billing:read', response: 'list:BillingInvoice' }),
   r({
     method: 'get', path: '/v1/query-history', operationId: 'listQueryHistory', tag: 'Usage', summary: 'Your Assist questions, newest first',
     description: 'Only the key owner\'s own questions. Pass the last item\'s `createdAt` as `before` to page.', scope: 'history:read', response: 'list:QueryHistoryItem',
@@ -619,6 +732,11 @@ export function buildOpenApiDocument(opts: { serverUrl?: string; version?: strin
   for (const [k, v] of Object.entries(inp)) schemas[k] = tidy(v, false);
 
   const rateHeaders = {
+    // Phase 11 — B3: standard headers for the tightest limit that applies (the endpoint category per workspace, or the key).
+    'RateLimit-Limit': { description: 'Requests allowed in the current window for the tightest applicable limit', schema: { type: 'integer' } },
+    'RateLimit-Remaining': { description: 'Requests left in the current window', schema: { type: 'integer' } },
+    'RateLimit-Reset': { description: 'Seconds until the window resets', schema: { type: 'integer' } },
+    'RateLimit-Policy': { description: 'The limits that apply, e.g. "120;w=60, 80;w=60"', schema: { type: 'string' } },
     'X-RateLimit-Limit': { description: 'Requests allowed per minute for this key', schema: { type: 'integer' } },
     'X-RateLimit-Remaining': { description: 'Requests left in the current window', schema: { type: 'integer' } },
     'X-RateLimit-Reset': { description: 'Unix time (seconds) when the window resets', schema: { type: 'integer' } },
@@ -626,7 +744,7 @@ export function buildOpenApiDocument(opts: { serverUrl?: string; version?: strin
   const paths: Json = {};
   for (const rt of V1_ROUTES) {
     const params: Json[] = [];
-    for (const m of rt.path.matchAll(/\{(\w+)\}/g)) params.push({ name: m[1], in: 'path', required: true, schema: { type: 'string', format: 'uuid' } });
+    for (const m of rt.path.matchAll(/\{(\w+)\}/g)) params.push({ name: m[1], in: 'path', required: true, schema: /id$/i.test(m[1]!) ? { type: 'string', format: 'uuid' } : { type: 'string' } });
     for (const q of rt.query ?? []) params.push({ name: q.name, in: 'query', required: !!q.required, description: q.description, schema: { type: q.type ?? 'string' } });
     const status = String(rt.status ?? 200);
     let content: Json | undefined;

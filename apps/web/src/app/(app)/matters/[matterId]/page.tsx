@@ -29,6 +29,7 @@ import {
 import { errMsg, timeAgo } from '@/components/vault/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
+import { confirmAsync } from '@/components/common/confirm';
 
 type Tab = 'board' | 'contracts' | 'facts' | 'discussion'; // Phase 8 - H: facts
 
@@ -160,7 +161,7 @@ export default function MatterPage() {
           overflow={m ? [
             { id: 'edit', label: tn('editDetails'), icon: <Pencil className="h-4 w-4" />, hidden: !m.canEdit, onSelect: () => setEditOpen(true) },
             { id: 'tpl', label: tn('saveAsTemplate'), icon: <LayoutTemplate className="h-4 w-4" />, hidden: isGuest || me.data?.role === 'viewer', onSelect: () => setTemplateOpen(true) },
-            { id: 'del', label: tn('deleteMatter'), icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !canManage, separatorBefore: true, onSelect: () => { if (confirm(tn('confirmDelete', { name: m.name }))) remove.mutate(); } },
+            { id: 'del', label: tn('deleteMatter'), icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !canManage, separatorBefore: true, onSelect: () => { void confirmAsync(tn('confirmDelete', { name: m.name })).then((ok) => { if (ok) remove.mutate(); }); } },
           ] : undefined}
         >
           <div className="flex items-end justify-between gap-4 border-b border-border">

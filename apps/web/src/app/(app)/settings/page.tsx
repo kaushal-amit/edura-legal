@@ -1,7 +1,9 @@
 'use client';
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AppWindow, BadgeCheck, BarChart3, Building2, Cable, FileType2, Code2, Globe, Palette, Search, Sparkles, ToggleRight, HardDrive, Mail, Webhook, ShieldCheck, Brain, Inbox, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users } from 'lucide-react';
+import { Globe2, LifeBuoy } from 'lucide-react'; // Phase 11 — B3
+import { PreviewBadge } from '@/components/p11/PreviewBadge'; // Phase 11 — B3
+import { AppWindow, BadgeCheck, Bot, Server, BarChart3, Building2, Cable, FileType2, Code2, Globe, Palette, Search, Sparkles, ToggleRight, HardDrive, Mail, Webhook, ShieldCheck, Brain, Inbox, KeyRound, Plug, ScrollText, ShieldBan, SlidersHorizontal, UserRound, Users, CreditCard, Coins, Receipt, Landmark, UsersRound } from 'lucide-react';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { useFeatureFlags } from '@/lib/features';
 import { FEATURE_DEFINITIONS, type FeatureKey } from '@edura/shared';
@@ -37,6 +39,8 @@ const AgentApprovalsSection = lazy(() => import('@/components/settings/AgentAppr
 const DmsCard = lazy(() => import('@/components/integrations/DmsCard').then((m) => m.DmsCard));
 const SecuritySection = lazy(() => import('@/components/settings/SecuritySection').then((m) => m.SecuritySection));
 const MailboxesSection = lazy(() => import('@/components/settings/MailboxesSection').then((m) => m.MailboxesSection));
+const ConnectedAssistantsSection = lazy(() => import('@/components/settings/ConnectedAssistantsSection').then((m) => m.ConnectedAssistantsSection)); // Phase 11 — B2
+const McpServerSection = lazy(() => import('@/components/settings/McpServerSection').then((m) => m.McpServerSection)); // Phase 11 — B2
 const ApiKeysSection = lazy(() => import('@/components/settings/ApiKeysSection').then((m) => m.ApiKeysSection));
 const WebhooksSection = lazy(() => import('@/components/settings/WebhooksSection').then((m) => m.WebhooksSection));
 const LanguageSection = lazy(() => import('@/components/settings/LanguageSection').then((m) => m.LanguageSection));
@@ -48,17 +52,32 @@ const EmailPrefsSection = lazy(() => import('@/components/settings/EmailPrefsSec
 const OrgContextSection = lazy(() => import('@/components/settings/OrgContextSection').then((m) => m.OrgContextSection));
 const AccountSecuritySection = lazy(() => import('@/components/security-p8/AccountSecuritySection').then((m) => m.AccountSecuritySection));
 const ExportSettingsPanel = lazy(() => import('@/components/office-p8/ExportSettingsPanel').then((m) => m.ExportSettingsPanel));
+// Phase 11 — B1: Plan & billing
+const PlanSection = lazy(() => import('@/components/billing/PlanSection').then((m) => m.PlanSection));
+const SeatsSection = lazy(() => import('@/components/billing/BillingSections').then((m) => m.SeatsSection));
+const CreditsSection = lazy(() => import('@/components/billing/BillingSections').then((m) => m.CreditsSection));
+const InvoicesSection = lazy(() => import('@/components/billing/BillingSections').then((m) => m.InvoicesSection));
+const BillingDetailsSection = lazy(() => import('@/components/billing/BillingSections').then((m) => m.BillingDetailsSection));
+const UpgradePrompt = lazy(() => import('@/components/billing/UpgradePrompt').then((m) => m.UpgradePrompt));
+// Phase 11 — B3: AI services, Help & support, sensitive exports
+const AiServicesSection = lazy(() => import('@/components/p11/AiServicesSection').then((m) => m.AiServicesSection));
+const SupportSettingsSection = lazy(() => import('@/components/p11/SupportOverview').then((m) => m.SupportSettingsSection));
+const ExportPolicyCard = lazy(() => import('@/components/p11/ExportPolicyCard').then((m) => m.ExportPolicyCard));
+// Phase 11 — B5: default agent guardrails; the workspace's region and regional API base URL
+const GuardrailsDefaults = lazy(() => import('@/components/guardrails-p11/GuardrailsEditor').then((m) => () => <m.GuardrailsPanel target={null} />));
+const RegionCard = lazy(() => import('@/components/guardrails-p11/RegionCard').then((m) => m.RegionCard));
 
 // Phase 9: a grouped rail (Account, Workspace, Security & compliance, Integrations & API, AI & data) with a filter box.
 // Every tab and its gating (admin / editor / feature flag) is unchanged; only the grouping and layout are new.
-type Group = 'account' | 'workspace' | 'security' | 'integrations' | 'ai';
-const GROUPS: Group[] = ['account', 'workspace', 'security', 'integrations', 'ai'];
+type Group = 'account' | 'workspace' | 'billing' | 'security' | 'integrations' | 'ai';
+const GROUPS: Group[] = ['account', 'workspace', 'billing', 'security', 'integrations', 'ai'];
 const TABS = [
   { id: 'profile', label: 'settings.tabs.profile', icon: UserRound, admin: false, group: 'account' },
   { id: 'account-security', label: 'securityP8.tabs.account', icon: ShieldCheck, admin: false, group: 'account' },
   { id: 'language', label: 'settings.tabs.language', icon: Globe, admin: false, group: 'account' },
   { id: 'email', label: 'emailP8.title', icon: Mail, admin: false, group: 'account' },
   { id: 'export', label: 'officeP8.settings.tab', icon: FileType2, admin: false, group: 'account' },
+  { id: 'support', label: 'p11.support.title', icon: LifeBuoy, admin: false, group: 'account' }, // Phase 11 — B3
   { id: 'members', label: 'settings.tabs.members', icon: Users, admin: true, group: 'workspace' },
   { id: 'workspace', label: 'settings.tabs.workspace', icon: SlidersHorizontal, admin: true, group: 'workspace' },
   { id: 'groups', label: 'settings.tabs.groups', icon: ShieldBan, admin: true, group: 'workspace' },
@@ -78,14 +97,25 @@ const TABS = [
   // Members create their own keys (admins see all); viewers and guests cannot create keys.
   { id: 'api-keys', label: 'settings.tabs.api-keys', icon: Code2, admin: false, editor: true, feature: 'public_api', group: 'integrations' },
   { id: 'webhooks', label: 'settings.tabs.webhooks', icon: Webhook, admin: true, feature: 'public_api', group: 'integrations' },
+  // Phase 11 — B2: hosted MCP server (connected assistants for everyone; the MCP page shows the URL, admins also get the switch).
+  { id: 'assistants', label: 'settings.tabs.assistants', icon: Bot, admin: false, group: 'integrations' },
+  { id: 'mcp', label: 'settings.tabs.mcp', icon: Server, admin: false, group: 'integrations', preview: true }, // Phase 11 — B3: preview
   { id: 'memory', label: 'settings.tabs.memory', icon: Brain, admin: false, group: 'ai' },
   { id: 'assist', label: 'assistP7.settings.tab', icon: Sparkles, admin: true, group: 'ai' },
   { id: 'org-context', label: 'orgContextP8.tab', icon: Building2, admin: true, feature: 'organisation_context', group: 'ai' },
   { id: 'memory-policy', label: 'filesP7.tabs.memoryPolicy', icon: Brain, admin: true, group: 'ai' },
+  { id: 'ai-services', label: 'p11.services.tab', icon: Globe2, admin: true, group: 'ai' }, // Phase 11 — B3
+  { id: 'guardrails', label: 'guardrailsP11.settingsTab', icon: ShieldCheck, admin: true, group: 'ai' }, // Phase 11 — B5
+  // Phase 11 — B1: Plan & billing (owners and admins)
+  { id: 'plan', label: 'billingP11.tabs.plan', icon: CreditCard, admin: true, group: 'billing' },
+  { id: 'seats', label: 'billingP11.tabs.seats', icon: UsersRound, admin: true, group: 'billing' },
+  { id: 'credits', label: 'billingP11.tabs.credits', icon: Coins, admin: true, group: 'billing' },
+  { id: 'invoices', label: 'billingP11.tabs.invoices', icon: Receipt, admin: true, group: 'billing' },
+  { id: 'billing-details', label: 'billingP11.tabs.details', icon: Landmark, admin: true, group: 'billing' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 /** Table-heavy sections get a little more room than the 880px reading width. */
-const WIDE: TabId[] = ['audit', 'usage'];
+const WIDE: TabId[] = ['audit', 'usage', 'plan', 'credits', 'invoices'];
 
 export default function SettingsPage() {
   return (
@@ -107,11 +137,14 @@ function Settings() {
   const admin = isAdminRole(me.data.role);
   const editor = me.data.role !== 'viewer' && me.data.role !== 'guest';
   const flags = features.data?.flags;
+  // Phase 11 — B1: tabs of features the plan does not include stay visible and show an upgrade prompt.
+  const locked = features.data?.locked ?? [];
   const tabs = TABS.filter((t) => (!t.admin || admin) && (!('editor' in t) || editor)
-    && (!('feature' in t) || (flags?.[t.feature as FeatureKey] ?? FEATURE_DEFINITIONS[t.feature as FeatureKey].defaultEnabled)));
+    && (!('feature' in t) || locked.includes(t.feature as FeatureKey) || (flags?.[t.feature as FeatureKey] ?? FEATURE_DEFINITIONS[t.feature as FeatureKey].defaultEnabled)));
   const requested = params.get('tab');
   const tab: TabId = tabs.find((t) => t.id === requested)?.id ?? 'profile';
   const current = tabs.find((t) => t.id === tab) ?? tabs[0]!;
+  const lockedTab = 'feature' in current && locked.includes(current.feature as FeatureKey);
   const needle = filter.trim().toLowerCase();
   const shown = needle
     ? tabs.filter((t) => tr(t.label).toLowerCase().includes(needle) || tr(`settings.groups.${t.group}`).toLowerCase().includes(needle))
@@ -135,6 +168,7 @@ function Settings() {
       >
         <t.icon className={cn('h-4 w-4 shrink-0', active ? 'text-fg' : 'text-fg-subtle')} />
         <span className="truncate">{tr(t.label)}</span>
+        {'preview' in t && t.preview && <PreviewBadge compact className="ml-auto" />}
       </button>
     );
   };
@@ -189,7 +223,12 @@ function Settings() {
           {tab === 'memory' && <MemorySection me={me.data} />}
           {tab === 'members' && <MembersSection me={me.data} />}
           {tab === 'workspace' && <WorkspaceSettingsSection />}
+          {tab === 'workspace' && <div className="mt-10"><RegionCard /></div>}
+          {tab === 'guardrails' && <GuardrailsDefaults />}
           {tab === 'audit' && <AuditSection />}
+          {tab === 'audit' && <div className="mt-10"><ExportPolicyCard /></div>}
+          {tab === 'ai-services' && <AiServicesSection />}
+          {tab === 'support' && <SupportSettingsSection />}
           {tab === 'usage' && <UsageSection />}
           {tab === 'groups' && <GroupsWallsSection />}
           {tab === 'connectors' && <ConnectorsSection />}
@@ -202,8 +241,12 @@ function Settings() {
           {tab === 'integrations' && <IntegrationsSection />}
           {tab === 'agent-approvals' && <AgentApprovalsSection />}
           {tab === 'language' && <LanguageSection />}
-          {tab === 'api-keys' && <ApiKeysSection />}
-          {tab === 'webhooks' && <WebhooksSection />}
+          {lockedTab && <UpgradePrompt feature={(current as { feature: FeatureKey }).feature} />}
+          {tab === 'api-keys' && !lockedTab && <ApiKeysSection />}
+          {tab === 'api-keys' && !lockedTab && <div className="mt-10"><RegionCard /></div>}
+          {tab === 'webhooks' && !lockedTab && <WebhooksSection />}
+          {tab === 'assistants' && <ConnectedAssistantsSection />}
+          {tab === 'mcp' && <McpServerSection />}
           {tab === 'features' && <FeaturesSection />}
           {tab === 'experience' && <ExperienceSection />}
           {tab === 'memory-policy' && <MemoryGroupsPanel />}
@@ -212,6 +255,11 @@ function Settings() {
           {tab === 'account-security' && <AccountSecuritySection />}
           {tab === 'export' && <ExportSettingsPanel />}
           {tab === 'org-context' && <OrgContextSection />}
+          {tab === 'plan' && <PlanSection />}
+          {tab === 'seats' && <SeatsSection />}
+          {tab === 'credits' && <CreditsSection />}
+          {tab === 'invoices' && <InvoicesSection />}
+          {tab === 'billing-details' && <BillingDetailsSection />}
         </div>
       </div>
     </div>

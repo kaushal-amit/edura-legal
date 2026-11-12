@@ -8,7 +8,7 @@ import {
   and, asc, count, desc, eq, files, getDb, ilike, inArray, messages, or, shares, threads,
 } from '@edura/db';
 import {
-  CreateThreadSchema, SendMessageP7Schema, ShareSchema,
+  CreateThreadSchema, renumberCitations, SendMessageP7Schema, ShareSchema,
   type FileDTO, type SendMessageP7Input, type StreamEvent, type ThreadDetailDTO, type ThreadSummaryDTO,
 } from '@edura/shared';
 import { assertClientMatterGate } from '../vault-p7/gate.js';
@@ -228,9 +228,12 @@ export class ThreadsController {
 
     const includeCitations = citations === '1' || citations === 'true';
     const title = message.draftTitle?.trim() || thread.title;
+    // Same 1..n numbering (first appearance) as the chips in the app.
+    const numbered = renumberCitations([message.content, message.draft ?? ''], message.citations ?? []);
+    const body = message.draft?.trim() ? numbered.texts[1]! : numbered.texts[0]!;
     const buffer = await ai().markdownToDocx({
-      title, markdown: await ai().dlpFilterExport(auth.workspace.id, auth.user.id, message.draft?.trim() ? message.draft : message.content, 'thread'),
-      citations: message.citations ?? [], includeCitations,
+      title, markdown: await ai().dlpFilterExport(auth.workspace.id, auth.user.id, body, 'thread'),
+      citations: numbered.citations, includeCitations,
     });
     await this.audit.log(auth, 'thread.export', { type: 'thread', id }, { messageId: message.id, includeCitations });
     res.setHeader('Content-Type', DOCX_MIME);

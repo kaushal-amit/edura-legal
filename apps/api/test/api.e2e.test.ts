@@ -5,6 +5,7 @@
  * If the database is unreachable the e2e suite is skipped and only the unit tests in this folder run.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -103,8 +104,7 @@ describe.skipIf(!hasDb)('API e2e', () => {
     });
 
     it('signs up: creates user + workspace (owner) and sets an httpOnly session cookie', async () => {
-      const res = await ownerAgent.post('/api/auth/signup')
-        .send({ email: email('Owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `E2E ${run}` });
+      const res = await signupVerified(ownerAgent, { email: email('Owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `E2E ${run}` });
       expect(res.status).toBe(201);
       expect(res.body.user).toMatchObject({ email: email('owner'), name: 'Olive Owner' });
       expect(res.body.role).toBe('owner');
@@ -140,6 +140,18 @@ describe.skipIf(!hasDb)('API e2e', () => {
       expect((await ownerAgent.patch('/api/auth/me/locale').send({ locale: null })).status).toBe(204);
       expect((await ownerAgent.get('/api/auth/me')).body.user.locale).toBeNull();
       expect((await request(http).patch('/api/auth/me/locale').send({ locale: 'fr' })).status).toBe(401);
+    });
+
+    it('lets a user change their own display name (Phase 11), trimmed and validated', async () => {
+      const before = (await ownerAgent.get('/api/auth/me')).body.user.name as string;
+      const r = await ownerAgent.patch('/api/auth/me/name').send({ name: '  Renamed Owner  ' });
+      expect(r.status).toBe(200);
+      expect(r.body.user.name).toBe('Renamed Owner');
+      expect((await ownerAgent.get('/api/auth/me')).body.user.name).toBe('Renamed Owner');
+      expect((await ownerAgent.patch('/api/auth/me/name').send({ name: '   ' })).status).toBe(400);
+      expect((await ownerAgent.patch('/api/auth/me/name').send({ name: 'x'.repeat(121) })).status).toBe(400);
+      expect((await request(http).patch('/api/auth/me/name').send({ name: 'Nope' })).status).toBe(401);
+      await ownerAgent.patch('/api/auth/me/name').send({ name: before }).expect(200);
     });
 
     it('refuses a duplicate signup (case-insensitive email)', async () => {
@@ -180,10 +192,8 @@ describe.skipIf(!hasDb)('API e2e', () => {
         expect(inv.status).toBe(201);
         expect(inv.body).toMatchObject({ email: email(who), role });
       }
-      const m = await memberAgent.post('/api/auth/signup')
-        .send({ email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'ignored' });
-      const v = await viewerAgent.post('/api/auth/signup')
-        .send({ email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'ignored' });
+      const m = await signupVerified(memberAgent, { email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'ignored' });
+      const v = await signupVerified(viewerAgent, { email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'ignored' });
       expect(m.body).toMatchObject({ role: 'member', workspace: { id: workspaceId } });
       expect(v.body).toMatchObject({ role: 'viewer', workspace: { id: workspaceId } });
 
@@ -338,7 +348,7 @@ describe.skipIf(!hasDb)('API e2e', () => {
     it("only the owner (or an admin) can delete", async () => {
       const other = request.agent(http);
       await ownerAgent.post('/api/admin/invitations').send({ email: email('second'), role: 'member' });
-      await other.post('/api/auth/signup').send({ email: email('second'), password: PASSWORD, name: 'Sam Second', workspaceName: 'x' });
+      await signupVerified(other, { email: email('second'), password: PASSWORD, name: 'Sam Second', workspaceName: 'x' });
       expect((await other.delete(`/api/library/${publishedId}`)).status).toBe(403);
       expect((await memberAgent.delete(`/api/library/${privateId}`)).status).toBe(204);
       expect((await ownerAgent.delete(`/api/library/${publishedId}`)).status).toBe(204);

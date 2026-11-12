@@ -26,6 +26,17 @@ export type AgentRun = S['AgentRun'];
 export type EduraDocument = S['Document'];
 export type EduraEvent = S['Event'];
 export type EventPage = S['EventPage'];
+// Phase 11 — B3
+export type SearchHit = S['SearchHit'];
+export type ProjectMember = S['ProjectMember'];
+export type ClientMatter = S['ClientMatter'];
+export type AuditEvent = S['AuditEvent'];
+export type AuditPage = S['AuditPage'];
+export type AuditRange = S['AuditRange'];
+export type IntakeComment = S['IntakeComment'];
+export type AddProjectMemberInput = S['AddProjectMemberRequest'];
+export type UpsertClientMatterInput = S['UpsertClientMatterRequest'];
+export type UpdateIntakeInput = S['UpdateIntakeRequest'];
 export type ApiErrorBody = S['Error'];
 export type ApiErrorType = ApiErrorBody['error']['type'];
 
@@ -177,6 +188,31 @@ export class EduraClient {
     list: async (): Promise<Project[]> => (await this.request<{ data: Project[] }>('GET', '/v1/projects')).data,
     create: (input: CreateProjectInput): Promise<Project> => this.request('POST', '/v1/projects', { body: input }),
     get: (id: string): Promise<Project> => this.request('GET', `/v1/projects/${encodeURIComponent(id)}`),
+    // Phase 11 — B3
+    /** Semantic (hybrid) search over the project's ready files. */
+    search: async (id: string, query: string, opts: { limit?: number } = {}): Promise<SearchHit[]> =>
+      (await this.request<{ data: SearchHit[] }>('POST', `/v1/projects/${encodeURIComponent(id)}/search`, { body: { query, limit: opts.limit ?? 10 } })).data,
+    /** Moves the project (and its files) to the recycle bin. */
+    delete: (id: string): Promise<void> => this.request('DELETE', `/v1/projects/${encodeURIComponent(id)}`),
+    members: async (id: string): Promise<ProjectMember[]> =>
+      (await this.request<{ data: ProjectMember[] }>('GET', `/v1/projects/${encodeURIComponent(id)}/members`)).data,
+    addMember: async (id: string, input: Partial<AddProjectMemberInput>): Promise<ProjectMember[]> =>
+      (await this.request<{ data: ProjectMember[] }>('POST', `/v1/projects/${encodeURIComponent(id)}/members`, { body: input })).data,
+    removeMember: async (id: string, principalType: 'user' | 'group' | 'workspace', principalId: string): Promise<ProjectMember[]> =>
+      (await this.request<{ data: ProjectMember[] }>('DELETE', `/v1/projects/${encodeURIComponent(id)}/members/${principalType}/${encodeURIComponent(principalId)}`)).data,
+  };
+
+  // Phase 11 — B3: client-matter sync (admin keys) and the audit log (admin keys with the sensitive-exports capability).
+  readonly clientMatters = {
+    list: async (q: { q?: string } = {}): Promise<ClientMatter[]> => (await this.request<{ data: ClientMatter[] }>('GET', '/v1/client-matters', { query: q })).data,
+    upsert: (input: UpsertClientMatterInput): Promise<ClientMatter> => this.request('PUT', '/v1/client-matters', { body: input }),
+    delete: (id: string): Promise<void> => this.request('DELETE', `/v1/client-matters/${encodeURIComponent(id)}`),
+  };
+
+  readonly audit = {
+    query: (q: { action?: string; userId?: string; resourceType?: string; resourceId?: string; from?: string; to?: string; cursor?: string; limit?: number } = {}): Promise<AuditPage> =>
+      this.request('GET', '/v1/audit/events', { query: q }),
+    range: (): Promise<AuditRange> => this.request('GET', '/v1/audit/range'),
   };
 
   readonly files = {
@@ -190,6 +226,7 @@ export class EduraClient {
     },
     get: (id: string): Promise<EduraFile> => this.request('GET', `/v1/files/${encodeURIComponent(id)}`),
     text: (id: string): Promise<FileText> => this.request('GET', `/v1/files/${encodeURIComponent(id)}/text`),
+    delete: (id: string): Promise<void> => this.request('DELETE', `/v1/files/${encodeURIComponent(id)}`), // Phase 11 — B3
     /** Polls until the file is `ready` (resolves) or `failed` (throws). */
     waitUntilReady: async (id: string, opts: { timeoutMs?: number; intervalMs?: number } = {}): Promise<EduraFile> => {
       const deadline = Date.now() + (opts.timeoutMs ?? 120_000);
@@ -258,6 +295,12 @@ export class EduraClient {
     list: async (): Promise<IntakeRequest[]> => (await this.request<{ data: IntakeRequest[] }>('GET', '/v1/intake/requests')).data,
     create: (input: CreateIntakeInput): Promise<{ id: string; reference: string }> => this.request('POST', '/v1/intake/requests', { body: input }),
     get: (id: string): Promise<IntakeRequest> => this.request('GET', `/v1/intake/requests/${encodeURIComponent(id)}`),
+    // Phase 11 — B3
+    update: (id: string, input: UpdateIntakeInput): Promise<IntakeRequest> => this.request('PATCH', `/v1/intake/requests/${encodeURIComponent(id)}`, { body: input }),
+    comments: async (id: string): Promise<IntakeComment[]> =>
+      (await this.request<{ data: IntakeComment[] }>('GET', `/v1/intake/requests/${encodeURIComponent(id)}/comments`)).data,
+    comment: (id: string, input: { body: string; internal?: boolean }): Promise<IntakeComment> =>
+      this.request('POST', `/v1/intake/requests/${encodeURIComponent(id)}/comments`, { body: input }),
   };
 
   readonly research = {

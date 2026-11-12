@@ -1,16 +1,19 @@
 'use client';
+import { confirmAsync } from '@/components/common/confirm';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import type {
-  IntakeConditionDTO, IntakeFieldDTO, IntakeFieldType, IntakePortalDTO, IntakePriorityLevel,
-  IntakeRouteKind, IntakeRuleDTO, IntakeTypeDTO, PlaybookDTO, WorkflowDTO,
+import { useFieldArray } from 'react-hook-form';
+import {
+  INTAKE_CONDITION_OPS, INTAKE_FIELD_TYPES, INTAKE_PRIORITIES, INTAKE_ROUTE_KINDS,
+  type IntakeConditionDTO, type IntakeFieldDTO, type IntakeFieldType, type IntakePortalDTO, type IntakePriorityLevel,
+  type IntakeRuleDTO, type IntakeTypeDTO, type PlaybookDTO, type WorkflowDTO,
 } from '@edura/shared';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, ErrorState, Field, SettingsSection, Input, Label, Select, Skeleton, Switch, Textarea } from '@/components/ui';
-import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { Form, FormField, FormRootError, SubmitButton, translateMessage, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { useIntakeMembers, useIntakePortal, useIntakeRules, useIntakeTypes } from '@/components/intake/hooks';
 
@@ -118,30 +121,49 @@ function toForm(p: IntakePortalDTO) {
 
 // ───────────── request types ─────────────
 
-interface TypeForm {
-  name: string;
-  description: string;
-  public: boolean;
-  active: boolean;
-  slaHours: string;
-  sortOrder: string;
-  routeKind: IntakeRouteKind;
-  workflowId: string;
-  playbookId: string;
-  autoRun: boolean;
-  defaultAssigneeId: string;
-  defaultReviewerId: string;
-  fields: FieldDraft[];
-}
+/** An optional whole number typed into a text box ('' = not set); limits as in the API schema. */
+const intText = (min: number, max: number, required = false) => z.string().trim().superRefine((v, ctx) => {
+  if (!v) { if (required) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'validation.required' }); return; }
+  const n = Number(v);
+  if (!Number.isInteger(n)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'validation.number' });
+  else if (n < min) ctx.addIssue({ code: z.ZodIssueCode.too_small, type: 'number', minimum: min, inclusive: true });
+  else if (n > max) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'number', maximum: max, inclusive: true });
+});
 
-interface FieldDraft {
-  key: string;
-  label: string;
-  type: IntakeFieldType;
-  required: boolean;
-  options: string;
-  help: string;
-}
+const splitLines = (s: string) => s.split('\n').map((o) => o.trim()).filter(Boolean);
+
+// Mirrors CreateIntakeTypeSchema / IntakeFieldSchema (select options are typed one per line).
+const fieldDraftSchema = z.object({
+  key: z.string(),
+  label: z.string().trim().min(1).max(120),
+  type: z.enum(INTAKE_FIELD_TYPES),
+  required: z.boolean(),
+  options: z.string(),
+  help: z.string().trim().max(300),
+}).superRefine((f, ctx) => {
+  if (f.type !== 'select') return;
+  const opts = splitLines(f.options);
+  if (opts.length > 50) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'array', maximum: 50, inclusive: true, path: ['options'] });
+  else if (opts.some((o) => o.length > 120)) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'string', maximum: 120, inclusive: true, path: ['options'] });
+});
+
+const typeSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(1000),
+  public: z.boolean(),
+  active: z.boolean(),
+  slaHours: intText(1, 24 * 365),
+  sortOrder: intText(0, 10_000),
+  routeKind: z.enum(INTAKE_ROUTE_KINDS),
+  workflowId: z.string(),
+  playbookId: z.string(),
+  autoRun: z.boolean(),
+  defaultAssigneeId: z.string(),
+  defaultReviewerId: z.string(),
+  fields: z.array(fieldDraftSchema).max(40),
+});
+type TypeForm = z.input<typeof typeSchema>;
+type FieldDraft = TypeForm['fields'][number];
 
 function blankType(): TypeForm {
   return {
@@ -177,7 +199,7 @@ function TypesCard() {
   const [editing, setEditing] = useState<IntakeTypeDTO | 'new' | null>(null);
 
   const remove = async (t: IntakeTypeDTO) => {
-    if (!window.confirm(ti('deleteTypeConfirm', { name: t.name }))) return;
+    if (!(await confirmAsync(ti('deleteTypeConfirm', { name: t.name })))) return;
     try {
       await api.del(`/intake/types/${t.id}`);
       toast.success(ti('typeDeleted'));
@@ -231,52 +253,41 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
   const members = useIntakeMembers();
   const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
   const playbooks = useQuery({ queryKey: ['playbooks'], queryFn: () => api.get<PlaybookDTO[]>('/playbooks') });
-  const [form, setForm] = useState<TypeForm>(() => (type ? typeToForm(type) : blankType()));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  // The dialog mounts per type (keyed), so the defaults are fresh each time it opens.
+  const form = useZodForm(typeSchema, { defaultValues: type ? typeToForm(type) : blankType() });
+  const fieldRows = useFieldArray({ control: form.control, name: 'fields' });
+  const [routeKind, isPublic, active, autoRun] = form.watch(['routeKind', 'public', 'active', 'autoRun']);
+  const drafts = form.watch('fields');
 
-  const setField = (i: number, patch: Partial<FieldDraft>) => setForm((f) => ({ ...f, fields: f.fields.map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
-  const move = (i: number, d: -1 | 1) => setForm((f) => {
-    const next = [...f.fields];
-    const j = i + d;
-    if (j < 0 || j >= next.length) return f;
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    return { ...f, fields: next };
-  });
-
-  const save = async () => {
-    setErr(null);
-    if (!form.name.trim()) { setErr(ti('errTypeName')); return; }
+  async function save(v: z.output<typeof typeSchema>) {
     const taken = new Set<string>();
-    const fields: IntakeFieldDTO[] = form.fields.map((f) => {
+    const fields: IntakeFieldDTO[] = v.fields.map((f) => {
       const label = f.label.trim();
       const key = f.key || keyFor(label, taken);
       taken.add(key);
       const base: IntakeFieldDTO = { key, label, type: f.type, required: f.required };
-      if (f.type === 'select') base.options = f.options.split('\n').map((o) => o.trim()).filter(Boolean);
+      if (f.type === 'select') base.options = splitLines(f.options);
       if (f.help.trim()) base.help = f.help.trim();
       return base;
     });
-    if (fields.some((f) => !f.label)) { setErr(ti('errFieldLabel')); return; }
     const route = {
-      kind: form.routeKind,
-      ...(form.workflowId && form.routeKind === 'agent' ? { workflowId: form.workflowId } : {}),
-      ...(form.playbookId && form.routeKind === 'contract_review' ? { playbookId: form.playbookId } : {}),
-      autoRun: form.routeKind === 'agent' ? form.autoRun : false,
+      kind: v.routeKind,
+      ...(v.workflowId && v.routeKind === 'agent' ? { workflowId: v.workflowId } : {}),
+      ...(v.playbookId && v.routeKind === 'contract_review' ? { playbookId: v.playbookId } : {}),
+      autoRun: v.routeKind === 'agent' ? v.autoRun : false,
     };
     const body = {
-      name: form.name.trim(),
-      description: form.description.trim(),
-      public: form.public,
-      active: form.active,
-      slaHours: form.slaHours ? Number(form.slaHours) : null,
-      sortOrder: Number(form.sortOrder) || 0,
+      name: v.name,
+      description: v.description,
+      public: v.public,
+      active: v.active,
+      slaHours: v.slaHours ? Number(v.slaHours) : null,
+      sortOrder: Number(v.sortOrder) || 0,
       fields,
       route,
-      defaultAssigneeId: form.defaultAssigneeId || null,
-      defaultReviewerId: form.defaultReviewerId || null,
+      defaultAssigneeId: v.defaultAssigneeId || null,
+      defaultReviewerId: v.defaultReviewerId || null,
     };
-    setBusy(true);
     try {
       if (type) await api.patch(`/intake/types/${type.id}`, body);
       else await api.post('/intake/types', body);
@@ -284,134 +295,153 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
       await qc.invalidateQueries({ queryKey: ['intake'] });
       onClose();
     } catch (e) {
-      setErr(errText(e, ti));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: errText(e, ti) });
     }
-  };
+  }
+
+  const blankField: FieldDraft = { key: '', label: '', type: 'text', required: false, options: '', help: '' };
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent title={type ? ti('editTitle', { name: type.name }) : ti('newRequestType')} description={ti('typeDialogDescription')} className="max-w-3xl">
-        <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <Form form={form} className="space-y-6" onSubmit={save}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={ti('name')} htmlFor="type-name">
-              <Input id="type-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
-            </Field>
-            <Field label={ti('sortOrder')} htmlFor="type-sort" hint={ti('sortOrderHint')}>
-              <Input id="type-sort" type="number" min={0} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} />
-            </Field>
-            <Field label={ti('descriptionLabel')} htmlFor="type-desc" className="sm:col-span-2" hint={ti('descriptionHint')}>
-              <Textarea id="type-desc" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-            </Field>
+            <FormField form={form} name="name" label={ti('name')} required>
+              {(f) => <Input maxLength={120} {...f} />}
+            </FormField>
+            <FormField form={form} name="sortOrder" label={ti('sortOrder')} hint={ti('sortOrderHint')}>
+              {(f) => <Input type="number" min={0} {...f} />}
+            </FormField>
+            <FormField form={form} name="description" label={ti('descriptionLabel')} className="sm:col-span-2" hint={ti('descriptionHint')}>
+              {(f) => <Textarea rows={2} maxLength={1000} {...f} />}
+            </FormField>
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="type-public" className="text-sm text-fg">{ti('offerPublic')}</Label>
-              <Switch id="type-public" checked={form.public} onCheckedChange={(v) => setForm({ ...form, public: v })} />
+              <Switch id="type-public" checked={isPublic} onCheckedChange={(v) => form.setValue('public', v, { shouldDirty: true })} />
             </div>
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="type-active" className="text-sm text-fg">{ti('active')}</Label>
-              <Switch id="type-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
+              <Switch id="type-active" checked={active} onCheckedChange={(v) => form.setValue('active', v, { shouldDirty: true })} />
             </div>
-            <Field label={ti('turnaround')} htmlFor="type-sla" hint={ti('turnaroundHint')}>
-              <Input id="type-sla" type="number" min={1} value={form.slaHours} onChange={(e) => setForm({ ...form, slaHours: e.target.value })} />
-            </Field>
+            <FormField form={form} name="slaHours" label={ti('turnaround')} hint={ti('turnaroundHint')}>
+              {(f) => <Input type="number" min={1} {...f} />}
+            </FormField>
           </div>
 
           <fieldset className="space-y-3 rounded-lg border border-border p-4">
             <legend className="px-1 text-sm font-medium">{ti('whereGoes')}</legend>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={ti('route')} htmlFor="type-route">
-                <Select id="type-route" value={form.routeKind} onChange={(e) => setForm({ ...form, routeKind: e.target.value as IntakeRouteKind })}>
-                  <option value="lawyer">{ti('routeLawyerLong')}</option>
-                  <option value="agent">{ti('routeAgentLong')}</option>
-                  <option value="contract_review">{ti('routeContractLong')}</option>
-                </Select>
-              </Field>
-              {form.routeKind === 'agent' && (
-                <Field label={ti('workflow')} htmlFor="type-workflow">
-                  <Select id="type-workflow" value={form.workflowId} onChange={(e) => setForm({ ...form, workflowId: e.target.value })}>
-                    <option value="">{ti('chooseWorkflow')}</option>
-                    {(workflows.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              <FormField form={form} name="routeKind" label={ti('route')}>
+                {(f) => (
+                  <Select {...f}>
+                    <option value="lawyer">{ti('routeLawyerLong')}</option>
+                    <option value="agent">{ti('routeAgentLong')}</option>
+                    <option value="contract_review">{ti('routeContractLong')}</option>
                   </Select>
-                </Field>
+                )}
+              </FormField>
+              {routeKind === 'agent' && (
+                <FormField form={form} name="workflowId" label={ti('workflow')}>
+                  {(f) => (
+                    <Select {...f}>
+                      <option value="">{ti('chooseWorkflow')}</option>
+                      {(workflows.data ?? []).map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                    </Select>
+                  )}
+                </FormField>
               )}
-              {form.routeKind === 'contract_review' && (
-                <Field label={ti('playbook')} htmlFor="type-playbook" hint={ti('playbookHint')}>
-                  <Select id="type-playbook" value={form.playbookId} onChange={(e) => setForm({ ...form, playbookId: e.target.value })}>
-                    <option value="">{ti('noPlaybook')}</option>
-                    {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </Select>
-                </Field>
+              {routeKind === 'contract_review' && (
+                <FormField form={form} name="playbookId" label={ti('playbook')} hint={ti('playbookHint')}>
+                  {(f) => (
+                    <Select {...f}>
+                      <option value="">{ti('noPlaybook')}</option>
+                      {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                    </Select>
+                  )}
+                </FormField>
               )}
-              {form.routeKind === 'agent' && (
+              {routeKind === 'agent' && (
                 <div className="flex items-center gap-2.5 self-end">
-                  <Checkbox id="type-autorun" checked={form.autoRun} onCheckedChange={(v) => setForm({ ...form, autoRun: v === true })} />
+                  <Checkbox id="type-autorun" checked={autoRun} onCheckedChange={(v) => form.setValue('autoRun', v === true, { shouldDirty: true })} />
                   <Label htmlFor="type-autorun" className="text-sm text-fg">{ti('autoRun')}</Label>
                 </div>
               )}
-              <Field label={ti('defaultOwner')} htmlFor="type-owner">
-                <Select id="type-owner" value={form.defaultAssigneeId} onChange={(e) => setForm({ ...form, defaultAssigneeId: e.target.value })}>
-                  <option value="">{ti('noDefault')}</option>
-                  {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </Select>
-              </Field>
-              <Field label={ti('defaultReviewer')} htmlFor="type-reviewer">
-                <Select id="type-reviewer" value={form.defaultReviewerId} onChange={(e) => setForm({ ...form, defaultReviewerId: e.target.value })}>
-                  <option value="">{ti('noDefault')}</option>
-                  {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </Select>
-              </Field>
+              <FormField form={form} name="defaultAssigneeId" label={ti('defaultOwner')}>
+                {(f) => (
+                  <Select {...f}>
+                    <option value="">{ti('noDefault')}</option>
+                    {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </Select>
+                )}
+              </FormField>
+              <FormField form={form} name="defaultReviewerId" label={ti('defaultReviewer')}>
+                {(f) => (
+                  <Select {...f}>
+                    <option value="">{ti('noDefault')}</option>
+                    {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </Select>
+                )}
+              </FormField>
             </div>
           </fieldset>
 
           <fieldset className="space-y-3">
             <div className="flex items-center justify-between">
               <legend className="text-sm font-medium">{ti('fields')}</legend>
-              <Button type="button" size="sm" variant="secondary" onClick={() => setForm((f) => ({ ...f, fields: [...f.fields, { key: '', label: '', type: 'text', required: false, options: '', help: '' }] }))}>
+              <Button type="button" size="sm" variant="secondary" disabled={fieldRows.fields.length >= 40} onClick={() => fieldRows.append(blankField)}>
                 <Plus className="h-3.5 w-3.5" aria-hidden />{ti('addField')}
               </Button>
             </div>
-            {form.fields.length === 0 && <p className="text-sm text-fg-muted">{ti('noFields')}</p>}
+            {fieldRows.fields.length === 0 && <p className="text-sm text-fg-muted">{ti('noFields')}</p>}
             <ol className="space-y-3">
-              {form.fields.map((f, i) => (
-                <li key={i} className="rounded-lg border border-border p-3">
-                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
-                    <Field label={ti('labelN', { n: i + 1 })} htmlFor={`field-label-${i}`}>
-                      <Input id={`field-label-${i}`} value={f.label} onChange={(e) => setField(i, { label: e.target.value })} maxLength={120} />
-                    </Field>
-                    <Field label={ti('type')} htmlFor={`field-type-${i}`}>
-                      <Select id={`field-type-${i}`} value={f.type} onChange={(e) => setField(i, { type: e.target.value as IntakeFieldType })}>
-                        {FIELD_TYPES.map((ft) => <option key={ft.value} value={ft.value}>{ti(`fieldTypes.${ft.value}`)}</option>)}
-                      </Select>
-                    </Field>
-                  </div>
-                  {f.type === 'select' && (
-                    <Field label={ti('optionsLabel')} htmlFor={`field-opts-${i}`} className="mt-3">
-                      <Textarea id={`field-opts-${i}`} rows={3} value={f.options} onChange={(e) => setField(i, { options: e.target.value })} />
-                    </Field>
-                  )}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <label className="flex items-center gap-2 text-sm">
-                      <Checkbox checked={f.required} onCheckedChange={(v) => setField(i, { required: v === true })} aria-label={ti('fieldRequired', { label: f.label || ti('fieldFallback') })} />
-                      {ti('required')}
-                    </label>
-                    <div className="flex gap-1">
-                      <Button type="button" size="icon" variant="ghost" aria-label={ti('moveUp')} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label={ti('moveDown')} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></Button>
-                      <Button type="button" size="icon" variant="ghost" aria-label={ti('removeField')} onClick={() => setForm((x) => ({ ...x, fields: x.fields.filter((_, j) => j !== i) }))}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+              {fieldRows.fields.map((row, i) => {
+                const d = drafts[i] ?? blankField;
+                return (
+                  <li key={row.id} className="rounded-lg border border-border p-3">
+                    <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_160px]">
+                      <FormField form={form} name={`fields.${i}.label`} label={ti('labelN', { n: i + 1 })} required>
+                        {(f) => <Input maxLength={120} {...f} />}
+                      </FormField>
+                      <FormField form={form} name={`fields.${i}.type`} label={ti('type')}>
+                        {(f) => (
+                          <Select {...f}>
+                            {FIELD_TYPES.map((ft) => <option key={ft.value} value={ft.value}>{ti(`fieldTypes.${ft.value}`)}</option>)}
+                          </Select>
+                        )}
+                      </FormField>
                     </div>
-                  </div>
-                </li>
-              ))}
+                    {d.type === 'select' && (
+                      <FormField form={form} name={`fields.${i}.options`} label={ti('optionsLabel')} className="mt-3">
+                        {(f) => <Textarea rows={3} {...f} />}
+                      </FormField>
+                    )}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <label className="flex items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={d.required}
+                          onCheckedChange={(v) => form.setValue(`fields.${i}.required`, v === true, { shouldDirty: true })}
+                          aria-label={ti('fieldRequired', { label: d.label || ti('fieldFallback') })}
+                        />
+                        {ti('required')}
+                      </label>
+                      <div className="flex gap-1">
+                        <Button type="button" size="icon" variant="ghost" aria-label={ti('moveUp')} disabled={i === 0} onClick={() => fieldRows.move(i, i - 1)}><ArrowUp className="h-3.5 w-3.5" aria-hidden /></Button>
+                        <Button type="button" size="icon" variant="ghost" aria-label={ti('moveDown')} disabled={i === fieldRows.fields.length - 1} onClick={() => fieldRows.move(i, i + 1)}><ArrowDown className="h-3.5 w-3.5" aria-hidden /></Button>
+                        <Button type="button" size="icon" variant="ghost" aria-label={ti('removeField')} onClick={() => fieldRows.remove(i)}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </fieldset>
 
-          {err && <p role="alert" className="text-sm text-negative">{err}</p>}
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button type="submit" loading={busy}>{ti('saveType')}</Button>
+            <SubmitButton form={form}>{ti('saveType')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -419,20 +449,38 @@ function TypeDialog({ type, onClose }: { type: IntakeTypeDTO | null; onClose: ()
 
 // ───────────── routing rules ─────────────
 
-interface ConditionForm { field: string; op: IntakeConditionDTO['op']; value: string }
+// Mirrors CreateIntakeRuleSchema / IntakeConditionSchema. Condition rows with no field are dropped on save.
+const conditionSchema = z.object({
+  field: z.string().trim().max(120),
+  op: z.enum(INTAKE_CONDITION_OPS),
+  value: z.string(),
+}).superRefine((c, ctx) => {
+  if (!c.field) return;
+  if (c.op === 'gt' || c.op === 'lt') {
+    if (!c.value.trim() || !Number.isFinite(Number(c.value))) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: 'validation.number' });
+  } else if (c.op === 'in') {
+    const items = c.value.split(',').map((s) => s.trim()).filter(Boolean);
+    if (items.length > 50) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'array', maximum: 50, inclusive: true, path: ['value'] });
+    else if (items.some((s) => s.length > 200)) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'string', maximum: 200, inclusive: true, path: ['value'] });
+  } else if (c.value.trim().length > 500) {
+    ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'string', maximum: 500, inclusive: true, path: ['value'] });
+  }
+});
 
-interface RuleForm {
-  name: string;
-  typeId: string;
-  priority: string;
-  active: boolean;
-  conditions: ConditionForm[];
-  assigneeId: string;
-  reviewerId: string;
-  setPriority: '' | IntakePriorityLevel;
-  routeKind: '' | IntakeRouteKind;
-  escalateTo: string[];
-}
+const ruleSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  typeId: z.string(),
+  priority: intText(0, 10_000, true),
+  active: z.boolean(),
+  conditions: z.array(conditionSchema).max(10),
+  assigneeId: z.string(),
+  reviewerId: z.string(),
+  setPriority: z.union([z.literal(''), z.enum(INTAKE_PRIORITIES)]),
+  routeKind: z.union([z.literal(''), z.enum(INTAKE_ROUTE_KINDS)]),
+  escalateTo: z.array(z.string()).max(10),
+});
+type RuleForm = z.input<typeof ruleSchema>;
+type ConditionForm = RuleForm['conditions'][number];
 
 const OPS: Array<{ value: IntakeConditionDTO['op'] }> = [
   { value: 'equals' }, { value: 'not_equals' }, { value: 'contains' }, { value: 'in' }, { value: 'gt' }, { value: 'lt' },
@@ -485,7 +533,7 @@ function RulesCard() {
   const names = new Map((members.data ?? []).map((m) => [m.id, m.name]));
 
   const remove = async (r: IntakeRuleDTO) => {
-    if (!window.confirm(ti('deleteRuleConfirm', { name: r.name }))) return;
+    if (!(await confirmAsync(ti('deleteRuleConfirm', { name: r.name })))) return;
     try {
       await api.del(`/intake/rules/${r.id}`);
       toast.success(ti('ruleDeleted'));
@@ -540,36 +588,30 @@ function RuleDialog({
 }: { rule: IntakeRuleDTO | null; types: IntakeTypeDTO[]; members: Array<{ id: string; name: string }>; onClose: () => void }) {
   const ti = useTranslations('settingsL.intake');
   const tc = useTranslations('common');
+  const tv = useTranslations('validation') as unknown as (key: string) => string;
   const qc = useQueryClient();
-  const [form, setForm] = useState<RuleForm>(() => (rule ? ruleToForm(rule) : blankRule()));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const form = useZodForm(ruleSchema, { defaultValues: rule ? ruleToForm(rule) : blankRule() });
+  const condRows = useFieldArray({ control: form.control, name: 'conditions' });
+  const [typeId, active, escalateTo, conditions] = form.watch(['typeId', 'active', 'escalateTo', 'conditions']);
   const fieldOptions = ['type', 'priority', 'title', 'requester.email', 'requester.domain'];
-  const typeFields = types.find((t) => t.id === form.typeId)?.fields ?? [];
+  const typeFields = types.find((t) => t.id === typeId)?.fields ?? [];
 
-  const setCond = (i: number, patch: Partial<ConditionForm>) => setForm((f) => ({ ...f, conditions: f.conditions.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
-
-  const save = async () => {
-    setErr(null);
-    if (!form.name.trim()) { setErr(ti('errRuleName')); return; }
-    const priority = Number(form.priority);
-    if (!Number.isInteger(priority) || priority < 0) { setErr(ti('errPriority')); return; }
-    const conditions = form.conditions.filter((c) => c.field.trim());
+  async function save(v: z.output<typeof ruleSchema>) {
+    const kept = v.conditions.filter((c) => c.field);
     const body = {
-      name: form.name.trim(),
-      typeId: form.typeId || null,
-      priority,
-      active: form.active,
-      conditions: conditions.map((c) => ({ field: c.field.trim(), op: c.op, value: conditionValue(c) })),
+      name: v.name,
+      typeId: v.typeId || null,
+      priority: Number(v.priority),
+      active: v.active,
+      conditions: kept.map((c) => ({ field: c.field, op: c.op, value: conditionValue(c) })),
       action: {
-        assigneeId: form.assigneeId || null,
-        reviewerId: form.reviewerId || null,
-        ...(form.setPriority ? { priority: form.setPriority } : {}),
-        ...(form.routeKind ? { route: { kind: form.routeKind } } : {}),
-        escalateTo: form.escalateTo,
+        assigneeId: v.assigneeId || null,
+        reviewerId: v.reviewerId || null,
+        ...(v.setPriority ? { priority: v.setPriority } : {}),
+        ...(v.routeKind ? { route: { kind: v.routeKind } } : {}),
+        escalateTo: v.escalateTo,
       },
     };
-    setBusy(true);
     try {
       if (rule) await api.patch(`/intake/rules/${rule.id}`, body);
       else await api.post('/intake/rules', body);
@@ -577,121 +619,145 @@ function RuleDialog({
       await qc.invalidateQueries({ queryKey: ['intake', 'rules'] });
       onClose();
     } catch (e) {
-      setErr(errText(e, ti));
-    } finally {
-      setBusy(false);
+      form.setError('root', { message: errText(e, ti) });
     }
+  }
+
+  const condError = (i: number) => {
+    const e = form.formState.errors.conditions?.[i];
+    return translateMessage(e?.field?.message ?? e?.value?.message, tv);
   };
 
   return (
     <Dialog open onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent title={rule ? ti('editTitle', { name: rule.name }) : ti('newRoutingRule')} className="max-w-2xl">
-        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <Form form={form} className="space-y-5" onSubmit={save}>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label={ti('name')} htmlFor="rule-name" className="sm:col-span-2">
-              <Input id="rule-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={120} />
-            </Field>
-            <Field label={ti('priority')} htmlFor="rule-priority" hint={ti('priorityHint')}>
-              <Input id="rule-priority" type="number" min={0} value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} />
-            </Field>
-            <Field label={ti('appliesTo')} htmlFor="rule-type">
-              <Select id="rule-type" value={form.typeId} onChange={(e) => setForm({ ...form, typeId: e.target.value })}>
-                <option value="">{ti('allTypes')}</option>
-                {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </Select>
-            </Field>
+            <FormField form={form} name="name" label={ti('name')} className="sm:col-span-2" required>
+              {(f) => <Input maxLength={120} {...f} />}
+            </FormField>
+            <FormField form={form} name="priority" label={ti('priority')} hint={ti('priorityHint')} required>
+              {(f) => <Input type="number" min={0} {...f} />}
+            </FormField>
+            <FormField form={form} name="typeId" label={ti('appliesTo')}>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{ti('allTypes')}</option>
+                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+              )}
+            </FormField>
             <div className="flex items-center justify-between gap-3 self-end">
               <Label htmlFor="rule-active" className="text-sm text-fg">{ti('active')}</Label>
-              <Switch id="rule-active" checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: v })} />
+              <Switch id="rule-active" checked={active} onCheckedChange={(v) => form.setValue('active', v, { shouldDirty: true })} />
             </div>
           </div>
 
           <fieldset className="space-y-3 rounded-lg border border-border p-4">
             <legend className="px-1 text-sm font-medium">{ti('whenAll')}</legend>
-            {form.conditions.length === 0 && <p className="text-xs text-fg-muted">{ti('noConditions')}</p>}
-            {form.conditions.map((c, i) => (
-              <div key={i} className="grid gap-2 sm:grid-cols-[minmax(0,1.2fr)_150px_minmax(0,1fr)_auto]">
-                <Input
-                  aria-label={ti('conditionField', { n: i + 1 })}
-                  list={`rule-fields-${i}`}
-                  value={c.field}
-                  placeholder={ti('conditionFieldPlaceholder')}
-                  onChange={(e) => setCond(i, { field: e.target.value })}
-                />
-                <datalist id={`rule-fields-${i}`}>
-                  {[...fieldOptions, ...typeFields.map((f) => `answers.${f.key}`)].map((o) => <option key={o} value={o} />)}
-                </datalist>
-                <Select aria-label={ti('conditionOperator', { n: i + 1 })} value={c.op} onChange={(e) => setCond(i, { op: e.target.value as IntakeConditionDTO['op'] })}>
-                  {OPS.map((o) => <option key={o.value} value={o.value}>{ti(`ops.${o.value}`)}</option>)}
-                </Select>
-                <Input
-                  aria-label={ti('conditionValue', { n: i + 1 })}
-                  value={c.value}
-                  placeholder={c.op === 'in' ? ti('commaSeparated') : ti('value')}
-                  onChange={(e) => setCond(i, { value: e.target.value })}
-                />
-                <Button type="button" size="icon" variant="ghost" aria-label={ti('removeCondition', { n: i + 1 })} onClick={() => setForm((f) => ({ ...f, conditions: f.conditions.filter((_, j) => j !== i) }))}>
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                </Button>
-              </div>
-            ))}
-            <Button type="button" size="sm" variant="secondary" onClick={() => setForm((f) => ({ ...f, conditions: [...f.conditions, { field: 'requester.domain', op: 'equals', value: '' }] }))}>
+            {condRows.fields.length === 0 && <p className="text-xs text-fg-muted">{ti('noConditions')}</p>}
+            {condRows.fields.map((row, i) => {
+              const message = condError(i);
+              const op = conditions[i]?.op;
+              return (
+                <div key={row.id} className="space-y-1">
+                  <div className="grid gap-2 sm:grid-cols-[minmax(0,1.2fr)_150px_minmax(0,1fr)_auto]">
+                    <Input
+                      aria-label={ti('conditionField', { n: i + 1 })}
+                      list={`rule-fields-${i}`}
+                      maxLength={120}
+                      placeholder={ti('conditionFieldPlaceholder')}
+                      aria-invalid={form.formState.errors.conditions?.[i]?.field ? true : undefined}
+                      {...form.register(`conditions.${i}.field`)}
+                    />
+                    <datalist id={`rule-fields-${i}`}>
+                      {[...fieldOptions, ...typeFields.map((f) => `answers.${f.key}`)].map((o) => <option key={o} value={o} />)}
+                    </datalist>
+                    <Select aria-label={ti('conditionOperator', { n: i + 1 })} {...form.register(`conditions.${i}.op`)}>
+                      {OPS.map((o) => <option key={o.value} value={o.value}>{ti(`ops.${o.value}`)}</option>)}
+                    </Select>
+                    <Input
+                      aria-label={ti('conditionValue', { n: i + 1 })}
+                      placeholder={op === 'in' ? ti('commaSeparated') : ti('value')}
+                      aria-invalid={form.formState.errors.conditions?.[i]?.value ? true : undefined}
+                      {...form.register(`conditions.${i}.value`)}
+                    />
+                    <Button type="button" size="icon" variant="ghost" aria-label={ti('removeCondition', { n: i + 1 })} onClick={() => condRows.remove(i)}>
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden />
+                    </Button>
+                  </div>
+                  {message && <p role="alert" className="text-xs text-negative">{message}</p>}
+                </div>
+              );
+            })}
+            <Button
+              type="button" size="sm" variant="secondary" disabled={condRows.fields.length >= 10}
+              onClick={() => condRows.append({ field: 'requester.domain', op: 'equals', value: '' })}
+            >
               <Plus className="h-3.5 w-3.5" aria-hidden />{ti('addCondition')}
             </Button>
           </fieldset>
 
           <fieldset className="grid gap-4 rounded-lg border border-border p-4 sm:grid-cols-2">
             <legend className="px-1 text-sm font-medium">{ti('then')}</legend>
-            <Field label={ti('assignTo')} htmlFor="rule-assignee">
-              <Select id="rule-assignee" value={form.assigneeId} onChange={(e) => setForm({ ...form, assigneeId: e.target.value })}>
-                <option value="">{ti('leaveAsIs')}</option>
-                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </Select>
-            </Field>
-            <Field label={ti('reviewer')} htmlFor="rule-reviewer">
-              <Select id="rule-reviewer" value={form.reviewerId} onChange={(e) => setForm({ ...form, reviewerId: e.target.value })}>
-                <option value="">{ti('leaveAsIs')}</option>
-                {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </Select>
-            </Field>
-            <Field label={ti('setPriority')} htmlFor="rule-setpriority">
-              <Select id="rule-setpriority" value={form.setPriority} onChange={(e) => setForm({ ...form, setPriority: e.target.value as '' | IntakePriorityLevel })}>
-                <option value="">{ti('leaveAsIs')}</option>
-                {(['low', 'normal', 'high', 'urgent'] as IntakePriorityLevel[]).map((p) => <option key={p} value={p}>{ti(`priorities.${p}`)}</option>)}
-              </Select>
-            </Field>
-            <Field label={ti('routeTo')} htmlFor="rule-route" hint={ti('routeToHint')}>
-              <Select id="rule-route" value={form.routeKind} onChange={(e) => setForm({ ...form, routeKind: e.target.value as '' | IntakeRouteKind })}>
-                <option value="">{ti('leaveAsIs')}</option>
-                <option value="lawyer">{ti('routes.lawyer')}</option>
-                <option value="agent">{ti('routes.agent')}</option>
-                <option value="contract_review">{ti('routes.contract_review')}</option>
-              </Select>
-            </Field>
+            <FormField form={form} name="assigneeId" label={ti('assignTo')}>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{ti('leaveAsIs')}</option>
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </Select>
+              )}
+            </FormField>
+            <FormField form={form} name="reviewerId" label={ti('reviewer')}>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{ti('leaveAsIs')}</option>
+                  {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </Select>
+              )}
+            </FormField>
+            <FormField form={form} name="setPriority" label={ti('setPriority')}>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{ti('leaveAsIs')}</option>
+                  {INTAKE_PRIORITIES.map((p: IntakePriorityLevel) => <option key={p} value={p}>{ti(`priorities.${p}`)}</option>)}
+                </Select>
+              )}
+            </FormField>
+            <FormField form={form} name="routeKind" label={ti('routeTo')} hint={ti('routeToHint')}>
+              {(f) => (
+                <Select {...f}>
+                  <option value="">{ti('leaveAsIs')}</option>
+                  <option value="lawyer">{ti('routes.lawyer')}</option>
+                  <option value="agent">{ti('routes.agent')}</option>
+                  <option value="contract_review">{ti('routes.contract_review')}</option>
+                </Select>
+              )}
+            </FormField>
             <fieldset className="sm:col-span-2">
               <legend className="mb-1.5 text-xs font-medium text-fg-muted">{ti('alsoEscalate')}</legend>
               <div className="flex flex-wrap gap-3">
                 {members.map((m) => (
                   <label key={m.id} className="flex items-center gap-2 text-sm">
                     <Checkbox
-                      checked={form.escalateTo.includes(m.id)}
-                      onCheckedChange={(v) => setForm((f) => ({ ...f, escalateTo: v === true ? [...f.escalateTo, m.id] : f.escalateTo.filter((x) => x !== m.id) }))}
+                      checked={escalateTo.includes(m.id)}
+                      onCheckedChange={(v) => form.setValue('escalateTo', v === true ? [...escalateTo, m.id] : escalateTo.filter((x) => x !== m.id), { shouldDirty: true, shouldValidate: form.formState.isSubmitted })}
                     />
                     {m.name}
                   </label>
                 ))}
               </div>
+              {form.formState.errors.escalateTo && <p role="alert" className="mt-1.5 text-xs text-negative">{translateMessage(form.formState.errors.escalateTo.message, tv)}</p>}
             </fieldset>
           </fieldset>
 
-          {err && <p role="alert" className="text-sm text-negative">{err}</p>}
+          <FormRootError form={form} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
-            <Button type="submit" loading={busy}>{ti('saveRule')}</Button>
+            <SubmitButton form={form}>{ti('saveRule')}</SubmitButton>
           </div>
-        </form>
+        </Form>
       </DialogContent>
     </Dialog>
   );
 }
-

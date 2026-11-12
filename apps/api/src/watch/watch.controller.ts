@@ -64,7 +64,7 @@ export class WatchController {
   @Post('feeds')
   @Roles('owner', 'admin')
   async createFeed(@Auth() auth: AuthContext, @ZBody(CreateWatchFeedSchema) body: z.infer<typeof CreateWatchFeedSchema>): Promise<WatchFeedDTO> {
-    assertFeedUrlOrThrow(body.url);
+    await assertFeedUrlOrThrow(body.url);
     const [row] = await getDb().insert(watchFeeds).values({
       workspaceId: auth.workspace.id, name: body.name, url: body.url, kind: body.kind, jurisdiction: body.jurisdiction,
     }).returning();
@@ -76,7 +76,7 @@ export class WatchController {
   @Roles('owner', 'admin')
   async updateFeed(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(UpdateWatchFeedSchema) body: z.infer<typeof UpdateWatchFeedSchema>): Promise<WatchFeedDTO> {
     const feed = await this.ownFeed(auth, id);
-    if (body.url) assertFeedUrlOrThrow(body.url);
+    if (body.url) await assertFeedUrlOrThrow(body.url);
     const patch: Partial<typeof watchFeeds.$inferInsert> = {};
     if (body.name !== undefined) patch.name = body.name;
     if (body.url !== undefined) { patch.url = body.url; patch.lastError = null; }
@@ -340,12 +340,18 @@ export class WatchController {
   }
 }
 
-/** https only, and no local or private hosts (the worker fetches these URLs). */
-function assertFeedUrlOrThrow(url: string): void {
+/**
+ * https only, and no local or private hosts (the worker fetches these URLs). Phase 11 — S1 (F4): the host's DNS
+ * answer must be public too. A name that does not resolve yet is accepted here; the worker re-checks DNS and every
+ * redirect hop on each fetch.
+ */
+async function assertFeedUrlOrThrow(url: string): Promise<void> {
   try {
-    ai().assertWatchFeedUrl(url);
+    await ai().assertWatchFeedUrlResolved(url);
   } catch (err) {
-    throw new BadRequestException((err as Error).message);
+    const msg = (err as Error).message;
+    if (/Could not resolve/.test(msg)) return;
+    throw new BadRequestException(msg);
   }
 }
 

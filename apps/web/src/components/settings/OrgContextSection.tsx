@@ -13,6 +13,7 @@ import { Badge, Button, Card, Dialog, DialogContent, ErrorState, Input, Skeleton
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
+import { confirmAsync } from '@/components/common/confirm';
 
 /**
  * Phase 8 - H1 (admin): the organisation context document. Priorities, standard positions, risk appetite and approval
@@ -146,7 +147,7 @@ function HistoryDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
               </div>
               {i > 0 && (
                 <Button variant="secondary" size="sm" loading={restore.isPending && restore.variables === v.version}
-                  onClick={() => { if (window.confirm(t('restoreConfirm', { version: v.version }))) restore.mutate(v.version); }}>{t('restore')}</Button>
+                  onClick={() => { void confirmAsync(t('restoreConfirm', { version: v.version })).then((ok) => { if (ok) restore.mutate(v.version); }); }}>{t('restore')}</Button>
               )}
             </li>
           ))}

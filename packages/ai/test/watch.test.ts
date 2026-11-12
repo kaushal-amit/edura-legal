@@ -122,6 +122,9 @@ describe('feed parsing (real fixtures fetched during development)', () => {
   });
 });
 
+/** Phase 11 — S1: fetchWatchFeed resolves DNS; tests answer with a public address instead of the network. */
+const PUBLIC_DNS = { resolve: async () => ['93.184.216.34'] };
+
 describe('feed URLs and fetching', () => {
   it('accepts public https feeds and refuses local, private or non-https hosts', () => {
     expect(() => assertWatchFeedUrl('https://www.sec.gov/news/pressreleases.rss')).not.toThrow();
@@ -148,11 +151,11 @@ describe('feed URLs and fetching', () => {
       seen.push(init?.headers as Record<string, string>);
       return new Response('<rss version="2.0"><channel></channel></rss>', { status: 200 });
     });
-    await expect(fetchWatchFeed('https://www.sec.gov/news/pressreleases.rss', ok as unknown as typeof fetch)).resolves.toContain('<rss');
+    await expect(fetchWatchFeed('https://www.sec.gov/news/pressreleases.rss', ok as unknown as typeof fetch, PUBLIC_DNS)).resolves.toContain('<rss');
     expect(seen[0]!['User-Agent']).toMatch(/^EduraLegal-Watch\/1\.0/);
 
     const notFound = vi.fn(async () => new Response('missing', { status: 404 }));
-    await expect(fetchWatchFeed('https://www.ftc.gov/feeds/press-release.xml', notFound as unknown as typeof fetch)).rejects.toThrow('HTTP 404');
+    await expect(fetchWatchFeed('https://www.ftc.gov/feeds/press-release.xml', notFound as unknown as typeof fetch, PUBLIC_DNS)).rejects.toThrow('HTTP 404');
   });
 
   it('times out after 15 seconds without throwing anything else', async () => {
@@ -160,7 +163,7 @@ describe('feed URLs and fetching', () => {
     const hang = (_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     });
-    const pending = fetchWatchFeed('https://example.gov/slow.xml', hang as unknown as typeof fetch);
+    const pending = fetchWatchFeed('https://example.gov/slow.xml', hang as unknown as typeof fetch, PUBLIC_DNS);
     const assertion = expect(pending).rejects.toThrow('Timed out after 15s');
     await vi.advanceTimersByTimeAsync(15_001);
     await assertion;
@@ -260,3 +263,52 @@ export function assertClosed(node: unknown, path = 'root'): void {
     if (v && typeof v === 'object') assertClosed(v, `${path}.${k}`);
   }
 }
+
+// Phase 11 — S1 (F4): DNS answers and redirect hops are checked, not just the hostname string.
+describe('feed SSRF guard (safeFetch)', () => {
+  const rss = () => new Response('<rss version="2.0"><channel></channel></rss>', { status: 200 });
+
+  it('refuses a public-looking host whose DNS answer is private, before any request', async () => {
+    const f = vi.fn(async () => rss());
+    for (const addr of ['10.1.2.3', '169.254.169.254', '127.0.0.1', '::ffff:10.0.0.1', 'fd00::1', 'fe80::1']) {
+      await expect(fetchWatchFeed('https://feeds.example.com/x.xml', f as unknown as typeof fetch, { resolve: async () => [addr] }), addr)
+        .rejects.toThrow(/not allowed/);
+    }
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('re-validates every redirect hop and refuses one to a private or metadata address', async () => {
+    const hops: string[] = [];
+    const f = vi.fn(async (url: string) => {
+      hops.push(url);
+      return new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest/meta-data/' } });
+    });
+    await expect(fetchWatchFeed('https://feeds.example.com/x.xml', f as unknown as typeof fetch, PUBLIC_DNS)).rejects.toThrow(/not allowed/);
+    expect(hops).toEqual(['https://feeds.example.com/x.xml']);
+
+    const viaName = vi.fn(async (url: string) => (url.includes('internal-name')
+      ? rss() : new Response(null, { status: 301, headers: { location: 'https://internal-name.example.com/feed' } })));
+    const resolve = async (h: string) => (h.startsWith('internal-name') ? ['192.168.0.7'] : ['93.184.216.34']);
+    await expect(fetchWatchFeed('https://feeds.example.com/x.xml', viaName as unknown as typeof fetch, { resolve })).rejects.toThrow(/not allowed/);
+    expect(viaName).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows safe redirects by hand and caps the number of hops', async () => {
+    const ok = vi.fn(async (url: string) => (url.endsWith('/final')
+      ? rss() : new Response(null, { status: 302, headers: { location: '/final' } })));
+    await expect(fetchWatchFeed('https://feeds.example.com/x.xml', ok as unknown as typeof fetch, PUBLIC_DNS)).resolves.toContain('<rss');
+    expect(ok).toHaveBeenCalledTimes(2);
+    expect((ok.mock.calls[0]![1] as RequestInit).redirect).toBe('manual');
+
+    let n = 0;
+    const loop = vi.fn(async () => new Response(null, { status: 302, headers: { location: `/hop${++n}` } }));
+    await expect(fetchWatchFeed('https://feeds.example.com/x.xml', loop as unknown as typeof fetch, PUBLIC_DNS)).rejects.toThrow(/Too many redirects/);
+    expect(loop).toHaveBeenCalledTimes(6);
+  });
+
+  it('refuses IP literals in any notation and IPv6 private ranges at save time', () => {
+    for (const bad of ['https://2130706433/f', 'https://0x7f.1/f', 'https://[::ffff:127.0.0.1]/f', 'https://[fd12::1]/f', 'https://[fe80::1]/f', 'https://100.64.0.1/f']) {
+      expect(() => assertWatchFeedUrl(bad), bad).toThrow();
+    }
+  });
+});

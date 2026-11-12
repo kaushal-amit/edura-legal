@@ -126,6 +126,23 @@ It is safe to re-run. The Postgres and Redis containers restart with Docker (`re
 
 The task panes are served by the web app at `/addin/word` and `/addin/outlook`. You can try them in an ordinary browser with `?harness=1`, which uses a built-in stand-in for Office. To sideload them in real Word or Outlook, see [`apps/web/src/app/addin/README.md`](apps/web/src/app/addin/README.md). The manifests are at `/addin/manifest/word.xml` and `/addin/manifest/outlook.xml`.
 
+### Hosted MCP server (connected assistants)
+
+Edura is also a remote MCP server, so Claude and other MCP clients can ask Edura on behalf of a signed-in user, with that user's access rights, ethical walls, usage limits and credits.
+
+- **Server URL:** `<web origin>/api/mcp` (for example `http://localhost:3000/api/mcp`). It uses Streamable HTTP, is stateless, and supports MCP 2025-06-18 and later. Settings → MCP server shows the URL.
+- **Sign-in:** OAuth 2.1. The client discovers `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server`, registers itself (`POST /api/oauth/register`, RFC 7591), and sends the user to `/oauth/authorize` to approve. It must use PKCE with S256. Access tokens last one hour, and refresh tokens rotate on every use. Reusing a spent refresh token revokes the connection. Revocation is at `POST /api/oauth/revoke`. Tokens are stored hashed.
+- **Tools:**
+  - `ask`: legal Q&A over the enabled knowledge sources and up to two Vault projects;
+  - `ask_source`: Q&A over one knowledge source;
+  - `list_sources`: lists the knowledge sources;
+  - `list_vaults`: lists the Vault projects the user can access;
+  - `ask_vault`: Q&A over one Vault project.
+
+  Answers are markdown with numbered citations that link back to Edura, and each question is kept as a thread. Scope `edura.assist` covers the first three tools and `edura.vault` the Vault tools.
+- **Admin controls:** the server is **off** until an admin turns it on in Settings → MCP server. Admins can also restrict the client redirect URIs that are allowed (`*` wildcards). Each user sees and disconnects their own assistants in Settings → Connected assistants, and admins see and revoke everyone's. Grants, denials, revocations and tool calls are recorded in the audit log.
+- **Configuration:** set `MCP_PUBLIC_URL` to the public origin in production. Without it, the URLs follow the request: the API trusts `X-Forwarded-Host` only for the `WEB_ORIGIN` / `API_PUBLIC_URL` origins. The defaults are 120 requests and 20 questions per user per minute, set by `MCP_REQUESTS_PER_MINUTE` and `MCP_ASKS_PER_MINUTE`.
+
 ### Integrations that need your own accounts
 
 These work against simulated services in the tests. To use them for real, register the apps and set the variables in `.env` (see `.env.example`):

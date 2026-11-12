@@ -192,7 +192,11 @@ log(`contract comments: ${(comments.items ?? comments).length}; matter contracts
 // ═════════ Spaces + guest isolation ═════════
 const space = await owner.post('/spaces', { name: 'Northwind deal room', counterpartyName: 'Northwind Logistics', requireGuestApproval: true });
 await owner.post(`/spaces/${space.id}/members`, { email: guestEmail, role: 'guest' });
-await guest.post('/auth/signup', { email: guestEmail, password: 'phase2-pass-123', name: 'Gil Guest', workspaceName: 'ignored' });
+const gsign = await guest.post('/auth/signup', { email: guestEmail, password: 'phase2-pass-123', name: 'Gil Guest', workspaceName: 'ignored' });
+// Phase 11: an invitation is accepted only after the email is verified (the API exposes the token to scripted runs
+// when started with EDURA_DEV_EXPOSE_VERIFICATION=1; a person would click the emailed link).
+if (!gsign.devVerificationToken) fail('signup returned no devVerificationToken: start the API with EDURA_DEV_EXPOSE_VERIFICATION=1');
+await guest.post('/auth/verify-email', { token: gsign.devVerificationToken });
 const gme = await guest.get('/auth/me');
 if (gme.role !== 'guest' || gme.workspace.id !== me.workspace.id) fail(`guest joined as ${gme.role} in ${gme.workspace.name}`);
 const gspaces = await guest.get('/spaces');
@@ -245,7 +249,11 @@ await owner.get('/auth/me'); // DB still fine
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mcp = spawn(process.execPath, [path.join(here, '../apps/api/scripts/dev-mcp-server.mjs'), '--port', '8765', '--token', 'devtoken'], { stdio: 'ignore' });
 children.push(mcp);
-await wait(1500);
+// Wait until the dev MCP server answers (it can take a few seconds on a busy machine); 401 = up, wants the token.
+for (let i = 0; i < 60; i++) {
+  try { if ((await fetch('http://127.0.0.1:8765/mcp', { method: 'POST' })).status) break; } catch { /* not listening yet */ }
+  await wait(250);
+}
 const conn = await owner.post('/connectors', { name: 'Dev tools', url: 'http://localhost:8765/mcp', authorization: 'Bearer devtoken' });
 const tested = await owner.post(`/connectors/${conn.id}/test`, {});
 const toolNames = (tested.connector?.tools ?? []).map((t) => t.name);
@@ -255,6 +263,10 @@ const avail = await owner.get('/connectors/available');
 if (JSON.stringify(avail).includes('devtoken')) fail('connector secret leaked in /connectors/available');
 await owner.post('/connectors', { name: 'Evil', url: 'https://10.0.0.1/mcp' }, { expect: 400 });
 log(`connector: tools ${toolNames.join(', ')} allowed (lookup_matter needs confirmation); private-IP URL rejected; secret not exposed`);
+// Phase 11: agent schedules are a preview feature — the owner accepts the preview terms and switches it on.
+const terms = await owner.get('/preview/terms');
+if (!terms.accepted) await owner.post('/preview/terms/accept', { version: terms.version, confirm: true });
+await owner.put('/admin/features', { features: [{ key: 'agent_schedules', enabled: true, scope: 'workspace', groupIds: [] }] });
 const preview = await owner.get('/agent-schedules/preview?cron=0%209%20*%20*%201-5&timezone=Europe%2FLondon');
 const sched = await owner.post('/agent-schedules', { name: 'Weekday digest', task: 'Summarise new contract obligations due this week.', cron: '0 9 * * 1-5', timezone: 'Europe/London', context: { sources: [], projectIds: [project.id], fileIds: [] } });
 log(`schedule: next runs ${(preview.next ?? []).slice(0, 2).join(', ')}; created "${sched.name}" next ${sched.nextRunAt}`);

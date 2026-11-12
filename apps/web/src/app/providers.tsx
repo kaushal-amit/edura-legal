@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { setGenericError } from '@/lib/generic-error';
 import { ApiError } from '@/lib/api';
 import { ValidationMessages } from '@/components/ui/validation';
+import { ConfirmHost } from '@/components/common/confirm';
 
 /** Retry network and server errors once; never retry a client error (401/403/404/409/422...). */
 function retry(failures: number, error: unknown): boolean {
@@ -34,6 +35,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <ValidationMessages />
+      <ConfirmHost />
       {children}
       <Toaster position="bottom-right" richColors closeButton mobileOffset={{ bottom: 'calc(4rem + env(safe-area-inset-bottom))' }} />
     </QueryClientProvider>

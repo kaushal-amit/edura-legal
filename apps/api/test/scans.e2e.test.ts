@@ -5,6 +5,7 @@
  * Skipped when Postgres is unreachable (see api.e2e.test.ts for the same pattern).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
@@ -95,12 +96,10 @@ describe.skipIf(!hasDb)('Scans API e2e', () => {
     http = app.getHttpServer();
     ownerAgent = request.agent(http);
     outsiderAgent = request.agent(http);
-    const owner = await ownerAgent.post('/api/auth/signup')
-      .send({ email: email('owner'), password: PASSWORD, name: 'Scan Owner', workspaceName: `Scan ${run}` });
+    const owner = await signupVerified(ownerAgent, { email: email('owner'), password: PASSWORD, name: 'Scan Owner', workspaceName: `Scan ${run}` });
     expect(owner.status).toBe(201);
     workspaceId = owner.body.workspace.id;
-    const outsider = await outsiderAgent.post('/api/auth/signup')
-      .send({ email: email('outsider'), password: PASSWORD, name: 'Scan Outsider', workspaceName: `Other ${run}` });
+    const outsider = await signupVerified(outsiderAgent, { email: email('outsider'), password: PASSWORD, name: 'Scan Outsider', workspaceName: `Other ${run}` });
     expect(outsider.status).toBe(201);
     outsiderWorkspaceId = outsider.body.workspace.id;
     const project = await ownerAgent.post('/api/projects').send({ name: `Leases ${run}`, description: '' });

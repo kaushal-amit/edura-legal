@@ -4,6 +4,7 @@
  * change (or asks for a review); the model's proposal is shown as a diff with its rationale and recommendations,
  * and nothing changes until the user accepts it. A follow-up message builds on the open proposal.
  */
+import { confirmAsync } from '@/components/common/confirm';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -81,7 +82,7 @@ export function ProposalAssistant<TAccepted>({ listPath, createPath, decidePath,
           <div className="flex justify-end gap-2">
             <Button variant="secondary" size="sm" disabled={decide.isPending} onClick={() => decide.mutate({ id: open.id, accept: false })}><X className="h-3.5 w-3.5" />{t('reject')}</Button>
             <Button size="sm" loading={decide.isPending} disabled={!open.diff.length}
-              onClick={() => { if (!dirty || window.confirm(t('discardEdits'))) decide.mutate({ id: open.id, accept: true }); }}>
+              onClick={() => { if (!dirty) { decide.mutate({ id: open.id, accept: true }); return; } void confirmAsync(t('discardEdits'), { danger: false }).then((ok) => { if (ok) decide.mutate({ id: open.id, accept: true }); }); }}>
               {!decide.isPending && <CheckIcon className="h-3.5 w-3.5" />}{t('accept')}
             </Button>
           </div>

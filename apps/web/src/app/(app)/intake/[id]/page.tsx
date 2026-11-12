@@ -1,11 +1,14 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useParams, useRouter } from 'next/navigation';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 import type { IntakeRequestDetailDTO } from '@edura/shared';
-import { Badge, EmptyState, PageHeader, Skeleton, StatusDot, buttonVariants } from '@/components/ui';
+import { Badge, Button, EmptyState, PageHeader, Skeleton, StatusDot, buttonVariants } from '@/components/ui';
+import { confirmAsync } from '@/components/common/confirm';
 import { api, ApiError } from '@/lib/api';
 import { RequestThread } from '@/components/intake/RequestThread';
 import { RequestPanel } from '@/components/intake/RequestPanel';
@@ -18,6 +21,13 @@ export default function IntakeRequestPage() {
   const ti = useTranslations('intake');
   const { id } = useParams<{ id: string }>();
   const me = useMe();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const remove = useMutation({
+    mutationFn: () => api.del(`/intake/requests/${id}`),
+    onSuccess: () => { toast.success(t('deleted')); void qc.invalidateQueries({ queryKey: ['intake'] }); router.push('/intake'); },
+    onError: (e) => toast.error(e instanceof ApiError ? e.message : t('deleteFailed')),
+  });
   useIntakeLiveUpdates(!!me.data);
   const detail = useQuery<IntakeRequestDetailDTO, ApiError>({
     queryKey: ['intake', 'request', id],
@@ -46,6 +56,11 @@ export default function IntakeRequestPage() {
       {d ? (
         <PageHeader
           breadcrumb={[{ label: t('intake'), href: '/intake' }]}
+          actions={d.canManage && (d.status === 'resolved' || d.status === 'closed') ? (
+            <Button variant="ghost" size="sm" loading={remove.isPending} onClick={() => void confirmAsync(t('confirmDelete', { reference: d.reference })).then((ok) => { if (ok) remove.mutate(); })}>
+              {!remove.isPending && <Trash2 className="h-3.5 w-3.5" aria-hidden />}{t('deleteRequest')}
+            </Button>
+          ) : undefined}
           title={d.title}
           subtitle={`${d.reference}${d.typeName ? ` · ${d.typeName}` : ''}`}
           meta={(

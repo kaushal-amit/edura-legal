@@ -19,6 +19,7 @@ import { SettingsSection } from '@/components/ui';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { z } from 'zod';
+import { confirmAsync } from '@/components/common/confirm';
 
 const fmt = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 const tone = (s: string) => (s === 'active' ? 'positive' : s === 'expired' ? 'caution' : 'negative') as 'positive' | 'caution' | 'negative';
@@ -324,7 +325,7 @@ export function MailboxesSection() {
                     </label>
                   )}
                   {c.status !== 'active' && <Button size="sm" variant="secondary" onClick={() => connect.mutate(c.provider)}>{tm('reconnect')}</Button>}
-                  <Button size="sm" variant="ghost" onClick={() => { if (confirm(tm('disconnectConfirm'))) disconnect.mutate(c.id); }}><Unplug className="h-4 w-4" /> {tm('disconnect')}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => { void confirmAsync(tm('disconnectConfirm')).then((ok) => { if (ok) disconnect.mutate(c.id); }); }}><Unplug className="h-4 w-4" /> {tm('disconnect')}</Button>
                 </div>
               </li>
             ))}

@@ -362,12 +362,13 @@ export class SpacesController {
     const ws = auth.workspace.id;
     const me = auth.user.id;
     const [p, t, g, m, k, d, a, b, w] = await Promise.all([
-      db.select({ id: projects.id, title: projects.name }).from(projects).where(and(eq(projects.workspaceId, ws), eq(projects.ownerId, me))).orderBy(desc(projects.updatedAt)).limit(200),
+      db.select({ id: projects.id, title: projects.name }).from(projects).where(and(eq(projects.workspaceId, ws), eq(projects.ownerId, me), isNull(projects.deletedAt))).orderBy(desc(projects.updatedAt)).limit(200),
       db.select({ id: threads.id, title: threads.title }).from(threads).where(and(eq(threads.workspaceId, ws), eq(threads.ownerId, me))).orderBy(desc(threads.updatedAt)).limit(200),
-      db.select({ id: grids.id, title: grids.name }).from(grids).where(and(eq(grids.workspaceId, ws), eq(grids.ownerId, me))).orderBy(desc(grids.createdAt)).limit(200),
+      db.select({ id: grids.id, title: grids.name }).from(grids).leftJoin(projects, eq(projects.id, grids.projectId)).where(and(eq(grids.workspaceId, ws), eq(grids.ownerId, me), isNull(projects.deletedAt))).orderBy(desc(grids.createdAt)).limit(200),
       db.select({ id: matters.id, title: matters.name }).from(matters).where(and(eq(matters.workspaceId, ws), eq(matters.ownerId, me))).orderBy(desc(matters.updatedAt)).limit(200),
       db.select({ id: contracts.id, title: contracts.title }).from(contracts).where(and(eq(contracts.workspaceId, ws), eq(contracts.ownerId, me))).orderBy(desc(contracts.updatedAt)).limit(200),
-      // Phase 8 — P: documents, custom agents, playbooks and workflows.
+      // Only projects have a recycle bin (soft delete); grids inside a binned project are hidden with it.
+    // Phase 8 — P: documents, custom agents, playbooks and workflows.
       db.select({ id: documents.id, title: documents.title }).from(documents).where(and(eq(documents.workspaceId, ws), eq(documents.ownerId, me))).orderBy(desc(documents.updatedAt)).limit(200),
       db.select({ id: customAgents.id, title: customAgents.name }).from(customAgents).where(and(eq(customAgents.workspaceId, ws), eq(customAgents.ownerId, me), eq(customAgents.archived, false))).orderBy(desc(customAgents.updatedAt)).limit(200),
       db.select({ id: playbooks.id, title: playbooks.name }).from(playbooks).where(and(eq(playbooks.workspaceId, ws), eq(playbooks.ownerId, me))).orderBy(desc(playbooks.updatedAt)).limit(200),

@@ -9,7 +9,7 @@ import { api } from '@/lib/api';
 import { useModelTierLabels } from '@/components/vault/shared';
 import { errorMessage, useTheme } from '@/lib/hooks';
 import { z } from 'zod';
-import { Badge, Button, Card, EmptyState, ErrorState, Notice, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, StatusDot, Textarea } from '@/components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Input, Notice, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, StatusDot, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 
 /** Sub-section heading inside a settings pane: same typography as SettingsSection's header, without the card stack. */
@@ -25,6 +25,42 @@ export function SectionHeading({ title, description, actions }: { title: string;
   );
 }
 
+const nameSchema = z.object({ name: z.string().trim().min(1).max(120) });
+
+/** Inline editor for the person's own display name (PATCH /auth/me/name). */
+function NameEditor({ name }: { name: string }) {
+  const t = useTranslations('settingsL.profile');
+  const tc = useTranslations('common');
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const form = useZodForm(nameSchema, { defaultValues: { name } });
+  const save = useMutation({
+    mutationFn: (v: z.output<typeof nameSchema>) => api.patch<MeDTO>('/auth/me/name', v),
+    onSuccess: (me) => { qc.setQueryData(['me'], (old: MeDTO | undefined) => (old ? { ...old, user: me.user } : me)); setEditing(false); toast.success(t('nameSaved')); },
+    onError: (e) => form.setError('root', { message: errorMessage(e) }),
+  });
+  if (!editing) {
+    return (
+      <span className="flex items-center gap-2">
+        <span className="text-ui">{name}</span>
+        <Button variant="ghost" size="icon-sm" aria-label={t('editName')} onClick={() => { form.reset({ name }); setEditing(true); }}><Pencil className="h-3.5 w-3.5" /></Button>
+      </span>
+    );
+  }
+  return (
+    <Form form={form} onSubmit={(v) => save.mutate(v)} className="flex w-full max-w-sm flex-col gap-2">
+      <FormField form={form} name="name" label={t('name')} required>
+        {(f) => <Input autoFocus autoComplete="name" maxLength={120} {...f} />}
+      </FormField>
+      <FormRootError form={form} />
+      <div className="flex gap-2">
+        <SubmitButton form={form} size="sm" loading={save.isPending}>{tc('save')}</SubmitButton>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>{tc('cancel')}</Button>
+      </div>
+    </Form>
+  );
+}
+
 export function ProfileSection({ me }: { me: MeDTO }) {
   const t = useTranslations('settingsL.profile');
   const tierLabels = useModelTierLabels();
@@ -33,7 +69,7 @@ export function ProfileSection({ me }: { me: MeDTO }) {
     <div className="flex flex-col gap-10">
       <SettingsSection title={t('profileTitle')} description={t('profileDescription')}>
         <SettingsCard>
-          <SettingsRow label={t('name')}><span className="text-ui">{me.user.name}</span></SettingsRow>
+          <SettingsRow label={t('name')}><NameEditor name={me.user.name} /></SettingsRow>
           <SettingsRow label={t('email')}><span className="text-ui">{me.user.email}</span></SettingsRow>
           <SettingsRow label={t('role')}><Badge className="capitalize">{t(`roles.${me.role}`)}</Badge></SettingsRow>
           <SettingsRow label={t('workspace')}><span className="text-ui">{me.workspace.name}</span></SettingsRow>

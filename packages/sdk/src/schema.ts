@@ -59,7 +59,13 @@ export interface paths {
         get: operations["getProject"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a project (to the recycle bin)
+         * @description Only the project owner. The project and its files can be restored from the recycle bin until it is purged.
+         *
+         *     Scope: `files:write`.
+         */
+        delete: operations["deleteProject"];
         options?: never;
         head?: never;
         patch?: never;
@@ -105,7 +111,81 @@ export interface paths {
         get: operations["getFile"];
         put?: never;
         post?: never;
+        /**
+         * Delete a file
+         * @description Project files go to the recycle bin.
+         *
+         *     Scope: `files:write`.
+         */
+        delete: operations["deleteFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Semantic search over a project's files
+         * @description Hybrid (semantic + keyword) search over the ready files of one project you can read. Returns the best matching passages.
+         *
+         *     Scope: `files:read`.
+         */
+        post: operations["searchProject"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People, groups or the workspace a project is shared with
+         * @description Requires owner-level access to the project.
+         *
+         *     Scope: `files:read`.
+         */
+        get: operations["listProjectMembers"];
+        put?: never;
+        /**
+         * Share a project (add or update a member)
+         * @description Scope: `files:write`.
+         */
+        post: operations["addProjectMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/projects/{id}/members/{principalType}/{principalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member from a project
+         * @description Scope: `files:write`.
+         */
+        delete: operations["removeProjectMember"];
         options?: never;
         head?: never;
         patch?: never;
@@ -482,6 +562,128 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Update status, priority, assignee or due date
+         * @description Intake team members only. Resolve a request in the web app (it needs a resolution).
+         *
+         *     Scope: `intake`.
+         */
+        patch: operations["updateIntakeRequest"];
+        trace?: never;
+    };
+    "/v1/intake/requests/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Comments on a request (internal notes for the team only)
+         * @description Scope: `intake`.
+         */
+        get: operations["listIntakeComments"];
+        put?: never;
+        /**
+         * Comment on a request
+         * @description `internal: true` posts a team-only note.
+         *
+         *     Scope: `intake`.
+         */
+        post: operations["createIntakeComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-matters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List client-matter numbers
+         * @description Scope: `client_matters`.
+         */
+        get: operations["listClientMatters"];
+        /**
+         * Create or update a client matter (matched on the two numbers)
+         * @description Answers 201 when created, 200 when updated. Requires a key created by a workspace owner or admin.
+         *
+         *     Scope: `client_matters`.
+         */
+        put: operations["upsertClientMatter"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-matters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a client matter (its tags go too)
+         * @description Scope: `client_matters`.
+         */
+        delete: operations["deleteClientMatter"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Query the audit log (newest first)
+         * @description Sensitive export: needs a key created by a workspace owner or admin whose role holds the sensitive-exports capability, and the key itself must have the capability (Settings → API keys). The data is not filtered by ethical walls or client-matter boundaries. Pass `nextCursor` as `cursor` to page.
+         *
+         *     Scope: `audit:read`.
+         */
+        get: operations["queryAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/audit/range": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Earliest and latest audit event times
+         * @description Same capability rules as the audit-log query.
+         *
+         *     Scope: `audit:read`.
+         */
+        get: operations["getAuditRange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -773,6 +975,50 @@ export interface paths {
          *     Scope: `usage:read`.
          */
         get: operations["getUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The plan, seats, credits and access state
+         * @description Requires a key created by a workspace owner or admin.
+         *
+         *     Scope: `billing:read`.
+         */
+        get: operations["getBillingSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoices, newest first
+         * @description Requires a key created by a workspace owner or admin.
+         *
+         *     Scope: `billing:read`.
+         */
+        get: operations["listBillingInvoices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1624,11 +1870,109 @@ export interface components {
                 costUsd: number;
             }[];
         };
+        BillingSubscription: {
+            planId: string;
+            planName: string;
+            /** @enum {string} */
+            status: "trialing" | "active" | "past_due" | "canceled";
+            /** @enum {string} */
+            access: "full" | "read_only" | "suspended";
+            /** @enum {string} */
+            interval: "month" | "year";
+            seatsFull: number | null;
+            seatsViewer: number | null;
+            /** Format: date-time */
+            currentPeriodStart: string;
+            /** Format: date-time */
+            currentPeriodEnd: string;
+            trialEndsAt: string | null;
+            cancelAtPeriodEnd: boolean;
+            credits: {
+                unlimited: boolean;
+                balance: number;
+                allowance: number | null;
+                usedThisPeriod: number;
+            };
+            limits: {
+                [key: string]: number | null;
+            };
+        };
+        BillingInvoice: {
+            id: string;
+            number: string;
+            /** @enum {string} */
+            status: "draft" | "open" | "paid" | "void";
+            currency: string;
+            totalCents: number;
+            issuedAt: string | null;
+            dueAt: string | null;
+            paidAt: string | null;
+        };
         QueryHistoryItem: {
             messageId: string;
             threadId: string;
             threadTitle: string;
             query: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        SearchHit: {
+            fileId: string;
+            fileName: string;
+            page: number | null;
+            section: string | null;
+            text: string;
+            score: number;
+        };
+        ProjectMember: {
+            /** @enum {string} */
+            principalType: "user" | "group" | "workspace";
+            principalId: string;
+            name: string;
+            detail: string;
+            /** @enum {string} */
+            permission: "view" | "edit";
+            createdAt: string | null;
+        };
+        ClientMatter: {
+            id: string;
+            clientNumber: string;
+            matterNumber: string;
+            clientName: string;
+            matterName: string;
+            active: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AuditEvent: {
+            id: string;
+            action: string;
+            userId: string | null;
+            userEmail: string | null;
+            resourceType: string | null;
+            resourceId: string | null;
+            metadata: {
+                [key: string]: unknown;
+            };
+            ip: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AuditPage: {
+            data: components["schemas"]["AuditEvent"][];
+            nextCursor: string | null;
+        };
+        AuditRange: {
+            earliest: string | null;
+            latest: string | null;
+            count: number;
+        };
+        IntakeComment: {
+            id: string;
+            authorName: string;
+            fromRequester: boolean;
+            internal: boolean;
+            body: string;
             /** Format: date-time */
             createdAt: string;
         };
@@ -1739,6 +2083,47 @@ export interface components {
             /** Format: uuid */
             contractId: string;
         };
+        SearchProjectRequest: {
+            query: string;
+            /** @default 10 */
+            limit?: number;
+        };
+        AddProjectMemberRequest: {
+            /**
+             * @default user
+             * @enum {string}
+             */
+            principalType?: "user" | "group" | "workspace";
+            /** Format: email */
+            email?: string;
+            /** Format: uuid */
+            principalId?: string;
+            /**
+             * @default view
+             * @enum {string}
+             */
+            permission?: "view" | "edit";
+        };
+        UpsertClientMatterRequest: {
+            clientNumber: string;
+            matterNumber: string;
+            clientName?: string;
+            matterName?: string;
+            active?: boolean;
+        };
+        UpdateIntakeRequest: {
+            /** @enum {string} */
+            status?: "new" | "triage" | "waiting_on_requester" | "in_progress" | "in_review" | "resolved" | "closed";
+            /** @enum {string} */
+            priority?: "low" | "normal" | "high" | "urgent";
+            assigneeId?: string | null;
+            dueAt?: string | null;
+        };
+        CreateIntakeCommentRequest: {
+            body: string;
+            /** @default false */
+            internal?: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -1760,6 +2145,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -1831,6 +2224,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -1908,6 +2309,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -1981,6 +2390,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -1992,6 +2409,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Project"];
                 };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Invalid request */
             400: {
@@ -2057,6 +2553,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2139,6 +2643,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2214,6 +2726,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2224,6 +2744,427 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["File"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    searchProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["SearchHit"][];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listProjectMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProjectMember"][];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddProjectMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProjectMember"][];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeProjectMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                principalType: string;
+                principalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProjectMember"][];
+                    };
                 };
             };
             /** @description Invalid request */
@@ -2287,6 +3228,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2362,6 +3311,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2435,6 +3392,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2512,6 +3477,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2586,6 +3559,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2663,6 +3644,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2736,6 +3725,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2809,6 +3806,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2891,6 +3896,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -2970,6 +3983,14 @@ export interface operations {
             /** @description OK */
             202: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3048,6 +4069,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3127,6 +4156,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3217,6 +4254,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3290,6 +4335,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3367,6 +4420,14 @@ export interface operations {
             /** @description OK */
             202: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3440,6 +4501,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3513,6 +4582,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3586,6 +4663,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3663,6 +4748,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3736,6 +4829,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3746,6 +4847,680 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntakeRequest"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateIntakeRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIntakeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeRequest"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listIntakeComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["IntakeComment"][];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createIntakeComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntakeCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeComment"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listClientMatters: {
+        parameters: {
+            query?: {
+                /** @description Filter by number or name */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ClientMatter"][];
+                    };
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    upsertClientMatter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertClientMatterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientMatter"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteClientMatter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    queryAuditLog: {
+        parameters: {
+            query?: {
+                /** @description Exact action, or a prefix ending in "." (e.g. "project.") */
+                action?: string;
+                /** @description Only events by this user */
+                userId?: string;
+                /** @description Only this resource type */
+                resourceType?: string;
+                /** @description Only this resource id */
+                resourceId?: string;
+                /** @description ISO time: events at or after */
+                from?: string;
+                /** @description ISO time: events before */
+                to?: string;
+                /** @description From a previous page */
+                cursor?: string;
+                /** @description 1–200 (default 50) */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAuditRange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditRange"];
                 };
             };
             /** @description Invalid request */
@@ -3807,6 +5582,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3884,6 +5667,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -3957,6 +5748,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4030,6 +5829,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4101,6 +5908,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4178,6 +5993,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4251,6 +6074,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4328,6 +6159,14 @@ export interface operations {
             /** @description OK */
             202: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4401,6 +6240,14 @@ export interface operations {
             /** @description OK */
             202: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4472,6 +6319,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4551,6 +6406,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4622,6 +6485,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4701,6 +6572,14 @@ export interface operations {
             /** @description OK */
             201: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4772,6 +6651,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4851,6 +6738,14 @@ export interface operations {
             /** @description OK */
             202: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4925,6 +6820,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -4935,6 +6838,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getBillingSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingSubscription"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, invalid, revoked or expired API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing scope or not permitted */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limit exceeded (see Retry-After) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listBillingInvoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
+                    /** @description Requests allowed per minute for this key */
+                    "X-RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "X-RateLimit-Remaining"?: number;
+                    /** @description Unix time (seconds) when the window resets */
+                    "X-RateLimit-Reset"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BillingInvoice"][];
+                    };
                 };
             };
             /** @description Invalid request */
@@ -5001,6 +7064,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -5079,6 +7150,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -5154,6 +7233,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */
@@ -5232,6 +7319,14 @@ export interface operations {
             /** @description OK */
             200: {
                 headers: {
+                    /** @description Requests allowed in the current window for the tightest applicable limit */
+                    "RateLimit-Limit"?: number;
+                    /** @description Requests left in the current window */
+                    "RateLimit-Remaining"?: number;
+                    /** @description Seconds until the window resets */
+                    "RateLimit-Reset"?: number;
+                    /** @description The limits that apply, e.g. "120;w=60, 80;w=60" */
+                    "RateLimit-Policy"?: string;
                     /** @description Requests allowed per minute for this key */
                     "X-RateLimit-Limit"?: number;
                     /** @description Requests left in the current window */

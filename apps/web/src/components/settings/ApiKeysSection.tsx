@@ -18,6 +18,7 @@ import { ApiReference } from '@/components/developer/ApiReference';
 import { SecretOnceDialog, fmtDateTime, fmtRelative } from '@/components/developer/shared';
 import { Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { DialogFooter, SettingsSection, StatusDot } from '@/components/ui';
+import { KeySensitiveToggle, useExportPolicy } from '@/components/p11/ExportPolicyCard'; // Phase 11 — B3
 
 const KEY = ['api-keys'];
 const EXPIRY = [
@@ -32,9 +33,11 @@ const keySchema = CreateApiKeySchema.extend({
 
 function NewKeyForm({ isAdmin, onCreated }: { isAdmin: boolean; onCreated: (r: ApiKeyCreatedDTO) => void }) {
   const t = useTranslations('settingsL.apiKeys');
+  const tx = useTranslations('p11.exports');
   const qc = useQueryClient();
+  const policy = useExportPolicy();
   const form = useZodForm(keySchema, {
-    defaultValues: { name: '', scopes: ['files:read', 'assist'] as ApiScope[], rateLimitPerMinute: API_KEY_DEFAULT_RATE, expiresInDays: 0 },
+    defaultValues: { name: '', scopes: ['files:read', 'assist'] as ApiScope[], rateLimitPerMinute: API_KEY_DEFAULT_RATE, expiresInDays: 0, sensitiveExports: false },
   });
   const create = useMutation({
     mutationFn: (v: z.output<typeof keySchema>) => {
@@ -78,6 +81,15 @@ function NewKeyForm({ isAdmin, onCreated }: { isAdmin: boolean; onCreated: (r: A
           {(f) => <Select {...f}>{EXPIRY.map((x) => <option key={x.days} value={x.days}>{t(`expiry.${x.label}`)}</option>)}</Select>}
         </FormField>
       </div>
+      {isAdmin && policy.data?.canExport && (
+        <FormField form={form} name="sensitiveExports" label={tx('key')} hint={tx('keyHint')}
+          render={({ value, setValue, id }) => (
+            <label htmlFor={id} className="flex cursor-pointer items-center gap-2 text-ui">
+              <Checkbox id={id} checked={value === true} onCheckedChange={(v) => setValue(v === true)} />
+              {tx('keyGrant')}
+            </label>
+          )} />
+      )}
       <p className="text-xs text-fg-muted">{t('actsAsYou')}</p>
       <FormRootError form={form} />
       <div className="flex justify-end"><SubmitButton form={form}>{t('createKey')}</SubmitButton></div>
@@ -127,7 +139,10 @@ function KeysTable({ isAdmin }: { isAdmin: boolean }) {
                 <TableRow key={k.id} className={k.status !== 'active' ? 'text-fg-muted' : ''}>
                   <TableCell><div className="font-medium">{k.name}</div><div className="text-2xs text-fg-subtle">{t('createdMeta', { date: fmtDateTime(k.createdAt) })} · {k.rateLimitPerMinute}/min</div></TableCell>
                   <TableCell><code className="font-mono text-xs">{k.prefix}_…</code></TableCell>
-                  <TableCell><div className="flex max-w-[280px] flex-wrap gap-1">{k.scopes.map((s) => <Badge key={s}>{s}</Badge>)}</div></TableCell>
+                  <TableCell>
+                    <div className="flex max-w-[280px] flex-wrap gap-1">{k.scopes.map((s) => <Badge key={s}>{s}</Badge>)}</div>
+                    {isAdmin && <div className="mt-1.5"><KeySensitiveToggle apiKey={k} queryKey={KEY} /></div>}
+                  </TableCell>
                   {isAdmin && <TableCell>{k.createdBy?.name ?? t('removedMember')}</TableCell>}
                   <TableCell>{fmtRelative(k.lastUsedAt)}</TableCell>
                   <TableCell>

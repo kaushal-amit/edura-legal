@@ -74,6 +74,7 @@ export const SECONDARY_PAGES: { label: string; match: (p: string) => boolean }[]
   { label: 'assistP7.nav.translate', match: starts('/translate') },
   { label: 'nav.scan', match: starts('/scan') },
   { label: 'assistP7.nav.help', match: starts('/help') },
+  { label: 'p11.support.title', match: starts('/support') }, // Phase 11 — B3
   { label: 'adminP7.nav.notifications', match: starts('/notifications') },
 ];
 

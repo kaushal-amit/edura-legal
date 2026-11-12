@@ -98,7 +98,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
               {!collapsed && (
                 <>
                   <span className="flex-1 truncate text-left">{tr('shell.search')}</span>
-                  <Kbd>{mac ? '⌘K' : 'Ctrl K'}</Kbd>
+                  <Kbd className="max-sm:hidden [@media(pointer:coarse)]:hidden">{mac ? '⌘K' : 'Ctrl K'}</Kbd>
                 </>
               )}
             </button>,

@@ -6,6 +6,7 @@
  * through @edura/ai runGridJob (the worker's handler). Boots AppModule + GridsP7Module from dist.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -68,7 +69,19 @@ describe.skipIf(!ok)('Review grids (Phase 7 — B) e2e', () => {
   const col = (g: Grid, title: string) => g.columns.find((c) => c.title === title)!;
   const rowOf = (g: Grid, name: string) => g.rows.find((r) => r.fileName === name)!;
   const cellOf = (g: Grid, rowName: string, colTitle: string) => g.cells.find((c) => c.rowId === rowOf(g, rowName).id && c.columnId === col(g, colTitle).id)!;
-  const runJob = (cellIds?: string[]) => ai.runGridJob(cellIds ? { gridId, cellIds } : { gridId }, { publish: () => undefined, concurrency: 4 });
+  // Phase 11 — J (F7): grid jobs answer only cells they claim from `pending`; like POST /grids/:id/run, the given cells
+  // (not verified / locked / edited) are queued as pending first.
+  const runJob = async (cellIds?: string[]) => {
+    if (cellIds?.length) {
+      const keep = await ai.protectedCellIds(cellIds);
+      const ids = cellIds.filter((id) => !keep.has(id));
+      if (ids.length) {
+        await db.getDb().update(db.gridCells).set({ status: 'pending', error: null })
+          .where(db.and(db.inArray(db.gridCells.id, ids), db.ne(db.gridCells.status, 'edited')));
+      }
+    }
+    return ai.runGridJob(cellIds ? { gridId, cellIds } : { gridId }, { publish: () => undefined, concurrency: 4 });
+  };
 
   beforeAll(async () => {
     ai = require('@edura/ai') as typeof import('@edura/ai');
@@ -95,11 +108,11 @@ describe.skipIf(!ok)('Review grids (Phase 7 — B) e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http); outsider = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Grids ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Grids ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer], ['outsider', 'member', outsider]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
       if (who === 'member') memberId = r.body.user.id;
       if (who === 'viewer') viewerId = r.body.user.id;
     }

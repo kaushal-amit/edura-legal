@@ -11,8 +11,9 @@ import { PromptBox } from '@/components/assist/PromptBox';
 import { EmptyState, ErrorState, PageHeader, SkeletonRows, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
-import { RunStatusBadge, isTerminal } from '@/components/agents/status';
+import { RunStatusBadge, isTerminal, planDoneCount } from '@/components/agents/status';
 import { errMsg, timeAgo } from '@/components/vault/shared';
+import { PreviewBadge } from '@/components/p11/PreviewBadge'; // Phase 11 — B3
 
 export default function AgentsPage() {
   const t = useTranslations('agentsL.page');
@@ -53,7 +54,7 @@ export default function AgentsPage() {
         actions={
           <>
             <Link href="/agents/builder" className={buttonVariants({ variant: 'secondary' })}><Blocks className="h-4 w-4" />{t('builder')}</Link>
-            <Link href="/agents/schedules" className={buttonVariants({ variant: 'secondary' })}><CalendarClock className="h-4 w-4" />{t('schedules')}</Link>
+            <Link href="/agents/schedules" className={buttonVariants({ variant: 'secondary' })}><CalendarClock className="h-4 w-4" />{t('schedules')}<PreviewBadge compact /></Link>
           </>
         }
       />
@@ -85,7 +86,7 @@ export default function AgentsPage() {
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                 {runs.data.map((r) => {
-                  const done = r.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
+                  const done = planDoneCount(r.plan);
                   return (
                     <li key={r.id}>
                       <Link href={'/agents/' + r.id} onMouseEnter={() => prefetch(r.id)} onFocus={() => prefetch(r.id)} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2">

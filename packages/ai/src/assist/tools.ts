@@ -22,16 +22,55 @@ export function hasDocScope(scope: DocScope): boolean {
   return scope.projectIds.length > 0 || scope.fileIds.length > 0;
 }
 
+/** A scope of at most this many documents is searched with per-document coverage (see selectCoverage). */
+export const COVERAGE_MAX_FILES = 20;
+
+/**
+ * Pick up to `limit` passages so that every document with a hit is represented: the best passage of each document
+ * first (in rank order), then the best remaining passages. A plain top-k can fill up with one or two documents and
+ * miss the rest, which breaks "compare / which is shortest / list all" questions over a small project.
+ */
+export function selectCoverage<T extends { fileId: string }>(ranked: T[], limit: number): T[] {
+  const seen = new Set<string>();
+  const first: T[] = [];
+  const rest: T[] = [];
+  for (const c of ranked) {
+    if (seen.has(c.fileId)) rest.push(c); else { seen.add(c.fileId); first.push(c); }
+  }
+  return [...first, ...rest].slice(0, Math.max(limit, 1));
+}
+
+/** Ready, non-deleted documents in the (possibly narrowed) scope, counted up to COVERAGE_MAX_FILES + 1. */
+async function scopeFileCount(scope: DocScope, narrowed?: string[]): Promise<number> {
+  const conds = narrowed ? [inArray(files.id, narrowed)] : [
+    ...(scope.projectIds.length ? [inArray(files.projectId, scope.projectIds)] : []),
+    ...(scope.fileIds.length ? [inArray(files.id, scope.fileIds)] : []),
+  ];
+  if (!conds.length) return 0;
+  const rows = await getDb().select({ id: files.id }).from(files)
+    .where(and(eq(files.workspaceId, scope.workspaceId), eq(files.status, 'ready'), isNull(files.deletedAt), conds.length === 1 ? conds[0] : or(...conds)))
+    .limit(COVERAGE_MAX_FILES + 1);
+  return rows.length;
+}
+
 /** Search the scoped documents and register the hits as citable items. */
 export async function searchDocuments(scope: DocScope, registry: CitationRegistry, query: string, opts: { fileIds?: string[]; k?: number } = {}) {
   const narrowed = opts.fileIds?.length ? opts.fileIds : undefined;
-  const chunks: RetrievedChunk[] = await hybridSearch({
+  const search = (k: number) => hybridSearch({
     workspaceId: scope.workspaceId,
     query,
     projectIds: narrowed ? [] : scope.projectIds,
     fileIds: narrowed ?? scope.fileIds,
-    k: opts.k ?? 8,
+    k,
   });
+  let chunks: RetrievedChunk[];
+  const nFiles = opts.k ? 0 : await scopeFileCount(scope, narrowed).catch(() => 0);
+  if (nFiles > 1 && nFiles <= COVERAGE_MAX_FILES) {
+    // Small scope: look wider, then make sure every document that matched is represented.
+    chunks = selectCoverage(await search(Math.min(nFiles * 3, 60)), Math.max(8, nFiles + 4));
+  } else {
+    chunks = await search(opts.k ?? 8);
+  }
   return chunks.map((c) => registry.addChunk(c));
 }
 

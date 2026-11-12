@@ -1,6 +1,7 @@
 import { recordModelUsage } from '@edura/observability';
 import { getDb, loadEnv, usageEvents } from '@edura/db';
 import { currentAttribution } from '../cost-attribution-p8.js'; // Phase 8 — M
+import { noteMeteredUsage } from './meter.js'; // Phase 11 — B5
 import type { ModelTier } from '@edura/shared';
 import { AnthropicProvider } from './anthropic.js';
 import { MockProvider } from './mock.js';
@@ -101,7 +102,8 @@ export class PolicyBlockedError extends Error {
 }
 /** A model call refused because a usage limit is reached. `resetAt` is when the period ends. */
 export class UsageLimitError extends Error {
-  readonly status = 429;
+  /** 429 for usage limits; 402 for the plan's AI credits (Phase 11 — B1 CreditLimitError). */
+  readonly status: number = 429;
   constructor(message: string, readonly resetAt: string | null = null, readonly details: Record<string, unknown> = {}) { super(message); this.name = 'UsageLimitError'; }
 }
 /** Runs before every model call; may return a modified request (redaction) or throw PolicyBlockedError. */
@@ -154,6 +156,7 @@ export async function callLLM(req: ChatRequest, ctx: UsageContext): Promise<Chat
       };
       await sink(record);
       usageListener?.(record);
+      noteMeteredUsage(record); // Phase 11 — B5: simulation cost per test case
       // Phase 6: Prometheus token counters (never throws; inputTokens already include cache reads and writes).
       recordModelUsage({ model: res.model, feature: ctx.feature, usage: { inputTokens: record.inputTokens, outputTokens: record.outputTokens } });
     } catch (err) {

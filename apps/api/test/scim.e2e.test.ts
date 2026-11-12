@@ -2,6 +2,7 @@
  * SCIM 2.0 end to end against an app booted from dist/ and the docker Postgres.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -62,12 +63,12 @@ describe.skipIf(!ok)('SCIM 2.0 e2e', () => {
     await app.init();
     http = app.getHttpServer();
     owner = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: at('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `SCIM ${run}` });
+    const res = await signupVerified(owner, { email: at('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `SCIM ${run}` });
     expect(res.status).toBe(201);
     workspaceId = res.body.workspace.id;
     ownerUserId = res.body.user.id;
     const other = request.agent(http);
-    const o = await other.post('/api/auth/signup').send({ email: at('other-owner'), password: PASSWORD, name: 'Other Owner', workspaceName: `SCIM other ${run}` });
+    const o = await signupVerified(other, { email: at('other-owner'), password: PASSWORD, name: 'Other Owner', workspaceName: `SCIM other ${run}` });
     otherWorkspaceId = o.body.workspace.id;
     otherToken = (await other.post('/api/scim/tokens').send({ name: 'Other IdP' })).body.token;
   });
@@ -174,7 +175,7 @@ describe.skipIf(!ok)('SCIM 2.0 e2e', () => {
     // A member with a password and a live session.
     expect((await owner.post('/api/admin/invitations').send({ email: at('dana'), role: 'member' })).status).toBe(201);
     const dana = request.agent(http);
-    const signup = await dana.post('/api/auth/signup').send({ email: at('dana'), password: PASSWORD, name: 'Dana Doe', workspaceName: 'ignored' });
+    const signup = await signupVerified(dana, { email: at('dana'), password: PASSWORD, name: 'Dana Doe', workspaceName: 'ignored' });
     expect(signup.status).toBe(201);
     const danaId = signup.body.user.id;
     expect((await dana.get('/api/auth/me')).status).toBe(200);

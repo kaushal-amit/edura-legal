@@ -1,4 +1,5 @@
 'use client';
+import { confirmAsync } from '@/components/common/confirm';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -61,6 +62,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
   const [brief, setBrief] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [stepsDirty, setDirty] = useState(false);
+  const [validateSteps, setValidateSteps] = useState(0); // bumped when a save is blocked: open step editors show their errors
   const dirty = stepsDirty || meta.formState.isDirty;
 
   const all = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
@@ -123,6 +125,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
   const submit = (publish: boolean) => void meta.handleSubmit((v) => {
     if (firstProblem) {
       toast.error(firstProblem);
+      setValidateSteps((n) => n + 1);
       const bad = def.steps.filter((_, i) => problems[i]).map((s) => s.id);
       if (bad.length) setExpanded((e) => new Set([...e, ...bad]));
       return;
@@ -136,7 +139,11 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div
         onClickCapture={(e) => {
-          if (dirty && (e.target as HTMLElement).closest('nav a') && !window.confirm(t('discard'))) { e.preventDefault(); e.stopPropagation(); }
+          const link = dirty ? (e.target as HTMLElement).closest('nav a') as HTMLAnchorElement | null : null;
+          if (link) {
+            e.preventDefault(); e.stopPropagation();
+            void confirmAsync(t('discard')).then((ok) => { if (ok) router.push(link.getAttribute('href') ?? '/'); });
+          }
         }}
       >
         <PageHeader
@@ -178,7 +185,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
                   size="sm"
                   loading={draft.isPending}
                   disabled={brief.trim().length < 10}
-                  onClick={() => { if (def.steps.length === 0 || window.confirm(t('replaceConfirm'))) draft.mutate(); }}
+                  onClick={() => { if (def.steps.length === 0) { draft.mutate(); return; } void confirmAsync(t('replaceConfirm')).then((ok) => { if (ok) draft.mutate(); }); }}
                 >
                   {!draft.isPending && <Sparkles className="h-3.5 w-3.5" />}{def.steps.length ? t('redraftSteps') : t('draftSteps')}
                 </Button>
@@ -243,7 +250,7 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
                           </div>
                           {open && (
                             <div className="border-t border-border bg-surface-raised px-4 py-4">
-                              <StepEditor step={s} steps={def.steps} onChange={(next) => setSteps(def.steps.map((x) => (x.id === s.id ? next : x)))} />
+                              <StepEditor step={s} steps={def.steps} validate={problem ? validateSteps : 0} onChange={(next) => setSteps(def.steps.map((x) => (x.id === s.id ? next : x)))} />
                               {problem && <p className="mt-3 text-xs text-caution">{problem}.</p>}
                             </div>
                           )}

@@ -23,6 +23,7 @@ import type { GridRowDTO } from '@edura/shared';
 // Phase 8 — G
 import { FolderTree } from 'lucide-react';
 import { fetchGridDetail, useColumnLanguages, useGridPaging } from '@/components/grid-p8/paging';
+import { confirmAsync } from '@/components/common/confirm';
 
 // Phase 10: panels, dialogs and drawers open on a click, so their code loads on demand and they mount only while open.
 const SidePanelSkeleton = () => (
@@ -105,7 +106,19 @@ export default function GridPage() {
   const [cite, setCite] = useState<{ citation: Citation; all: Citation[] } | null>(null);
 
   const closeCite = useCallback(() => setCite(null), []);
-  const setGrid = useCallback((g: GridDetailDTO) => qc.setQueryData(key, g), [qc, key]);
+  // Phase 11 — J (F10): column edits and sync return a large grid's first page only. Keep the rows already loaded,
+  // take the new columns and counts, and refetch the loaded pages for the new cells.
+  const setGrid = useCallback((g: GridDetailDTO) => {
+    const cur = qc.getQueryData<GridDetailDTO>(key);
+    if (!g.paged || !cur?.paged) { qc.setQueryData(key, g); return; }
+    const cols = new Set(g.columns.map((c) => c.id));
+    qc.setQueryData<GridDetailDTO>(key, {
+      ...cur, columns: g.columns, columnCount: g.columnCount, rowCount: g.rowCount, newFileCount: g.newFileCount, updatedAt: g.updatedAt,
+      cells: cur.cells.filter((c) => cols.has(c.columnId)),
+      paged: { ...cur.paged, totalRows: g.paged.totalRows },
+    });
+    void qc.invalidateQueries({ queryKey: key });
+  }, [qc, key]);
   const patchCell = useCallback(
     (patch: Partial<GridCellDTO> & { id: string }) =>
       qc.setQueryData<GridDetailDTO>(key, (g) => (g ? { ...g, cells: g.cells.map((c) => (c.id === patch.id ? { ...c, ...patch } : c)) } : g)),
@@ -238,7 +251,7 @@ export default function GridPage() {
   const sync = useMutation({
     mutationFn: () => api.post<GridDetailDTO>(`/grids/${gridId}/sync`),
     onSuccess: (g) => {
-      const added = g.rows.length - (grid?.rows.length ?? 0);
+      const added = g.rowCount - (grid?.rowCount ?? 0); // Phase 11 — J: a large grid's response holds one page of rows
       setGrid(g);
       toast.success(added > 0 ? tn('docsAdded', { count: added }) : tn('upToDate'));
     },
@@ -429,7 +442,7 @@ export default function GridPage() {
             onAddColumn={() => setColumnDialog({ open: true, column: null })}
             onEditColumn={(column) => setColumnDialog({ open: true, column })}
             onRerunColumn={(col) => run.mutate(grid.cells.filter((c) => c.columnId === col.id).map((c) => c.id))}
-            onDeleteColumn={(col) => { if (window.confirm(tn('confirmDeleteColumn', { title: col.title }))) deleteColumn.mutate(col.id); }}
+            onDeleteColumn={(col) => { void confirmAsync(tn('confirmDeleteColumn', { title: col.title })).then((ok) => { if (ok) deleteColumn.mutate(col.id); }); }}
           />
         )}
 

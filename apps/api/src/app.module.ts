@@ -55,6 +55,11 @@ import { AssistP8Module } from './assist-p8/assist-p8.module.js';
 import { LibraryP8Module } from './library/library-p8.module.js';
 import { OfficeP8Module } from './office-p8/office-p8.module.js';
 import { WorkflowsP8Module } from './workflows-p8/workflows-p8.module.js';
+import { McpServerModule } from './mcp-server/mcp-server.module.js'; // Phase 11 — B2
+import { BillingModule } from './billing/billing.module.js'; // Phase 11 — B1
+import { SiteP11Module } from './site-p11/site.module.js'; // Phase 11 — B4
+import { PreviewP11Module } from './preview-p11/preview-p11.module.js'; // Phase 11 — B3
+import { GuardrailsP11Module } from './guardrails-p11/guardrails-p11.module.js'; // Phase 11 — B5
 
 @Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
@@ -92,6 +97,11 @@ export class HealthModule {}
     ResearchModule, CitatorModule, AgentBuilderModule, ChannelsModule, DmsModule, SlackModule,
     GraphModule, EvalsModule, TeamsModule, MailModule, SecurityModule, ObservabilityHealthModule, PublicApiModule,
     DocumentsModule, AdminP7Module, VaultP7Module, FilesP7Module, GridsP7Module, AssistP7Module, P8MModule, GridsP8Module, AssistP8Module, LibraryP8Module, OfficeP8Module, WorkflowsP8Module,
+    McpServerModule, // Phase 11 — B2 (hosted MCP server)
+    BillingModule, // Phase 11 — B1 (plans and billing)
+    SiteP11Module, // Phase 11 — B4 (status, academy progress)
+    PreviewP11Module, // Phase 11 — B3 (preview features, AI services, support, insights extras)
+    GuardrailsP11Module, // Phase 11 — B5 (agent guardrails, simulation, regional deployments)
   ],
 })
 export class AppModule {}

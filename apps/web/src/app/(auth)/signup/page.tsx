@@ -31,7 +31,9 @@ export default function SignupPage() {
 
   async function submit(v: z.output<typeof schema>) {
     try {
-      const me = await api.post<MeDTO>('/auth/signup', v);
+      const me = await api.post<MeDTO | { mfaRequired: true }>('/auth/signup', v);
+      // Phase 11 — S1: a workspace that requires a second factor answers with a challenge; sign in to enrol.
+      if ('mfaRequired' in me) { window.location.assign('/login'); return; }
       qc.setQueryData(['me'], me);
       window.location.assign('/');
     } catch (err) {

@@ -1,6 +1,7 @@
 import { BadGatewayException, HttpException,
-  BadRequestException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query,
+  BadRequestException, Controller, Delete, ForbiddenException, Get, HttpCode, NotFoundException, Param, Patch, Post, Query, Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import type { z } from 'zod';
 import {
   and, asc, comments, contracts, desc, eq, getDb, ilike, inArray, isNull, matterPhases, matters, matterTemplates, ne, or,
@@ -8,7 +9,7 @@ import {
 } from '@edura/db';
 import {
   CreateMatterPhaseSchema, CreateMatterSchema, CreateMatterTaskSchema, CreateMatterTemplateSchema, DraftMatterPlanSchema,
-  MatterListQuerySchema, SaveMatterAsTemplateSchema, UpdateMatterPhaseSchema, UpdateMatterSchema,
+  MatterListQuerySchema, SaveMatterAsTemplateSchema, UpdateMatterPhaseSchema, UpdateMatterSchema, encodeListCursor,
   type MatterContractDTO, type MatterDetailDTO, type MatterPhaseDTO, type MatterPlanDraftDTO, type MatterSummaryDTO,
   type MatterTaskDTO, type MatterTemplateDTO, type MatterTemplateDefinitionInput,
 } from '@edura/shared';
@@ -19,6 +20,7 @@ import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
 import { ZBody, ZQuery } from '../common/zod.pipe.js';
 import { sendNotification } from '../notifications/notifier.js';
 import { MattersService, type TaskRow } from './matters.service.js';
+import { afterCursor, isoMicros } from '../projects/list-cursor.js'; // Phase 11 — J
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -87,7 +89,10 @@ export class MattersController {
 
   /** Matters the caller can access (owner, admin, share, space grant, or task assignee). */
   @Get('matters')
-  async list(@Auth() auth: AuthContext, @ZQuery(MatterListQuerySchema) q: z.infer<typeof MatterListQuerySchema>): Promise<MatterSummaryDTO[]> {
+  async list(
+    @Auth() auth: AuthContext, @ZQuery(MatterListQuerySchema) q: z.infer<typeof MatterListQuerySchema>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<MatterSummaryDTO[]> {
     const conds = [eq(matters.workspaceId, auth.workspace.id)];
     if (q.status) conds.push(eq(matters.status, q.status));
     if (q.client?.trim()) conds.push(ilike(matters.clientName, q.client.trim()));
@@ -95,13 +100,15 @@ export class MattersController {
       const like = `%${q.q.trim().replace(/[%_\\]/g, (c) => '\\' + c)}%`;
       conds.push(or(ilike(matters.name, like), ilike(matters.clientName, like), ilike(matters.matterNumber, like))!);
     }
-    const rows = await getDb().select().from(matters).where(and(...conds)).orderBy(desc(matters.updatedAt)).limit(500);
-    const visible: Array<{ matter: typeof rows[number]; permission: Permission }> = [];
-    for (const m of rows) {
-      const permission = await this.svc.matterPermission(auth, m);
-      if (permission) visible.push({ matter: m, permission });
-    }
-    return this.svc.summaries(visible);
+    // Phase 11 — J (F11): visibility filtered in SQL, so the limit counts matters the caller can see; keyset paging.
+    const vis = await this.svc.visibleMatters(auth);
+    const rows = await getDb().select({ m: matters, at: isoMicros(matters.updatedAt) }).from(matters)
+      .where(and(...conds, vis.where, afterCursor(matters.updatedAt, matters.id, q.cursor)))
+      .orderBy(desc(matters.updatedAt), desc(matters.id)).limit(q.limit + 1);
+    const page = rows.slice(0, q.limit);
+    const last = page[page.length - 1];
+    if (rows.length > q.limit && last) res.setHeader('X-Next-Cursor', encodeListCursor(last.at, last.m.id));
+    return this.svc.summaries(page.map(({ m }) => ({ matter: m, permission: vis.permission(m) })));
   }
 
   @Post('matters')
@@ -415,13 +422,12 @@ export class MattersController {
     const rows = await db.select().from(tasks).where(and(...conds))
       .orderBy(sql`${tasks.dueDate} asc nulls last`, desc(tasks.updatedAt)).limit(300);
     const matterIds = [...new Set(rows.map((t) => t.matterId))];
-    const matterRows = matterIds.length ? await db.select().from(matters).where(inArray(matters.id, matterIds)) : [];
+    // Phase 11 — J (F11): one visibility filter for all the matters, not a permission lookup per matter.
+    const vis = await this.svc.visibleMatters(auth);
+    const matterRows = matterIds.length ? await db.select().from(matters).where(and(inArray(matters.id, matterIds), vis.where)) : [];
     const perms = new Map<string, Permission>();
     const names = new Map<string, string>();
-    for (const m of matterRows) {
-      const p = await this.svc.matterPermission(auth, m);
-      if (p) { perms.set(m.id, p); names.set(m.id, m.name); }
-    }
+    for (const m of matterRows) { perms.set(m.id, vis.permission(m)); names.set(m.id, m.name); }
     return this.svc.taskDTOs(auth, rows.filter((t) => perms.has(t.matterId)), perms, names);
   }
 

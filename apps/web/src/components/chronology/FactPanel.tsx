@@ -14,6 +14,7 @@ import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/comp
 import { errorMessage } from '@/lib/hooks';
 import { api } from '@/lib/api';
 import { errText, FactStatusBadge, SIGNIFICANCE_META, SignificanceBadge, stripMock } from './shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 function TagPicker({ label, options, selected, onChange, disabled }: {
   label: string; options: { id: string; name: string }[]; selected: string[]; onChange: (ids: string[]) => void; disabled?: boolean;
@@ -119,7 +120,7 @@ export function FactPanel({ chronologyId, fact, entities, issues, canEdit, onCha
           {fact.status !== 'rejected' && <Button size="sm" variant="secondary" onClick={() => setStatus('rejected')}><X className="h-3.5 w-3.5" />{t('reject')} <kbd className="ml-1 hidden text-[10px] opacity-70 sm:inline">R</kbd></Button>}
           {fact.status !== 'proposed' && <Button size="sm" variant="ghost" onClick={() => setStatus('proposed')}><RotateCcw className="h-3.5 w-3.5" />{t('backToProposed')}</Button>}
           <Button size="sm" variant="ghost" onClick={startEdit}><Pencil className="h-3.5 w-3.5" />{t('edit')}</Button>
-          <Button size="sm" variant="ghost" onClick={() => { if (confirm(t('confirmDelete'))) remove.mutate(); }}><Trash2 className="h-3.5 w-3.5" />{tc('delete')}</Button>
+          <Button size="sm" variant="ghost" onClick={() => { void confirmAsync(t('confirmDelete')).then((ok) => { if (ok) remove.mutate(); }); }}><Trash2 className="h-3.5 w-3.5" />{tc('delete')}</Button>
         </div>
       )}
 

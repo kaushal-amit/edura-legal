@@ -3,6 +3,12 @@ export {
   ConnectorUrlError, assertSafeConnectorUrl, classifyAddress, connectorLocalhostAllowed,
   type AddressClass, type Resolver as ConnectorResolver, type SafeUrlOptions as ConnectorSafeUrlOptions,
 } from '../connectors/ssrf.js';
+export { checkScheduleOwnerAccess, type ScheduleAccessResult } from '../connectors/schedule-access.js'; // Phase 11 — S1 (F3)
+// Phase 11 — S1 (F4): the shared SSRF-safe fetch for user-supplied URLs (feeds, webhooks, OIDC).
+export {
+  SAFE_FETCH_MAX_BYTES, SAFE_FETCH_MAX_REDIRECTS, SAFE_FETCH_TIMEOUT_MS, UnsafeUrlError, assertSafeFetchUrl, safeFetch,
+  type SafeFetchOptions, type SafeFetchResult,
+} from '../connectors/safe-fetch.js';
 export {
   callMcpTool as callConnectorMcpTool, listMcpTools as listConnectorMcpTools, connectorErrorMessage,
   mcpContentToText as connectorContentToText, truncateConnectorText,

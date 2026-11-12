@@ -13,6 +13,8 @@ import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
 import { agentKeys, useAgentRuns, useAgentVersions } from './hooks';
 import { SharePanel } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { useRunGuardrailSummaries } from '@/components/guardrails-p11/hooks'; // Phase 11 — B5
+import { GuardrailStatusChip } from '@/components/guardrails-p11/RunGuardrails';
 
 function useRefresh(id: string) {
   const qc = useQueryClient();
@@ -125,6 +127,9 @@ export function VersionsPanel({ agent }: { agent: CustomAgentDTO }) {
 export function RunsPanel({ agentId }: { agentId: string }) {
   const t = useTranslations('agentBuilder.panels');
   const runs = useAgentRuns(agentId);
+  // Phase 11 — B5: guardrail outcome of each run.
+  const guard = useRunGuardrailSummaries((runs.data ?? []).slice(0, 100).map((r) => r.id));
+  const guardOf = new Map((guard.data ?? []).map((g) => [g.runId, g]));
   return (
     <Card className="p-5">
       <h2 className="mb-3 font-display text-base">{t('runs')}</h2>
@@ -138,7 +143,10 @@ export function RunsPanel({ agentId }: { agentId: string }) {
                 {r.task ? <Link href={`/agents/${r.id}`} className="block truncate font-medium hover:underline">{r.task}</Link> : <span className="block text-fg-muted">{t('runBy', { name: r.userName })}</span>}
                 <span className="block text-xs text-fg-subtle">{r.userName} · {timeAgo(r.createdAt)}{r.version ? ` · ${t('versionLower', { version: r.version })}` : ''}</span>
               </span>
-              <RunStatusBadge status={r.status as Parameters<typeof RunStatusBadge>[0]['status']} />
+              <span className="flex shrink-0 items-center gap-2">
+                {guardOf.get(r.id) && <GuardrailStatusChip status={guardOf.get(r.id)!.status} />}
+                <RunStatusBadge status={r.status as Parameters<typeof RunStatusBadge>[0]['status']} />
+              </span>
             </li>
           ))}
         </ul>

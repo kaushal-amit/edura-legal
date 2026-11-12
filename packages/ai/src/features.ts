@@ -2,7 +2,9 @@
 // API, the worker and the add-ins. A small per-process cache (15 s) keeps it cheap; the API invalidates it on change,
 // other processes see a change within the TTL.
 import { and, eq, featureSettings, getDb, groupMembers, groups } from '@edura/db';
-import { FEATURE_DEFINITIONS, FEATURE_KEYS, evaluateFeature, type FeatureKey, type FeatureScope } from '@edura/shared';
+import { FEATURE_DEFINITIONS, FEATURE_KEYS, evaluateFeature, featureStage, servicesForFeature, type FeatureKey, type FeatureScope } from '@edura/shared';
+import { planLockedFeatures } from './billing-p11/core.js'; // Phase 11 — B1
+import { invalidatePreviewGates, previewGates } from './preview-p11.js'; // Phase 11 — B3
 
 interface Setting { enabled: boolean; scope: FeatureScope; groupIds: string[] }
 
@@ -18,6 +20,7 @@ export function invalidateFeatureCache(workspaceId?: string): void {
   generation++;
   if (workspaceId) settingsCache.delete(workspaceId); else settingsCache.clear();
   groupsCache.clear();
+  invalidatePreviewGates(workspaceId); // Phase 11 — B3
 }
 
 function trim<T>(m: Map<string, T>): void {
@@ -58,6 +61,16 @@ export async function featureFlagsFor(workspaceId: string, userId: string): Prom
   const userGroups = needsGroups ? await loadGroupIds(workspaceId, userId) : new Set<string>();
   const out = {} as Record<FeatureKey, boolean>;
   for (const key of FEATURE_KEYS) out[key] = evaluateFeature(settings.get(key), key, userGroups);
+  // Phase 11 — B1: a feature is on only when the plan includes it AND the admin setting allows it.
+  for (const key of await planLockedFeatures(workspaceId)) if (key in out) out[key] = false;
+  // Phase 11 — B3: preview features need the current preview terms accepted; some features need an optional AI
+  // service accepted and switched on by an admin (different data handling). Either missing → off.
+  const gates = await previewGates(workspaceId);
+  for (const key of FEATURE_KEYS) {
+    if (!out[key]) continue;
+    if (featureStage(key) === 'preview' && !gates.termsAccepted) out[key] = false;
+    else if (servicesForFeature(key).some((s) => !gates.services.has(s))) out[key] = false;
+  }
   return out;
 }
 

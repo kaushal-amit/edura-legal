@@ -15,6 +15,8 @@ export const RUN_STATUS: Record<AgentRunStatus, { label: string; tone: Tone; bus
   failed: { label: 'Failed', tone: 'negative', busy: false },
   cancelled: { label: 'Cancelled', tone: 'neutral', busy: false },
 };
+/** Single source of truth for "n of m steps" on the run page and in the runs list. */
+export const planDoneCount = (plan: Array<Pick<PlanStep, 'status'>>) => plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
 export const isTerminal = (s: AgentRunStatus | undefined) => s === 'completed' || s === 'failed' || s === 'cancelled';
 
 export function RunStatusBadge({ status, className }: { status: AgentRunStatus; className?: string }) {

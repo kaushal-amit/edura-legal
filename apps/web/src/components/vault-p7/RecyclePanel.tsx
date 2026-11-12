@@ -11,6 +11,7 @@ import {
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import { errMsg, timeAgo } from '@/components/vault/shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 /** Phase 7 — C1: the recycle bin. Restore or delete forever; the worker sweep purges items after the recycle period. */
 export function RecyclePanel() {
@@ -75,7 +76,7 @@ export function RecyclePanel() {
                   <Button
                     variant="ghost" size="sm" className="text-negative hover:bg-negative-soft hover:text-negative" aria-label={t('purge')} title={t('purge')}
                     loading={purge.isPending && purge.variables?.id === i.id}
-                    onClick={() => { if (window.confirm(t('purgeConfirm', { name: i.name }))) purge.mutate(i); }}
+                    onClick={() => { void confirmAsync(t('purgeConfirm', { name: i.name })).then((ok) => { if (ok) purge.mutate(i); }); }}
                   >
                     <Trash2 className="h-4 w-4" /><span className="hidden sm:inline">{t('purge')}</span>
                   </Button>

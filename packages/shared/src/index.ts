@@ -71,3 +71,18 @@ export * from './modules/security-p8.js';
 export * from './modules/grid-p8.js';
 export * from './modules/assist-p8.js';
 export * from './modules/library-p8.js';
+
+// Phase 11 — B2 (hosted MCP server)
+export * from './modules/mcp-server.js';
+
+// Phase 11 — B1 (plans, entitlements, seats, credits, invoices)
+export * from './modules/billing.js';
+
+// Phase 11 — B3 (preview features, AI services, support, insights extras, API rate categories)
+export * from './modules/preview-support-p11.js';
+
+// Phase 11 — J (keyset paging: matters, contracts, project files)
+export * from './modules/paging-p11.js';
+
+// Phase 11 — B5 (agent guardrails, simulation, regional deployments)
+export * from './modules/guardrails-p11.js';

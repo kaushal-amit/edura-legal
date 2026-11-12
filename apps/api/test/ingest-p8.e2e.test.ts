@@ -6,6 +6,7 @@
  * Mock LLM only. Skipped when Postgres or Redis is unreachable.
  */
 import 'reflect-metadata';
+import { signupVerified } from './verify-helper.js';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -101,7 +102,7 @@ describe.skipIf(!ok)('Phase 8 I: ingest and PDF redline e2e', () => {
     app = await createApp({ logger: false });
     await app.init();
     owner = request.agent(app.getHttpServer());
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `IngestP8 ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `IngestP8 ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id; userId = s.body.user.id;
     projectId = (await owner.post('/api/projects').send({ name: `Ingest ${run}` })).body.id;

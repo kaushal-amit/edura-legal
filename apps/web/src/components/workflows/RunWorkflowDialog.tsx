@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Play } from 'lucide-react';
-import type { ProjectDTO, WorkflowDTO } from '@edura/shared';
+import { SUPPORTED_EXTENSIONS, type ProjectDTO, type WorkflowDTO } from '@edura/shared';
 import { Button, Dialog, DialogContent, Select, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
@@ -88,7 +88,7 @@ export function RunWorkflowDialog({ workflow, open, onOpenChange, defaultProject
             )}
             {form.formState.errors.fileIds?.message && <p role="alert" className="text-xs text-negative">{wantsFiles && fileIds.length === 0 ? t('selectOne') : form.formState.errors.fileIds.message}</p>}
             <div className="flex flex-wrap gap-x-3 text-xs text-fg-subtle">
-              {(def.acceptedFileTypes?.length ?? 0) > 0 && <span>{t('accepts', { types: def.acceptedFileTypes.map((ft) => '.' + ft).join(', ') })}</span>}
+              {(def.acceptedFileTypes?.length ?? 0) > 0 && !SUPPORTED_EXTENSIONS.every((e) => def.acceptedFileTypes.includes(e)) && <span>{t('accepts', { types: def.acceptedFileTypes.map((ft) => '.' + ft).join(', ') })}</span>}
               {def.maxFiles != null && <span className={overLimit ? 'text-negative' : undefined}>{t('upToFiles', { count: def.maxFiles })}</span>}
               {!projects.isLoading && !projects.data?.length && <span>{t('noProjects')}</span>}
             </div>

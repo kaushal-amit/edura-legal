@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { Badge, Button, Card, Checkbox, Field, Input, Select, Skeleton, Switch, buttonVariants } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { copyText } from './EmailChannelCard';
+import { confirmAsync } from '@/components/common/confirm';
 
 const teamsSchema = z.object({
   tenantId: z.string().trim().min(1).max(200),
@@ -46,7 +47,7 @@ export function TeamsCard() {
             {t('description')}
           </p>
         </div>
-        {d?.configured && <Button size="sm" variant="ghost" onClick={() => { if (confirm(t('disconnectConfirm'))) remove.mutate(); }}><Trash2 className="h-4 w-4" /> {t('disconnect')}</Button>}
+        {d?.configured && <Button size="sm" variant="ghost" onClick={() => { void confirmAsync(t('disconnectConfirm')).then((ok) => { if (ok) remove.mutate(); }); }}><Trash2 className="h-4 w-4" /> {t('disconnect')}</Button>}
       </div>
       {inst.isLoading && <div className="p-4"><Skeleton className="h-40 rounded-md" /></div>}
       {inst.isError && <p className="p-4 text-sm text-negative">{errorMessage(inst.error)}</p>}

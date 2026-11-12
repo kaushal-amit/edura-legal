@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { Check, ErrorNote, Field, errMsg } from '@/components/vault/shared';
 import { ClientMatterPicker } from './ClientMatterPicker';
+import { confirmAsync } from '@/components/common/confirm';
 
 /** Phase 7 — C3/C5/C6: per-project controls (view-only limits, retention, ownership, knowledge base, client matter, exports). */
 export function ProjectControlsDialog({ project, open, onOpenChange }: { project: ProjectDTO; open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -76,7 +77,7 @@ export function ProjectControlsDialog({ project, open, onOpenChange }: { project
                 <Input type="email" value={email} placeholder={t('transferEmail')} aria-label={t('transferEmail')} onChange={(e) => setEmail(e.target.value)} />
                 <Button
                   variant="secondary" loading={transfer.isPending} disabled={!email.trim()}
-                  onClick={() => { if (window.confirm(t('transferConfirm', { email: email.trim() }))) transfer.mutate(); }}
+                  onClick={() => { void confirmAsync(t('transferConfirm', { email: email.trim() })).then((ok) => { if (ok) transfer.mutate(); }); }}
                 >
                   {t('transferBtn')}
                 </Button>

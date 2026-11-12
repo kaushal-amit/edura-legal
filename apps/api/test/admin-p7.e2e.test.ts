@@ -4,6 +4,7 @@
  * (needs migration 0007). Skipped when the DB or the G tables are unavailable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import { Module, type ExecutionContext, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -123,7 +124,7 @@ describe.skipIf(!hasDb)('Admin P7 e2e', () => {
     const http = app.getHttpServer();
     [owner, admin, alice, bob, guest, outsider] = Array.from({ length: 6 }, () => request.agent(http));
 
-    const o = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `AdminP7 ${run}` });
+    const o = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `AdminP7 ${run}` });
     expect(o.status).toBe(201);
     workspaceId = o.body.workspace.id;
     ids.owner = o.body.user.id;
@@ -131,11 +132,11 @@ describe.skipIf(!hasDb)('Admin P7 e2e', () => {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
     }
     for (const [agent, who, name] of [[admin, 'admin', 'Ada Admin'], [alice, 'alice', 'Alice Member'], [bob, 'bob', 'Bob Member']] as const) {
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name, workspaceName: 'x' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name, workspaceName: 'x' });
       expect(r.status).toBe(201);
       ids[who] = r.body.user.id;
     }
-    const x = await outsider.post('/api/auth/signup').send({ email: email('outsider'), password: PASSWORD, name: 'Otto Outsider', workspaceName: `Other ${run}` });
+    const x = await signupVerified(outsider, { email: email('outsider'), password: PASSWORD, name: 'Otto Outsider', workspaceName: `Other ${run}` });
     otherWorkspaceId = x.body.workspace.id;
   });
 
@@ -163,7 +164,9 @@ describe.skipIf(!hasDb)('Admin P7 e2e', () => {
       const r = await alice.get('/api/features');
       expect(r.status).toBe(200);
       expect(Object.keys(r.body.flags).sort()).toEqual([...shared.FEATURE_KEYS].sort());
-      expect(Object.values(r.body.flags).every((v) => v === true)).toBe(true);
+      // Phase 11 — B3: preview features and features behind an optional AI service start off.
+      const gated = (k: string) => shared.featureStage(k as never) === 'preview' || shared.servicesForFeature(k as never).length > 0;
+      expect(Object.entries(r.body.flags).every(([k, v]) => v === !gated(k))).toBe(true);
     });
 
     it('only admins read or change the settings', async () => {
@@ -433,7 +436,7 @@ describe.skipIf(!hasDb)('Admin P7 e2e', () => {
     it('invites a guest from another organisation and approves the shared project on both sides', async () => {
       const inv = await owner.post(`/api/spaces/${ids.space}/members`).send({ email: guestEmail, role: 'guest' });
       expect(inv.status).toBe(201);
-      const s = await guest.post('/api/auth/signup').send({ email: guestEmail, password: PASSWORD, name: 'Gina Guest', workspaceName: 'x' });
+      const s = await signupVerified(guest, { email: guestEmail, password: PASSWORD, name: 'Gina Guest', workspaceName: 'x' });
       expect(s.status).toBe(201);
       ids.guest = s.body.user.id;
       expect((await guest.get('/api/spaces')).body).toHaveLength(1);

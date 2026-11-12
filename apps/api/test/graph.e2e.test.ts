@@ -6,6 +6,7 @@
  * Public nodes use CELEX numbers from the year 2099 and are deleted afterwards.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -77,11 +78,11 @@ describe.skipIf(!ok)('Knowledge graph e2e', () => {
     app.get(GraphService).dispatch = async (job) => { jobs.push(job); return ai.runGraphJob(job); };
     const http = app.getHttpServer();
     owner = request.agent(http); viewer = request.agent(http); member = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Graph ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Graph ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, role, agent] of [['viewer', 'viewer', viewer], ['member', 'member', member]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
     }
     const retrieval = require('@edura/retrieval') as typeof import('@edura/retrieval');
     const f = await retrieval.saveUpload({ workspaceId, userId: ownerId, name: 'msa.txt', mimeType: 'text/plain', buffer: Buffer.from('Master services agreement.') });

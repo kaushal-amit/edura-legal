@@ -3,6 +3,7 @@
  * Mock LLM only (ANTHROPIC_API_KEY is blanked). Skipped when Postgres is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -49,16 +50,15 @@ describe.skipIf(!hasDb)('Insights e2e', () => {
     ownerAgent = request.agent(http);
     memberAgent = request.agent(http);
     viewerAgent = request.agent(http);
-    const s = await ownerAgent.post('/api/auth/signup')
-      .send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Insights ${run}` });
+    const s = await signupVerified(ownerAgent, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Insights ${run}` });
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     for (const [who, role] of [['member', 'member'], ['viewer', 'viewer']] as const) {
       await ownerAgent.post('/api/admin/invitations').send({ email: email(who), role });
     }
-    const m = await memberAgent.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'x' });
+    const m = await signupVerified(memberAgent, { email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'x' });
     memberId = m.body.user.id;
-    await viewerAgent.post('/api/auth/signup').send({ email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'x' });
+    await signupVerified(viewerAgent, { email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'x' });
 
     // Activity: usage rows (AI calls) and tracked audit actions, for the owner and the member.
     const d = db.getDb();

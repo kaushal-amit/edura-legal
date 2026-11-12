@@ -3,6 +3,7 @@
  * and the docker Postgres. Skipped when the DB is unreachable; the agent-run test also needs Redis.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -64,15 +65,15 @@ describe.skipIf(!hasDb)('Matters e2e', () => {
     await app.init(); // runs the MatterTemplatesSeeder
     http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); outsider = request.agent(http); viewer = request.agent(http);
-    const o = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `Matters ${run}` });
+    const o = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `Matters ${run}` });
     expect(o.status).toBe(201);
     workspaceId = o.body.workspace.id; ownerId = o.body.user.id;
     for (const [who, role] of [['member', 'member'], ['outsider', 'member'], ['viewer', 'viewer']] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
     }
-    const m = await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Max Member', workspaceName: 'x' });
-    const x = await outsider.post('/api/auth/signup').send({ email: email('outsider'), password: PASSWORD, name: 'Oscar Outsider', workspaceName: 'x' });
-    await viewer.post('/api/auth/signup').send({ email: email('viewer'), password: PASSWORD, name: 'Vera Viewer', workspaceName: 'x' });
+    const m = await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Max Member', workspaceName: 'x' });
+    const x = await signupVerified(outsider, { email: email('outsider'), password: PASSWORD, name: 'Oscar Outsider', workspaceName: 'x' });
+    await signupVerified(viewer, { email: email('viewer'), password: PASSWORD, name: 'Vera Viewer', workspaceName: 'x' });
     memberId = m.body.user.id; outsiderId = x.body.user.id;
     expect(m.body.workspace.id).toBe(workspaceId);
   });

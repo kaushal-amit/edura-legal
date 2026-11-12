@@ -3,6 +3,7 @@
  * the ACS of an app booted from dist/ against the docker Postgres + Redis.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -73,7 +74,7 @@ describe.skipIf(!ok)('SAML SSO e2e', () => {
     await app.init();
     http = app.getHttpServer();
     owner = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: at('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `SSO ${run}` });
+    const res = await signupVerified(owner, { email: at('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `SSO ${run}` });
     expect(res.status).toBe(201);
     workspaceId = res.body.workspace.id;
   });
@@ -265,7 +266,8 @@ describe.skipIf(!ok)('SAML SSO e2e', () => {
   it('enforced SSO refuses password login for members of that domain, except owners (break-glass)', async () => {
     // A member with a password, invited before enforcement.
     expect((await owner.post('/api/admin/invitations').send({ email: at('pat'), role: 'member' })).status).toBe(201);
-    const signup = await request(http).post('/api/auth/signup').send({ email: at('pat'), password: PASSWORD, name: 'Pat Member', workspaceName: 'ignored' });
+    // Phase 11 — S1: the invitation is accepted once Pat verifies the email (signupVerified opens the link).
+    const signup = await signupVerified(request.agent(http), { email: at('pat'), password: PASSWORD, name: 'Pat Member', workspaceName: 'ignored' });
     expect(signup.status).toBe(201);
     expect(signup.body.workspace.id).toBe(workspaceId);
     expect((await request(http).post('/api/auth/login').send({ email: at('pat'), password: PASSWORD })).status).toBe(200);

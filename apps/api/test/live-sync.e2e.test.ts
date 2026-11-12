@@ -6,6 +6,7 @@
  * Mock LLM only. Worker handlers are called directly. Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
@@ -95,12 +96,12 @@ describe.skipIf(!ok)('Live sync, Teams and mailboxes e2e', () => {
     dmsWorker = await import('../../worker/src/handlers/dms');
     mailWorker = await import('../../worker/src/handlers/mail');
 
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Live ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Live ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     expect((await owner.post('/api/admin/invitations').send({ email: email('member'), role: 'member' })).status).toBe(201);
-    expect((await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).status).toBe(201);
+    expect((await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).status).toBe(201);
   });
 
   afterAll(async () => {

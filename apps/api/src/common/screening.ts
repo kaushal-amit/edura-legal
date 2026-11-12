@@ -1,7 +1,8 @@
 import {
-  and, chronologies, contracts, documents, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, getDb, grids, groupMembers,
-  inArray, or, spaceMembers, spaceResources, spaces,
+  and, chronologies, contracts, documents, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, files, getDb, gridRows, grids,
+  groupMembers, inArray, or, spaceMembers, spaceResources, spaces,
 } from '@edura/db';
+import { publish, subscribe } from '@edura/queue';
 import { capByOrgLevel, orgLevelFromMetadata, type SharePermission } from '@edura/shared';
 import type { AuthContext } from './types.js';
 
@@ -22,14 +23,50 @@ const WALL_CACHE_MAX = 1000;
 const wallCache = new Map<string, WallEntry>();
 let wallGeneration = 0;
 
-/** Drop all cached wall lookups (call after any wall / group / group-membership change). */
-export function invalidateScreening(): void {
+const invalidationListeners = new Set<() => void>();
+
+function clearLocal(): void {
   wallGeneration++;
   wallCache.clear();
+  for (const fn of [...invalidationListeners]) {
+    try { fn(); } catch { /* listeners never break invalidation */ }
+  }
+}
+
+/**
+ * Phase 11 — S1 (F16): wall changes made on one API process reach every other process through Redis pub/sub,
+ * so a new wall applies everywhere at once instead of after the 30 s cache TTL (which stays as the fallback
+ * when Redis pub/sub is unavailable).
+ */
+const WALLS_CHANNEL = 'edura:walls:invalidate';
+const processId = `${process.pid}:${Math.random().toString(36).slice(2)}`;
+let listening: Promise<void> | null = null;
+
+function listenForInvalidations(): Promise<void> {
+  if (!listening) {
+    listening = subscribe(WALLS_CHANNEL, (e) => {
+      if ((e as { from?: string }).from !== processId) clearLocal();
+    }).then(() => undefined, () => { listening = null; });
+  }
+  return listening;
+}
+
+/** Drop all cached wall lookups, here and in every other API process (call after any wall / group / group-membership change). */
+export function invalidateScreening(): void {
+  clearLocal();
+  void publish(WALLS_CHANNEL, { type: 'walls.invalidate', from: processId }).catch(() => undefined);
+}
+
+/** Phase 11 — S1 (F14): called after every wall invalidation (local or from another process). Returns an unsubscribe. */
+export function onScreeningInvalidated(fn: () => void): () => void {
+  void listenForInvalidations();
+  invalidationListeners.add(fn);
+  return () => { invalidationListeners.delete(fn); };
 }
 
 /** One query: every resource screened from this user by an active wall, directly or via a group. */
 async function loadWallEntry(workspaceId: string, userId: string): Promise<WallEntry> {
+  void listenForInvalidations();
   const key = `${workspaceId}:${userId}`;
   const hit = wallCache.get(key);
   const now = Date.now();
@@ -87,7 +124,16 @@ export async function wallBlocks(auth: AuthContext, type: ScreenedType, resource
   const db = getDb();
   if (type === 'grid' && entry.types.has('project')) {
     const [g] = await db.select({ projectId: grids.projectId }).from(grids).where(eq(grids.id, resourceId)).limit(1);
-    return !!g && entry.keys.has(`project:${g.projectId}`);
+    if (!g) return false;
+    if (g.projectId) return entry.keys.has(`project:${g.projectId}`);
+    // Phase 11 — S1 (F8): a standalone grid (no project) holds values extracted from its rows' files, so it is
+    // screened when any of those files sits in a project the user is walled from.
+    const walledProjects = [...entry.keys].filter((k) => k.startsWith('project:')).map((k) => k.slice('project:'.length));
+    if (!walledProjects.length) return false;
+    const [hit] = await db.select({ id: gridRows.id }).from(gridRows)
+      .innerJoin(files, eq(files.id, gridRows.fileId))
+      .where(and(eq(gridRows.gridId, resourceId), inArray(files.projectId, walledProjects))).limit(1);
+    return !!hit;
   }
   if (type === 'contract' && (entry.types.has('project') || entry.types.has('matter'))) {
     const [c] = await db.select({ projectId: contracts.projectId, matterId: contracts.matterId })

@@ -301,7 +301,8 @@ export class AgentBuilderController {
   async runs(@Auth() auth: AuthContext, @Param('id') id: string): Promise<CustomAgentRunSummaryDTO[]> {
     const { row, access } = await this.svc.require(auth, id, 'run');
     const all = atLeast(access.level, 'edit');
-    const conds = [eq(agentRuns.workspaceId, auth.workspace.id), sql`${agentRuns.context}->>'customAgentId' = ${row.id}`];
+    const conds = [eq(agentRuns.workspaceId, auth.workspace.id), sql`${agentRuns.context}->>'customAgentId' = ${row.id}`,
+      sql`${agentRuns.context}->>'simulationRunId' is null`]; // Phase 11 — B5: simulation runs are listed on the Test tab
     if (!all) conds.push(eq(agentRuns.userId, auth.user.id));
     const rows = await getDb().select().from(agentRuns).where(and(...conds)).orderBy(desc(agentRuns.createdAt)).limit(100);
     const names = await this.svc.names(rows.map((r) => r.userId));

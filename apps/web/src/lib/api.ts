@@ -4,7 +4,7 @@ export class ApiError extends Error {
   constructor(public status: number, message: string, public details?: unknown) { super(message); }
 }
 
-async function handle<T>(res: Response): Promise<T> {
+async function handle<T>(res: Response, method = 'GET'): Promise<T> {
   if (res.status === 204) return undefined as T;
   const ct = res.headers.get('content-type') ?? '';
   const body = ct.includes('application/json') ? await res.json() : await res.text();
@@ -12,6 +12,10 @@ async function handle<T>(res: Response): Promise<T> {
     const msg = typeof body === 'object' && body && 'message' in body ? String((body as { message: unknown }).message) : res.statusText;
     if (res.status === 401 && typeof window !== 'undefined' && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/signup')) {
       location.href = '/login?next=' + encodeURIComponent(location.pathname);
+    }
+    // Phase 11 — B1: plan refusals (402 + billing code) are broadcast for the upgrade prompt (components/billing).
+    if (res.status === 402 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('edura:billing-limit', { detail: { method, body } }));
     }
     throw new ApiError(res.status, msg, body);
   }
@@ -26,12 +30,12 @@ export const api = {
       method: 'POST', credentials: 'include',
       headers: body === undefined ? undefined : { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-    }).then((r) => handle<T>(r)),
+    }).then((r) => handle<T>(r, 'POST')),
   put: <T>(path: string, body: unknown) =>
-    fetch('/api' + path, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r)),
+    fetch('/api' + path, { method: 'PUT', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r, 'PUT')),
   patch: <T>(path: string, body: unknown) =>
-    fetch('/api' + path, { method: 'PATCH', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r)),
-  del: <T = void>(path: string) => fetch('/api' + path, { method: 'DELETE', credentials: 'include' }).then((r) => handle<T>(r)),
+    fetch('/api' + path, { method: 'PATCH', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((r) => handle<T>(r, 'PATCH')),
+  del: <T = void>(path: string) => fetch('/api' + path, { method: 'DELETE', credentials: 'include' }).then((r) => handle<T>(r, 'DELETE')),
   /** multipart upload; field name "files" (multiple). */
   upload: async <T>(path: string, files: File[], extra?: Record<string, string>): Promise<T> => {
     const send = (passwords: Record<string, string>) => {
@@ -40,7 +44,7 @@ export const api = {
       Object.entries(extra ?? {}).forEach(([k, v]) => fd.append(k, v));
       // Phase 8 — I: passwords of protected files, sent for this request only (the server never stores them).
       if (Object.keys(passwords).length) fd.append('passwords', JSON.stringify(passwords));
-      return fetch('/api' + path, { method: 'POST', credentials: 'include', body: fd }).then((r) => handle<T>(r));
+      return fetch('/api' + path, { method: 'POST', credentials: 'include', body: fd }).then((r) => handle<T>(r, 'POST'));
     };
     let passwords: Record<string, string> = {};
     for (let attempt = 0; ; attempt++) {

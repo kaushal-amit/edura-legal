@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg, timeAgo } from './shared';
 import { CatalogueDialog } from './CatalogueDialog'; // Phase 8 - H
+import { confirmAsync } from '@/components/common/confirm';
 
 const KIND_LABEL: Record<WatchFeedKind, string> = { rss: 'RSS', atom: 'Atom', federal_register: 'Federal Register JSON', json: 'JSON Feed' };
 const FEEDS_KEY = ['watch', 'feeds'];
@@ -109,7 +110,7 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
                     variant="ghost"
                     size="icon"
                     aria-label={t('removeNamed', { name: f.name })}
-                    onClick={() => { if (window.confirm(t('confirmRemove', { name: f.name }))) remove.mutate(f.id); }}
+                    onClick={() => { void confirmAsync(t('confirmRemove', { name: f.name })).then((ok) => { if (ok) remove.mutate(f.id); }); }}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>

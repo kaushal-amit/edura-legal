@@ -19,6 +19,8 @@ import { RunStatusBadge, isTerminal } from '@/components/agents/status';
 import { errMsg, timeAgo } from '@/components/vault/shared';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { RunFilesP8 } from '@/components/agents/RunFilesP8'; // Phase 8 — F
+import { RunGuardrails } from '@/components/guardrails-p11/RunGuardrails'; // Phase 11 — B5
+import { confirmAsync } from '@/components/common/confirm';
 
 // Loaded after the page frame: the markdown renderer (only when there is a result) and the export menu.
 const Markdown = dynamic(() => import('@/components/assist/Markdown').then((m) => m.Markdown), {
@@ -65,6 +67,13 @@ export default function AgentRunPage() {
     }, ms);
   }, [qc, key]);
   useEffect(() => () => { if (refetchTimer.current) clearTimeout(refetchTimer.current); }, []);
+  // The worker can still write the last step (e.g. a checkpoint answered with "Stop") just after the run turns
+  // terminal, and polling has stopped by then: settle with two more reads so this page matches the runs list.
+  useEffect(() => {
+    if (!terminal) return;
+    const timers = [1500, 5000].map((ms) => setTimeout(() => { void qc.invalidateQueries({ queryKey: key }); }, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [terminal, qc, key]);
 
   // Merge stream events into the cached run; persisted steps arrive via a debounced refetch.
   useEventStream(
@@ -179,7 +188,7 @@ export default function AgentRunPage() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {run && !terminal && !awaitingApproval && (
-              <Button variant="secondary" size="sm" loading={cancel.isPending} onClick={() => { if (window.confirm(t('confirmStop'))) cancel.mutate(); }}>
+              <Button variant="secondary" size="sm" loading={cancel.isPending} onClick={() => { void confirmAsync(t('confirmStop')).then((ok) => { if (ok) cancel.mutate(); }); }}>
                 {!cancel.isPending && <Ban className="h-3.5 w-3.5" />}{t('cancelRun')}
               </Button>
             )}
@@ -239,6 +248,7 @@ export default function AgentRunPage() {
                 )}
 
                 <RunFilesP8 steps={run.steps} />
+                <RunGuardrails runId={runId} live={!terminal} />
                 {run.error && run.status !== 'cancelled' && <ErrorState compact description={run.error} />}
                 {run.status === 'cancelled' && (
                   <div className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-ui text-fg-muted">{t('wasCancelled')}</div>

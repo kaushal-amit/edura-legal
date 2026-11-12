@@ -1,7 +1,7 @@
 import { Controller, ForbiddenException, Get } from '@nestjs/common';
 import type { z } from 'zod';
 import {
-  and, contracts, desc, documents, eq, files, getDb, grids, ilike, inArray, isNull, matters, or, projects, threads, workflows,
+  and, chronologies, contracts, desc, documents, eq, files, getDb, grids, ilike, inArray, isNull, matters, or, projects, researchRuns, threads, workflows,
 } from '@edura/db';
 import {
   GlobalSearchQuerySchema, SEARCH_RESULT_TYPES,
@@ -11,6 +11,7 @@ import { AgentBuilderService } from '../agent-builder/agent-builder.service.js';
 import { AccessService } from '../common/access.service.js';
 import { ai } from '../common/lazy.js';
 import { iso } from '../common/mappers.js';
+import { ChronologiesService } from '../chronologies/chronologies.service.js';
 import { spaceGrantedIds, wallScreenedIds } from '../common/screening.js';
 import { Auth, type AuthContext } from '../common/types.js';
 import { ZQuery } from '../common/zod.pipe.js';
@@ -32,6 +33,7 @@ export class GlobalSearchController {
     private readonly contractsSvc: ContractsService,
     private readonly documentsSvc: DocumentsService,
     private readonly agentsSvc: AgentBuilderService,
+    private readonly chronologiesSvc: ChronologiesService,
   ) {}
 
   @Get()
@@ -54,6 +56,8 @@ export class GlobalSearchController {
       matter: () => this.matters(auth, term, n),
       contract: () => this.contracts(auth, term, n),
       document: () => this.documents(auth, term, n),
+      chronology: () => this.chronologies(auth, term, n),
+      research: () => this.research(auth, term, n),
     };
     const types = SEARCH_RESULT_TYPES.filter((t) => wanted.has(t));
     const results = await Promise.all(types.map((t) => runners[t]().catch(() => [] as SearchResultDTO[])));
@@ -183,6 +187,29 @@ export class GlobalSearchController {
     return ok.map((c) => ({
       type: 'contract', id: c.id, title: c.title, subtitle: [c.counterparty, c.contractType].filter(Boolean).join(' · ') || null,
       href: `/contracts/${c.id}`, updatedAt: iso(c.updatedAt),
+    }));
+  }
+
+  /** Same visibility as GET /chronologies: not walled, and view permission through the chronology service. */
+  private async chronologies(auth: AuthContext, term: string, n: number): Promise<SearchResultDTO[]> {
+    const walled = await wallScreenedIds(auth, 'chronology');
+    const rows = (await getDb().select().from(chronologies)
+      .where(and(eq(chronologies.workspaceId, auth.workspace.id), or(ilike(chronologies.name, term), ilike(chronologies.description, term))))
+      .orderBy(desc(chronologies.updatedAt)).limit(n * 4)).filter((c) => !walled.has(c.id));
+    const visible = await this.chronologiesSvc.visible(auth, rows);
+    return visible.slice(0, n).map(({ chronology: c }) => ({
+      type: 'chronology', id: c.id, title: c.name, subtitle: c.description.slice(0, 120) || null, href: `/chronologies/${c.id}`, updatedAt: iso(c.updatedAt),
+    }));
+  }
+
+  /** Research runs are private to the user who started them (same rule as GET /research). */
+  private async research(auth: AuthContext, term: string, n: number): Promise<SearchResultDTO[]> {
+    const rows = await getDb().select().from(researchRuns)
+      .where(and(eq(researchRuns.workspaceId, auth.workspace.id), eq(researchRuns.userId, auth.user.id), ilike(researchRuns.question, term)))
+      .orderBy(desc(researchRuns.updatedAt)).limit(n);
+    return rows.map((r) => ({
+      type: 'research', id: r.id, title: r.question.length > 120 ? `${r.question.slice(0, 117)}...` : r.question, subtitle: r.status,
+      href: `/research/${r.id}`, updatedAt: iso(r.updatedAt),
     }));
   }
 

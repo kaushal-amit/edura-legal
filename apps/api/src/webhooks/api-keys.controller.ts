@@ -11,6 +11,7 @@ import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
 import { generateApiKey, toApiKeyDTO, type ApiKeyRow } from '../public-api/keys.js';
 import { Feature } from '../common/features.js';
+import { roleHasSensitiveExports } from '../preview-p11/p11.service.js'; // Phase 11 — B3
 
 const MAX_ACTIVE_KEYS_PER_USER = 25;
 
@@ -42,11 +43,16 @@ export class ApiKeysController {
     const [n] = await getDb().select({ n: count() }).from(apiKeys)
       .where(and(eq(apiKeys.workspaceId, auth.workspace.id), eq(apiKeys.createdBy, auth.user.id), isNull(apiKeys.revokedAt)));
     if ((n?.n ?? 0) >= MAX_ACTIVE_KEYS_PER_USER) throw new BadRequestException(`You can have at most ${MAX_ACTIVE_KEYS_PER_USER} active keys; revoke one first`);
+    // Phase 11 — B3: only an admin whose role holds the sensitive-exports capability can grant it to a key.
+    if (body.sensitiveExports && (!isAdminRole(auth.role) || !(await roleHasSensitiveExports(auth.workspace.id, auth.role)))) {
+      throw new ForbiddenException('Only owners and admins whose role holds the sensitive-exports capability can grant it to a key');
+    }
     const { key, prefix, secretHash } = generateApiKey();
     const [row] = await getDb().insert(apiKeys).values({
       workspaceId: auth.workspace.id, createdBy: auth.user.id, name: body.name, prefix, secretHash, scopes,
       rateLimitPerMinute: body.rateLimitPerMinute,
       expiresAt: body.expiresInDays ? new Date(Date.now() + body.expiresInDays * 86_400_000) : null,
+      metadata: body.sensitiveExports ? { sensitiveExports: true } : {},
     }).returning();
     await this.audit.log(auth, 'api_key.create', { type: 'api_key', id: row!.id }, { name: body.name, prefix, scopes, rateLimitPerMinute: body.rateLimitPerMinute, expiresInDays: body.expiresInDays ?? null });
     const [dto] = await this.dtos([row!]);

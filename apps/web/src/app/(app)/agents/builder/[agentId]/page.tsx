@@ -15,7 +15,7 @@ import { agentKeys, useAgent } from '@/components/agent-builder/hooks';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 
-type Tab = 'build' | 'improve' | 'run' | 'sharing' | 'versions' | 'runs';
+type Tab = 'build' | 'improve' | 'run' | 'guardrails' | 'test' | 'sharing' | 'versions' | 'runs';
 
 // Tabs other than the definition load their code when first opened.
 const panelSkeleton = () => <div className="space-y-3"><Skeleton className="h-9 w-full max-w-md" /><Skeleton className="h-40 w-full rounded-lg" /><Skeleton className="h-24 w-full rounded-lg" /></div>;
@@ -24,10 +24,14 @@ const RunsPanel = dynamic(() => import('@/components/agent-builder/Panels').then
 const SharingPanel = dynamic(() => import('@/components/agent-builder/Panels').then((m) => m.SharingPanel), { loading: panelSkeleton });
 const VersionsPanel = dynamic(() => import('@/components/agent-builder/Panels').then((m) => m.VersionsPanel), { loading: panelSkeleton });
 const AgentAssistant = dynamic(() => import('@/components/agent-builder/AgentAssistant').then((m) => m.AgentAssistant), { loading: panelSkeleton }); // Phase 8 — F
+// Phase 11 — B5: guardrails and the simulation (Test) tab.
+const GuardrailsPanel = dynamic(() => import('@/components/guardrails-p11/GuardrailsEditor').then((m) => m.GuardrailsPanel), { loading: panelSkeleton });
+const TestPanel = dynamic(() => import('@/components/guardrails-p11/TestPanel').then((m) => m.TestPanel), { loading: panelSkeleton });
 
 export default function AgentDetailPage() {
   const t = useTranslations('agentBuilder.detail');
   const tc = useTranslations('agentBuilder.common');
+  const tg = useTranslations('guardrailsP11'); // Phase 11 — B5
   const { agentId } = useParams<{ agentId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -72,6 +76,8 @@ export default function AgentDetailPage() {
     ...(canView ? [{ id: 'build' as const, label: a.canEdit ? t('tabBuild') : t('tabDefinition') }] : []),
     ...(a.canEdit && canAuthor ? [{ id: 'improve' as const, label: t('tabEditAi') }] : []), // Phase 8 — F
     { id: 'run', label: a.canEdit ? t('tabTestRun') : t('tabRun') },
+    ...(canView ? [{ id: 'guardrails' as const, label: tg('tabGuardrails') }] : []), // Phase 11 — B5
+    ...(a.canEdit && canAuthor && a.canRun ? [{ id: 'test' as const, label: tg('tabTest') }] : []),
     ...(canView ? [{ id: 'sharing' as const, label: t('tabSharing') }, { id: 'versions' as const, label: t('tabVersions') }] : []),
     { id: 'runs', label: t('tabRuns') },
   ];
@@ -135,6 +141,8 @@ export default function AgentDetailPage() {
                 : a.description || t('runDesc')}
             />
           ))}
+          {current === 'guardrails' && <GuardrailsPanel target={{ kind: 'agents', id: a.id }} />}
+          {current === 'test' && <TestPanel kind="agents" targetId={a.id} currentVersion={a.version} publishedVersion={a.visibility === 'published' ? a.approvedVersion : null} />}
           {current === 'improve' && <AgentAssistant agentId={a.id} onAccepted={(next) => { void refresh(next); setTab('build'); }} />}
           {current === 'sharing' && <SharingPanel agent={a} />}
           {current === 'versions' && <VersionsPanel agent={a} />}

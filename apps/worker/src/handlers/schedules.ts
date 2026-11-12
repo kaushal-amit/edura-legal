@@ -1,7 +1,7 @@
 import { CronExpressionParser } from 'cron-parser';
 import { agentRuns, agentSchedules, and, eq, getDb, inArray, isNotNull, lte, notify, type NotificationRow } from '@edura/db';
 import { channel, publish } from '@edura/queue';
-import { agentScheduleMeta, autoApproveScheduledRun, startScheduledAgentRun } from '@edura/ai';
+import { agentScheduleMeta, autoApproveScheduledRun, featureEnabled, startScheduledAgentRun } from '@edura/ai';
 
 // Phase 2 — owned by the Connectors agent (scheduled agents).
 // No queue consumer.
@@ -43,10 +43,15 @@ async function fireDue(now: Date): Promise<void> {
       await db.update(agentSchedules).set({ enabled: false, metadata: { ...agentScheduleMeta(s), lastError: 'Invalid cron expression' } }).where(eq(agentSchedules.id, s.id));
       continue;
     }
+    // Phase 11 — B3: agent schedules are a preview feature; skip this slot while it is off for the owner.
+    if (!(await featureEnabled(s.workspaceId, s.userId, 'agent_schedules'))) continue;
     try {
       const started = await startScheduledAgentRun(s, { now, nextRunAt: next, trigger: 'cron' });
       if (!started) {
-        await notify({ workspaceId: s.workspaceId, userIds: [s.userId], kind: 'schedule.disabled', title: `Schedule "${s.name}" was turned off`, body: 'You can no longer run agents in this workspace.', link: '/agents/schedules' }, publishFn);
+        // Phase 11 — S1 (F3): the reason the owner's access check failed (stored by startScheduledAgentRun).
+        const [fresh] = await db.select({ metadata: agentSchedules.metadata }).from(agentSchedules).where(eq(agentSchedules.id, s.id));
+        const reason = (fresh && agentScheduleMeta(fresh).lastError) || 'You can no longer run agents in this workspace.';
+        await notify({ workspaceId: s.workspaceId, userIds: [s.userId], kind: 'schedule.disabled', title: `Schedule "${s.name}" was turned off`, body: `${reason}`.slice(0, 300), link: '/agents/schedules' }, publishFn);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

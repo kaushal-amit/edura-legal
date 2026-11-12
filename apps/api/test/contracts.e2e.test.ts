@@ -6,6 +6,7 @@
  * atomically, so assertions only depend on every finding finishing, not on who ran it.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -108,11 +109,11 @@ describe.skipIf(!ok)('Contracts e2e', () => {
     await app.init();
     http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Contracts ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Contracts ${run}` });
     workspaceId = res.body.workspace.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
     }
   }, 60_000);
 

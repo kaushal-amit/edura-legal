@@ -10,6 +10,7 @@
  * de-duplicates the import once that is done).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -99,11 +100,11 @@ describe.skipIf(!ok)('Assist P7 e2e', () => {
 
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); outsider = request.agent(http); viewer = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Assist P7 ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Assist P7 ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, role, agent] of [['member', 'member', member], ['outsider', 'member', outsider], ['viewer', 'viewer', viewer]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
     }
     projectId = (await owner.post('/api/projects').send({ name: `Zephyr matter files ${run}` })).body.id;
     const f = await retrieval.saveUpload({ workspaceId, userId: ownerId, projectId, name: `zephyr-msa-${run}.txt`, mimeType: 'text/plain', buffer: Buffer.from(MSA) });
@@ -163,6 +164,32 @@ describe.skipIf(!ok)('Assist P7 e2e', () => {
     expect(mineIds).toEqual(expect.arrayContaining([projectId, fileId, memberThreadId]));
     expect(mineIds).not.toContain(threadId);
     expect((await owner.get('/api/search').query({ q: '' })).status).toBe(400);
+  });
+
+  it('search also finds chronologies and research runs (owner only, access-checked)', async () => {
+    const chron = await owner.post('/api/chronologies').send({ name: `Quillfeather chronology ${run}` });
+    expect(chron.status).toBe(201);
+    const [rr] = await db.getDb().insert(db.researchRuns).values({
+      workspaceId, userId: ownerId, question: `Quillfeather notice periods ${run}`, status: 'done', report: 'x',
+    }).returning();
+    const mine = await owner.get('/api/search').query({ q: 'quillfeather', types: 'chronology,research' });
+    expect(mine.status).toBe(200);
+    const groups = mine.body.groups as { type: string; items: { id: string; href: string }[] }[];
+    expect(groups.find((g) => g.type === 'chronology')!.items).toEqual([expect.objectContaining({ id: chron.body.id, href: `/chronologies/${chron.body.id}` })]);
+    expect(groups.find((g) => g.type === 'research')!.items).toEqual([expect.objectContaining({ id: rr!.id, href: `/research/${rr!.id}` })]);
+    // Neither is visible to another member.
+    const other = await member.get('/api/search').query({ q: 'quillfeather', types: 'chronology,research' });
+    expect(other.body.groups).toEqual([]);
+
+    // A finished research run can be deleted by its owner only; the deletion is audited.
+    expect((await member.delete(`/api/research/${rr!.id}`)).status).toBe(404);
+    expect((await owner.delete(`/api/research/${rr!.id}`)).status).toBe(204);
+    expect((await owner.get(`/api/research/${rr!.id}`)).status).toBe(404);
+    const audit = await db.getDb().select().from(db.auditEvents).where(db.and(db.eq(db.auditEvents.action, 'research.delete'), db.eq(db.auditEvents.resourceId, rr!.id)));
+    expect(audit).toHaveLength(1);
+    const [busy] = await db.getDb().insert(db.researchRuns).values({ workspaceId, userId: ownerId, question: `Busy ${run}`, status: 'running' }).returning();
+    expect((await owner.delete(`/api/research/${busy!.id}`)).status).toBe(409);
+    await owner.delete(`/api/chronologies/${chron.body.id}`);
   });
 
   // ───────────────────────── A4 writing styles ─────────────────────────

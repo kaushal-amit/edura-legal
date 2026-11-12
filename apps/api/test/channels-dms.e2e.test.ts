@@ -4,6 +4,7 @@
  * Worker handlers are called directly so each step is deterministic. Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -101,14 +102,14 @@ describe.skipIf(!ok)('Channels and DMS e2e', () => {
     channelsWorker = await import('../../worker/src/handlers/channels');
     dmsWorker = await import('../../worker/src/handlers/dms');
 
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Channels ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Channels ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     expect((await owner.post('/api/admin/invitations').send({ email: email('admin2'), role: 'admin' })).status).toBe(201);
     expect((await owner.post('/api/admin/invitations').send({ email: email('member'), role: 'member' })).status).toBe(201);
-    admin2Id = (await admin2.post('/api/auth/signup').send({ email: email('admin2'), password: PASSWORD, name: 'Ada Admin', workspaceName: 'x' })).body.user.id;
-    memberId = (await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).body.user.id;
+    admin2Id = (await signupVerified(admin2, { email: email('admin2'), password: PASSWORD, name: 'Ada Admin', workspaceName: 'x' })).body.user.id;
+    memberId = (await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).body.user.id;
   });
 
   afterAll(async () => {

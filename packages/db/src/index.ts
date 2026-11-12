@@ -22,3 +22,9 @@ export * from './env.js';
 export { and, or, eq, ne, gt, gte, lt, lte, inArray, notInArray, isNull, isNotNull, desc, asc, sql, count, ilike } from 'drizzle-orm';
 
 export * from './schema-phase8-h.js'; // Phase 8 - H
+export * from './schema-phase11-s.js'; // Phase 11 - S1
+export * from './schema-phase11-m.js'; // Phase 11 - B2 (hosted MCP server)
+export * from './schema-phase11-b.js'; // Phase 11 - B1 (plans and billing)
+export * from './schema-phase11-j.js'; // Phase 11 - J (job reliability, list paging indexes)
+export * from './schema-phase11-p.js'; // Phase 11 - B3 (preview features, AI services, support, insights extras)
+export * from './schema-phase11-g.js'; // Phase 11 - B5 (agent guardrails, simulation)

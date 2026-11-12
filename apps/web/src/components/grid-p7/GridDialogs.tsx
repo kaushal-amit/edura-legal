@@ -48,7 +48,7 @@ export function GroupFilesDialog({ grid, row, overlay, open, onOpenChange, onSav
   const filesQ = useQuery({
     queryKey: ['project-files', grid.projectId ?? `grid:${grid.id}`],
     queryFn: () => (grid.projectId
-      ? api.get<FileDTO[]>(`/projects/${grid.projectId}/files`)
+      ? api.get<FileDTO[]>(`/projects/${grid.projectId}/files?limit=1000`)
       : Promise.resolve(grid.rows.map((r) => ({ id: r.fileId, name: r.fileName, status: 'ready' }) as FileDTO))),
     enabled: open,
   });

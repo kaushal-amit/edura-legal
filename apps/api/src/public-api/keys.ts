@@ -42,5 +42,11 @@ export function toApiKeyDTO(row: ApiKeyRow, creator: { id: string; name: string;
     id: row.id, name: row.name, prefix: row.prefix, scopes: row.scopes as ApiScope[], rateLimitPerMinute: row.rateLimitPerMinute,
     createdBy: creator, createdAt: row.createdAt.toISOString(), lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     expiresAt: row.expiresAt?.toISOString() ?? null, revokedAt: row.revokedAt?.toISOString() ?? null, status: keyStatus(row),
+    sensitiveExports: keySensitiveExports(row), // Phase 11 — B3
   };
+}
+
+/** Phase 11 — B3: the per-key sensitive-exports capability (granted by an admin; stored in the key's metadata). */
+export function keySensitiveExports(row: Pick<ApiKeyRow, 'metadata'>): boolean {
+  return (row.metadata as { sensitiveExports?: unknown } | null)?.sensitiveExports === true;
 }

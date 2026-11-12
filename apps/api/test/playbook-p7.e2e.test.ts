@@ -5,6 +5,7 @@
  * orchestrator runs in-process with the mock LLM (see contracts.e2e.test.ts).
  */
 import { readFileSync } from 'node:fs';
+import { signupVerified } from './verify-helper.js';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -114,11 +115,11 @@ describe.skipIf(!ok)('Playbook review upgrades (Phase 7 — D) e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Playbooks ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Playbooks ${run}` });
     workspaceId = res.body.workspace.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who === 'member' ? 'Mia Member' : 'Vic Viewer', workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who === 'member' ? 'Mia Member' : 'Vic Viewer', workspaceName: 'ignored' });
       if (who === 'member') memberId = r.body.user.id; else viewerId = r.body.user.id;
     }
     const list = await owner.get('/api/playbooks');

@@ -1,7 +1,7 @@
 import type { Job } from 'bullmq';
 import pino from 'pino';
 import { channel, publish, type EvalJob } from '@edura/queue';
-import { pollEvalBatches, pollEvalBatch, runEvalRun } from '@edura/ai';
+import { pollEvalBatches, pollEvalBatch, runEvalRun, runSimulation } from '@edura/ai';
 import type { EvalStreamEvent } from '@edura/shared';
 
 // Phase 5 — Quality & evals worker. Owned by the Quality agent (see docs/06-phase5-contracts.md).
@@ -30,6 +30,12 @@ export async function process(job: Job<EvalJob>): Promise<void> {
   }
   if (action === 'batch_poll') {
     await pollEvalBatch(runId, { emit });
+    return;
+  }
+  // Phase 11 — B5: agent simulation (sandboxed test runs, scored). Failures are recorded on the simulation itself.
+  if (action === 'simulation') {
+    await runSimulation(runId);
+    log.info({ simulationRunId: runId }, 'simulation handled');
     return;
   }
   log.warn({ runId, action }, 'unknown eval action');

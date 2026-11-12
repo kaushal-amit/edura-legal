@@ -23,6 +23,8 @@ export interface MeDTO {
   models: Record<ModelTier, string>;
   /** true when no ANTHROPIC_API_KEY is configured and the mock LLM is active */
   mockLlm: boolean;
+  /** Phase 11 — S1: false while a password signup has not confirmed its email address (/auth/me and signup only). */
+  emailVerified?: boolean;
 }
 
 export interface ThreadSummaryDTO { id: string; title: string; updatedAt: string; ownerId: string; shared: boolean }

@@ -48,7 +48,7 @@ export const OUTPUT_KINDS = ['answer', 'plan', 'draft'] as const;
 export type OutputKind = (typeof OUTPUT_KINDS)[number];
 
 export const AUDIT_ACTIONS = [
-  'auth.login', 'auth.logout', 'auth.signup',
+  'auth.login', 'auth.logout', 'auth.signup', 'auth.profile_update',
   'thread.create', 'thread.message', 'thread.share', 'thread.export', 'thread.delete',
   'project.create', 'project.update', 'project.delete', 'project.share',
   'file.upload', 'file.download', 'file.delete',
@@ -71,10 +71,10 @@ export const AUDIT_ACTIONS = [
   'chronology.create', 'chronology.update', 'chronology.delete', 'chronology.extract', 'chronology.fact_update',
   'chronology.export', 'chronology.draft',
   'intake.type_create', 'intake.type_update', 'intake.type_delete', 'intake.rule_update', 'intake.portal_update',
-  'intake.submit', 'intake.assign', 'intake.status', 'intake.message', 'intake.route', 'intake.resolve',
+  'intake.submit', 'intake.assign', 'intake.status', 'intake.message', 'intake.route', 'intake.resolve', 'intake.delete',
   'addin.pair', 'addin.revoke', 'scan.create',
   // Phase 4
-  'research.create', 'research.approve', 'research.cancel', 'research.export', 'citecheck.run',
+  'research.create', 'research.approve', 'research.cancel', 'research.export', 'research.delete', 'citecheck.run',
   'agent_builder.create', 'agent_builder.update', 'agent_builder.delete', 'agent_builder.share', 'agent_builder.publish',
   'agent_builder.approve', 'agent_builder.run',
   'precedent.extract', 'precedent.recommend', 'precedent.decide',
@@ -132,6 +132,21 @@ export const AUDIT_ACTIONS = [
   'agent_builder.proposal', 'agent_builder.proposal_decide', 'agent.step_skip', 'agent.step_retry',
   // Phase 8 — H (organisation context, horizon scanning, facts)
   'orgcontext.update', 'orgcontext.restore', 'playbook.interview', 'watch.gap_analysis', 'watch.catalogue_enable', 'matter.facts_sync', 'matter.fact_outdated',
+  // Phase 11 — B2 (hosted MCP server)
+  'mcp.client_register', 'mcp.grant', 'mcp.deny', 'mcp.revoke', 'mcp.token_reuse', 'mcp.tool_call', 'mcp.settings_update',
+  // Phase 11 — S1 (security fixes)
+  'auth.email_verified', 'auth.email_verification_sent', 'schedule.access_lost',
+  // Phase 11 — B1 (plans and billing)
+  'billing.plan_change', 'billing.plan_change_scheduled', 'billing.subscription_cancel', 'billing.subscription_resume', 'billing.overage_policy',
+  'billing.seat_assign', 'billing.account_update', 'billing.addon_purchase', 'billing.addon_cancel', 'billing.invoice_issue',
+  'billing.invoice_pay', 'billing.invoice_paid', 'billing.invoice_void', 'billing.credits_grant', 'billing.period_rollover',
+  'billing.past_due', 'billing.trial_reminder', 'billing.trial_expired', 'billing.limit_hit',
+  // Phase 11 — B3 (preview features, AI services, support, insights extras, sensitive exports)
+  'preview.terms_accept', 'ai_service.accept', 'ai_service.update', 'support.create', 'support.update', 'support.comment',
+  'support.attachment_download', 'insights.question_save', 'insights.question_delete', 'insights.question_run', 'insights.report_export',
+  'export.policy_update', 'api_key.sensitive_exports', 'audit.query',
+  // Phase 11 — B5 (agent guardrails, simulation)
+  'guardrails.update', 'guardrails.block', 'simulation.test_set_save', 'simulation.test_set_delete', 'simulation.run', 'simulation.cancel',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

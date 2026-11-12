@@ -1,5 +1,8 @@
 import { XMLParser } from 'fast-xml-parser';
+import { isIP } from 'node:net';
 import type { WatchFeedKind } from '@edura/shared';
+import { UnsafeUrlError, assertSafeFetchUrl, safeFetch } from '../connectors/safe-fetch.js';
+import { classifyAddress, type Resolver } from '../connectors/ssrf.js';
 
 // Phase 2 — Watch: feed fetching and parsing (RSS 2.0, Atom, RDF, Federal Register JSON, JSON Feed).
 
@@ -24,50 +27,79 @@ export function watchUserAgent(): string {
   return `EduraLegal-Watch/1.0 (legal horizon scanning; feed reader)${contact ? ` ${contact}` : ''}`;
 }
 
-const PRIVATE_V4 = [/^10\./, /^127\./, /^0\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./];
-
-/** Feeds are fetched by the worker, so only public https hosts are allowed (basic SSRF guard). */
+/**
+ * Feeds are fetched by the worker, so only public https hosts are allowed. This is the synchronous syntax check
+ * used when a feed is saved (scheme, local names, IP literals in any notation: `new URL` normalises decimal, octal
+ * and hex IPv4 forms). Phase 11 — S1 (F4): the DNS answer and every redirect hop are checked when the feed is
+ * fetched (`fetchWatchFeed` → safeFetch) and by `assertWatchFeedUrlResolved` when it is saved.
+ */
 export function assertWatchFeedUrl(raw: string): URL {
   let u: URL;
   try { u = new URL(raw); } catch { throw new Error('Invalid feed URL'); }
   if (u.protocol !== 'https:') throw new Error('Feed URLs must use https');
+  if (u.username || u.password) throw new Error('Feed URLs cannot contain credentials');
   const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (!h || h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) {
     throw new Error('Feed host is not allowed');
   }
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) && PRIVATE_V4.some((re) => re.test(h))) throw new Error('Feed host is not allowed');
-  if (h.includes(':') && (h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80'))) {
-    throw new Error('Feed host is not allowed');
-  }
+  if (isIP(h) && classifyAddress(h) !== 'public') throw new Error('Feed host is not allowed');
   return u;
 }
 
-/** Fetch a feed body with a 15s timeout. Throws a readable Error on failure (callers store it in lastError). */
-export async function fetchWatchFeed(url: string, fetchImpl: typeof fetch = fetch): Promise<string> {
-  assertWatchFeedUrl(url);
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), WATCH_FETCH_TIMEOUT_MS);
+// Kept on globalThis so every loaded copy of this module (dist, or source imported by a test) sees the same hook.
+const HOOK = Symbol.for('edura.watch.fetchForTesting');
+type TestTransport = { fetchImpl: typeof fetch; resolve: Resolver };
+const hook = (): TestTransport | null => ((globalThis as Record<symbol, unknown>)[HOOK] as TestTransport | undefined) ?? null;
+/**
+ * Tests only: route fetchWatchFeed calls made without an explicit fetchImpl (the worker's) through `fetchImpl`,
+ * with `resolve` answering DNS. The URL and redirect checks still run. Pass null to restore the network.
+ */
+export function setWatchFetchForTesting(t: { fetchImpl: typeof fetch; resolve?: Resolver } | null): void {
+  (globalThis as Record<symbol, unknown>)[HOOK] = t ? { fetchImpl: t.fetchImpl, resolve: t.resolve ?? (async () => ['93.184.216.34']) } : undefined;
+}
+
+/** Phase 11 — S1 (F4): the syntax check plus DNS: every address the host resolves to must be public. */
+export async function assertWatchFeedUrlResolved(raw: string, opts: { resolve?: Resolver } = {}): Promise<URL> {
+  assertWatchFeedUrl(raw);
   try {
-    const res = await fetchImpl(url, {
+    return await assertSafeFetchUrl(raw, { httpsOnly: true, allowLocalhost: false, resolve: opts.resolve, label: 'Feeds' });
+  } catch (err) {
+    throw new Error(`Feed host is not allowed: ${(err as Error).message}`);
+  }
+}
+
+/**
+ * Fetch a feed body with a 15s timeout. Throws a readable Error on failure (callers store it in lastError).
+ * Phase 11 — S1 (F4): goes through safeFetch: DNS checked and pinned, redirects followed by hand (at most 5) with
+ * every hop re-validated, body capped at 5 MB, and the timeout covers the body too.
+ */
+export async function fetchWatchFeed(url: string, fetchImpl?: typeof fetch, opts: { resolve?: Resolver } = {}): Promise<string> {
+  assertWatchFeedUrl(url);
+  const testTransport = fetchImpl ? null : hook();
+  if (testTransport) { fetchImpl = testTransport.fetchImpl; opts = { resolve: opts.resolve ?? testTransport.resolve }; }
+  let res;
+  try {
+    res = await safeFetch(url, {
       headers: {
         'User-Agent': watchUserAgent(),
         Accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, application/json;q=0.8, */*;q=0.5',
       },
-      redirect: 'follow',
-      signal: ctrl.signal,
+      timeoutMs: WATCH_FETCH_TIMEOUT_MS,
+      maxBytes: WATCH_MAX_BYTES,
+      maxRedirects: 5,
+      httpsOnly: true,
+      allowLocalhost: false,
+      fetchImpl,
+      resolve: opts.resolve,
+      label: 'Feeds',
     });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const declared = Number(res.headers.get('content-length') ?? 0);
-    if (declared > WATCH_MAX_BYTES) throw new Error('Feed is too large');
-    const text = await res.text();
-    if (text.length > WATCH_MAX_BYTES) throw new Error('Feed is too large');
-    return text;
   } catch (err) {
-    if (ctrl.signal.aborted) throw new Error(`Timed out after ${WATCH_FETCH_TIMEOUT_MS / 1000}s`);
+    if (err instanceof UnsafeUrlError) throw new Error(`Feed host is not allowed: ${err.message}`);
+    if (/too large/i.test((err as Error).message)) throw new Error('Feed is too large');
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
+  if (res.status < 200 || res.status >= 300) throw new Error(`HTTP ${res.status}`);
+  return res.text();
 }
 
 /** Plain text from feed HTML or entity-encoded text. */

@@ -9,6 +9,7 @@ import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { Badge, Button, Card, EmptyState, Notice, Skeleton, buttonVariants } from '@/components/ui';
 import { SettingsSection } from '@/components/ui';
+import { confirmAsync } from '@/components/common/confirm';
 
 interface AddinCode { code: string; expiresAt: string }
 interface AddinSession { id: string; createdAt: string; expiresAt: string; ip: string | null; userAgent: string | null; current: boolean }
@@ -148,7 +149,7 @@ export function AddinsSection() {
                   </div>
                   <Button
                     variant="ghost" size="sm"
-                    onClick={() => { if (window.confirm(t('revokeConfirm'))) revoke.mutate(s.id); }}
+                    onClick={() => { void confirmAsync(t('revokeConfirm')).then((ok) => { if (ok) revoke.mutate(s.id); }); }}
                     loading={revoke.isPending && revoke.variables === s.id}
                     aria-label={t('revokeAria', { client: clientName(s.userAgent, t), created: fmt(s.createdAt) })}
                   >

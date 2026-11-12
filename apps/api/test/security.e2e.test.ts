@@ -5,6 +5,7 @@
  * Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -95,13 +96,13 @@ describe.skipIf(!ok)('Security e2e', () => {
     owner = request.agent(http);
     member = request.agent(http);
     owner2 = request.agent(http);
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Security ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Security ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     expect((await owner.post('/api/admin/invitations').send({ email: email('member'), role: 'member' })).status).toBe(201);
-    memberId = (await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).body.user.id;
-    const s2 = await owner2.post('/api/auth/signup').send({ email: email('owner2'), password: PASSWORD, name: 'Uma Owner', workspaceName: `Security EU ${run}` });
+    memberId = (await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' })).body.user.id;
+    const s2 = await signupVerified(owner2, { email: email('owner2'), password: PASSWORD, name: 'Uma Owner', workspaceName: `Security EU ${run}` });
     workspace2Id = s2.body.workspace.id;
     projectId = (await owner.post('/api/projects').send({ name: `Keys ${run}` })).body.id;
     fileId = (await retrieval.saveUpload({ workspaceId, userId: ownerId, projectId, name: 'secret.txt', mimeType: 'text/plain', buffer: Buffer.from('Privileged memo') })).id;

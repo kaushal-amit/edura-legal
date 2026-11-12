@@ -4,12 +4,12 @@ import { useMemo } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { FileText, FolderClosed, Globe, Library } from 'lucide-react';
-import type { AgentRunDetailDTO, Citation, KnowledgeSourceId, ProjectDTO, WorkflowDTO } from '@edura/shared';
+import { workflowPlannedTiers, type AgentRunDetailDTO, type Citation, type KnowledgeSourceId, type ProjectDTO, type WorkflowDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { useSourceLabel } from '@/components/research/shared';
 import { timeAgo, useModelTierLabels } from '@/components/vault/shared';
-import { RunStatusBadge, StepStatusIcon } from './status';
+import { RunStatusBadge, StepStatusIcon, planDoneCount } from './status';
 
 function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   return (
@@ -45,9 +45,9 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
     return [...seen.values()];
   }, [citations]);
 
-  const done = run.plan.filter((s) => s.status === 'done' || s.status === 'skipped').length;
+  const done = planDoneCount(run.plan);
   const models = useMemo(() => Array.from(new Set(run.steps.map((s) => s.model).filter((m): m is string => !!m))), [run.steps]);
-  const tier = workflow.data?.definition.modelTier;
+  const plannedTiers = workflow.data ? workflowPlannedTiers(workflow.data.definition) : [];
   const sources = run.context?.sources ?? [];
   const projectIds = run.context?.projectIds ?? [];
   const fileIds = run.context?.fileIds ?? [];
@@ -130,8 +130,8 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
           <Row label={t('model')}>
             {models.length
               ? models.join(', ')
-              : tier
-                ? `${modelTierLabels[tier].label}${me.data?.models?.[tier] ? ` (${me.data.models[tier]})` : ''}`
+              : plannedTiers.length
+                ? plannedTiers.map((tr) => `${modelTierLabels[tr].label}${me.data?.models?.[tr] ? ` (${me.data.models[tr]})` : ''}`).join(', ')
                 : me.data?.mockLlm ? t('mockModel') : t('default')}
           </Row>
           <Row label={t('workflow')}>

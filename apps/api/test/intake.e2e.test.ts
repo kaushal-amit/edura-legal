@@ -4,6 +4,7 @@
  * Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { createHash, randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -102,19 +103,18 @@ describe.skipIf(!hasDb || !hasRedis)('Intake e2e', () => {
     guestAgent = request.agent(http);
     worker = await import('../../worker/src/handlers/intake');
 
-    const s = await ownerAgent.post('/api/auth/signup')
-      .send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Intake ${run}` });
+    const s = await signupVerified(ownerAgent, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Intake ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     for (const [who, role] of [['member', 'member'], ['viewer', 'viewer'], ['guest', 'member']] as const) {
       expect((await ownerAgent.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
     }
-    const m = await memberAgent.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'x' });
+    const m = await signupVerified(memberAgent, { email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'x' });
     memberId = m.body.user.id;
-    const v = await viewerAgent.post('/api/auth/signup').send({ email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'x' });
+    const v = await signupVerified(viewerAgent, { email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'x' });
     viewerId = v.body.user.id;
-    const g = await guestAgent.post('/api/auth/signup').send({ email: email('guest'), password: PASSWORD, name: 'Gus Guest', workspaceName: 'x' });
+    const g = await signupVerified(guestAgent, { email: email('guest'), password: PASSWORD, name: 'Gus Guest', workspaceName: 'x' });
     // Make the last invitee a guest (external collaborator) for the access checks.
     await db.getDb().update(db.memberships).set({ role: 'guest' })
       .where(db.and(db.eq(db.memberships.userId, g.body.user.id), db.eq(db.memberships.workspaceId, workspaceId)));
@@ -345,6 +345,16 @@ describe.skipIf(!hasDb || !hasRedis)('Intake e2e', () => {
       const notes = await db.getDb().select().from(db.notifications)
         .where(db.and(db.eq(db.notifications.userId, memberId), db.eq(db.notifications.kind, 'intake.resolved')));
       expect(notes.length).toBeGreaterThan(0);
+    });
+
+    it('deletes only resolved or closed requests, and only for the team', async () => {
+      expect((await ownerAgent.delete(`/api/intake/requests/${dpaRequestId}`)).status).toBe(409);
+      expect((await viewerAgent.delete(`/api/intake/requests/${memberRequestId}`)).status).toBe(403); // viewers cannot write
+      const del = await ownerAgent.delete(`/api/intake/requests/${memberRequestId}`);
+      expect(del.status).toBe(204);
+      expect((await ownerAgent.get(`/api/intake/requests/${memberRequestId}`)).status).toBe(404);
+      const audit = await db.getDb().select().from(db.auditEvents).where(db.and(db.eq(db.auditEvents.action, 'intake.delete'), db.eq(db.auditEvents.resourceId, memberRequestId)));
+      expect(audit).toHaveLength(1);
     });
 
     it('escalates an overdue request once on tick', async () => {

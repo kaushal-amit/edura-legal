@@ -2,7 +2,7 @@
 //  - runGridJob: the worker's grid job (conditional-column order, protected cells kept, manual columns skipped).
 //  - suggestColumnType (B1), planTableActions + describeTableOperation (B11).
 import {
-  and, asc, eq, getDb, gridCellMarks, gridCells, gridColumnConfigs, gridColumns, inArray, ne, or, sql,
+  and, asc, eq, getDb, gridCellMarks, gridCells, gridColumnConfigs, gridColumns, inArray, lt, ne, notInArray, or, sql,
 } from '@edura/db';
 import {
   GRID_ACTION_MAX_OPERATIONS, TableOperationSchema, isManualColumnType,
@@ -84,10 +84,77 @@ export async function runGridJob(job: { gridId: string; cellIds?: string[] }, ho
 
   const base = and(eq(gridCells.gridId, gridId), ne(gridCells.status, 'edited'), cellNotProtected());
   const sel = { id: gridCells.id, rowId: gridCells.rowId, columnId: gridCells.columnId, status: gridCells.status };
-  let cells = job.cellIds?.length
-    ? await db.select(sel).from(gridCells).where(and(base, inArray(gridCells.id, job.cellIds)))
-    : await db.select(sel).from(gridCells).where(and(base, eq(gridCells.status, 'pending')));
-  const requested = job.cellIds?.length ? job.cellIds.length : cells.length;
+  type Cell = { id: string; rowId: string; columnId: string; status: string };
+
+  let done = 0; let failed = 0; let finished = 0; let total = 0;
+  /**
+   * Phase 11 — J (F7): each cell is claimed atomically (pending → running, RETURNING) right before it is answered, so
+   * two jobs for the same grid never answer the same cell; a cell another job holds is skipped. The claim's
+   * timestamp is the token runGridCell saves against.
+   */
+  const runCell = async (c: Cell): Promise<boolean> => {
+    const claimedAt = new Date();
+    const [claimed] = await db.update(gridCells).set({ status: 'running', error: null, updatedAt: claimedAt })
+      .where(and(base, eq(gridCells.id, c.id), eq(gridCells.status, 'pending'))).returning({ id: gridCells.id });
+    if (!claimed) return false;
+    await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'running' });
+    try {
+      const r = await runGridCell(c.id, { claimedAt });
+      done++;
+      if (!r.skipped) {
+        await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'done', value: r.value, verdict: r.verdict, citations: r.citations });
+      }
+    } catch (e) {
+      failed++;
+      hooks.warn?.({ gridId, cellId: c.id, err: e instanceof Error ? e.message : String(e) }, 'grid cell failed');
+      await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'error', value: null });
+    }
+    return true;
+  };
+  const settleManual = async (manual: Cell[]): Promise<void> => {
+    if (!manual.length) return;
+    const settled = await db.update(gridCells).set({ status: 'done', error: null, updatedAt: new Date() })
+      .where(and(base, inArray(gridCells.id, manual.map((c) => c.id)), or(eq(gridCells.status, 'pending'), eq(gridCells.status, 'error'))))
+      .returning({ id: gridCells.id });
+    const ids = new Set(settled.map((r) => r.id));
+    for (const c of manual) if (ids.has(c.id)) await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'done' });
+    done += ids.size;
+  };
+
+  if (!job.cellIds?.length) {
+    // Full run: every pending cell, column level by column level, a bounded batch at a time (grids can hold millions
+    // of cells). Cells another job claims meanwhile are no longer pending and drop out of the next batch.
+    const BATCH = 2000;
+    let skipped = 0;
+    const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(gridCells).where(and(base, eq(gridCells.status, 'pending')));
+    total = Number(n);
+    for (const levelCols of levels) {
+      const manualIds = levelCols.filter((id) => manualCols.has(id));
+      const aiIds = levelCols.filter((id) => !manualCols.has(id));
+      if (manualIds.length) {
+        const manual = await db.select(sel).from(gridCells).where(and(base, eq(gridCells.status, 'pending'), inArray(gridCells.columnId, manualIds)));
+        await settleManual(manual);
+      }
+      if (!aiIds.length) continue;
+      const seen = new Set<string>();
+      for (;;) {
+        const batch = (await db.select(sel).from(gridCells)
+          .where(and(base, eq(gridCells.status, 'pending'), inArray(gridCells.columnId, aiIds)))
+          .orderBy(asc(gridCells.rowId), asc(gridCells.id)).limit(BATCH)).filter((c) => !seen.has(c.id));
+        if (!batch.length) break;
+        await mapLimit(batch, hooks.concurrency ?? 12, async (c) => {
+          seen.add(c.id);
+          if (!(await runCell(c))) skipped++;
+          finished++;
+          await hooks.progress?.(Math.min(100, Math.round((finished / Math.max(1, total)) * 100)));
+        });
+      }
+    }
+    return { done, failed, skipped };
+  }
+
+  let cells: Cell[] = await db.select(sel).from(gridCells).where(and(base, inArray(gridCells.id, job.cellIds)));
+  const requested = job.cellIds.length;
 
   // Cascade: cells of dependent columns in the same rows are re-answered after their inputs change.
   if (job.cellIds?.length && cells.length) {
@@ -103,46 +170,46 @@ export async function runGridJob(job: { gridId: string; cellIds?: string[] }, ho
       }
     }
   }
-  const skipped = Math.max(0, requested - cells.length);
+
+  let skipped = Math.max(0, requested - cells.length);
   if (!cells.length) return { done: 0, failed: 0, skipped };
 
   // Manual-input columns: settle without the model.
-  const manual = cells.filter((c) => manualCols.has(c.columnId));
-  if (manual.length) {
-    await db.update(gridCells).set({ status: 'done', error: null, updatedAt: new Date() })
-      .where(and(base, inArray(gridCells.id, manual.map((c) => c.id)), or(eq(gridCells.status, 'pending'), eq(gridCells.status, 'running'), eq(gridCells.status, 'error'))));
-    for (const c of manual) await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'done' });
-  }
+  await settleManual(cells.filter((c) => manualCols.has(c.columnId)));
   const ai = cells.filter((c) => !manualCols.has(c.columnId));
-  if (!ai.length) return { done: manual.length, failed: 0, skipped };
-
-  await db.update(gridCells).set({ status: 'running', error: null, updatedAt: new Date() }).where(and(base, inArray(gridCells.id, ai.map((c) => c.id))));
-  for (const c of ai) await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'running' });
+  if (!ai.length) return { done, failed: 0, skipped };
 
   const byLevel = new Map<number, typeof ai>();
   for (const c of ai) {
     const l = levelOf.get(c.columnId) ?? 0;
     byLevel.set(l, [...(byLevel.get(l) ?? []), c]);
   }
-  let done = manual.length; let failed = 0; let finished = 0;
+  total = ai.length;
   for (const level of [...byLevel.keys()].sort((a, b) => a - b)) {
     await mapLimit(byLevel.get(level)!, hooks.concurrency ?? 12, async (c) => {
-      try {
-        const r = await runGridCell(c.id);
-        done++;
-        if (!r.skipped) {
-          await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'done', value: r.value, verdict: r.verdict, citations: r.citations });
-        }
-      } catch (e) {
-        failed++;
-        hooks.warn?.({ gridId, cellId: c.id, err: e instanceof Error ? e.message : String(e) }, 'grid cell failed');
-        await hooks.publish({ type: 'grid.cell', gridId, rowId: c.rowId, columnId: c.columnId, status: 'error', value: null });
-      }
+      if (!(await runCell(c))) skipped++;
       finished++;
-      await hooks.progress?.(Math.round((finished / ai.length) * 100));
+      await hooks.progress?.(Math.round((finished / total) * 100));
     });
   }
   return { done, failed, skipped };
+}
+
+/**
+ * Phase 11 — J (F6): cells left `running` by a job that died (worker restart, OOM, stalled job) are put back to
+ * `pending`. Returns the grids that had such cells, so the caller can queue a run for each.
+ */
+export async function recoverStaleGridCells(
+  staleMs: number, opts: { now?: Date; skipGridIds?: string[]; gridId?: string } = {},
+): Promise<{ gridIds: string[]; cells: number }> {
+  const now = opts.now ?? new Date();
+  const cutoff = new Date(now.getTime() - staleMs);
+  const rows = await getDb().update(gridCells).set({ status: 'pending', error: null, updatedAt: now })
+    .where(and(eq(gridCells.status, 'running'), lt(gridCells.updatedAt, cutoff),
+      opts.gridId ? eq(gridCells.gridId, opts.gridId) : undefined,
+      opts.skipGridIds?.length ? notInArray(gridCells.gridId, opts.skipGridIds) : undefined))
+    .returning({ gridId: gridCells.gridId });
+  return { gridIds: [...new Set(rows.map((r) => r.gridId))], cells: rows.length };
 }
 
 /** Ids of the given cells that are verified or locked. */

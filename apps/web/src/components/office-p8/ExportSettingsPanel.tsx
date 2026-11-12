@@ -17,6 +17,7 @@ import {
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, ErrorNote, Field, Select, Skeleton, errMsg } from '@/components/vault/shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 /** The formatting fields, shared by this panel and the per-export dialog. */
 export function FormattingFields({ value, onChange }: { value: DocxFormatting; onChange: (v: DocxFormatting) => void }) {
@@ -197,7 +198,7 @@ export function ExportSettingsPanel() {
                 </span>
                 {tp.store === 'office' && (
                   <Button variant="ghost" size="icon-sm" aria-label={t('delete')} title={t('delete')} disabled={remove.isPending} className="hover:text-negative"
-                    onClick={() => { if (window.confirm(t('deleteConfirm', { name: tp.name }))) remove.mutate(tp.id); }}>
+                    onClick={() => { void confirmAsync(t('deleteConfirm', { name: tp.name })).then((ok) => { if (ok) remove.mutate(tp.id); }); }}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 )}

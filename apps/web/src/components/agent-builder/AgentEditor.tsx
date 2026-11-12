@@ -5,11 +5,12 @@ import { z } from 'zod';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, FileText, FolderLock, Globe, ScrollText, X } from 'lucide-react';
 import {
-  CUSTOM_AGENT_CONFIRM_ACTIONS, CUSTOM_AGENT_HANDLE_RE, CUSTOM_AGENT_MAX_WORKERS, customAgentHandleFrom,
+  CUSTOM_AGENT_CONFIRM_ACTIONS, CUSTOM_AGENT_HANDLE_RE, CUSTOM_AGENT_MAX_WORKERS, CustomAgentKnowledgeSchema,
+  CustomAgentNudgesSchema, CustomAgentParallelSchema, customAgentHandleFrom,
   type CustomAgentConfig, type CustomAgentConfirmAction, type FileDTO, type KnowledgeSourceId,
 } from '@edura/shared';
-import { Button, Card, Checkbox, Field, Input, Select, Switch, Textarea } from '@/components/ui';
-import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { Button, Card, Checkbox, Input, Select, Switch, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, translateMessage, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errorMessage, useProjects, useSources } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -34,11 +35,9 @@ export function AgentEditor({
   onSave: (payload: AgentSavePayload) => void | Promise<void>;
 }) {
   const t = useTranslations('agentBuilder.editor');
-  const [cfg, setCfg] = useState<CustomAgentConfig>(initial ?? EMPTY);
   const [drafts, setDrafts] = useState<FieldDraft[]>((initial?.inputs ?? []).map(toDraft));
-  const set = (patch: Partial<CustomAgentConfig>) => setCfg((c) => ({ ...c, ...patch }));
-  // The text settings are a react-hook-form + zod form (limits from CustomAgentConfigSchema); inputs, knowledge,
-  // nudges and parallel mode are structured editors kept in local state and checked on submit.
+  // One react-hook-form + zod form (limits from CustomAgentConfigSchema): the text settings, knowledge, nudges and
+  // parallel mode. The input fields are a structured editor kept in local state and checked on submit.
   const schema = useMemo(() => z.object({
     name: z.string().trim().min(1).max(120),
     handle: z.string().trim().max(40).refine((h) => !h || CUSTOM_AGENT_HANDLE_RE.test(h), { message: t('handleInvalid') }),
@@ -46,14 +45,21 @@ export function AgentEditor({
     instructions: z.string().trim().max(20_000),
     outputTemplate: z.string().max(20_000),
     note: z.string().trim().max(300),
+    knowledge: CustomAgentKnowledgeSchema,
+    nudges: CustomAgentNudgesSchema,
+    parallel: CustomAgentParallelSchema,
   }), [t]);
   const form = useZodForm(schema, {
     defaultValues: {
       name: initial?.name ?? EMPTY.name, handle: initialHandle ?? '', description: initial?.description ?? '',
       instructions: initial?.instructions ?? '', outputTemplate: initial?.outputTemplate ?? EMPTY.outputTemplate, note: '',
+      knowledge: initial?.knowledge ?? EMPTY.knowledge, nudges: initial?.nudges ?? EMPTY.nudges, parallel: initial?.parallel ?? EMPTY.parallel,
     },
   });
-  const [name, handle] = form.watch(['name', 'handle']);
+  const [name, handle, knowledge, nudges, parallel] = form.watch(['name', 'handle', 'knowledge', 'nudges', 'parallel']) as
+    [string, string, CustomAgentConfig['knowledge'], CustomAgentConfig['nudges'], CustomAgentConfig['parallel']];
+  const setKnowledge = (k: CustomAgentConfig['knowledge']) => form.setValue('knowledge', k, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
+  const setNudges = (n: CustomAgentConfig['nudges']) => form.setValue('nudges', n, { shouldDirty: true, shouldValidate: form.formState.isSubmitted });
   const derived = handle || (name.trim() ? customAgentHandleFrom(name) : '');
 
   const fieldKeys = drafts.filter((d) => d.key && d.type !== 'file');
@@ -64,8 +70,9 @@ export function AgentEditor({
     const keys = new Set(fields.map((f) => f.key));
     try {
       await onSave({
-        ...cfg, name: v.name, description: v.description, instructions: v.instructions, outputTemplate: v.outputTemplate, inputs: fields,
-        nudges: { ...cfg.nudges, requiredInputs: cfg.nudges.requiredInputs.filter((k) => keys.has(k)) },
+        name: v.name, description: v.description, instructions: v.instructions, inputs: fields, knowledge: v.knowledge,
+        outputTemplate: v.outputTemplate, nudges: { ...v.nudges, requiredInputs: v.nudges.requiredInputs.filter((k) => keys.has(k)) },
+        parallel: v.parallel,
         ...(v.handle && v.handle !== initialHandle ? { handle: v.handle } : {}),
         ...(v.note ? { note: v.note } : {}),
       });
@@ -116,7 +123,8 @@ export function AgentEditor({
           <h2 className={legend}>{t('knowledge')}</h2>
           <p className="text-sm text-fg-muted">{t('knowledgeHint')}</p>
         </div>
-        <KnowledgePicker value={cfg.knowledge} onChange={(knowledge) => set({ knowledge })} disabled={readOnly} />
+        <KnowledgePicker value={knowledge} onChange={setKnowledge} disabled={readOnly} />
+        <SectionError error={form.formState.errors.knowledge} />
       </Card>
 
       <Card className={section}>
@@ -138,9 +146,9 @@ export function AgentEditor({
           {fieldKeys.map((d) => (
             <label key={d.key} className="flex items-center gap-2 text-sm">
               <Checkbox
-                checked={cfg.nudges.requiredInputs.includes(d.key) || d.required}
+                checked={nudges.requiredInputs.includes(d.key) || d.required}
                 disabled={readOnly || d.required}
-                onCheckedChange={(v) => set({ nudges: { ...cfg.nudges, requiredInputs: v === true ? [...cfg.nudges.requiredInputs, d.key] : cfg.nudges.requiredInputs.filter((k) => k !== d.key) } })}
+                onCheckedChange={(v) => setNudges({ ...nudges, requiredInputs: v === true ? [...nudges.requiredInputs, d.key] : nudges.requiredInputs.filter((k) => k !== d.key) })}
               />
               {d.label || d.key}{d.required && <span className="text-xs text-fg-subtle">{t('requiredField')}</span>}
             </label>
@@ -151,13 +159,14 @@ export function AgentEditor({
           {CUSTOM_AGENT_CONFIRM_ACTIONS.map((a: CustomAgentConfirmAction) => (
             <label key={a} className="flex items-center gap-2 text-sm">
               <Checkbox
-                checked={cfg.nudges.confirmBefore.includes(a)} disabled={readOnly}
-                onCheckedChange={(v) => set({ nudges: { ...cfg.nudges, confirmBefore: v === true ? [...cfg.nudges.confirmBefore, a] : cfg.nudges.confirmBefore.filter((x) => x !== a) } })}
+                checked={nudges.confirmBefore.includes(a)} disabled={readOnly}
+                onCheckedChange={(v) => setNudges({ ...nudges, confirmBefore: v === true ? [...nudges.confirmBefore, a] : nudges.confirmBefore.filter((x) => x !== a) })}
               />
               {t('confirm.' + a)}
             </label>
           ))}
         </fieldset>
+        <SectionError error={form.formState.errors.nudges} />
       </Card>
 
       <Card className={section}>
@@ -166,21 +175,29 @@ export function AgentEditor({
             <h2 className={legend}>{t('parallel')}</h2>
             <p className="text-sm text-fg-muted">{t('parallelHint')}</p>
           </div>
-          <Switch aria-label={t('parallel')} checked={cfg.parallel.enabled} disabled={readOnly} onCheckedChange={(v) => set({ parallel: { ...cfg.parallel, enabled: v } })} />
+          <Switch
+            aria-label={t('parallel')} checked={parallel.enabled} disabled={readOnly}
+            onCheckedChange={(v) => form.setValue('parallel.enabled', v, { shouldDirty: true })}
+          />
         </div>
-        {cfg.parallel.enabled && (
+        {parallel.enabled && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={t('documentsAtATime')} htmlFor="ab-workers">
-              <Select className="w-full" id="ab-workers" value={String(cfg.parallel.maxWorkers)} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, maxWorkers: Number(e.target.value) } })}>
-                {Array.from({ length: CUSTOM_AGENT_MAX_WORKERS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-              </Select>
-            </Field>
-            <Field label={t('splitBy')} htmlFor="ab-split">
-              <Select className="w-full" id="ab-split" value={cfg.parallel.splitBy} disabled={readOnly} onChange={(e) => set({ parallel: { ...cfg.parallel, splitBy: e.target.value as 'document' | 'none' } })}>
-                <option value="document">{t('document')}</option>
-                <option value="none">{t('dontSplit')}</option>
-              </Select>
-            </Field>
+            <FormField
+              form={form} name="parallel.maxWorkers" label={t('documentsAtATime')}
+              render={({ value, setValue, id, invalid }) => (
+                <Select className="w-full" id={id} aria-invalid={invalid || undefined} value={String(value)} disabled={readOnly} onChange={(e) => setValue(Number(e.target.value))}>
+                  {Array.from({ length: CUSTOM_AGENT_MAX_WORKERS }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                </Select>
+              )}
+            />
+            <FormField form={form} name="parallel.splitBy" label={t('splitBy')}>
+              {(f) => (
+                <Select className="w-full" disabled={readOnly} {...f}>
+                  <option value="document">{t('document')}</option>
+                  <option value="none">{t('dontSplit')}</option>
+                </Select>
+              )}
+            </FormField>
           </div>
         )}
       </Card>
@@ -196,6 +213,20 @@ export function AgentEditor({
       )}
     </Form>
   );
+}
+
+/** The first validation message inside a structured section (knowledge, nudges), translated. */
+function SectionError({ error }: { error: unknown }) {
+  const tv = useTranslations('validation') as unknown as (key: string) => string;
+  const find = (e: unknown): string | undefined => {
+    if (!e || typeof e !== 'object') return undefined;
+    const m = (e as { message?: unknown }).message;
+    if (typeof m === 'string' && m) return m;
+    for (const v of Object.values(e)) { const r = find(v); if (r) return r; }
+    return undefined;
+  };
+  const message = translateMessage(find(error), tv);
+  return message ? <p role="alert" className="text-xs text-negative">{message}</p> : null;
 }
 
 function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConfig['knowledge']; onChange: (k: CustomAgentConfig['knowledge']) => void; disabled?: boolean }) {
@@ -279,7 +310,7 @@ function KnowledgePicker({ value, onChange, disabled }: { value: CustomAgentConf
 
 function ProjectFilePicker({ projectId, selected, disabled, onToggle }: { projectId: string; selected: string[]; disabled?: boolean; onToggle: (f: FileDTO) => void }) {
   const t = useTranslations('agentBuilder.editor');
-  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`) });
+  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files?limit=1000`) });
   const shown = useMemo(() => (files.data ?? []).slice(0, 100), [files.data]);
   return (
     <div className="mb-1 ml-7 mr-2 max-h-44 overflow-y-auto rounded-md border border-border bg-surface-2/50 p-1.5">

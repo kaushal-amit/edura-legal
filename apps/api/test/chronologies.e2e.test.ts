@@ -7,6 +7,7 @@
  * in-process with the mock LLM, and files are stored and ingested directly (no ingest queue).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -109,11 +110,11 @@ describe.skipIf(!ok)('Chronologies e2e', () => {
     app.get(ChronologiesService).dispatch = async (job) => { jobs.push(job); };
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http); outsider = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Chronology ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Chronology ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer], ['outsider', 'member', outsider]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
       if (who === 'member') memberId = r.body.user.id;
     }
     projectId = (await owner.post('/api/projects').send({ name: `Contoso v Northwind ${run}` })).body.id;
@@ -226,6 +227,15 @@ describe.skipIf(!ok)('Chronologies e2e', () => {
     expect(good.body).toMatchObject({ origin: 'manual', status: 'accepted', dateIso: null, datePrecision: 'unknown' });
     expect(good.body.citations[0].quote).toBe('I am the Chief Financial Officer of Contoso Legal LLP.');
     expect((await text(statementId)).includes(good.body.citations[0].quote)).toBe(true);
+    // Added by hand and never changed: not "edited"; and a chronology with facts is not "not started".
+    expect(good.body.editedBy).toBeNull();
+    const fresh = (await owner.get(`/api/chronologies/${chronologyId}`)).body;
+    expect(fresh.status).not.toBe('idle');
+    const manual = await owner.post('/api/chronologies').send({ name: 'Hand built' });
+    expect(manual.body.status).toBe('idle');
+    await owner.post(`/api/chronologies/${manual.body.id}/facts`).send({ description: 'A fact', dateIso: '2024-01-02' });
+    expect((await owner.get(`/api/chronologies/${manual.body.id}`)).body.status).toBe('ready');
+    await owner.delete(`/api/chronologies/${manual.body.id}`);
     // Undated facts sort last.
     expect((await facts()).at(-1)!.id).toBe(good.body.id);
     const tmp = await owner.post(`/api/chronologies/${chronologyId}/facts`).send({ description: 'Temporary', dateIso: '2024' });

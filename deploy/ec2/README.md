@@ -1,0 +1,128 @@
+# Edura on a single EC2 instance (Docker + PM2 + S3 + SES)
+
+A simple production setup for a pilot or a small firm:
+
+| Piece | How it runs |
+|---|---|
+| Postgres 16 + pgvector, Redis 7 | Docker (`docker-compose.data.yml`), on `127.0.0.1` only |
+| API, worker, collaboration server, web app | PM2 (`ecosystem.config.cjs`), on `127.0.0.1` |
+| HTTPS, routing | Nginx (`nginx-edura.conf`) + Let's Encrypt (certbot) |
+| Uploaded files | Amazon S3 (instance IAM role, no access keys) |
+| Email | Amazon SES over SMTP |
+| Backups | nightly `pg_dump` to a separate S3 bucket (`backup.sh`) + EBS snapshots |
+
+One machine means no failover. To grow, move Postgres to RDS and Redis to ElastiCache (only `DATABASE_URL` and `REDIS_URL` change), then move the services to ECS.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `setup-instance.sh` | One-time instance setup: Docker, Node 24, pnpm, PM2, Nginx, Certbot, Postgres client, AWS CLI, swap, firewall |
+| `env.example` | Every setting, documented. Copy to `.env` (chmod 600), never commit |
+| `docker-compose.data.yml` | Postgres + Redis |
+| `ecosystem.config.cjs` | PM2 processes for the four Node services |
+| `nginx-edura.conf` | Nginx site: `/api/` → API, `/collab/` → WebSocket, rest → web |
+| `deploy.sh` | Pull, build, migrate, start/reload, health checks |
+| `backup.sh` | Nightly database backup to S3 |
+
+## 1. AWS resources (console)
+
+1. **EC2 instance:** Ubuntu Server 24.04 LTS, `t3.xlarge` or `m7i.xlarge` (4 vCPU, 16 GB RAM — smaller sizes run out of memory building the web app and running OCR), **gp3 EBS 100 GB**, an **Elastic IP**.
+2. **Security group:** inbound **80** and **443** from anywhere; **22** from your IP only. Nothing else (Postgres, Redis and the Node ports are never exposed).
+3. **S3 buckets** (same region as the instance), both with Block Public Access ON and default encryption ON:
+   - `yourfirm-edura-files` — uploaded documents (turn on Versioning);
+   - `yourfirm-edura-backups` — database dumps (add a lifecycle rule, e.g. expire after 90 days).
+4. **IAM role for the instance** (attach it: EC2 → Actions → Security → Modify IAM role), with this policy:
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       { "Effect": "Allow", "Action": ["s3:ListBucket"], "Resource": ["arn:aws:s3:::yourfirm-edura-files", "arn:aws:s3:::yourfirm-edura-backups"] },
+       { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], "Resource": ["arn:aws:s3:::yourfirm-edura-files/*"] },
+       { "Effect": "Allow", "Action": ["s3:PutObject"], "Resource": ["arn:aws:s3:::yourfirm-edura-backups/*"] }
+     ]
+   }
+   ```
+5. **SES:** verify your domain (Easy DKIM, add the DNS records), request **production access** (leave the sandbox), then create **SMTP credentials** (SES → SMTP settings). Without this, sign-up verification and invitation emails never arrive.
+6. **DNS (Route 53 or your provider):** an `A` record `app.yourfirm.com` → the Elastic IP.
+7. **Secrets:** keep a copy of `MASTER_KEY_HEX` and `SESSION_SECRET` in AWS Secrets Manager or your password manager. Losing `MASTER_KEY_HEX` makes stored files unreadable.
+8. **EBS snapshots:** EC2 → Lifecycle Manager → a daily snapshot policy for the instance volume (keep 7–14).
+
+## 2. Set up the instance
+
+```bash
+ssh ubuntu@<elastic-ip>
+git clone <your-repository-url> ~/edura
+cd ~/edura
+bash deploy/ec2/setup-instance.sh
+exit     # log out and back in so the docker group applies
+```
+
+## 3. Configure
+
+```bash
+cd ~/edura
+cp deploy/ec2/env.example deploy/ec2/.env
+chmod 600 deploy/ec2/.env
+nano deploy/ec2/.env
+```
+
+Fill in every value: your domain (four URLs), `POSTGRES_PASSWORD` (and the same password inside `DATABASE_URL`), `SESSION_SECRET`, `MASTER_KEY_HEX` and `METRICS_TOKEN` (`openssl rand -hex 32`), `S3_BUCKET` and `S3_REGION`, the SES SMTP settings and `EMAIL_FROM`, `ANTHROPIC_API_KEY`, `BACKUP_S3_BUCKET`.
+
+## 4. First deploy
+
+```bash
+bash deploy/ec2/deploy.sh --first-run
+```
+
+It starts Postgres and Redis, installs dependencies, builds everything, runs the database migrations, starts the four services under PM2 and checks their health. Run the `sudo env PATH=... pm2 startup ...` command it prints, once, so the services come back after a reboot.
+
+## 5. Nginx and HTTPS
+
+```bash
+sudo cp deploy/ec2/nginx-edura.conf /etc/nginx/sites-available/edura
+sudo sed -i 's/app.example.com/app.yourfirm.com/g' /etc/nginx/sites-available/edura
+sudo ln -sf /etc/nginx/sites-available/edura /etc/nginx/sites-enabled/edura
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d app.yourfirm.com --redirect -m you@yourfirm.com --agree-tos
+```
+
+Certbot adds the HTTPS server block and renews the certificate automatically.
+
+## 6. Backups
+
+```bash
+( crontab -l 2>/dev/null; echo "15 3 * * * cd $HOME/edura && bash deploy/ec2/backup.sh >> /var/backups/edura/backup.log 2>&1" ) | crontab -
+bash deploy/ec2/backup.sh      # run once now to check it works
+```
+
+Rehearse a restore once: `scripts/backup/RESTORE-DRILL.md`.
+
+## 7. First sign-in
+
+Open `https://app.yourfirm.com`, choose **Get started**, sign up (you become the workspace owner) and confirm the verification email. Then in Settings: invite colleagues, review **Plan & billing**, and accept the preview and AI-service terms for the features you want (web search, dictation, MCP access, agent schedules and simulation are off until an admin turns them on).
+
+## Every release
+
+```bash
+cd ~/edura && bash deploy/ec2/deploy.sh
+```
+
+## Day-to-day
+
+| Task | Command |
+|---|---|
+| Service status | `pm2 status` |
+| Logs | `pm2 logs edura-api` (or `edura-worker`, `edura-collab`, `edura-web`) |
+| Restart one service | `pm2 restart edura-worker` |
+| Data services | `docker compose -f deploy/ec2/docker-compose.data.yml --env-file deploy/ec2/.env ps` |
+| Database shell | `docker compose -f deploy/ec2/docker-compose.data.yml --env-file deploy/ec2/.env exec postgres psql -U edura` |
+| Health | `curl -s https://app.yourfirm.com/api/health` and the public page `/status` |
+| OS updates | `sudo apt-get update && sudo apt-get upgrade -y`, then reboot in a quiet hour |
+
+## Notes
+
+- Never set `EDURA_DEV_EXPOSE_VERIFICATION` or `CONNECTORS_ALLOW_LOCALHOST` on a server; `deploy.sh` refuses to run if they are set.
+- The model provider is the Anthropic API (outbound HTTPS from the instance); Amazon Bedrock routing is not supported.
+- The legal pages (`/legal/*`) and subprocessor list are templates: have them reviewed and completed before going live.

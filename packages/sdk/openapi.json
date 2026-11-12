@@ -38,6 +38,12 @@
       "name": "Intake"
     },
     {
+      "name": "Client matters"
+    },
+    {
+      "name": "Audit"
+    },
+    {
       "name": "Research"
     },
     {
@@ -45,6 +51,9 @@
     },
     {
       "name": "Usage"
+    },
+    {
+      "name": "Billing"
     },
     {
       "name": "Documents"
@@ -67,6 +76,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -160,6 +193,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -262,6 +319,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -376,6 +457,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -399,6 +504,125 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Project"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteProject",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Delete a project (to the recycle bin)",
+        "description": "Only the project owner. The project and its files can be restored from the recycle bin until it is purged.\n\nScope: `files:write`.",
+        "x-scope": "files:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
                 }
               }
             }
@@ -489,6 +713,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -602,6 +850,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -740,6 +1012,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -763,6 +1059,716 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/File"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteFile",
+        "tags": [
+          "Files"
+        ],
+        "summary": "Delete a file",
+        "description": "Project files go to the recycle bin.\n\nScope: `files:write`.",
+        "x-scope": "files:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/search": {
+      "post": {
+        "operationId": "searchProject",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Semantic search over a project's files",
+        "description": "Hybrid (semantic + keyword) search over the ready files of one project you can read. Returns the best matching passages.\n\nScope: `files:read`.",
+        "x-scope": "files:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/SearchHit"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchProjectRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/members": {
+      "get": {
+        "operationId": "listProjectMembers",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "People, groups or the workspace a project is shared with",
+        "description": "Requires owner-level access to the project.\n\nScope: `files:read`.",
+        "x-scope": "files:read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProjectMember"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addProjectMember",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Share a project (add or update a member)",
+        "description": "Scope: `files:write`.",
+        "x-scope": "files:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProjectMember"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddProjectMemberRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/projects/{id}/members/{principalType}/{principalId}": {
+      "delete": {
+        "operationId": "removeProjectMember",
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Remove a member from a project",
+        "description": "Scope: `files:write`.",
+        "x-scope": "files:write",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "principalType",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "principalId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ProjectMember"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -844,6 +1850,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -937,6 +1967,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1051,6 +2105,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1155,6 +2233,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1275,6 +2377,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1379,6 +2505,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1493,6 +2643,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1597,6 +2771,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1739,6 +2937,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1854,6 +3076,30 @@
           "202": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -1986,6 +3232,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2115,6 +3385,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2217,6 +3511,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2364,6 +3682,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2468,6 +3810,30 @@
           "202": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2582,6 +3948,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2686,6 +4076,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2790,6 +4204,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -2892,6 +4330,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3006,6 +4468,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3084,6 +4570,1110 @@
             }
           }
         }
+      },
+      "patch": {
+        "operationId": "updateIntakeRequest",
+        "tags": [
+          "Intake"
+        ],
+        "summary": "Update status, priority, assignee or due date",
+        "description": "Intake team members only. Resolve a request in the web app (it needs a resolution).\n\nScope: `intake`.",
+        "x-scope": "intake",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIntakeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/intake/requests/{id}/comments": {
+      "get": {
+        "operationId": "listIntakeComments",
+        "tags": [
+          "Intake"
+        ],
+        "summary": "Comments on a request (internal notes for the team only)",
+        "description": "Scope: `intake`.",
+        "x-scope": "intake",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/IntakeComment"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createIntakeComment",
+        "tags": [
+          "Intake"
+        ],
+        "summary": "Comment on a request",
+        "description": "`internal: true` posts a team-only note.\n\nScope: `intake`.",
+        "x-scope": "intake",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIntakeCommentRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/client-matters": {
+      "get": {
+        "operationId": "listClientMatters",
+        "tags": [
+          "Client matters"
+        ],
+        "summary": "List client-matter numbers",
+        "description": "Scope: `client_matters`.",
+        "x-scope": "client_matters",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Filter by number or name",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ClientMatter"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "upsertClientMatter",
+        "tags": [
+          "Client matters"
+        ],
+        "summary": "Create or update a client matter (matched on the two numbers)",
+        "description": "Answers 201 when created, 200 when updated. Requires a key created by a workspace owner or admin.\n\nScope: `client_matters`.",
+        "x-scope": "client_matters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientMatter"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertClientMatterRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/client-matters/{id}": {
+      "delete": {
+        "operationId": "deleteClientMatter",
+        "tags": [
+          "Client matters"
+        ],
+        "summary": "Delete a client matter (its tags go too)",
+        "description": "Scope: `client_matters`.",
+        "x-scope": "client_matters",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/audit/events": {
+      "get": {
+        "operationId": "queryAuditLog",
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Query the audit log (newest first)",
+        "description": "Sensitive export: needs a key created by a workspace owner or admin whose role holds the sensitive-exports capability, and the key itself must have the capability (Settings → API keys). The data is not filtered by ethical walls or client-matter boundaries. Pass `nextCursor` as `cursor` to page.\n\nScope: `audit:read`.",
+        "x-scope": "audit:read",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "description": "Exact action, or a prefix ending in \".\" (e.g. \"project.\")",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "in": "query",
+            "required": false,
+            "description": "Only events by this user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resourceType",
+            "in": "query",
+            "required": false,
+            "description": "Only this resource type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "required": false,
+            "description": "Only this resource id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "ISO time: events at or after",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "ISO time: events before",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "From a previous page",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "1–200 (default 50)",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/audit/range": {
+      "get": {
+        "operationId": "getAuditRange",
+        "tags": [
+          "Audit"
+        ],
+        "summary": "Earliest and latest audit event times",
+        "description": "Same capability rules as the audit-log query.\n\nScope: `audit:read`.",
+        "x-scope": "audit:read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditRange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/research/runs": {
@@ -3099,6 +5689,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3201,6 +5815,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3315,6 +5953,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3419,6 +6081,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3512,6 +6198,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3614,6 +6324,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3728,6 +6462,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3832,6 +6590,30 @@
           "202": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -3946,6 +6728,30 @@
           "202": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4039,6 +6845,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4154,6 +6984,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4257,6 +7111,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4372,6 +7250,30 @@
           "201": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4475,6 +7377,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4590,6 +7516,30 @@
           "202": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4704,6 +7654,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4727,6 +7701,251 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/subscription": {
+      "get": {
+        "operationId": "getBillingSubscription",
+        "tags": [
+          "Billing"
+        ],
+        "summary": "The plan, seats, credits and access state",
+        "description": "Requires a key created by a workspace owner or admin.\n\nScope: `billing:read`.",
+        "x-scope": "billing:read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingSubscription"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, revoked or expired API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing scope or not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit exceeded (see Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/invoices": {
+      "get": {
+        "operationId": "listBillingInvoices",
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Invoices, newest first",
+        "description": "Requires a key created by a workspace owner or admin.\n\nScope: `billing:read`.",
+        "x-scope": "billing:read",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-RateLimit-Limit": {
+                "description": "Requests allowed per minute for this key",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix time (seconds) when the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BillingInvoice"
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -4817,6 +8036,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -4941,6 +8184,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -5056,6 +8323,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -5178,6 +8469,30 @@
           "200": {
             "description": "OK",
             "headers": {
+              "RateLimit-Limit": {
+                "description": "Requests allowed in the current window for the tightest applicable limit",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Remaining": {
+                "description": "Requests left in the current window",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Reset": {
+                "description": "Seconds until the window resets",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "The limits that apply, e.g. \"120;w=60, 80;w=60\"",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-RateLimit-Limit": {
                 "description": "Requests allowed per minute for this key",
                 "schema": {
@@ -7412,6 +10727,213 @@
           "byMatter"
         ]
       },
+      "BillingSubscription": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "trialing",
+              "active",
+              "past_due",
+              "canceled"
+            ]
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "full",
+              "read_only",
+              "suspended"
+            ]
+          },
+          "interval": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ]
+          },
+          "seatsFull": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "seatsViewer": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "currentPeriodStart": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "credits": {
+            "type": "object",
+            "properties": {
+              "unlimited": {
+                "type": "boolean"
+              },
+              "balance": {
+                "type": "number"
+              },
+              "allowance": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "usedThisPeriod": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "unlimited",
+              "balance",
+              "allowance",
+              "usedThisPeriod"
+            ]
+          },
+          "limits": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "planId",
+          "planName",
+          "status",
+          "access",
+          "interval",
+          "seatsFull",
+          "seatsViewer",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "trialEndsAt",
+          "cancelAtPeriodEnd",
+          "credits",
+          "limits"
+        ]
+      },
+      "BillingInvoice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "open",
+              "paid",
+              "void"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "totalCents": {
+            "type": "integer"
+          },
+          "issuedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paidAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "status",
+          "currency",
+          "totalCents",
+          "issuedAt",
+          "dueAt",
+          "paidAt"
+        ]
+      },
       "QueryHistoryItem": {
         "type": "object",
         "properties": {
@@ -7437,6 +10959,310 @@
           "threadId",
           "threadTitle",
           "query",
+          "createdAt"
+        ]
+      },
+      "SearchHit": {
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "fileId",
+          "fileName",
+          "page",
+          "section",
+          "text",
+          "score"
+        ]
+      },
+      "ProjectMember": {
+        "type": "object",
+        "properties": {
+          "principalType": {
+            "type": "string",
+            "enum": [
+              "user",
+              "group",
+              "workspace"
+            ]
+          },
+          "principalId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string",
+            "enum": [
+              "view",
+              "edit"
+            ]
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "principalType",
+          "principalId",
+          "name",
+          "detail",
+          "permission",
+          "createdAt"
+        ]
+      },
+      "ClientMatter": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "clientNumber": {
+            "type": "string"
+          },
+          "matterNumber": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "matterName": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clientNumber",
+          "matterNumber",
+          "clientName",
+          "matterName",
+          "active",
+          "createdAt"
+        ]
+      },
+      "AuditEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "userId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "userEmail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resourceType": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resourceId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "userId",
+          "userEmail",
+          "resourceType",
+          "resourceId",
+          "metadata",
+          "ip",
+          "createdAt"
+        ]
+      },
+      "AuditPage": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEvent"
+            }
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ]
+      },
+      "AuditRange": {
+        "type": "object",
+        "properties": {
+          "earliest": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "earliest",
+          "latest",
+          "count"
+        ]
+      },
+      "IntakeComment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "authorName": {
+            "type": "string"
+          },
+          "fromRequester": {
+            "type": "boolean"
+          },
+          "internal": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "authorName",
+          "fromRequester",
+          "internal",
+          "body",
           "createdAt"
         ]
       },
@@ -7845,6 +11671,151 @@
         },
         "required": [
           "contractId"
+        ]
+      },
+      "SearchProjectRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "AddProjectMemberRequest": {
+        "type": "object",
+        "properties": {
+          "principalType": {
+            "default": "user",
+            "type": "string",
+            "enum": [
+              "user",
+              "group",
+              "workspace"
+            ]
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "principalId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "permission": {
+            "default": "view",
+            "type": "string",
+            "enum": [
+              "view",
+              "edit"
+            ]
+          }
+        }
+      },
+      "UpsertClientMatterRequest": {
+        "type": "object",
+        "properties": {
+          "clientNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "matterNumber": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "clientName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "matterName": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clientNumber",
+          "matterNumber"
+        ]
+      },
+      "UpdateIntakeRequest": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "triage",
+              "waiting_on_requester",
+              "in_progress",
+              "in_review",
+              "resolved",
+              "closed"
+            ]
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "urgent"
+            ]
+          },
+          "assigneeId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CreateIntakeCommentRequest": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000
+          },
+          "internal": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "body"
         ]
       }
     }

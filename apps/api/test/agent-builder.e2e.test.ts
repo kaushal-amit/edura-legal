@@ -5,6 +5,7 @@
  * Boots its own app from dist (see api.e2e.test.ts). Runs are created but never executed (no worker).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -59,12 +60,12 @@ describe.skipIf(!ok)('Agent Builder e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http); other = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Agents ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Agents ${run}` });
     workspaceId = res.body.workspace.id;
     const ownerId = res.body.user.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer], ['other', 'member', other]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: `${who} user`, workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: `${who} user`, workspaceName: 'ignored' });
       if (who === 'member') memberId = r.body.user.id;
     }
     projectId = (await owner.post('/api/projects').send({ name: `Supplier deals ${run}` })).body.id;

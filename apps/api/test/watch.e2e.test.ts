@@ -4,6 +4,7 @@
  * Skipped when Postgres or Redis is unreachable (queue calls need Redis).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -81,17 +82,16 @@ describe.skipIf(!hasDb || !hasRedis)('Watch e2e', () => {
     memberAgent = request.agent(http);
     viewerAgent = request.agent(http);
     worker = await import('../../worker/src/handlers/watch');
-    const s = await ownerAgent.post('/api/auth/signup')
-      .send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Watch ${run}` });
+    const s = await signupVerified(ownerAgent, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Watch ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     for (const [who, role] of [['member', 'member'], ['viewer', 'viewer']] as const) {
       expect((await ownerAgent.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
     }
-    const m = await memberAgent.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'x' });
+    const m = await signupVerified(memberAgent, { email: email('member'), password: PASSWORD, name: 'Mia Member', workspaceName: 'x' });
     memberId = m.body.user.id;
-    await viewerAgent.post('/api/auth/signup').send({ email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'x' });
+    await signupVerified(viewerAgent, { email: email('viewer'), password: PASSWORD, name: 'Vic Viewer', workspaceName: 'x' });
   });
 
   afterAll(async () => {
@@ -252,6 +252,9 @@ describe.skipIf(!hasDb || !hasRedis)('Watch e2e', () => {
       try {
         const sec = fixture('sec-press.rss');
         const stub = vi.fn(async () => new Response(sec, { status: 200, headers: { 'content-type': 'application/rss+xml' } }));
+        // Phase 11 — S1 (F4): feeds go through safeFetch (pinned DNS, undici), so the stub is installed with the test hook.
+        const hookAi = require('@edura/ai') as typeof import('@edura/ai');
+        hookAi.setWatchFetchForTesting({ fetchImpl: ((...a: Parameters<typeof fetch>) => (globalThis.fetch as typeof fetch)(...a)) as typeof fetch });
         vi.stubGlobal('fetch', stub);
         await worker.fetchFeed(customFeedId);
         const countFirst = await db.getDb().select({ id: db.watchItems.id }).from(db.watchItems).where(db.eq(db.watchItems.feedId, customFeedId));
@@ -269,6 +272,7 @@ describe.skipIf(!hasDb || !hasRedis)('Watch e2e', () => {
         const [failed] = await db.getDb().select().from(db.watchFeeds).where(db.eq(db.watchFeeds.id, customFeedId));
         expect(failed!.lastError).toMatch(/HTTP 403/);
       } finally {
+        (require('@edura/ai') as typeof import('@edura/ai')).setWatchFetchForTesting(null);
         vi.stubGlobal('fetch', original);
         vi.unstubAllGlobals();
       }

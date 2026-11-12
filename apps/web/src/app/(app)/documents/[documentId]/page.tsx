@@ -13,6 +13,7 @@ import { Button, EmptyState, ErrorState, Input, Menu, MenuContent, MenuItem, Men
 import { EditorSkeleton } from '@/components/editor/EditorSkeleton';
 import { api, ApiError } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
+import { confirmAsync } from '@/components/common/confirm';
 
 // Tiptap, Yjs and Hocuspocus are browser-only and heavy: load them after the page frame, behind an editor-shaped skeleton.
 const CollaborativeEditor = dynamic(() => import('@/components/editor/CollaborativeEditor').then((m) => m.CollaborativeEditor), {
@@ -89,7 +90,7 @@ export default function DocumentPage() {
               <MenuItem onSelect={() => setLinkOpen(true)}><Link2 className="h-4 w-4" /> {t('matterAndProject')}</MenuItem>
               <MenuItem asChild><a href={api.url(`/documents/${d.id}/export?comments=0`)}><Download className="h-4 w-4" /> {t('wordWithoutComments')}</a></MenuItem>
               <MenuSeparator />
-              <MenuItem danger onSelect={() => { if (confirm(t('confirmDelete', { title: d.title }))) remove.mutate(); }}><Trash2 className="h-4 w-4" /> {t('deleteDocument')}</MenuItem>
+              <MenuItem danger onSelect={() => { void confirmAsync(t('confirmDelete', { title: d.title })).then((ok) => { if (ok) remove.mutate(); }); }}><Trash2 className="h-4 w-4" /> {t('deleteDocument')}</MenuItem>
             </MenuContent>
           </Menu>
         )}

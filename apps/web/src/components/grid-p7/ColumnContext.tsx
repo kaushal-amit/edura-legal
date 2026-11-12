@@ -13,7 +13,7 @@ export function ColumnContextFields({ projectId, columns, selfId, value, onChang
   projectId: string | null; columns: GridColumnDTO[]; selfId: string | null; value: ColumnContextValue; onChange: (v: ColumnContextValue) => void;
 }) {
   const t = useTranslations('gridP7');
-  const filesQ = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`), enabled: !!projectId });
+  const filesQ = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files?limit=1000`), enabled: !!projectId });
   const others = columns.filter((c) => c.id !== selfId);
   const ready = (filesQ.data ?? []).filter((f) => f.status === 'ready');
   return (

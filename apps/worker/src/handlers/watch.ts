@@ -7,6 +7,7 @@ import {
 import { channel, enqueueWatch, publish, tryLock, type WatchJob } from '@edura/queue';
 import {
   fetchWatchFeed, parseWatchFeed, profileGapProjects, runWatchGapForMatch, scoreWatchItems, summarizeWatchDigest, WATCH_SCORE_BATCH,
+  watchGapAllowed, // Phase 11 — B3
 } from '@edura/ai';
 import type { ModelTier, WatchDigest, WatchRelevance } from '@edura/shared';
 
@@ -46,6 +47,8 @@ export async function process(job: Job<WatchJob>): Promise<void> {
   const { action, feedId, profileId, matchId } = job.data;
   if (action === 'gap') { // Phase 8 - H: gap analysis of one relevant match
     if (!matchId) throw new Error('gap job without matchId');
+    // Phase 11 — B3: gap analysis is a preview feature; skip it while it is off for the profile's owner.
+    if (!(await watchGapAllowed(matchId))) return;
     await runWatchGapForMatch(matchId);
     return;
   }

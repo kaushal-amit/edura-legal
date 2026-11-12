@@ -1,0 +1,121 @@
+[
+  {
+    "phase": 11,
+    "date": "2026-11-12",
+    "title": "Plans, a hosted MCP server and a public website",
+    "items": [
+      "Plans, credits and billing, with a public pricing page.",
+      "Edura is now a hosted MCP server: connected assistants ask questions with the signed-in user's access rights.",
+      "A public website with product pages, a trust centre, legal templates, live system status, a changelog, developer docs and the Academy.",
+      "Review grids, agents and email sign-in were hardened after a full code review and functional QA pass."
+    ]
+  },
+  {
+    "phase": 10,
+    "date": "2026-11-12",
+    "title": "Responsive layout, skeletons, forms and state",
+    "items": [
+      "Every screen works at phone, tablet and desktop widths, with an installable app layout.",
+      "Loading states use skeletons instead of spinners, and heavy screens load on demand.",
+      "Forms validate as you go, show errors next to the field and move focus to the first problem."
+    ]
+  },
+  {
+    "phase": 9,
+    "date": "2026-11-12",
+    "title": "A new design system",
+    "items": [
+      "A warm paper look with an ink and evergreen palette, a serif display face and a true dark mode.",
+      "One set of components across the app, with consistent spacing, menus and dialogs.",
+      "Sign-in and sign-up were redesigned, and the remaining English-only screens were translated."
+    ]
+  },
+  {
+    "phase": 8,
+    "date": "2026-11-12",
+    "title": "Parity gaps closed, full localisation",
+    "items": [
+      "Playbook review gained review settings, ordered fallbacks, redline-only mode, a Word memo and a chat-based playbook builder.",
+      "Review grids gained duration, verbatim and manual columns, dependent columns, comments, flags, verify and lock.",
+      "Vault governance: recycle bin, file logs, download restrictions, ownership transfer and retention with a preview.",
+      "Word and Outlook add-ins can edit Word, Excel and PowerPoint files, and triage email.",
+      "The interface is available in English, German, French, Spanish, Italian and Portuguese."
+    ]
+  },
+  {
+    "phase": 7,
+    "date": "2026-11-11",
+    "title": "Public API, documents and feature controls",
+    "items": [
+      "A public API with scoped keys, rate limits, an OpenAPI document, signed webhooks and a TypeScript SDK.",
+      "Real-time documents with co-editing, comments, suggestion mode, version history and Word import and export.",
+      "Admins can switch optional features on or off for the workspace or for chosen groups.",
+      "Search across everything you can access, translation that keeps Word formatting, and exports to Excel, PowerPoint and PDF."
+    ]
+  },
+  {
+    "phase": 6,
+    "date": "2026-11-11",
+    "title": "Ready for production",
+    "items": [
+      "Health probes, metrics and tracing, with deployment files for containers and Kubernetes.",
+      "Backups, restore scripts and load tests.",
+      "The first translations: German, French and Spanish."
+    ]
+  },
+  {
+    "phase": 5,
+    "date": "2026-11-11",
+    "title": "Knowledge graph, evaluations and enterprise hardening",
+    "items": [
+      "A legal knowledge graph linking acts, provisions, cases and your own work, with precedent flags.",
+      "Built-in evaluation sets and a quality dashboard.",
+      "Live sync for Drive and SharePoint, mailbox filing and a Microsoft Teams bot.",
+      "Data-loss prevention, customer-managed keys, data residency, SIEM export and usage limits."
+    ]
+  },
+  {
+    "phase": 4,
+    "date": "2026-11-11",
+    "title": "Research, Agent Builder and channels",
+    "items": [
+      "Plan-first research reports with a cite check that shows how later decisions treated an authority.",
+      "Agent Builder for custom agents, with sharing and admin-approved publishing.",
+      "A precedent bank that benchmarks live negotiations.",
+      "Inbound email creates Intake requests, and a Slack bot answers in threads."
+    ]
+  },
+  {
+    "phase": 3,
+    "date": "2026-11-11",
+    "title": "Chronologies, Intake, Office add-ins and mobile",
+    "items": [
+      "Facts and chronologies with exact source quotes and inconsistency flags.",
+      "Intake: a public portal, request types, routing, AI triage and a shared queue with SLAs.",
+      "Word and Outlook add-ins that sign in with a pairing code.",
+      "An installable phone app with dictation and document scanning."
+    ]
+  },
+  {
+    "phase": 2,
+    "date": "2026-11-11",
+    "title": "Contracts, matters, Spaces and identity",
+    "items": [
+      "Contract review against a playbook, with Word redlines and an obligations register.",
+      "Matters with templates, phases, tasks and review gates.",
+      "Spaces for external collaboration, groups and ethical walls.",
+      "Regulatory watch, insights, connectors, SAML and OpenID Connect SSO, SCIM and two-factor sign-in."
+    ]
+  },
+  {
+    "phase": 1,
+    "date": "2026-11-11",
+    "title": "Assist, Vault, review grids, workflows and agents",
+    "items": [
+      "Assist answers legal questions with exact, verified citations.",
+      "Vault holds encrypted document projects with hybrid search.",
+      "Review grids extract answers from many documents at once.",
+      "Workflows and agents follow a plan you approve, with human checkpoints."
+    ]
+  }
+]

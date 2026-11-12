@@ -214,3 +214,24 @@ export function workflowDefinitionProblems(def: { steps: { id: string; type: str
   });
   return out;
 }
+
+// ───────────────────────── Model tiers per step ─────────────────────────
+
+/**
+ * The model tier a workflow step runs on. Analysis steps use their own tier and drafting always uses the deep tier,
+ * so the workflow-level tier is only the default for the editor, never a promise about every step. The runner and
+ * the run page both read this so the label matches what actually runs.
+ */
+export function workflowStepTier(step: { type: string; modelTier?: string }): 'deep' | 'standard' | 'fast' | null {
+  if (step.type === 'llm') return (step.modelTier as 'deep' | 'standard' | 'fast' | undefined) ?? 'standard';
+  if (step.type === 'draft') return 'deep';
+  return null;
+}
+
+/** Distinct tiers a workflow will use for its model steps, deepest first (falls back to the workflow default). */
+export function workflowPlannedTiers(def: { modelTier?: string; steps: Array<{ type: string; modelTier?: string }> }): Array<'deep' | 'standard' | 'fast'> {
+  const set = new Set<'deep' | 'standard' | 'fast'>();
+  for (const s of def.steps) { const t = workflowStepTier(s); if (t) set.add(t); }
+  if (!set.size && def.modelTier) set.add(def.modelTier as 'deep' | 'standard' | 'fast');
+  return (['deep', 'standard', 'fast'] as const).filter((t) => set.has(t));
+}

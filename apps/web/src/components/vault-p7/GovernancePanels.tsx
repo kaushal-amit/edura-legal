@@ -10,6 +10,7 @@ import type {
 import { Badge, Button, Card, Input, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, ErrorNote, Field, Select, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 // ───────────────────────── C5: retention ─────────────────────────
 
@@ -152,7 +153,7 @@ export function ClientMattersPanel() {
                       <Button variant="ghost" size="sm" onClick={() => toggle.mutate(c)}>{c.active ? t('deactivate') : t('activate')}</Button>
                       <Button
                         variant="ghost" size="sm" aria-label={t('remove')}
-                        onClick={() => { if (window.confirm(t('removeConfirm', { name: `${c.clientNumber}-${c.matterNumber}` }))) remove.mutate(c); }}
+                        onClick={() => { void confirmAsync(t('removeConfirm', { name: `${c.clientNumber}-${c.matterNumber}` })).then((ok) => { if (ok) remove.mutate(c); }); }}
                       ><Trash2 className="h-3.5 w-3.5" /></Button>
                     </td>
                   </tr>

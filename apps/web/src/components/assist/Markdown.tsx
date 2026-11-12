@@ -12,12 +12,11 @@ const CITE_HREF = '#cite-';
 /** First occurrence of each citation: also carries the authority's precedent flag (knowledge graph). */
 const CITE_FLAG_HREF = '#citef-';
 
-export const VERIFICATION_LABEL: Record<VerificationState, string> = {
-  verified: 'Verified against the source',
-  partial: 'Partially supported by the source',
-  unsupported: 'Not supported by the source',
-  unchecked: 'Not yet verified',
-};
+/** Verification labels in the UI language (verified / partial / unsupported / unchecked), from `assist.verification`. */
+export function useVerificationLabel(): (state: VerificationState) => string {
+  const t = useTranslations('assist.verification');
+  return (state) => t(state);
+}
 
 /**
  * Quiet numbered markers: neutral by default, accent on hover. Colour is kept only where it carries meaning
@@ -38,7 +37,7 @@ export function citationLabel(c: Citation): string {
 /** Numbered superscript chip, coloured by verification state. */
 export function CitationChip({ citation, onClick, className }: { citation: Citation; onClick?: () => void; className?: string }) {
   const t = useTranslations('assist');
-  const verification = t(`verification.${citation.verification}`);
+  const verification = useVerificationLabel()(citation.verification);
   return (
     <button
       type="button"

@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowDown, Download, Eye, Library, MessageSquareDashed, NotebookPen, Pencil, Share2, Trash2, Users } from 'lucide-react';
-import type { Citation, SendMessageInput, ThreadDetailDTO } from '@edura/shared';
+import { renumberCitations, type Citation, type SendMessageInput, type ThreadDetailDTO } from '@edura/shared';
 import { api, ApiError } from '@/lib/api';
 import { takePendingPrompt } from '@/lib/assist';
 import { useMe } from '@/lib/hooks';
@@ -61,11 +61,21 @@ function ThreadView({ threadId }: { threadId: string }) {
     queryFn: () => api.get<ThreadDetailDTO>(`/threads/${threadId}`),
     retry: (count, err) => err.status >= 500 && count < 1,
   });
-  const live = useThreadStreams((s) => s.turns[threadId] ?? null);
+  const rawLive = useThreadStreams((s) => s.turns[threadId] ?? null);
+  // Citation chips are numbered 1..n by first appearance in each message (the registry order can read 6, 7, 5, 8).
+  const live = useMemo(() => {
+    if (!rawLive) return null;
+    const r = renumberCitations([rawLive.text, rawLive.draft], rawLive.citations);
+    return { ...rawLive, text: r.texts[0]!, draft: r.texts[1]!, citations: r.citations };
+  }, [rawLive]);
   const [panel, setPanel] = useState<Panel>(null);
   const [dialog, setDialog] = useState<'share' | 'rename' | 'delete' | null>(null);
 
-  const messages = useMemo(() => thread.data?.messages ?? [], [thread.data]);
+  const messages = useMemo(() => (thread.data?.messages ?? []).map((m) => {
+    if (m.role !== 'assistant' || m.citations.length === 0) return m;
+    const r = renumberCitations([m.content, m.draft ?? ''], m.citations);
+    return { ...m, content: r.texts[0]!, draft: m.draft === null ? null : r.texts[1]!, citations: r.citations };
+  }), [thread.data]);
   const countRef = useRef(0);
   countRef.current = messages.length;
 

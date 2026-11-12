@@ -4,6 +4,7 @@
  * owner and admin, guest 403s on internal areas. Skipped when the DB is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -81,7 +82,7 @@ describe.skipIf(!hasDb)('Spaces e2e', () => {
     http = app.getHttpServer();
     [owner, admin, alice, bob, guest, outsider] = Array.from({ length: 6 }, () => request.agent(http));
 
-    const o = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `Spaces ${run}` });
+    const o = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olga Owner', workspaceName: `Spaces ${run}` });
     expect(o.status).toBe(201);
     workspaceId = o.body.workspace.id;
     ids.owner = o.body.user.id;
@@ -89,12 +90,12 @@ describe.skipIf(!hasDb)('Spaces e2e', () => {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
     }
     for (const [agent, who, name] of [[admin, 'admin', 'Ada Admin'], [alice, 'alice', 'Alice Member'], [bob, 'bob', 'Bob Member']] as const) {
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name, workspaceName: 'x' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name, workspaceName: 'x' });
       expect(r.status).toBe(201);
       expect(r.body.workspace.id).toBe(workspaceId);
       ids[who] = r.body.user.id;
     }
-    const x = await outsider.post('/api/auth/signup').send({ email: email('outsider'), password: PASSWORD, name: 'Otto Outsider', workspaceName: `Other ${run}` });
+    const x = await signupVerified(outsider, { email: email('outsider'), password: PASSWORD, name: 'Otto Outsider', workspaceName: `Other ${run}` });
     otherWorkspaceId = x.body.workspace.id;
   });
 
@@ -143,7 +144,7 @@ describe.skipIf(!hasDb)('Spaces e2e', () => {
     });
 
     it('the guest signs up into the workspace as guest and is attached on first /spaces load', async () => {
-      const s = await guest.post('/api/auth/signup').send({ email: email('guest'), password: PASSWORD, name: 'Gina Guest', workspaceName: 'x' });
+      const s = await signupVerified(guest, { email: email('guest'), password: PASSWORD, name: 'Gina Guest', workspaceName: 'x' });
       expect(s.status).toBe(201);
       expect(s.body).toMatchObject({ role: 'guest', workspace: { id: workspaceId } });
       ids.guest = s.body.user.id;
@@ -269,6 +270,17 @@ describe.skipIf(!hasDb)('Spaces e2e', () => {
       expect(rej.status).toBe(200);
       expect((await guest.get(`/api/threads/${ids.thread}`)).status).toBe(404);
       expect((await owner.post(`/api/spaces/${ids.space}/resources/${sr.id}/approve`).send({})).status).toBe(409);
+    });
+
+    it('the resource picker leaves out projects in the recycle bin', async () => {
+      const keep = await owner.post('/api/projects').send({ name: `Picker keep ${run}` });
+      const gone = await owner.post('/api/projects').send({ name: `Picker gone ${run}` });
+      expect((await owner.delete(`/api/projects/${gone.body.id}`)).status).toBeLessThan(300);
+      const pick = await owner.get(`/api/spaces/${ids.space}/shareable`).query({ q: `Picker ` });
+      expect(pick.status).toBe(200);
+      const found = (pick.body as { resourceId: string }[]).map((r) => r.resourceId);
+      expect(found).toContain(keep.body.id);
+      expect(found).not.toContain(gone.body.id);
     });
 
     it('without guests (or with guest approval off) a host share is approved at once', async () => {

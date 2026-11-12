@@ -16,6 +16,7 @@ import { Badge, Button, Card, Dialog, DialogContent, EmptyState, ErrorState, Inp
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { fmtDateTime, fmtNumber } from './shared';
 import { SettingsSection } from '@/components/ui';
+import { confirmAsync } from '@/components/common/confirm';
 
 const WEBHOOK_PAYLOAD = '{events:[…]}';
 const WEBHOOK_SIGNATURE = 't=<unix>,v1=HMAC-SHA256(secret, "<t>.<body>")';
@@ -133,7 +134,7 @@ export function SiemPanel() {
                   <label className="flex items-center gap-2 text-xs text-fg-muted"><Switch checked={d.enabled} onCheckedChange={(v) => toggle.mutate({ id: d.id, enabled: v })} aria-label={t('enableName', { name: d.name })} /> {t('enabled')}</label>
                   <Button variant="secondary" size="sm" onClick={() => test.mutate(d.id)} loading={test.isPending && test.variables === d.id}><Send className="h-3.5 w-3.5" /> {t('sendTest')}</Button>
                   <Button variant="secondary" size="sm" onClick={() => ship.mutate(d.id)} disabled={!d.enabled}><UploadCloud className="h-3.5 w-3.5" /> {t('shipNow')}</Button>
-                  <Button variant="ghost" size="icon" aria-label={t('removeName', { name: d.name })} onClick={() => { if (window.confirm(t('removeConfirm', { name: d.name }))) remove.mutate(d.id); }}><Trash2 className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="icon" aria-label={t('removeName', { name: d.name })} onClick={() => { void confirmAsync(t('removeConfirm', { name: d.name })).then((ok) => { if (ok) remove.mutate(d.id); }); }}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </div>
             </Card>

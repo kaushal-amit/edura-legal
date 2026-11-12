@@ -16,6 +16,9 @@ import { api } from '@/lib/api';
 import { FEATURES_QUERY_KEY } from '@/lib/features';
 import { errorMessage } from '@/lib/hooks';
 import { BRANDING_KEY, NOTICE_KEY } from '@/components/shell/WorkspaceExperience';
+import { PreviewBadge } from '@/components/p11/PreviewBadge'; // Phase 11 — B3
+import { PreviewTermsCard } from '@/components/p11/PreviewTermsCard'; // Phase 11 — B3
+import Link from 'next/link';
 
 // ───────────────────────── Features ─────────────────────────
 
@@ -23,6 +26,7 @@ interface Draft { enabled: boolean; scope: FeatureScope; groupIds: string[] }
 
 export function FeaturesSection() {
   const tr = useTranslations('adminP7');
+  const tp = useTranslations('p11.preview');
   const qc = useQueryClient();
   const features = useQuery({ queryKey: ['admin-features'], queryFn: () => api.get<AdminFeatureDTO[]>('/admin/features') });
   const groups = useQuery({ queryKey: ['groups'], queryFn: () => api.get<GroupDTO[]>('/groups') });
@@ -63,21 +67,30 @@ export function FeaturesSection() {
         <ErrorState title={tr('features.title')} description={errorMessage(features.error)} onRetry={() => features.refetch()} />
       ) : (
         <>
+          <PreviewTermsCard />
           <SettingsCard>
             {(features.data ?? []).map((f) => {
               const d = draft[f.key];
               if (!d) return null;
+              // Phase 11 — B3: preview features need the terms accepted; some features need an optional AI service.
+              const termsBlocked = f.stage === 'preview' && !f.previewTermsAccepted && !d.enabled;
+              const pending = f.servicesPending ?? [];
               return (
                 <div key={f.key} className="flex flex-col gap-3 p-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {f.label}
+                        {f.stage === 'preview' && <PreviewBadge />}
                         {!f.customized && <Badge variant="outline">{tr('features.default')}</Badge>}
                       </div>
                       <p className="mt-0.5 text-ui text-fg-muted">{f.description}</p>
+                      {termsBlocked && <p className="mt-1 text-xs text-caution">{tp('needsTerms')}</p>}
+                      {pending.length > 0 && d.enabled && (
+                        <p className="mt-1 text-xs text-caution">{tp('servicePending')} <Link href="/settings?tab=ai-services" className="text-accent hover:underline">{tp('openServices')}</Link></p>
+                      )}
                     </div>
-                    <Switch checked={d.enabled} onCheckedChange={(v) => patch(f.key, { enabled: v })} aria-label={tr('features.toggle', { name: f.label })} />
+                    <Switch checked={d.enabled} disabled={termsBlocked} onCheckedChange={(v) => patch(f.key, { enabled: v })} aria-label={tr('features.toggle', { name: f.label })} />
                   </div>
                   {d.enabled && (
                     <div className="flex flex-col gap-2 pl-0 sm:pl-1">

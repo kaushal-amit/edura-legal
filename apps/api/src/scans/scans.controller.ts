@@ -1,8 +1,7 @@
 import {
   BadRequestException, Controller, HttpCode, Logger, Post, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+import { DiskUploads } from '../common/uploads.js';
 import { eq, files, getDb, projects } from '@edura/db';
 import { enqueueIngest } from '@edura/queue';
 import {
@@ -56,10 +55,7 @@ export class ScansController {
    */
   @Post()
   @HttpCode(201)
-  @UseInterceptors(FilesInterceptor('pages', SCAN_MAX_PAGES, {
-    storage: memoryStorage(),
-    limits: { fileSize: SCAN_MAX_PAGE_BYTES, files: SCAN_MAX_PAGES },
-  }))
+  @UseInterceptors(DiskUploads('pages', SCAN_MAX_PAGES, SCAN_MAX_PAGE_BYTES)) // Phase 11 — S1 (F5): streamed to disk
   async create(
     @Auth() auth: AuthContext,
     @UploadedFiles() uploaded: Express.Multer.File[] | undefined,

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { z } from 'zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Building2, GitMerge, MapPin, Pencil, Plus, Trash2, User } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,9 +9,11 @@ import {
   CHRONOLOGY_ENTITY_KINDS,
   type ChronologyEntityDTO, type ChronologyEntityKind, type ChronologyIssueDTO,
 } from '@edura/shared';
-import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, OverflowActions, Select, Textarea } from '@/components/ui';
+import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Input, OverflowActions, Select, Textarea } from '@/components/ui';
+import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errText, stripMock } from './shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 const KIND_ICON: Record<ChronologyEntityKind, React.ReactNode> = {
   person: <User className="h-4 w-4" />, organization: <Building2 className="h-4 w-4" />, place: <MapPin className="h-4 w-4" />,
@@ -18,69 +21,87 @@ const KIND_ICON: Record<ChronologyEntityKind, React.ReactNode> = {
 };
 const KIND_KEYS: Record<ChronologyEntityKind, string> = { person: 'person', organization: 'organization', place: 'place', document: 'document', other: 'other' };
 
+// Mirrors CreateChronologyEntitySchema (aliases are typed comma-separated).
+const entitySchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  kind: z.enum(CHRONOLOGY_ENTITY_KINDS),
+  description: z.string().max(2000),
+  aliases: z.string().superRefine((s, ctx) => {
+    const list = s.split(',').map((a) => a.trim()).filter(Boolean);
+    if (list.length > 50) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'array', maximum: 50, inclusive: true });
+    else if (list.some((a) => a.length > 200)) ctx.addIssue({ code: z.ZodIssueCode.too_big, type: 'string', maximum: 200, inclusive: true });
+  }),
+});
+
 function EntityDialog({ chronologyId, entity, open, onOpenChange }: { chronologyId: string; entity: ChronologyEntityDTO | null; open: boolean; onOpenChange: (v: boolean) => void }) {
   const t = useTranslations('chronologies.entities');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [name, setName] = useState(entity?.name ?? '');
-  const [kind, setKind] = useState<ChronologyEntityKind>(entity?.kind ?? 'person');
-  const [description, setDescription] = useState(entity?.description ?? '');
-  const [aliases, setAliases] = useState((entity?.aliases ?? []).join(', '));
+  // Mounted per entity (keyed), so the defaults are fresh each time the dialog opens.
+  const form = useZodForm(entitySchema, {
+    defaultValues: { name: entity?.name ?? '', kind: entity?.kind ?? 'person', description: entity?.description ?? '', aliases: (entity?.aliases ?? []).join(', ') },
+  });
   const save = useMutation({
-    mutationFn: () => {
-      const body = { name: name.trim(), kind, description, aliases: aliases.split(',').map((a) => a.trim()).filter(Boolean) };
+    mutationFn: (v: z.output<typeof entitySchema>) => {
+      const body = { name: v.name, kind: v.kind, description: v.description, aliases: v.aliases.split(',').map((a) => a.trim()).filter(Boolean) };
       return entity ? api.patch(`/chronologies/${chronologyId}/entities/${entity.id}`, body) : api.post(`/chronologies/${chronologyId}/entities`, body);
     },
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['chronology-entities', chronologyId] }); void qc.invalidateQueries({ queryKey: ['chronology', chronologyId] }); onOpenChange(false); },
-    onError: (e) => toast.error(errText(e, t('saveError'))),
+    onError: (e) => form.setError('root', { message: errText(e, t('saveError')) }),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={entity ? t('editEntity') : t('addEntity')}>
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label={t('name')} htmlFor="ent-name"><Input id="ent-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required /></Field>
-          <Field label={t('kind')} htmlFor="ent-kind">
-            <Select id="ent-kind" value={kind} onChange={(e) => setKind(e.target.value as ChronologyEntityKind)}>
-              {CHRONOLOGY_ENTITY_KINDS.map((k) => <option key={k} value={k}>{t(`kinds.${KIND_KEYS[k]}`)}</option>)}
-            </Select>
-          </Field>
-          <Field label={t('role')} htmlFor="ent-desc"><Textarea id="ent-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={2000} /></Field>
-          <Field label={t('aliases')} htmlFor="ent-alias" hint={t('aliasesHint')}>
-            <Input id="ent-alias" value={aliases} onChange={(e) => setAliases(e.target.value)} />
-          </Field>
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button><Button type="submit" loading={save.isPending}>{tc('save')}</Button></div>
-        </form>
+        <Form form={form} className="space-y-3" onSubmit={(v) => save.mutate(v)}>
+          <FormField form={form} name="name" label={t('name')} required>{(f) => <Input maxLength={200} {...f} />}</FormField>
+          <FormField form={form} name="kind" label={t('kind')}>
+            {(f) => (
+              <Select {...f}>
+                {CHRONOLOGY_ENTITY_KINDS.map((k) => <option key={k} value={k}>{t(`kinds.${KIND_KEYS[k]}`)}</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormField form={form} name="description" label={t('role')}>{(f) => <Textarea rows={2} maxLength={2000} {...f} />}</FormField>
+          <FormField form={form} name="aliases" label={t('aliases')} hint={t('aliasesHint')}>{(f) => <Input {...f} />}</FormField>
+          <FormRootError form={form} />
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button><SubmitButton form={form} loading={save.isPending}>{tc('save')}</SubmitButton></div>
+        </Form>
       </DialogContent>
     </Dialog>
   );
 }
 
+const mergeSchema = z.object({ intoId: z.string().min(1, { message: 'validation.choose' }) });
+
 function MergeDialog({ chronologyId, from, entities, onOpenChange }: { chronologyId: string; from: ChronologyEntityDTO | null; entities: ChronologyEntityDTO[]; onOpenChange: (v: boolean) => void }) {
   const t = useTranslations('chronologies.entities');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const [intoId, setIntoId] = useState('');
+  const form = useZodForm(mergeSchema, { defaultValues: { intoId: '' } });
   const merge = useMutation({
-    mutationFn: () => api.post(`/chronologies/${chronologyId}/entities/merge`, { fromId: from!.id, intoId }),
+    mutationFn: ({ intoId }: z.output<typeof mergeSchema>) => api.post(`/chronologies/${chronologyId}/entities/merge`, { fromId: from!.id, intoId }),
     onSuccess: () => {
       toast.success(t('merged'));
       for (const k of ['chronology-entities', 'chronology-facts', 'chronology']) void qc.invalidateQueries({ queryKey: [k, chronologyId] });
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errText(e, t('mergeError'))),
+    onError: (e) => form.setError('root', { message: errText(e, t('mergeError')) }),
   });
   return (
     <Dialog open={!!from} onOpenChange={onOpenChange}>
       <DialogContent title={t('mergeTitle', { name: from?.name ?? '' })} description={t('mergeDescription')}>
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (intoId) merge.mutate(); }}>
-          <Field label={t('mergeInto')} htmlFor="merge-into">
-            <Select id="merge-into" value={intoId} onChange={(e) => setIntoId(e.target.value)} required>
-              <option value="">{t('choose')}</option>
-              {entities.filter((e) => e.id !== from?.id).map((e) => <option key={e.id} value={e.id}>{e.name} ({t(`kinds.${KIND_KEYS[e.kind]}`)}, {e.factCount})</option>)}
-            </Select>
-          </Field>
-          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button><Button type="submit" disabled={!intoId} loading={merge.isPending}><GitMerge className="h-4 w-4" />{t('merge')}</Button></div>
-        </form>
+        <Form form={form} className="space-y-3" onSubmit={(v) => merge.mutate(v)}>
+          <FormField form={form} name="intoId" label={t('mergeInto')} required>
+            {(f) => (
+              <Select {...f}>
+                <option value="">{t('choose')}</option>
+                {entities.filter((e) => e.id !== from?.id).map((e) => <option key={e.id} value={e.id}>{e.name} ({t(`kinds.${KIND_KEYS[e.kind]}`)}, {e.factCount})</option>)}
+              </Select>
+            )}
+          </FormField>
+          <FormRootError form={form} />
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tc('cancel')}</Button><SubmitButton form={form} loading={merge.isPending}><GitMerge className="h-4 w-4" />{t('merge')}</SubmitButton></div>
+        </Form>
       </DialogContent>
     </Dialog>
   );
@@ -134,7 +155,7 @@ export function EntitiesTab({ chronologyId, entities, canEdit, onFilter }: {
                       actions={[
                         { id: 'edit', label: t('edit'), icon: <Pencil className="h-4 w-4" />, onSelect: () => setEdit(e) },
                         { id: 'merge', label: t('merge'), icon: <GitMerge className="h-4 w-4" />, disabled: entities.length < 2, onSelect: () => setMerging(e) },
-                        { id: 'del', label: t('deleteNamed', { name: e.name }), icon: <Trash2 className="h-4 w-4" />, danger: true, separatorBefore: true, onSelect: () => { if (confirm(t('confirmDeleteEntity', { name: e.name }))) remove.mutate(e.id); } },
+                        { id: 'del', label: t('deleteNamed', { name: e.name }), icon: <Trash2 className="h-4 w-4" />, danger: true, separatorBefore: true, onSelect: () => { void confirmAsync(t('confirmDeleteEntity', { name: e.name })).then((ok) => { if (ok) remove.mutate(e.id); }); } },
                       ]}
                     />
                   )}
@@ -150,6 +171,9 @@ export function EntitiesTab({ chronologyId, entities, canEdit, onFilter }: {
   );
 }
 
+// Mirrors CreateChronologyIssueSchema.
+const issueSchema = z.object({ name: z.string().trim().min(1).max(200), description: z.string().max(4000) });
+
 export function IssuesTab({ chronologyId, issues, canEdit, onFilter }: {
   chronologyId: string; issues: ChronologyIssueDTO[]; canEdit: boolean; onFilter(issueId: string): void;
 }) {
@@ -157,22 +181,21 @@ export function IssuesTab({ chronologyId, issues, canEdit, onFilter }: {
   const tc = useTranslations('common');
   const qc = useQueryClient();
   const [editing, setEditing] = useState<ChronologyIssueDTO | 'new' | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const form = useZodForm(issueSchema, { defaultValues: { name: '', description: '' } });
   const invalidate = () => { for (const k of ['chronology-issues', 'chronology-facts', 'chronology']) void qc.invalidateQueries({ queryKey: [k, chronologyId] }); };
   const save = useMutation({
-    mutationFn: () => editing === 'new'
-      ? api.post(`/chronologies/${chronologyId}/issues`, { name: name.trim(), description })
-      : api.patch(`/chronologies/${chronologyId}/issues/${(editing as ChronologyIssueDTO).id}`, { name: name.trim(), description }),
+    mutationFn: (v: z.output<typeof issueSchema>) => editing === 'new'
+      ? api.post(`/chronologies/${chronologyId}/issues`, v)
+      : api.patch(`/chronologies/${chronologyId}/issues/${(editing as ChronologyIssueDTO).id}`, v),
     onSuccess: () => { invalidate(); setEditing(null); },
-    onError: (e) => toast.error(errText(e, t('issueSaveError'))),
+    onError: (e) => form.setError('root', { message: errText(e, t('issueSaveError')) }),
   });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/chronologies/${chronologyId}/issues/${id}`),
     onSuccess: invalidate,
     onError: (e) => toast.error(errText(e, t('issueDeleteError'))),
   });
-  const open = (i: ChronologyIssueDTO | 'new') => { setEditing(i); setName(i === 'new' ? '' : i.name); setDescription(i === 'new' ? '' : stripMock(i.description).text); };
+  const open = (i: ChronologyIssueDTO | 'new') => { setEditing(i); form.reset({ name: i === 'new' ? '' : i.name, description: i === 'new' ? '' : stripMock(i.description).text }); };
   return (
     <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6">
       <div className="mb-4 flex items-center justify-between gap-2">
@@ -192,7 +215,7 @@ export function IssuesTab({ chronologyId, issues, canEdit, onFilter }: {
                   <Button size="sm" variant="ghost" onClick={() => onFilter(i.id)}>{t('factsCount', { count: i.factCount })}</Button>
                   {canEdit && <>
                     <Button size="sm" variant="ghost" aria-label={t('editNamed', { name: i.name })} onClick={() => open(i)}><Pencil className="h-3.5 w-3.5" /></Button>
-                    <Button size="sm" variant="ghost" aria-label={t('deleteNamed', { name: i.name })} onClick={() => { if (confirm(t('confirmDeleteIssue', { name: i.name }))) remove.mutate(i.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                    <Button size="sm" variant="ghost" aria-label={t('deleteNamed', { name: i.name })} onClick={() => { void confirmAsync(t('confirmDeleteIssue', { name: i.name })).then((ok) => { if (ok) remove.mutate(i.id); }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
                   </>}
                 </div>
               </Card>
@@ -202,11 +225,12 @@ export function IssuesTab({ chronologyId, issues, canEdit, onFilter }: {
       )}
       <Dialog open={!!editing} onOpenChange={(v) => { if (!v) setEditing(null); }}>
         <DialogContent title={editing === 'new' ? t('addIssue') : t('editIssue')}>
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-            <Field label={t('name')} htmlFor="iss-name"><Input id="iss-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} required /></Field>
-            <Field label={t('whatToShow')} htmlFor="iss-desc"><Textarea id="iss-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={4000} /></Field>
-            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>{tc('cancel')}</Button><Button type="submit" loading={save.isPending}>{tc('save')}</Button></div>
-          </form>
+          <Form form={form} className="space-y-3" onSubmit={(v) => save.mutate(v)}>
+            <FormField form={form} name="name" label={t('name')} required>{(f) => <Input maxLength={200} {...f} />}</FormField>
+            <FormField form={form} name="description" label={t('whatToShow')}>{(f) => <Textarea rows={3} maxLength={4000} {...f} />}</FormField>
+            <FormRootError form={form} />
+            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setEditing(null)}>{tc('cancel')}</Button><SubmitButton form={form} loading={save.isPending}>{tc('save')}</SubmitButton></div>
+          </Form>
         </DialogContent>
       </Dialog>
     </div>

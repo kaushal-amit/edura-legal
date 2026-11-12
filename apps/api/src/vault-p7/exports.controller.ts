@@ -10,6 +10,7 @@ import { ai, retrieval } from '../common/lazy.js';
 import { contentDisposition, iso } from '../common/mappers.js';
 import { Auth, Roles, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
+import { assertSensitiveExports } from '../preview-p11/p11.service.js'; // Phase 11 — B3
 
 /** How long a finished export stays downloadable (same value as the worker's). */
 export const EXPORT_TTL_MS = 7 * 86_400_000;
@@ -58,6 +59,7 @@ export class ExportsController {
   @Post()
   @HttpCode(202)
   async create(@Auth() auth: AuthContext, @ZBody(CreateAdminExportSchema) body: z.infer<typeof CreateAdminExportSchema>): Promise<AdminExportDTO> {
+    await assertSensitiveExports(auth); // Phase 11 — B3: workspace-wide audit, usage and query exports are sensitive exports
     const row = await this.svc.create(auth, body);
     await this.audit.log(auth, 'export.create', { type: 'admin_export', id: row.id }, { kind: body.kind, days: body.days });
     return toDto(row);
@@ -74,6 +76,7 @@ export class ExportsController {
   @Get(':id/download')
   async download(@Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response): Promise<void> {
     assertUuid(id, 'Export');
+    await assertSensitiveExports(auth); // Phase 11 — B3
     const [r] = await getDb().select().from(adminExports).where(and(eq(adminExports.id, id), eq(adminExports.workspaceId, auth.workspace.id))).limit(1);
     if (!r) throw new NotFoundException('Export not found');
     if (r.status !== 'ready' || !r.storageKey || r.expiresAt.getTime() < Date.now()) throw new NotFoundException('This export is not available (not finished, or it has expired)');

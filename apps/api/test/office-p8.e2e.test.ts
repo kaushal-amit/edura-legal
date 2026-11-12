@@ -5,6 +5,7 @@
  * OfficeP8Module is mounted next to AppModule so the suite passes before the lead registers it. Mock LLM only.
  */
 import 'reflect-metadata';
+import { signupVerified } from './verify-helper.js';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -87,15 +88,15 @@ describe.skipIf(!ok)('Phase 8 F: Office editing, versions, export formatting and
     const http = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
     [owner, member, viewer, other] = Array.from({ length: 4 }, () => request.agent(http));
 
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `OfficeP8 ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `OfficeP8 ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
-      expect((await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' })).status).toBe(201);
+      expect((await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' })).status).toBe(201);
     }
-    expect((await other.post('/api/auth/signup').send({ email: email('other'), password: PASSWORD, name: 'Otto', workspaceName: `Other ${run}` })).status).toBe(201);
+    expect((await signupVerified(other, { email: email('other'), password: PASSWORD, name: 'Otto', workspaceName: `Other ${run}` })).status).toBe(201);
     projectId = (await owner.post('/api/projects').send({ name: `Deal ${run}` })).body.id;
 
     const docx = await aiMod.markdownToDocx({

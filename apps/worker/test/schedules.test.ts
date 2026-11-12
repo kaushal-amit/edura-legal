@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as db from '@edura/db';
-import { DEFAULT_WORKSPACE_SETTINGS } from '@edura/shared';
+import { DEFAULT_WORKSPACE_SETTINGS, PREVIEW_TERMS_VERSION } from '@edura/shared';
 import { nextScheduleRun, tick } from '../src/handlers/schedules.js';
 
 describe('cron next-run maths', () => {
@@ -60,6 +60,9 @@ describe.skipIf(!hasDb)('schedules tick()', () => {
     const [w] = await d.insert(db.workspaces).values({ name: `Schedules ${tag}`, settings: DEFAULT_WORKSPACE_SETTINGS, wrappedDataKey: db.newWrappedDataKey() }).returning();
     workspaceId = w!.id;
     await d.insert(db.memberships).values({ workspaceId, userId, role: 'member' });
+    // Phase 11: agent schedules are a preview feature (terms accepted + switched on by an admin).
+    await d.insert(db.previewTermsAcceptances).values({ workspaceId, termsVersion: PREVIEW_TERMS_VERSION, acceptedBy: userId });
+    await d.insert(db.featureSettings).values({ workspaceId, key: 'agent_schedules', enabled: true, scope: 'workspace' });
   });
 
   afterAll(async () => {

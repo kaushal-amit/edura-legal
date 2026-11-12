@@ -9,6 +9,7 @@
  * far above real ones, and the treatment cache rows it creates are deleted afterwards.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -102,11 +103,11 @@ describe.skipIf(!ok)('Research & citator e2e', () => {
     app.get(CitatorService).dispatch = async (job) => { checkJobs.push(job); };
     const http = app.getHttpServer();
     owner = request.agent(http); viewer = request.agent(http); other = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Research ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Research ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, role, agent] of [['viewer', 'viewer', viewer], ['other', 'member', other]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
     }
     projectId = (await owner.post('/api/projects').send({ name: `Franchise dispute ${run}` })).body.id;
     const f = await retrieval.saveUpload({ workspaceId, userId: ownerId, projectId, name: 'motion-to-dismiss.txt', mimeType: 'text/plain', buffer: Buffer.from(BRIEF) });

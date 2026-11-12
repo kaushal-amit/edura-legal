@@ -1,12 +1,11 @@
 // Phase 3 — Intake: internal queue, requests, messages, triage / route / resolve, live events.
 import {
-  BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Param, Patch, Post, Req, Res, UploadedFiles, UseInterceptors,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, Param, Patch, Post, Req, Res, UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { DiskUploads } from '../common/uploads.js';
 import type { Request, Response } from 'express';
-import { memoryStorage } from 'multer';
 import type { z } from 'zod';
-import { and, desc, eq, getDb, ilike, inArray, intakeRequests, intakeRequestTypes, isNull, notInArray, or } from '@edura/db';
+import { and, desc, eq, files, getDb, ilike, inArray, intakeRequests, intakeRequestTypes, isNull, notInArray, or, sql } from '@edura/db';
 import { emitDomainEvent, channel } from '@edura/queue';
 import {
   CreateIntakeRequestSchema, INTAKE_PUBLIC_MAX_FILE_BYTES, IntakeMessageSchema, IntakeQuerySchema,
@@ -24,10 +23,7 @@ import {
   saveIntakeFiles, summaries, teamMembers,
 } from './intake.service.js';
 
-const UPLOAD = () => FilesInterceptor('files', INTAKE_MAX_FILES, {
-  storage: memoryStorage(),
-  limits: { fileSize: INTAKE_PUBLIC_MAX_FILE_BYTES, files: INTAKE_MAX_FILES },
-});
+const UPLOAD = () => DiskUploads('files', INTAKE_MAX_FILES, INTAKE_PUBLIC_MAX_FILE_BYTES); // Phase 11 — S1 (F5): streamed to disk
 
 @Controller('intake')
 export class IntakeController {
@@ -260,9 +256,24 @@ export class IntakeController {
     return requestDetail(auth, fresh!);
   }
 
+  /** Team only: remove a resolved or closed request (its thread cascades; attachments go to the recycle bin). */
+  @Delete('requests/:id')
+  @HttpCode(204)
+  async remove(@Auth() auth: AuthContext, @Param('id') id: string): Promise<void> {
+    const row = await requireRequest(auth, id);
+    requireTeam(auth);
+    if (!CLOSED_STATUSES.includes(row.status)) throw new ConflictException('Only resolved or closed requests can be deleted');
+    const db = getDb();
+    await db.update(files).set({ deletedAt: new Date() })
+      .where(and(eq(files.workspaceId, auth.workspace.id), sql`${files.metadata}->>'intakeRequestId' = ${row.id}`, isNull(files.deletedAt)));
+    await db.delete(intakeRequests).where(eq(intakeRequests.id, row.id));
+    await this.audit.log(auth, 'intake.delete', { type: 'intake_request', id }, { reference: row.reference, status: row.status });
+    await publishIntake(auth.workspace.id, row.id, row.status);
+  }
+
   /** Live changes to the queue (SSE). Payloads carry ids and status only. */
   @Get('events')
   async events(@Auth() auth: AuthContext, @Req() req: Request, @Res() res: Response): Promise<void> {
-    await this.sse.relay(req, res, channel.intake(auth.workspace.id));
+    await this.sse.relay(req, res, channel.intake(auth.workspace.id), { recheck: async () => true }); // session re-check only
   }
 }

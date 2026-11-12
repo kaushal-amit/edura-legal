@@ -2,10 +2,6 @@
 // Scheduled deliveries, retries and fan-out run in the worker (apps/worker/src/handlers/webhooks.ts), which signs
 // and sends the same way.
 import { createHmac, randomBytes } from 'node:crypto';
-import { lookup } from 'node:dns/promises';
-import { request as httpRequest, type IncomingMessage } from 'node:http';
-import { request as httpsRequest } from 'node:https';
-import { isIP } from 'node:net';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { decryptBytes, encryptBytes, type webhookDeliveries, type webhookEndpoints } from '@edura/db';
 import { WEBHOOK_RESPONSE_MAX_BYTES, type WebhookDeliveryDTO, type WebhookEndpointDTO } from '@edura/shared';
@@ -100,46 +96,15 @@ export class WebhooksService {
   }
 }
 
-/** DNS lookup that re-applies the SSRF address rules at connect time (no rebinding between check and connect). */
-function guardedLookup(hostname: string, options: { all?: boolean }, cb: (err: Error | null, address: string | { address: string; family: number }[], family?: number) => void): void {
-  const host = hostname.replace(/^\[|\]$/g, '');
-  const resolved = isIP(host) ? Promise.resolve([host]) : lookup(host, { all: true, verbatim: true }).then((a) => a.map((x) => x.address));
-  resolved.then((addresses) => {
-    const allowLocal = ai().connectorLocalhostAllowed();
-    for (const a of addresses) {
-      const c = ai().classifyAddress(a);
-      if (c === 'public' || (c === 'loopback' && allowLocal)) continue;
-      throw new Error(`Webhooks cannot target ${c} network addresses`);
-    }
-    if (!addresses.length) throw new Error(`Could not resolve ${host}`);
-    const list = addresses.map((address) => ({ address, family: isIP(address) === 6 ? 6 : 4 }));
-    if (options.all) cb(null, list);
-    else cb(null, list[0]!.address, list[0]!.family);
-  }).catch((err: Error) => cb(err, '', 4));
-}
-
-/** POST without redirects, a 15 s timeout, and at most 2 KB of the response kept. */
-export function postGuarded(url: URL, body: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
-  return new Promise((resolve, reject) => {
-    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
-    const req = send(url, {
-      method: 'POST', headers: { ...headers, 'content-length': String(Buffer.byteLength(body)) },
-      lookup: guardedLookup as never, timeout: TIMEOUT_MS,
-    }, (res: IncomingMessage) => {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      res.on('data', (c: Buffer) => {
-        if (size < WEBHOOK_RESPONSE_MAX_BYTES) chunks.push(c.subarray(0, WEBHOOK_RESPONSE_MAX_BYTES - size));
-        size += c.length;
-        if (size > 64 * 1024) res.destroy(); // enough read; don't let a receiver stream forever
-      });
-      const done = () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8').slice(0, WEBHOOK_RESPONSE_MAX_BYTES) });
-      res.on('end', done);
-      res.on('close', done);
-      res.on('error', done);
-    });
-    req.on('timeout', () => req.destroy(new Error(`timed out after ${TIMEOUT_MS / 1000} s`)));
-    req.on('error', (err) => reject(new Error(`cannot reach ${url.host}: ${(err as NodeJS.ErrnoException).code ?? err.message}`)));
-    req.end(body);
+/**
+ * POST without redirects, a 15 s timeout (connect and body), and at most WEBHOOK_RESPONSE_MAX_BYTES of the response
+ * kept. Phase 11 — S1 (F4): the shared safeFetch (DNS checked and pinned at connect time, so no rebinding between
+ * the URL check and the connect).
+ */
+export async function postGuarded(url: URL, body: string, headers: Record<string, string>): Promise<{ status: number; body: string }> {
+  const r = await ai().safeFetch(url.href, {
+    method: 'POST', headers, body, maxRedirects: 0, timeoutMs: TIMEOUT_MS,
+    maxBytes: WEBHOOK_RESPONSE_MAX_BYTES, overflow: 'truncate', label: 'Webhooks',
   });
+  return { status: r.status, body: r.text().slice(0, WEBHOOK_RESPONSE_MAX_BYTES) };
 }

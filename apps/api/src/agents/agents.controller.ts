@@ -68,7 +68,8 @@ export class AgentsController {
   @Get()
   async list(@Auth() auth: AuthContext): Promise<AgentRunDTO[]> {
     const rows = await getDb().select().from(agentRuns)
-      .where(and(eq(agentRuns.workspaceId, auth.workspace.id), eq(agentRuns.userId, auth.user.id)))
+      .where(and(eq(agentRuns.workspaceId, auth.workspace.id), eq(agentRuns.userId, auth.user.id),
+        sql`${agentRuns.context}->>'simulationRunId' is null`)) // Phase 11 — B5: simulation (sandbox) runs live on the Test tab
       .orderBy(desc(agentRuns.createdAt)).limit(200);
     return rows.map(toAgentRunDTO);
   }
@@ -85,7 +86,7 @@ export class AgentsController {
   async stream(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.access.agentRun(auth, id);
     const isTerminal = (e: StreamEvent): boolean => e.type === 'agent.status' && TERMINAL.includes(e.status);
-    const stream = await this.sse.relay(req, res, channel.agent(id), { closeWhen: isTerminal });
+    const stream = await this.sse.relay(req, res, channel.agent(id), { closeWhen: isTerminal, recheck: (a) => this.access.agentRun(a, id).then(() => true) });
     if (stream.closed) return;
     // Read state after subscribing so no transition can fall between the two.
     const run = await this.access.agentRun(auth, id).catch(() => null);

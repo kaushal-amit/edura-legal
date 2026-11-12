@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  Bot, Briefcase, FileSignature, FileText, FolderLock, Grid3x3, Languages, LifeBuoy, MessageSquare, NotebookPen, PenLine, ScanLine, Search, Workflow,
+  Bot, Briefcase, FileSignature, FileText, FolderLock, Grid3x3, Languages, LifeBuoy, MessageSquare, NotebookPen, PenLine, ScanLine, Scale, Search, Telescope, Workflow,
 } from 'lucide-react';
 import type { GlobalSearchDTO, SearchResultType } from '@edura/shared';
 import { api } from '@/lib/api';
@@ -17,7 +17,7 @@ import { Spinner, Kbd } from '@/components/ui';
 
 const ICONS: Record<SearchResultType, React.ComponentType<{ className?: string }>> = {
   thread: MessageSquare, project: FolderLock, file: FileText, grid: Grid3x3, workflow: Workflow, agent: Bot,
-  matter: Briefcase, contract: FileSignature, document: NotebookPen,
+  matter: Briefcase, contract: FileSignature, document: NotebookPen, chronology: Scale, research: Telescope,
 };
 
 interface Row { key: string; title: string; subtitle: string | null; href: string; icon: React.ComponentType<{ className?: string }>; group: string }

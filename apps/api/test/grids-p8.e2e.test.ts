@@ -5,6 +5,7 @@
  * Mock LLM; grid jobs run in-process through @edura/ai runGridJob. Boots AppModule + GridsP7Module + GridsP8Module.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -96,11 +97,11 @@ describe.skipIf(!ok)('Review grids (Phase 8 — G) e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); outsider = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Grids P8 ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Grids P8 ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, agent] of [['member', member], ['outsider', outsider]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role: 'member' });
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
       if (who === 'member') memberId = r.body.user.id;
     }
     threadId = (await owner.post('/api/threads').send({ title: 'Loose files' })).body.id;

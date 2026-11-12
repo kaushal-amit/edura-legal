@@ -97,6 +97,6 @@ export class CitatorController {
   @Get('checks/:id/events')
   async events(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.svc.check(auth, id);
-    await this.sse.relay(req, res, channel.citecheck(id));
+    await this.sse.relay(req, res, channel.citecheck(id), { recheck: (a) => this.svc.check(a, id).then(() => true) });
   }
 }

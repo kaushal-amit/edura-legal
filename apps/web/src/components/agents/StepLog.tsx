@@ -1,7 +1,7 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, FileSearch, Hand, MessageSquareReply, PenLine, RotateCcw, SkipForward, Sparkles, Table2, Wrench, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileSearch, FlaskConical, Hand, MessageSquareReply, PenLine, RotateCcw, ShieldCheck, SkipForward, Sparkles, Table2, Wrench, type LucideIcon } from 'lucide-react';
 import type { AgentStepDTO, PlanStep } from '@edura/shared';
 import { Spinner } from '@/components/ui';
 
@@ -9,6 +9,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   retrieve: FileSearch, search: FileSearch, tool: Wrench, analyze: Sparkles, llm: Sparkles, grid: Table2,
   draft: PenLine, question: Hand, ask_user: Hand, checkpoint: Hand, answer: MessageSquareReply, input: MessageSquareReply,
   retry: RotateCcw, skip_request: SkipForward, // Phase 8 — F
+  guardrail: ShieldCheck, sandbox: FlaskConical, // Phase 11 — B5
 };
 
 function formatDuration(ms: number | null): string | null {

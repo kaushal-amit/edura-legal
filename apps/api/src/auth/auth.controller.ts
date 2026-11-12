@@ -5,10 +5,11 @@ import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  and, asc, auditEvents, eq, getDb, inArray, invitations, isNull, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, users, workspaceExperience, workspaces,
+  and, asc, auditEvents, eq, getDb, inArray, memberships, newWrappedDataKey, sessions, sql, ssoConfigs, userEmailVerifications, users,
+  workspaceExperience, workspaces,
 } from '@edura/db';
 import {
-  DEFAULT_WORKSPACE_SETTINGS, LOCALES, LoginSchema, SignupSchema, SsoDiscoverSchema, passwordProblem,
+  DEFAULT_WORKSPACE_SETTINGS, LOCALES, LoginSchema, SECURITY_REGIONS, SignupSchema, SsoDiscoverSchema, passwordProblem,
   type Locale, type LoginMfaChallengeDTO, type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
 } from '@edura/shared';
 // Phase 8 — S: rate limits, lockout, password policy, MFA challenge, OIDC home-realm discovery.
@@ -27,8 +28,40 @@ import {
 import { ZBody } from '../common/zod.pipe.js';
 import { emailDomain, isInactiveInWorkspace, spUrls } from '../sso/identity.js';
 import { cookieOptions, startSession } from './session.js';
+import {
+  acceptPendingInvitations, consumeEmailVerification, devVerificationToken, isEmailVerified, landingWorkspace, pendingInvitationWorkspaces, sendEmailVerification,
+} from './email-verification.js';
+
+/** Phase 11 — B5: EDURA_REGION (a known data region) becomes the new workspace's region; otherwise nothing changes. */
+function instanceRegionColumn(): { region?: string } {
+  const r = process.env.EDURA_REGION?.trim().toLowerCase();
+  return r && (SECURITY_REGIONS as readonly string[]).includes(r) ? { region: r } : {};
+}
 
 const SetLocaleSchema = z.object({ locale: z.enum(LOCALES).nullable() });
+const VerifyEmailSchema = z.object({ token: z.string().min(10).max(200) });
+
+export interface VerifyEmailResultDTO {
+  verified: true;
+  joined: { workspaceId: string; name: string; role: WorkspaceRole }[];
+  /** true when the caller's session moved to the first workspace joined. */
+  switched: boolean;
+  /** true when that workspace needs SSO or a second factor first: sign in again to open it. */
+  signInRequired: boolean;
+}
+
+/**
+ * Of `workspaceIds`, those whose enabled and enforced SAML or OIDC configuration claims `domain`
+ * (Phase 11 — S1: shared by signup and email verification; login applies the same rule inline).
+ */
+async function ssoEnforcedFor(workspaceIds: string[], domain: string): Promise<string[]> {
+  if (!workspaceIds.length || !domain) return [];
+  const saml = await getDb().select({ ws: ssoConfigs.workspaceId, enabled: ssoConfigs.enabled, enforced: ssoConfigs.enforced, domains: ssoConfigs.emailDomains })
+    .from(ssoConfigs).where(inArray(ssoConfigs.workspaceId, workspaceIds));
+  const oidc = await oidcEnforcedDomains(workspaceIds);
+  return workspaceIds.filter((ws) => saml.some((r) => r.ws === ws && r.enabled && r.enforced && (r.domains ?? []).includes(domain))
+    || (oidc.get(ws)?.includes(domain) ?? false));
+}
 
 type UserRow = typeof users.$inferSelect;
 type WorkspaceRow = typeof workspaces.$inferSelect;
@@ -51,6 +84,8 @@ export const DEACTIVATED_MESSAGE = 'This account has been deactivated. Contact y
 // Compared against when the email is unknown, so login timing does not reveal which emails exist.
 const DUMMY_HASH = bcrypt.hashSync('edura-timing-equaliser', 10);
 
+const SetNameSchema = z.object({ name: z.string().trim().min(1).max(120) });
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly audit: AuditService) {}
@@ -62,7 +97,7 @@ export class AuthController {
     @ZBody(SignupSchema) body: z.infer<typeof SignupSchema>,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<MeDTO> {
+  ): Promise<MeDTO | LoginMfaChallengeDTO> {
     const db = getDb();
     const email = body.email.trim().toLowerCase();
     await assertAuthLimit('signup', clientIp(req)); // Phase 8 — S
@@ -72,38 +107,116 @@ export class AuthController {
     if (existing) throw new ConflictException('An account with this email already exists');
     const passwordHash = await bcrypt.hash(body.password, BCRYPT_COST);
 
-    let result: { user: UserRow; workspace: WorkspaceRow; role: WorkspaceRole; invited: boolean };
+    // Phase 11 — S1 (F1): the same SSO gate as login. A workspace that has invited this address and enforces SSO
+    // for its domain must not be joined through a password account.
+    const domain = emailDomain(email);
+    const invitedWs = await pendingInvitationWorkspaces(email);
+    if (invitedWs.length && (await ssoEnforcedFor(invitedWs, domain)).length) throw new ForbiddenException(SSO_REQUIRED_MESSAGE);
+
+    // Phase 11 — S1 (F1): signup always creates the person's own workspace. Pending invitations for the email are
+    // accepted only once the address is verified (POST /auth/verify-email), never on the strength of a typed email.
+    let result: { user: UserRow; workspace: WorkspaceRow; role: WorkspaceRole };
     try {
       result = await db.transaction(async (tx) => {
         const [user] = await tx.insert(users).values({ email, name: body.name.trim(), passwordHash }).returning();
-        const [invite] = await tx.select().from(invitations)
-          .where(and(eq(sql`lower(${invitations.email})`, email), isNull(invitations.acceptedAt)))
-          .orderBy(asc(invitations.createdAt)).limit(1);
-        if (invite) {
-          const [workspace] = await tx.select().from(workspaces).where(eq(workspaces.id, invite.workspaceId)).limit(1);
-          await tx.insert(memberships).values({ workspaceId: invite.workspaceId, userId: user!.id, role: invite.role });
-          await tx.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, invite.id));
-          return { user: user!, workspace: workspace!, role: invite.role, invited: true };
-        }
         const [workspace] = await tx.insert(workspaces).values({
           name: body.workspaceName.trim(),
           settings: DEFAULT_WORKSPACE_SETTINGS,
           wrappedDataKey: newWrappedDataKey(),
+          ...instanceRegionColumn(), // Phase 11 — B5: a regional instance records its region (unset: the default, as before)
         }).returning();
         await tx.insert(memberships).values({ workspaceId: workspace!.id, userId: user!.id, role: 'owner' });
-        return { user: user!, workspace: workspace!, role: 'owner' as WorkspaceRole, invited: false };
+        await tx.insert(userEmailVerifications).values({ userId: user!.id, email });
+        return { user: user!, workspace: workspace!, role: 'owner' as WorkspaceRole };
       });
     } catch (err) {
       if ((err as { code?: string }).code === '23505') throw new ConflictException('An account with this email already exists');
       throw err;
     }
+    await sendEmailVerification(result.user);
 
-    await startSession(req, res, result.user.id, result.workspace.id);
     await this.audit.log(
       { user: result.user, workspace: result.workspace, ip: clientIp(req) },
-      'auth.signup', { type: 'user', id: result.user.id }, { invited: result.invited },
+      'auth.signup', { type: 'user', id: result.user.id }, { invited: false, pendingInvitations: invitedWs.length },
     );
-    return meDto(result.user, result.workspace, result.role);
+    // Same MFA gate as login: a workspace that requires a second factor gets an enrolment challenge, not a session.
+    if (await workspaceRequiresMfa(result.workspace.id)) {
+      const ch = issueChallenge(result.user.id, result.workspace.id, 'enrol');
+      await auditUserEverywhere(result.user.id, 'auth.mfa_challenge', { outcome: 'issued', mode: 'enrol' }, clientIp(req), result.workspace.id);
+      return { mfaRequired: true, mode: 'enrol', challenge: ch.token, expiresAt: ch.expiresAt };
+    }
+    await startSession(req, res, result.user.id, result.workspace.id);
+    const devToken = devVerificationToken(result.user.id);
+    return { ...meDto(result.user, result.workspace, result.role), emailVerified: false, ...(devToken ? { devVerificationToken: devToken } : {}) };
+  }
+
+  /**
+   * Phase 11 — S1 (F1): confirms the email address from the emailed link and accepts the pending invitations for it.
+   * Public (the link may be opened in another browser). When the caller is signed in as the same person, their
+   * session moves to the first workspace joined, unless that workspace needs SSO or a second factor first; then
+   * they sign in again and login applies those gates.
+   */
+  @Public()
+  @Post('verify-email')
+  @HttpCode(200)
+  async verifyEmail(
+    @ZBody(VerifyEmailSchema) body: z.infer<typeof VerifyEmailSchema>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<VerifyEmailResultDTO> {
+    const ip = clientIp(req);
+    await assertAuthLimit('verify', ip);
+    const out = await consumeEmailVerification(body.token);
+    if (!out.ok) {
+      throw new BadRequestException(out.reason === 'expired'
+        ? 'This verification link has expired. Sign in and ask for a new one.'
+        : 'This verification link is invalid or has already been used.');
+    }
+    const db = getDb();
+    const [user] = await db.select().from(users).where(eq(users.id, out.userId)).limit(1);
+    if (!user || !user.active || user.email.trim().toLowerCase() !== out.email.trim().toLowerCase()) {
+      throw new BadRequestException('This verification link is invalid or has already been used.');
+    }
+    const joined = await acceptPendingInvitations(user.id, user.email);
+    await auditUserEverywhere(user.id, 'auth.email_verified', { joined: joined.map((j) => j.workspaceId) }, ip);
+
+    let switched = false;
+    let signInRequired = false;
+    const first = joined[0];
+    if (first && (await this.sessionUser(req)) === user.id) {
+      const ssoBlocked = first.role !== 'owner' && (await ssoEnforcedFor([first.workspaceId], emailDomain(user.email))).length > 0;
+      const needsMfa = mfaEnabled(await mfaRow(user.id)) || await workspaceRequiresMfa(first.workspaceId);
+      if (ssoBlocked || needsMfa) {
+        signInRequired = true;
+      } else {
+        const token = sessionTokenFrom(req);
+        if (token) await db.delete(sessions).where(eq(sessions.id, hashToken(token)));
+        await startSession(req, res, user.id, first.workspaceId);
+        switched = true;
+      }
+    }
+    return { verified: true, joined, switched, signInRequired };
+  }
+
+  /** Phase 11 — S1 (F1): sends a fresh verification link to the signed-in user's address. */
+  @Post('verify-email/resend')
+  @AllowViewer()
+  @HttpCode(200)
+  async resendVerification(@Auth() auth: AuthContext): Promise<{ sent: boolean; expiresAt: string | null }> {
+    if (await isEmailVerified(auth.user.id)) return { sent: false, expiresAt: null };
+    await assertAuthLimit('verify', `resend:${auth.user.id}`);
+    const { expiresAt } = await sendEmailVerification(auth.user);
+    await this.audit.log(auth, 'auth.email_verification_sent', { type: 'user', id: auth.user.id });
+    return { sent: true, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** The user behind the request's session cookie, if any (verify-email is public). */
+  private async sessionUser(req: Request): Promise<string | null> {
+    const token = sessionTokenFrom(req);
+    if (!token) return null;
+    const [row] = await getDb().select({ userId: sessions.userId, expiresAt: sessions.expiresAt }).from(sessions)
+      .where(eq(sessions.id, hashToken(token))).limit(1);
+    return row && row.expiresAt.getTime() > Date.now() ? row.userId : null;
   }
 
   @Public()
@@ -148,18 +261,17 @@ export class AuthController {
     }
     await clearAuthFailures(email);
 
-    // A pending invitation for this email is accepted on login; the session opens in that workspace.
-    let workspaceId: string | null = null;
-    const [invite] = await db.select().from(invitations)
-      .where(and(eq(sql`lower(${invitations.email})`, email), isNull(invitations.acceptedAt)))
-      .orderBy(asc(invitations.createdAt)).limit(1);
-    if (invite) {
-      await db.insert(memberships).values({ workspaceId: invite.workspaceId, userId: user.id, role: invite.role }).onConflictDoNothing();
-      await db.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, invite.id));
-      workspaceId = invite.workspaceId;
-    }
-
     if (!user.active) throw new ForbiddenException(DEACTIVATED_MESSAGE);
+
+    // Pending invitations for this email are accepted on login and the session opens in the first of them, but only
+    // for an address the person has verified (Phase 11 — S1, F1). An unverified signup leaves them pending.
+    let workspaceId: string | null = null;
+    if (await isEmailVerified(user.id)) {
+      const joined = await acceptPendingInvitations(user.id, email);
+      workspaceId = joined[0]?.workspaceId ?? null;
+    }
+    // Otherwise the workspace an earlier accepted invitation opened (signup also created the person's own workspace).
+    workspaceId ??= await landingWorkspace(user.id);
 
     const rows = await db.select({ workspace: workspaces, role: memberships.role, sso: ssoConfigs }).from(memberships)
       .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
@@ -270,8 +382,8 @@ export class AuthController {
   }
 
   @Get('me')
-  me(@Auth() auth: AuthContext): MeDTO {
-    return meDto(auth.user, auth.workspace, auth.role);
+  async me(@Auth() auth: AuthContext): Promise<MeDTO> {
+    return { ...meDto(auth.user, auth.workspace, auth.role), emailVerified: await isEmailVerified(auth.user.id) };
   }
 
   /** Phase 6: the caller's own language (null = follow the workspace default). Any role, including viewers and guests. */
@@ -281,4 +393,15 @@ export class AuthController {
   async setLocale(@Auth() auth: AuthContext, @ZBody(SetLocaleSchema) body: z.infer<typeof SetLocaleSchema>): Promise<void> {
     await getDb().update(users).set({ locale: body.locale }).where(eq(users.id, auth.user.id));
   }
+
+  /** Phase 11: the caller's own display name. Any role. (SCIM-managed users get it overwritten on the next sync.) */
+  @Patch('me/name')
+  @AllowViewer()
+  async setName(@Auth() auth: AuthContext, @ZBody(SetNameSchema) body: z.infer<typeof SetNameSchema>): Promise<MeDTO> {
+    const name = body.name.trim();
+    const [user] = await getDb().update(users).set({ name }).where(eq(users.id, auth.user.id)).returning();
+    await this.audit.log(auth, 'auth.profile_update', { type: 'user', id: auth.user.id }, { field: 'name' });
+    return meDto(user!, auth.workspace, auth.role);
+  }
 }
+

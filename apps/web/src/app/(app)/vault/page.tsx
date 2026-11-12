@@ -1,5 +1,6 @@
 'use client';
 import { useDeferredValue, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,8 +13,10 @@ import {
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
-import { CreateProjectDialog } from '@/components/vault/CreateProjectDialog';
 import { errMsg, timeAgo } from '@/components/vault/shared';
+
+// The create dialog (and its form library) loads when it is opened, not with the list.
+const CreateProjectDialog = dynamic(() => import('@/components/vault/CreateProjectDialog').then((m) => m.CreateProjectDialog), { ssr: false });
 
 export default function VaultPage() {
   const tr = useTranslations();

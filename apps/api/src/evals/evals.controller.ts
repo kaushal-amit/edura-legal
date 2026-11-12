@@ -82,7 +82,7 @@ export class EvalsController {
     const runId = assertUuid(id, 'Run');
     const detail = await ai().getEvalRunDetail(auth.workspace.id, runId);
     if (!detail) throw new NotFoundException('Run not found');
-    await this.sse.relay(req, res, channel.evalRun(runId));
+    await this.sse.relay(req, res, channel.evalRun(runId), { recheck: async (a) => !!(await ai().getEvalRunDetail(a.workspace.id, runId)) });
   }
 
   @Get('dashboard')

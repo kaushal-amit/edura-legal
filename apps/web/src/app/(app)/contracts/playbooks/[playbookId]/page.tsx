@@ -21,6 +21,7 @@ import { errText, SeverityTag } from '@/components/contracts/shared';
 const RecommendationsPanel = dynamic(() => import('@/components/contracts/RecommendationsPanel').then((m) => m.RecommendationsPanel), { loading: () => <Skeleton className="h-24 w-full rounded-lg" /> });
 // Phase 7 — D2/D6: structured rule ladders and playbook roles.
 import { AbsenceSwitch, FallbackList, SourceQuotes, UnacceptableList } from '@/components/contracts/p7/RuleLadderEditor';
+import { confirmAsync } from '@/components/common/confirm';
 const MembersPanel = dynamic(() => import('@/components/contracts/p7/MembersPanel').then((m) => m.MembersPanel), { loading: () => <Skeleton className="h-24 w-full rounded-lg" /> });
 
 // Same limits as the API's playbook update.
@@ -130,7 +131,7 @@ export default function PlaybookEditorPage() {
         )}
         actions={canEdit ? <Button onClick={() => void onSave()} disabled={!isDirty} loading={save.isPending}><Save className="h-4 w-4" />{tcm('save')}</Button> : undefined}
         overflow={canEdit ? [
-          { id: 'delete', label: tcm('delete'), icon: <Trash2 />, danger: true, onSelect: () => { if (confirm(tl('confirmDelete'))) remove.mutate(); } },
+          { id: 'delete', label: tcm('delete'), icon: <Trash2 />, danger: true, onSelect: () => { void confirmAsync(tl('confirmDelete')).then((ok) => { if (ok) remove.mutate(); }); } },
         ] : undefined}
       />
 

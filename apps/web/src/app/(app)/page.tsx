@@ -157,7 +157,7 @@ function QuickTools({ canScan }: { canScan: boolean }) {
     <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
       {f.global_search && (
         <button type="button" className={link} onClick={() => window.dispatchEvent(new Event('edura:open-search'))}>
-          <Search className="h-3.5 w-3.5" /> {t('search')} <Kbd>{mac ? '⌘K' : 'Ctrl K'}</Kbd>
+          <Search className="h-3.5 w-3.5" /> {t('search')} <Kbd className="max-sm:hidden [@media(pointer:coarse)]:hidden">{mac ? '⌘K' : 'Ctrl K'}</Kbd>
         </button>
       )}
       {f.translate && <Link href="/translate" className={link}><Languages className="h-3.5 w-3.5" /> {t('translate')}</Link>}

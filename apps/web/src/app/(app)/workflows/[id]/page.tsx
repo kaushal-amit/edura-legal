@@ -8,16 +8,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Pencil, Play, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import type { WorkflowDTO } from '@edura/shared';
-import { Button, Card, EmptyState, PageHeader, StatusDot, buttonVariants, Skeleton, type ActionItem } from '@/components/ui';
+import { Button, Card, EmptyState, PageHeader, StatusDot, Tabs, TabsList, TabsTrigger, buttonVariants, Skeleton, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { STEP_META, stepSummary } from '@/components/workflows/meta';
 import { useSourceLabel } from '@/components/research/shared';
 import { errMsg, timeAgo, useModelTierLabels } from '@/components/vault/shared';
 import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
+import { confirmAsync } from '@/components/common/confirm';
 
 // The run dialog (file picker, inputs) loads when opened.
 const RunWorkflowDialog = dynamic(() => import('@/components/workflows/RunWorkflowDialog').then((m) => m.RunWorkflowDialog), { ssr: false });
+// Phase 11 — B5: guardrails and simulation tabs (owners and editors).
+const tabSkeleton = () => <div className="space-y-3"><Skeleton className="h-28 w-full rounded-lg" /><Skeleton className="h-40 w-full rounded-lg" /></div>;
+const GuardrailsPanel = dynamic(() => import('@/components/guardrails-p11/GuardrailsEditor').then((m) => m.GuardrailsPanel), { loading: tabSkeleton });
+const TestPanel = dynamic(() => import('@/components/guardrails-p11/TestPanel').then((m) => m.TestPanel), { loading: tabSkeleton });
 
 export default function WorkflowDetailPage() {
   const t = useTranslations('workflowsL.detail');
@@ -30,6 +35,8 @@ export default function WorkflowDetailPage() {
   const qc = useQueryClient();
   const me = useMe();
   const [runOpen, setRunOpen] = useState(false);
+  const tq = useTranslations('guardrailsP11'); // Phase 11 — B5
+  const [view, setView] = useState<'overview' | 'guardrails' | 'test'>('overview');
   const wf = useQuery({ queryKey: ['workflow', id], queryFn: () => api.get<WorkflowDTO>('/workflows/' + id) });
   const w = wf.data;
   const role = me.data?.role;
@@ -78,12 +85,28 @@ export default function WorkflowDetailPage() {
         overflow={w && canCreate ? ([
           ...(canEdit && !w.published ? [{ id: 'publish', label: t('publish'), icon: <UploadCloud />, onSelect: () => publish.mutate() }] : []),
           { id: 'dup', label: t('duplicate'), icon: <Copy />, onSelect: () => router.push('/workflows/new?from=' + w.id) },
-          ...(canEdit ? [{ id: 'del', label: t('deleteWorkflow'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => { if (window.confirm(t('confirmDelete', { name: w.name }))) remove.mutate(); } }] : []),
+          ...(canEdit ? [{ id: 'del', label: t('deleteWorkflow'), icon: <Trash2 />, danger: true, separatorBefore: true, onSelect: () => { void confirmAsync(t('confirmDelete', { name: w.name })).then((ok) => { if (ok) remove.mutate(); }); } }] : []),
         ] as ActionItem[]) : undefined}
-      />
+      >
+        {canEdit && (
+          <Tabs value={view} onValueChange={(v) => setView(v as typeof view)}>
+            <TabsList className="overflow-x-auto">
+              <TabsTrigger value="overview">{tq('tabOverview')}</TabsTrigger>
+              <TabsTrigger value="guardrails">{tq('tabGuardrails')}</TabsTrigger>
+              {canCreate && <TabsTrigger value="test">{tq('tabTest')}</TabsTrigger>}
+            </TabsList>
+          </Tabs>
+        )}
+      </PageHeader>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto grid max-w-5xl gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+        {w && canEdit && view !== 'overview' && (
+          <div className="mx-auto max-w-4xl px-4 py-6 sm:px-8">
+            {view === 'guardrails' && <GuardrailsPanel target={{ kind: 'workflows', id: w.id }} />}
+            {view === 'test' && <TestPanel kind="workflows" targetId={w.id} currentVersion={w.version} publishedVersion={null} />}
+          </div>
+        )}
+        <div className={'mx-auto grid max-w-5xl gap-8 px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_280px]' + (canEdit && view !== 'overview' ? ' hidden' : '')}>
           <div>
             <h2 className="eyebrow mb-3">{t('whatItDoes')}</h2>
             {!w ? (

@@ -117,7 +117,9 @@ export class ChronologiesService {
     const s = m(srcCounts); const f = m(factCounts); const inc = m(incCounts);
     const names = await this.names(list.map((x) => x.chronology));
     return list.map(({ chronology: c, permission }) => ({
-      id: c.id, name: c.name, description: c.description, status: c.status, error: c.error, ownerId: c.ownerId,
+      id: c.id, name: c.name, description: c.description,
+      // A chronology built by hand (facts, no extraction run) is 'idle' in the database but is not "not started".
+      status: c.status === 'idle' && (f.get(c.id) ?? 0) > 0 ? 'ready' : c.status, error: c.error, ownerId: c.ownerId,
       ownerName: names.users.get(c.ownerId) ?? '', matterId: c.matterId, matterName: c.matterId ? names.matters.get(c.matterId) ?? null : null,
       projectId: c.projectId, projectName: c.projectId ? names.projects.get(c.projectId) ?? null : null,
       sourceCount: s.get(c.id) ?? 0, factCount: f.get(c.id) ?? 0, openInconsistencies: inc.get(c.id) ?? 0,
@@ -237,7 +239,9 @@ export class ChronologiesService {
       id: f.id, dateStart: iso(f.dateStart), datePrecision: f.datePrecision as ChronologyDatePrecision, dateText: f.dateText,
       dateIso: chronologyDateIso(f.dateStart, f.datePrecision), description: f.description, significance: f.significance, status: f.status,
       origin: f.origin, sourceFileId: f.sourceFileId, sourceFileName: f.sourceFileId ? fileName.get(f.sourceFileId) ?? null : null,
-      citations: f.citations ?? [], entityIds: entBy.get(f.id) ?? [], issueIds: issBy.get(f.id) ?? [], editedBy: f.editedBy,
+      citations: f.citations ?? [], entityIds: entBy.get(f.id) ?? [], issueIds: issBy.get(f.id) ?? [],
+      // "Edited" only after a real edit: manual facts created before this fix were stamped on insert but never changed.
+      editedBy: f.editedBy && (f.origin !== 'manual' || f.updatedAt.getTime() - f.createdAt.getTime() > 2000) ? f.editedBy : null,
       createdAt: iso(f.createdAt)!, updatedAt: iso(f.updatedAt)!,
     }));
   }

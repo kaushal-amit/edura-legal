@@ -43,7 +43,7 @@ export function CiteCheckPanel() {
   });
   const config = useQuery({ queryKey: ['citator-config'], queryFn: () => api.get<CitatorConfigDTO>('/citator/config'), staleTime: 60_000 });
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects') });
-  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`), enabled: !!projectId });
+  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files?limit=1000`), enabled: !!projectId });
   const checks = useQuery({
     queryKey: ['cite-checks'], queryFn: () => api.get<CiteCheckSummaryDTO[]>('/citator/checks'),
     refetchInterval: (q) => (q.state.data?.some((c) => c.status === 'queued' || c.status === 'running') ? 4000 : false),

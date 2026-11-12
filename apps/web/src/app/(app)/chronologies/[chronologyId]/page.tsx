@@ -21,6 +21,7 @@ import { FactsTable } from '@/components/chronology/FactsTable';
 import { ChronologyStatusBadge, downloadFrom, errText, FACT_STATUS_META, SIGNIFICANCE_META } from '@/components/chronology/shared';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { confirmAsync } from '@/components/common/confirm';
 
 // Phase 10: the Facts tab (default) loads with the page; every other tab, the fact panel and the dialogs load on demand.
 const tabFallback = () => <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div>;
@@ -216,7 +217,7 @@ export default function ChronologyPage() {
           )}
           overflow={[
             { id: 'share', label: t('share'), icon: <Share2 className="h-4 w-4" />, hidden: !isOwner, onSelect: () => setShareOpen(true) },
-            { id: 'del', label: t('deleteChronology'), icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !isOwner, separatorBefore: true, onSelect: () => { if (confirm(t('confirmDelete'))) remove.mutate(); } },
+            { id: 'del', label: t('deleteChronology'), icon: <Trash2 className="h-4 w-4" />, danger: true, hidden: !isOwner, separatorBefore: true, onSelect: () => { void confirmAsync(t('confirmDelete')).then((ok) => { if (ok) remove.mutate(); }); } },
           ]}
         >
           {c.error && <Notice tone="critical" className="mb-3">{c.error}</Notice>}

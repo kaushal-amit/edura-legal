@@ -29,11 +29,15 @@ import { startHealthServer } from './health.js';
 import * as webhooksHandler from './handlers/webhooks.js';
 import * as reembedHandler from './handlers/reembed.js';
 import * as exportsHandler from './handlers/exports.js'; // Phase 7
+import * as billingHandler from './handlers/billing.js'; // Phase 11 — B1
+import { recordStatusSample } from './status-sample.js'; // Phase 11 — B4
 import { sweepWorkspace } from './retention.js';
 import { vaultGovernanceSweep } from './vault-p7.js'; // Phase 7 — C
+import { closeSweeperQueues, onAgentJobFailed, sweepAgentRuns, sweepGrids } from './sweepers-p11.js'; // Phase 11 — J
 import { deleteFile, ingestFile } from '@edura/retrieval';
 import { executeAgentRun, planAgentRun, registerIngestVision, registerSecurityHooks, runGridJob, summarizeFile } from '@edura/ai';
 import { assertModelConfigured } from '@edura/ai'; // Phase 8 — S
+import { runWeeklyInsightQuestions } from '@edura/ai'; // Phase 11 — B3
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
 
 loadEnv();
@@ -201,7 +205,9 @@ async function main(): Promise<void> {
     attach(new Worker<AgentJob>(QUEUES.agent, handleAgent, {
       connection, prefix: queuePrefix(), concurrency: Number(process.env.AGENT_CONCURRENCY ?? 4),
       lockDuration: 5 * 60 * 1000,
-    }), 'agent'),
+    }), 'agent')
+      // Phase 11 — J (F15): a job BullMQ gives up on (stalled too often) never reaches handleAgent's catch.
+      .on('failed', (job, err) => { void onAgentJobFailed(job, err).catch((e) => log.warn({ err: errMsg(e) }, 'agent failed handler')); }),
     attach(new Worker<ContractJob>(QUEUES.contract, contractsHandler.process, {
       connection, prefix: queuePrefix(), concurrency: Number(process.env.CONTRACT_JOB_CONCURRENCY ?? 2), lockDuration: 5 * 60 * 1000,
     }), 'contract'),
@@ -267,6 +273,12 @@ async function main(): Promise<void> {
     research: researchHandler, citecheck: citecheckHandler, precedent: precedentHandler, dms: dmsHandler, channels: channelsHandler,
     graph: graphHandler, eval: evalHandler, siem: siemHandler, mail: mailHandler,
     webhooks: webhooksHandler, reembed: reembedHandler, exports: exportsHandler,
+    billing: billingHandler, // Phase 11 — B1
+    insightsWeekly: { tick: async (now: Date) => { const n = await runWeeklyInsightQuestions(now); if (n) log.info({ sent: n }, 'weekly insight questions emailed'); } }, // Phase 11 — B3
+    status: { tick: (now: Date) => recordStatusSample(now) }, // Phase 11 — B4
+    // Phase 11 — J: stale grid cells (F6) and dead agent runs (F15).
+    grids: { tick: async () => { const r = await sweepGrids(); if (r.cells) log.warn(r, 'recovered stale grid cells'); } },
+    agents: { tick: async () => { const n = await sweepAgentRuns(); if (n) log.warn({ runs: n }, 'failed stale agent runs'); } },
   };
   const runTicks = async () => {
     for (const [name, mod] of Object.entries(tickers)) {
@@ -298,6 +310,7 @@ async function main(): Promise<void> {
     force.unref();
     try {
       await Promise.all(workers.map((w) => w.close()));
+      await closeSweeperQueues();
       await closeDb();
       await connection.quit().catch(() => undefined);
     } catch (e) {

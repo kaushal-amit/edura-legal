@@ -6,6 +6,8 @@
  * Mock LLM only. Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
+import { acceptAiService } from './p11-preview-helper.js'; // Phase 11 — B3
 import { createHash, generateKeyPairSync, randomUUID, sign as cryptoSign } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -131,13 +133,13 @@ describe.skipIf(!ok)('Security and governance (Phase 8 — S) e2e', () => {
     await app.init();
     http = app.getHttpServer();
     [owner, admin, member] = [request.agent(http), request.agent(http), request.agent(http)];
-    const o = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `S8 ${run}` });
+    const o = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `S8 ${run}` });
     expect(o.status).toBe(201);
     workspaceId = o.body.workspace.id;
     ids.owner = o.body.user.id;
     for (const [agent, who, role] of [[admin, 'admin', 'admin'], [member, 'member', 'member']] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: `${who} person`, workspaceName: 'x' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: `${who} person`, workspaceName: 'x' });
       expect(r.status).toBe(201);
       ids[who] = r.body.user.id;
     }
@@ -551,6 +553,9 @@ describe.skipIf(!ok)('Security and governance (Phase 8 — S) e2e', () => {
     });
 
     it('dictation is a feature key admins can turn off', async () => {
+      // Phase 11 — B3: browser dictation is an optional AI service: off until an admin accepts its data handling.
+      expect((await member.get('/api/features')).body.flags.dictation).toBe(false);
+      await acceptAiService(owner, 'browser_dictation');
       expect((await member.get('/api/features')).body.flags.dictation).toBe(true);
       const r = await owner.put('/api/admin/features').send({ features: [{ key: 'dictation', enabled: false, scope: 'workspace', groupIds: [] }] });
       expect(r.status).toBe(200);

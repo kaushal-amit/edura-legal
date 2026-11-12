@@ -17,6 +17,7 @@ import { Drawer, errMsg } from '@/components/vault/shared';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 import { AssigneeChip, DueChip, ReviewChip, TaskStatusMenu, effectiveStatus } from './meta';
+import { confirmAsync } from '@/components/common/confirm';
 
 type TaskPatch = Partial<{
   title: string; description: string; status: MatterTaskStatus; phaseId: string | null; assigneeType: MatterAssigneeType;
@@ -104,7 +105,7 @@ export function TaskDrawer({ taskId, matter, onClose }: { taskId: string | null;
       title={t ? t.title : tn('task')}
       subtitle={t ? <span className="flex items-center gap-2">{matter.name}{phaseName ? ` · ${phaseName}` : ''}</span> : undefined}
       footer={t?.canEdit ? (
-        <Button variant="ghost" size="sm" className="mr-auto text-negative" onClick={() => { if (confirm(tn('confirmDelete'))) remove.mutate(); }} loading={remove.isPending}>
+        <Button variant="ghost" size="sm" className="mr-auto text-negative" onClick={() => { void confirmAsync(tn('confirmDelete')).then((ok) => { if (ok) remove.mutate(); }); }} loading={remove.isPending}>
           <Trash2 className="h-3.5 w-3.5" />{tn('deleteTask')}
         </Button>
       ) : undefined}

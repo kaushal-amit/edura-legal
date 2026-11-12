@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import dynamic from 'next/dynamic';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import { useSearchParams } from 'next/navigation';
 import { ChevronRight, Copy, Download, Folder, FolderUp, Scale, FolderPlus, Search, Trash2, UploadCloud } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import type { ProjectControlsDTO } from '@edura/shared';
+import { PROJECT_FILES_PAGE_DEFAULT, type ProjectControlsDTO, type ProjectFilesPageDTO } from '@edura/shared';
 import { SUPPORTED_EXTENSIONS, type FileDTO, type FileStatus, type FolderDTO } from '@edura/shared';
 import { ActionBar, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, Notice, OverflowActions, SkeletonRows, Spinner, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, type ActionItem } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
@@ -18,6 +18,7 @@ import { cn, formatBytes } from '@/lib/utils';
 import { FileIcon, FileStatusBadge, errMsg, timeAgo } from './shared';
 import { useEventStream } from './useEventStream';
 import { useStartCiteCheck } from '@/components/citator/CiteCheckButton';
+import { confirmAsync } from '@/components/common/confirm';
 
 // Phase 10: the drawer opens on a click, so it loads on demand.
 const FileDrawer = dynamic(() => import('./FileDrawer').then((m) => m.FileDrawer));
@@ -57,25 +58,36 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   }, [q]);
 
   const folders = useQuery({ queryKey: ['folders', projectId], queryFn: () => api.get<FolderDTO[]>(`/projects/${projectId}/folders`) });
-  const filesKey = ['files', projectId, { folderId, q: search }] as const;
-  const files = useQuery({
+  // Phase 11 — J (F12): the list is paged on the server (newest first, search server side); more pages load as the
+  // table scrolls near its end.
+  const filesKey = ['files', projectId, 'paged', { folderId, q: search }] as const;
+  const files = useInfiniteQuery({
     queryKey: filesKey,
-    queryFn: () => {
-      const p = new URLSearchParams();
-      if (folderId && !search) p.set('folderId', folderId);
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ paged: '1', limit: String(PROJECT_FILES_PAGE_DEFAULT) });
+      if (!search) p.set('folderId', folderId ?? 'root'); // server-side folder filter, so pages hold only this folder
       if (search) p.set('q', search);
-      const qs = p.toString();
-      return api.get<FileDTO[]>(`/projects/${projectId}/files${qs ? '?' + qs : ''}`);
+      if (pageParam) p.set('cursor', pageParam);
+      // An API from before paging answers with a plain array: treat it as one last page.
+      return api.get<ProjectFilesPageDTO | FileDTO[]>(`/projects/${projectId}/files?${p.toString()}`)
+        .then((r): ProjectFilesPageDTO => (Array.isArray(r) ? { items: r, nextCursor: null } : r));
     },
+    getNextPageParam: (last) => last.nextCursor,
     placeholderData: keepPreviousData,
   });
+  const fileList = useMemo(() => files.data?.pages.flatMap((pg) => pg.items) ?? [], [files.data]);
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = files;
+  const loadMore = useCallback(() => { if (hasNextPage && !isFetchingNextPage) void fetchNextPage(); }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   // Live processing status.
   useEventStream(`/projects/${projectId}/events`, (ev) => {
     if (ev.type !== 'file.status') return;
     const { fileId, status, error } = ev as unknown as { fileId: string; status: FileStatus; error?: string };
-    qc.setQueriesData<FileDTO[]>({ queryKey: ['files', projectId] }, (old) =>
-      old?.map((f) => (f.id === fileId ? { ...f, status, error: error ?? null } : f)),
+    const patch = (f: FileDTO) => (f.id === fileId ? { ...f, status, error: error ?? null } : f);
+    // Plain lists (file pickers) and this tab's paged lists share the ['files', projectId] prefix.
+    qc.setQueriesData<FileDTO[] | InfiniteData<ProjectFilesPageDTO>>({ queryKey: ['files', projectId] }, (old) =>
+      !old ? old : Array.isArray(old) ? old.map(patch) : { ...old, pages: old.pages.map((pg) => ({ ...pg, items: pg.items.map(patch) })) },
     );
     qc.setQueryData<FileDTO>(['file', fileId], (old) => (old ? { ...old, status, error: error ?? null } : old));
     if (status === 'ready' || status === 'failed') {
@@ -100,7 +112,9 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
       for (const batch of batches) {
         try {
           const created = await api.upload<FileDTO[]>(`/projects/${projectId}/files`, batch, folderId ? { folderId } : undefined);
-          qc.setQueryData<FileDTO[]>(filesKey, (old) => [...created, ...(old ?? []).filter((o) => !created.some((c) => c.id === o.id))]);
+          qc.setQueryData<InfiniteData<ProjectFilesPageDTO>>(filesKey, (old) => (old?.pages.length
+            ? { ...old, pages: old.pages.map((pg, i) => ({ ...pg, items: [...(i === 0 ? created : []), ...pg.items.filter((o) => !created.some((c) => c.id === o.id))] })) }
+            : old));
         } catch (e) {
           failed += batch.length;
           toast.error(errMsg(e, tn('uploadFailed')));
@@ -172,8 +186,8 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
     return out;
   }, [allFolders, folderId]);
   const visibleFiles = useMemo(
-    () => (files.data ?? []).filter((f) => search || (f.folderId ?? null) === folderId),
-    [files.data, folderId, search],
+    () => fileList.filter((f) => search || (f.folderId ?? null) === folderId),
+    [fileList, folderId, search],
   );
   const empty = !files.isLoading && visibleFiles.length === 0 && childFolders.length === 0;
 
@@ -192,6 +206,11 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   const padTop = virtual && vItems.length ? vItems[0]!.start - scrollMargin : 0;
   const padBottom = virtual && vItems.length ? virtualizer.getTotalSize() - (vItems[vItems.length - 1]!.end - scrollMargin) : 0;
   const shownFiles = virtual ? vItems.map((v) => visibleFiles[v.index]!) : visibleFiles;
+  // Phase 11 — J (F12): fetch the next page when the rows in view near the end of what is loaded.
+  const lastShown = virtual ? (vItems[vItems.length - 1]?.index ?? -1) : visibleFiles.length - 1;
+  useEffect(() => {
+    if (hasNextPage && lastShown >= visibleFiles.length - 30) loadMore();
+  }, [hasNextPage, lastShown, visibleFiles.length, loadMore]);
 
   const rowActions = (f: FileDTO): ActionItem[] => [
     { id: 'download', label: tn('download'), icon: <Download />, hidden: downloadBlocked, onSelect: () => window.open(api.url(`/files/${f.id}/content`), '_blank') },
@@ -199,7 +218,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
     { id: 'cite', label: tn('citeCheck'), icon: <Scale />, hidden: f.status !== 'ready', onSelect: () => citeCheck.start({ sourceKind: 'file', sourceId: f.id }) },
     {
       id: 'delete', label: tcm('delete'), icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !canEdit,
-      onSelect: () => { if (window.confirm(tn('confirmRecycle', { name: f.name }))) remove.mutate(f.id); },
+      onSelect: () => { void confirmAsync(tn('confirmRecycle', { name: f.name })).then((ok) => { if (ok) remove.mutate(f.id); }); },
     },
   ];
 
@@ -327,6 +346,9 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
                 </TableRow>
               ))}
               {padBottom > 0 && <tr aria-hidden><td colSpan={6} style={{ height: padBottom }} /></tr>}
+              {isFetchingNextPage && (
+                <tr><td colSpan={6} className="py-3 text-center"><Spinner className="inline-block h-4 w-4 text-fg-muted" /></td></tr>
+              )}
             </TableBody>
           </Table>
         </div>

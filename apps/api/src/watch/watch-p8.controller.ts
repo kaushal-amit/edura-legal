@@ -9,6 +9,7 @@ import { iso } from '../common/mappers.js';
 import { Auth, Roles, type AuthContext } from '../common/types.js';
 import { catalogueEntry, WATCH_CATALOGUE } from './catalogue.js';
 import { feedVisibility } from './watch.service.js';
+import { Feature } from '../common/features.js'; // Phase 11 — B3 (preview feature)
 
 const logger = new Logger('WatchP8');
 
@@ -114,6 +115,7 @@ export class WatchP8Controller {
   /** Runs (or re-runs) the gap analysis now. The caller must be able to read every configured project. */
   @Post('matches/:id/gap')
   @HttpCode(200)
+  @Feature('watch_gap_analysis') // Phase 11 — B3: preview feature
   async runGap(@Auth() auth: AuthContext, @Param('id') id: string): Promise<WatchGapAnalysisDTO> {
     if (auth.role === 'viewer') throw new ForbiddenException('Your role cannot run gap analysis');
     const { profile } = await this.ownMatch(auth, id);

@@ -8,6 +8,7 @@ import type { DocumentCommentDTO } from '@edura/shared';
 import { Button, EmptyState, Switch, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { confirmAsync } from '@/components/common/confirm';
 
 export interface PendingComment { start: string; end: string; quote: string }
 
@@ -113,7 +114,7 @@ export function CommentsPanel({
                   {(c.authorId === meId || canManage) && (
                     <button
                       type="button" className="mt-1 hidden text-2xs text-fg-subtle hover:text-negative group-hover:inline-flex items-center gap-1"
-                      onClick={(e) => { e.stopPropagation(); if (confirm(c.threadId ? t('confirmDeleteReply') : t('confirmDeleteThread'))) remove.mutate(c.id); }}
+                      onClick={(e) => { e.stopPropagation(); void confirmAsync(c.threadId ? t('confirmDeleteReply') : t('confirmDeleteThread')).then((ok) => { if (ok) remove.mutate(c.id); }); }}
                     ><Trash2 className="h-3 w-3" /> {tc('delete')}</button>
                   )}
                 </div>

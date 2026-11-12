@@ -15,6 +15,7 @@ import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/comp
 import { copyText } from './MfaParts';
 import { StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { SettingsSection } from '@/components/ui';
+import { confirmAsync } from '@/components/common/confirm';
 
 
 function Toggle({ id, title, description, checked, onChange }: { id: string; title: string; description: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -73,7 +74,7 @@ export function MfaPolicyPanel() {
                   <TableCell className="text-right">
                     {m.mfaEnabled && m.userId !== me.data?.user.id && (m.role !== 'owner' || me.data?.role === 'owner') && (
                       <Button size="sm" variant="ghost" loading={reset.isPending && reset.variables === m.userId}
-                        onClick={() => { if (window.confirm(t('resetConfirm', { name: m.name }))) reset.mutate(m.userId); }}>
+                        onClick={() => { void confirmAsync(t('resetConfirm', { name: m.name })).then((ok) => { if (ok) reset.mutate(m.userId); }); }}>
                         {t('reset')}
                       </Button>
                     )}

@@ -1,7 +1,6 @@
 import { applyDecorators, Controller, Injectable, UseFilters, UseGuards } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { FilesInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
+import { DiskUploads } from '../common/uploads.js';
 import { MAX_FILE_BYTES } from '@edura/shared';
 import { AgentBuilderController } from '../agent-builder/agent-builder.controller.js'; // Phase 8 — M
 import { PlaybooksController } from '../contracts/playbooks.controller.js'; // Phase 8 — M
@@ -25,8 +24,8 @@ export const V1Controller = (path: string) => applyDecorators(
   UseFilters(V1ExceptionFilter),
 );
 
-/** multipart `files`, kept in memory (same limits as the web upload). */
-export const V1Uploads = (max = 100) => FilesInterceptor('files', max, { storage: memoryStorage(), limits: { fileSize: MAX_FILE_BYTES } });
+/** multipart `files`, streamed to disk (same limits as the web upload; Phase 11 — S1, F5). */
+export const V1Uploads = (max = 100) => DiskUploads('files', max, MAX_FILE_BYTES);
 
 /**
  * The internal controllers, called in-process with the key's AuthContext so the public API runs exactly the same

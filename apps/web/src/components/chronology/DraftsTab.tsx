@@ -1,18 +1,29 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileText, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
-  CHRONOLOGY_DRAFT_KINDS, CHRONOLOGY_DRAFT_LABELS,
-  type ChronologyDraftDTO, type ChronologyDraftKind, type ChronologyEntityDTO, type ChronologyIssueDTO, type Citation,
+  CHRONOLOGY_DRAFT_KINDS,
+  type ChronologyDraftDTO, type ChronologyEntityDTO, type ChronologyIssueDTO, type Citation,
 } from '@edura/shared';
 import { Markdown } from '@/components/assist/Markdown';
-import { Badge, Button, EmptyState, Field, Notice, Select, Skeleton, Textarea } from '@/components/ui';
+import { Badge, Button, EmptyState, Notice, Select, Skeleton, Textarea } from '@/components/ui';
+import { Form, FormField, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { downloadFrom, errText, when } from './shared';
+import { confirmAsync } from '@/components/common/confirm';
+
+// Mirrors CreateChronologyDraftSchema.
+const draftSchema = z.object({
+  kind: z.enum(CHRONOLOGY_DRAFT_KINDS),
+  entityId: z.string(),
+  issueId: z.string(),
+  instructions: z.string().max(4000),
+});
 
 export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, onCite }: {
   chronologyId: string; entities: ChronologyEntityDTO[]; issues: ChronologyIssueDTO[]; canEdit: boolean; factCount: number;
@@ -23,10 +34,8 @@ export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, 
   const key = ['chronology-drafts', chronologyId] as const;
   const drafts = useQuery({ queryKey: key, queryFn: () => api.get<ChronologyDraftDTO[]>(`/chronologies/${chronologyId}/drafts`) });
   const [selected, setSelected] = useState<string | null>(null);
-  const [kind, setKind] = useState<ChronologyDraftKind>('chronology_memo');
-  const [entityId, setEntityId] = useState('');
-  const [issueId, setIssueId] = useState('');
-  const [instructions, setInstructions] = useState('');
+  const form = useZodForm(draftSchema, { defaultValues: { kind: 'chronology_memo', entityId: '', issueId: '', instructions: '' } });
+  const kind = form.watch('kind');
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -34,7 +43,7 @@ export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, 
   }, [drafts.data, selected]);
 
   const generate = useMutation({
-    mutationFn: () => api.post<ChronologyDraftDTO>(`/chronologies/${chronologyId}/drafts`, {
+    mutationFn: ({ kind, entityId, issueId, instructions }: z.output<typeof draftSchema>) => api.post<ChronologyDraftDTO>(`/chronologies/${chronologyId}/drafts`, {
       kind, ...(kind === 'witness_outline' && entityId ? { entityId } : {}), ...(kind === 'issue_summary' && issueId ? { issueId } : {}),
       ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
     }),
@@ -58,36 +67,38 @@ export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, 
     <div className="flex h-full min-h-0 flex-col lg:flex-row">
       <div className="shrink-0 space-y-4 border-b border-border p-4 lg:w-[320px] lg:overflow-auto lg:border-b-0 lg:border-r">
         {canEdit && (
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); generate.mutate(); }}>
-            <Field label={t('draft')} htmlFor="draft-kind">
-              <Select id="draft-kind" value={kind} onChange={(e) => setKind(e.target.value as ChronologyDraftKind)}>
-                {CHRONOLOGY_DRAFT_KINDS.map((k) => <option key={k} value={k}>{CHRONOLOGY_DRAFT_LABELS[k]}</option>)}
-              </Select>
-            </Field>
+          <Form form={form} className="space-y-3" onSubmit={(v) => generate.mutate(v)}>
+            <FormField form={form} name="kind" label={t('draft')}>
+              {(f) => <Select {...f}>{CHRONOLOGY_DRAFT_KINDS.map((k) => <option key={k} value={k}>{t(`kinds.${k}`)}</option>)}</Select>}
+            </FormField>
             {kind === 'witness_outline' && (
-              <Field label={t('witness')} htmlFor="draft-entity">
-                <Select id="draft-entity" value={entityId} onChange={(e) => setEntityId(e.target.value)}>
-                  <option value="">{t('allFacts')}</option>
-                  {(people.length ? people : entities).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.factCount})</option>)}
-                </Select>
-              </Field>
+              <FormField form={form} name="entityId" label={t('witness')}>
+                {(f) => (
+                  <Select {...f}>
+                    <option value="">{t('allFacts')}</option>
+                    {(people.length ? people : entities).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.factCount})</option>)}
+                  </Select>
+                )}
+              </FormField>
             )}
             {kind === 'issue_summary' && (
-              <Field label={t('issue')} htmlFor="draft-issue">
-                <Select id="draft-issue" value={issueId} onChange={(e) => setIssueId(e.target.value)}>
-                  <option value="">{t('allIssues')}</option>
-                  {issues.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.factCount})</option>)}
-                </Select>
-              </Field>
+              <FormField form={form} name="issueId" label={t('issue')}>
+                {(f) => (
+                  <Select {...f}>
+                    <option value="">{t('allIssues')}</option>
+                    {issues.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.factCount})</option>)}
+                  </Select>
+                )}
+              </FormField>
             )}
-            <Field label={t('instructions')} htmlFor="draft-instr">
-              <Textarea id="draft-instr" value={instructions} onChange={(e) => setInstructions(e.target.value)} rows={2} maxLength={4000} placeholder={t('instructionsPlaceholder')} />
-            </Field>
-            <Button type="submit" className="w-full justify-center" loading={generate.isPending} disabled={!factCount}>
+            <FormField form={form} name="instructions" label={t('instructions')}>
+              {(f) => <Textarea rows={2} maxLength={4000} placeholder={t('instructionsPlaceholder')} {...f} />}
+            </FormField>
+            <SubmitButton form={form} className="w-full justify-center" loading={generate.isPending} disabled={!factCount}>
               {!generate.isPending && <Sparkles className="h-4 w-4" />}{t('generate')}
-            </Button>
+            </SubmitButton>
             {!factCount && <p className="text-xs text-fg-muted">{t('addFactsFirst')}</p>}
-          </form>
+          </Form>
         )}
         <div>
           <div className="eyebrow mb-1.5 ">{t('drafts')}</div>
@@ -118,11 +129,11 @@ export function DraftsTab({ chronologyId, entities, issues, canEdit, factCount, 
         ) : (
           <div className="mx-auto max-w-3xl">
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <Badge variant="outline">{CHRONOLOGY_DRAFT_LABELS[draft.kind]}</Badge>
+              <Badge variant="outline">{t(`kinds.${draft.kind}`)}</Badge>
               {draft.outdated && <Badge variant="dot" tone="caution" title={t('outdatedTitle')}>{t('outdated')}</Badge>}
               <div className="ml-auto flex gap-1">
                 <Button size="sm" variant="secondary" onClick={() => void exportDocx(draft)} loading={exporting}>{!exporting && <Download className="h-3.5 w-3.5" />}.docx</Button>
-                {canEdit && <Button size="sm" variant="ghost" aria-label={t('deleteDraft')} onClick={() => { if (confirm(t('confirmDelete'))) remove.mutate(draft.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                {canEdit && <Button size="sm" variant="ghost" aria-label={t('deleteDraft')} onClick={() => { void confirmAsync(t('confirmDelete')).then((ok) => { if (ok) remove.mutate(draft.id); }); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
               </div>
             </div>
             {draft.outdated && (

@@ -6,6 +6,7 @@
  * (mock LLM), audit. Boots its own app from dist (see api.e2e.test.ts).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -93,11 +94,11 @@ describe.skipIf(!ok)('Documents e2e', () => {
     svc.publishCollab = async (e) => { published.push(e as unknown as Record<string, unknown>); await realPublish(e); };
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http); outsider = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Documents ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Documents ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer], ['outsider', 'member', outsider]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      const r = await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      const r = await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
       if (who === 'member') memberId = r.body.user.id;
       if (who === 'outsider') outsiderId = r.body.user.id;
     }
@@ -204,6 +205,9 @@ describe.skipIf(!ok)('Documents e2e', () => {
     const snap = await owner.post(`/api/documents/${docId}/snapshots`).send({ label: 'Draft 1' });
     expect(snap.status).toBe(201);
     expect(snap.body.label).toBe('Draft 1');
+    expect(snap.body.version).toBe(1); // numbered by order saved, not by the document's change counter
+    const unnamed = await owner.post(`/api/documents/${docId}/snapshots`).send({});
+    expect(unnamed.body).toMatchObject({ label: 'Version 2', version: 2 });
     expect((await outsider.post(`/api/documents/${docId}/snapshots`).send({ label: 'x' })).status).toBe(404);
 
     await svc.mutate(docId, (y) => ai.replaceContent(y, [{ type: 'paragraph', content: [{ type: 'text', text: 'Completely rewritten.' }] }]));
@@ -220,7 +224,7 @@ describe.skipIf(!ok)('Documents e2e', () => {
     expect(after.version).toBeGreaterThan(before.version);
     expect(published.some((e) => e.type === 'update' && e.documentId === docId && typeof e.update === 'string')).toBe(true);
     const snaps = (await owner.get(`/api/documents/${docId}/snapshots`)).body as { label: string }[];
-    expect(snaps.map((s) => s.label)).toEqual(expect.arrayContaining(['Draft 1', 'Before restore of "Draft 1"']));
+    expect(snaps.map((s) => s.label)).toEqual(expect.arrayContaining(['Draft 1', 'Version 2', 'Before restore of "Draft 1"']));
     const events = await db.getDb().select({ type: db.domainEvents.type, data: db.domainEvents.data }).from(db.domainEvents)
       .where(db.and(db.eq(db.domainEvents.resourceType, 'document'), db.eq(db.domainEvents.resourceId, docId)));
     expect(events.filter((e) => e.type === 'document.updated').map((e) => e.data.reason)).toEqual(expect.arrayContaining(['snapshot', 'restore']));

@@ -1,4 +1,4 @@
-import { WorkflowDefinitionSchema, type WorkflowDefinition } from '@edura/shared';
+import { SUPPORTED_EXTENSIONS, WorkflowDefinitionSchema, type WorkflowDefinition } from '@edura/shared';
 import { extractJson } from './json.js';
 import { callLLM } from './llm/index.js';
 import { WORKFLOW_SYSTEM_P8 } from './workflows-p8/guide.js'; // Phase 8 — F: new step types
@@ -7,7 +7,7 @@ import { modelFor } from './routing.js';
 export interface SystemWorkflow { name: string; description: string; category: string; definition: WorkflowDefinition }
 
 const def = (d: Omit<WorkflowDefinition, 'acceptedFileTypes' | 'modelTier'> & Partial<WorkflowDefinition>): WorkflowDefinition =>
-  WorkflowDefinitionSchema.parse({ modelTier: 'standard', acceptedFileTypes: ['pdf', 'docx'], ...d });
+  WorkflowDefinitionSchema.parse({ modelTier: 'standard', acceptedFileTypes: [...SUPPORTED_EXTENSIONS], ...d });
 
 /** Built-in workflows, upserted by the API on boot (matched on name). */
 export const SYSTEM_WORKFLOWS: SystemWorkflow[] = [
@@ -57,7 +57,6 @@ export const SYSTEM_WORKFLOWS: SystemWorkflow[] = [
     description: 'Extract change-of-control, assignment, termination and other key terms across a data room and summarise red flags.',
     definition: def({
       modelTier: 'standard',
-      acceptedFileTypes: ['pdf', 'docx', 'xlsx', 'eml'],
       steps: [
         { id: 'deal', type: 'input', title: 'Transaction details', prompt: 'Describe the transaction (share or asset deal, target, buyer) and any specific diligence concerns.', accept: 'text' },
         { id: 'grid', type: 'grid', title: 'Contract review grid', columns: [
@@ -109,7 +108,6 @@ export const SYSTEM_WORKFLOWS: SystemWorkflow[] = [
     description: 'Build a topic-by-topic deposition outline for a witness from the case documents, with exhibit references.',
     definition: def({
       modelTier: 'deep',
-      acceptedFileTypes: ['pdf', 'docx', 'eml', 'msg', 'txt'],
       steps: [
         { id: 'witness', type: 'input', title: 'Witness and objectives', prompt: 'Who is the witness, what is their role, and what are the objectives of the deposition (admissions sought, topics to lock down)?', accept: 'text' },
         { id: 'docs', type: 'retrieve', title: 'Find documents involving the witness', query: '{{inputs.witness}}', sources: [] },

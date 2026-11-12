@@ -88,6 +88,9 @@ jobs:
         run: pnpm turbo run test --continue
 
       - name: Start API and worker for the scripted end-to-end flows
+        env:
+          # Scripted flows verify invited sign-ups with the token the API returns (never available in production).
+          EDURA_DEV_EXPOSE_VERIFICATION: '1'
         run: |
           node --import ./apps/api/dist/instrumentation.js apps/api/dist/main.js > api.log 2>&1 &
           node --import ./apps/worker/dist/instrumentation.js apps/worker/dist/main.js > worker.log 2>&1 &

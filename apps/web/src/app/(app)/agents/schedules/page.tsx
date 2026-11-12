@@ -13,6 +13,9 @@ import { errorMessage, useMe } from '@/lib/hooks';
 import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, OverflowActions, PageHeader, SkeletonRows, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, buttonVariants } from '@/components/ui';
 import { RunStatusBadge } from '@/components/agents/status';
 import { formatRunTime } from '@/components/schedules/CronField';
+import { PreviewBadge } from '@/components/p11/PreviewBadge'; // Phase 11 — B3
+import { PreviewOffState } from '@/components/p11/PreviewOffState';
+import { useFeatureState } from '@/lib/features';
 
 const KEY = ['agent-schedules'];
 // The create / edit form loads when opened.
@@ -25,6 +28,7 @@ function describeCron(cron: string, t: (key: string) => string): string {
 
 export default function SchedulesPage() {
   const t = useTranslations('agentsL.schedules');
+  const preview = useFeatureState('agent_schedules'); // Phase 11 — B3: preview feature
   const tc = useTranslations('schedules.cron');
   const te = useTranslations('schedules.editor');
   const qc = useQueryClient();
@@ -74,18 +78,20 @@ export default function SchedulesPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title={t('title')}
+        title={<span className="inline-flex flex-wrap items-center gap-2">{t('title')}<PreviewBadge /></span>}
         subtitle={t('subtitle')}
         actions={
           <>
             <Link href="/agents" className={buttonVariants({ variant: 'ghost' })}><ArrowLeft className="h-4 w-4" />{t('agents')}</Link>
-            {canEdit && <Button onClick={openNew}><Plus className="h-4 w-4" />{t('newSchedule')}</Button>}
+            {canEdit && (preview.loading || preview.enabled) && <Button onClick={openNew}><Plus className="h-4 w-4" />{t('newSchedule')}</Button>}
           </>
         }
       />
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-8">
-          {list.isLoading ? (
+          {!preview.loading && !preview.enabled ? (
+            <PreviewOffState feature="agent_schedules" />
+          ) : list.isLoading ? (
             <SkeletonRows rows={4} />
           ) : list.isError ? (
             <ErrorState title={t('loadFailed')} description={errorMessage(list.error)} onRetry={() => list.refetch()} />

@@ -29,6 +29,7 @@ import { MAX_GRIDS_PER_QUERY, type AssistSuggestionDTO } from '@edura/shared';
 import { DmsReviewCard, GridNudge, PromptSuggestions } from '@/components/assist-p8/PromptP8';
 import { Table2 } from 'lucide-react';
 import { useFeature } from '@/lib/features';
+import { AiServiceNotice } from '@/components/p11/AiServiceNotice'; // Phase 11 — B3
 import {
   Checkbox, Input, Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuShortcut, MenuTrigger, Popover,
   PopoverAnchor, PopoverContent, PopoverTrigger, Skeleton, Spinner, Tooltip,
@@ -299,6 +300,7 @@ export const PromptBox = memo(function PromptBox({
           setContext((c) => ({ ...c, fileIds: Array.from(new Set([...c.fileIds, ...files.map((f) => f.id)])) }));
         }} />
       <WebSearchNotice o={assist} context={context} />
+      <AiServiceNotice service="web_search_provider" active={context.sources.includes('web')} />
 
       <div className="relative flex min-w-0 items-center gap-1 px-2 pb-2 pt-1">
         {canAttach && <input ref={fileRef} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => void attach(e.target.files)} />}
@@ -845,7 +847,7 @@ function SourcesPopover({ context, onChange, onFileNames, children, open, onOpen
 
 function ProjectFiles({ projectId, selected, onToggle }: { projectId: string; selected: string[]; onToggle: (f: FileDTO) => void }) {
   const [q, setQ] = useState('');
-  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`) });
+  const files = useQuery({ queryKey: ['project-files', projectId], queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files?limit=1000`) });
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return (files.data ?? []).filter((f) => !needle || f.name.toLowerCase().includes(needle)).slice(0, 100);

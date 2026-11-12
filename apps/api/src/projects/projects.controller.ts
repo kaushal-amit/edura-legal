@@ -8,8 +8,8 @@ import {
   and, asc, desc, eq, files, folders, getDb, grids, ilike, inArray, isNull, or, projects, sql } from '@edura/db';
 import { channel } from '@edura/queue';
 import {
-  CreateFolderSchema, CreateProjectSchema, ShareSchema,
-  type FileDTO, type FolderDTO, type ProjectDTO,
+  CreateFolderSchema, CreateProjectSchema, PROJECT_FILES_PAGE_DEFAULT, PROJECT_FILES_PAGE_MAX, ShareSchema, encodeListCursor,
+  type FileDTO, type FolderDTO, type ProjectDTO, type ProjectFilesPageDTO,
 } from '@edura/shared';
 import { AccessService, assertUuid, type Permission } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
@@ -17,6 +17,7 @@ import { retrieval } from '../common/lazy.js';
 import { iso, toFileDTO, toFolderDTO } from '../common/mappers.js';
 import { spaceGrantedIds, wallScreenedIds } from '../common/screening.js';
 import { SseService } from '../common/sse.service.js';
+import { afterCursor, isoMicros } from './list-cursor.js'; // Phase 11 — J (F12)
 import { Auth, isAdminRole, type AuthContext } from '../common/types.js';
 import { UploadFiles, storeUploads } from '../common/uploads.js';
 import { ZBody } from '../common/zod.pipe.js';
@@ -171,7 +172,9 @@ export class ProjectsController {
   async listFiles(
     @Auth() auth: AuthContext, @Param('id') id: string,
     @Query('folderId') folderId?: string, @Query('q') q?: string,
-  ): Promise<FileDTO[]> {
+    @Query('limit') limitQ?: string, @Query('cursor') cursor?: string, @Query('paged') paged?: string,
+    @Res({ passthrough: true }) res?: Response,
+  ): Promise<FileDTO[] | ProjectFilesPageDTO> {
     await this.access.project(auth, id, 'view');
     const term = typeof q === 'string' ? q.trim() : '';
     const folderFilter = !folderId
@@ -179,15 +182,25 @@ export class ProjectsController {
       : folderId === 'root' || folderId === 'null'
         ? isNull(files.folderId)
         : eq(files.folderId, assertUuid(folderId, 'Folder'));
-    const rows = await getDb().select().from(files)
+    // Phase 11 — J (F12): cursor paging (newest first) with a server-side cap; a project can hold 100k files.
+    const n = Number(limitQ);
+    const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, PROJECT_FILES_PAGE_MAX) : PROJECT_FILES_PAGE_DEFAULT;
+    const rows = await getDb().select({ f: files, at: isoMicros(files.createdAt) }).from(files)
       .where(and(
         eq(files.projectId, id),
         isNull(files.deletedAt), // Phase 7 — C: recycle bin
         folderFilter,
         term ? ilike(files.name, `%${term.replace(/[\\%_]/g, '\\$&')}%`) : undefined,
+        afterCursor(files.createdAt, files.id, cursor),
       ))
-      .orderBy(desc(files.createdAt));
-    return rows.map(toFileDTO);
+      .orderBy(desc(files.createdAt), desc(files.id))
+      .limit(limit + 1);
+    const page = rows.slice(0, limit).map((r) => toFileDTO(r.f));
+    const last = rows[limit - 1];
+    const nextCursor = rows.length > limit && last ? encodeListCursor(last.at, last.f.id) : null;
+    if (paged === '1' || paged === 'true') return { items: page, nextCursor };
+    if (nextCursor) res?.setHeader('X-Next-Cursor', nextCursor);
+    return page;
   }
 
   @Post(':id/files')
@@ -212,7 +225,7 @@ export class ProjectsController {
   @Get(':id/events')
   async events(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.access.project(auth, id, 'view');
-    await this.sse.relay(req, res, channel.files(id));
+    await this.sse.relay(req, res, channel.files(id), { recheck: (a) => this.access.project(a, id, 'view').then(() => true) });
   }
 
   @Post(':id/share')

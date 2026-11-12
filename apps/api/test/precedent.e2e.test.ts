@@ -6,6 +6,7 @@
  * concurrent live worker harmless).
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -118,11 +119,11 @@ describe.skipIf(!ok)('Precedent bank e2e', () => {
     await app.init();
     http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http); viewer = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Precedent ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Precedent ${run}` });
     workspaceId = res.body.workspace.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
       await owner.post('/api/admin/invitations').send({ email: email(who), role });
-      await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
+      await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' });
     }
     const list = await owner.get('/api/playbooks');
     msaId = list.body.find((p: { name: string }) => p.name === 'SaaS MSA (customer)').id;

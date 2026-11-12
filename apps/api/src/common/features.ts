@@ -1,6 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UseGuards, applyDecorators } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { FeatureKey } from '@edura/shared';
+import { FEATURE_DEFINITIONS, type FeatureKey } from '@edura/shared';
+import { featureLockedException, planFeatureLocked } from '../billing/enforce.js'; // Phase 11 — B1
 import { ai } from './lazy.js';
 import type { AuthContext, AuthedRequest } from './types.js';
 
@@ -15,7 +16,10 @@ export const isFeatureOn = (auth: Pick<AuthContext, 'workspace' | 'user'>, key: 
 
 /** 403 when the feature is off for this user (the web app hides the entry points via useFeature). */
 export async function assertFeature(auth: Pick<AuthContext, 'workspace' | 'user'>, key: FeatureKey): Promise<void> {
-  if (!(await isFeatureOn(auth, key))) throw new ForbiddenException(FEATURE_DISABLED_MESSAGE);
+  if (await isFeatureOn(auth, key)) return;
+  // Phase 11 — B1: off because the plan does not include it → 402 with an upgrade suggestion (the web shows a prompt).
+  if (await planFeatureLocked(auth.workspace.id, key)) throw await featureLockedException(auth.workspace.id, key, FEATURE_DEFINITIONS[key].label);
+  throw new ForbiddenException(FEATURE_DISABLED_MESSAGE);
 }
 
 const FEATURE_META = 'edura:feature';

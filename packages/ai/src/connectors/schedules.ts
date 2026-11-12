@@ -1,6 +1,7 @@
-import { agentRuns, agentSchedules, and, eq, getDb, memberships, workflows } from '@edura/db';
+import { agentRuns, agentSchedules, and, eq, getDb, workflows } from '@edura/db';
 import { channel, enqueueAgent, publish } from '@edura/queue';
 import { audit } from '../context.js';
+import { checkScheduleOwnerAccess } from './schedule-access.js';
 
 type ScheduleRow = typeof agentSchedules.$inferSelect;
 
@@ -23,16 +24,23 @@ export function scheduleMeta(row: Pick<ScheduleRow, 'metadata'>): AgentScheduleM
 /**
  * Start one run of a schedule, exactly like POST /agents/runs (or /workflows/:id/run when a workflow is set):
  * inserts the agent_runs row (status planning), enqueues `plan`, and records lastRunAt / lastRunId / nextRunAt.
- * Returns null (and disables the schedule) when its owner is no longer an active, non-viewer member.
+ * Returns null (and disables the schedule, with metadata.lastError and a `schedule.access_lost` audit event) when
+ * the owner may no longer run it (see checkScheduleOwnerAccess).
  */
 export async function startScheduledAgentRun(schedule: ScheduleRow, a: { now: Date; nextRunAt: Date | null; trigger: 'cron' | 'manual'; ip?: string | null }): Promise<{ runId: string } | null> {
   const db = getDb();
-  const [member] = await db.select({ role: memberships.role }).from(memberships)
-    .where(and(eq(memberships.workspaceId, schedule.workspaceId), eq(memberships.userId, schedule.userId)));
-  if (!member || member.role === 'viewer' || member.role === 'guest') {
+  // Phase 11 — S1 (F3): the owner's CURRENT access, not the access they had when the schedule was saved: active,
+  // still a member who runs agents, sources enabled, no ethical wall, and every project / file / table still readable.
+  const access = await checkScheduleOwnerAccess(schedule);
+  if (!access.ok) {
+    const reason = access.reason ?? 'Owner can no longer run agents';
     await db.update(agentSchedules).set({
-      enabled: false, nextRunAt: null, metadata: { ...scheduleMeta(schedule), lastError: 'Owner can no longer run agents' },
+      enabled: false, nextRunAt: null, metadata: { ...scheduleMeta(schedule), lastError: reason },
     }).where(eq(agentSchedules.id, schedule.id));
+    await audit({
+      workspaceId: schedule.workspaceId, userId: schedule.userId, action: 'schedule.access_lost', resourceType: 'agent_schedule', resourceId: schedule.id,
+      metadata: { reason, trigger: a.trigger },
+    });
     return null;
   }
   let workflowId = schedule.workflowId;

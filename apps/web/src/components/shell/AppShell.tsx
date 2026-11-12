@@ -17,9 +17,13 @@ import { Sidebar } from './Sidebar';
 import { AccentTheme, BrandMark, WorkspaceNotice } from './WorkspaceExperience';
 import { pageContext } from './nav-config';
 import { EmailTransportBanner } from '@/components/settings/EmailPrefsSection';
+import { VerifyEmailBanner } from '@/components/auth/VerifyEmailBanner';
+import { BillingStatusPill } from '@/components/billing/BillingStatusPill'; // Phase 11 — B1
 
 // The search palette (cmdk + its queries) loads on first open, not with every page.
 const CommandPalette = dynamic(() => import('@/components/search/CommandPalette').then((m) => m.CommandPalette), { ssr: false });
+// Phase 11 — B1: the upgrade prompt opens when the plan refuses an action (its dialog code loads with it, not the shell).
+const UpgradePromptHost = dynamic(() => import('@/components/billing/UpgradePrompt').then((m) => m.UpgradePromptHost), { ssr: false });
 
 /** Ctrl/Cmd+K and the "open search" event open the palette; the palette component itself is loaded lazily. */
 function useCommandShortcut() {
@@ -93,6 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {me.data.mockLlm && <DemoModePill admin={me.data.role === 'owner' || me.data.role === 'admin'} />}
             <EmailTransportBanner variant="pill" />
+            <BillingStatusPill />
             <NotificationsBell />
             <Tooltip content={t('help')} side="bottom">
               <Link href="/help" aria-label={t('help')} className="hidden h-8 w-8 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg md:flex">
@@ -107,10 +112,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <WorkspaceNotice />
+        <VerifyEmailBanner />
         <AccentTheme />
         <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">{children}</main>
       </div>
       {commandOpen && <CommandPalette />}
+      <UpgradePromptHost />
     </div>
   );
 }

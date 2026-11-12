@@ -19,14 +19,14 @@ import type { TaskKind } from '../llm/types.js';
 import { AGENT_DRAFT_SYSTEM, AGENT_WORKER_SYSTEM } from '../prompts.js';
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
-import { generatePlan, workflowToPlan } from './plan.js';
+import { fillPlanInputs, generatePlan, workflowToPlan } from './plan.js';
 import { ConnectorConfirmationPause, confirmationQuestion, runConnectorToolLoop, type ConnectorLoopState } from '../connectors/agent-loop.js';
 import { auditConnectorCall, executeConnectorCall, loadConnectorBindings, type ConnectorBinding } from '../connectors/tools.js';
 // Phase 8 — F: branches, optional steps, file output, deep analysis, connector and office-edit steps, retries.
 import { enqueueIngest } from '@edura/queue';
 import { saveUpload } from '@edura/retrieval';
 import {
-  DOCX_EXPORT_MIME, EXPORT_MIME, evaluateBranchRule, isConnectorAllowAnswer, isOfficeEditFormat,
+  DOCX_EXPORT_MIME, EXPORT_MIME, evaluateBranchRule, isConnectorAllowAnswer, isOfficeEditFormat, workflowStepTier,
   type GeneratedFileDTO, type ResearchSourceId, type RetryPolicy, type StepAttemptDTO,
 } from '@edura/shared';
 import { markdownToDocx } from '../docx.js';
@@ -40,8 +40,11 @@ import { conductResearch, defaultResearchSearcher, resolveBudget } from '../rese
 import { dlpFilterExport } from '../security/filter.js';
 import { TransientStepError, isTransientError, resolveRetryPolicy, withRetry } from '../workflows-p8/retry.js';
 import { withAgentRunAttribution } from '../cost-attribution-p8.js'; // Phase 8 — M
+// Phase 11 — B5: guardrails on step outputs, and the simulation sandbox (no side effects).
+import { RunGuard, recordSandboxEffect, simulationLinkOf } from '../guardrails/runner.js';
+import { summarizeConnectorArgs, type ConnectorCallOutcome } from '../connectors/tools.js';
 
-export { generatePlan, workflowToPlan, createPlanRun, normalisePlanSteps } from './plan.js';
+export { generatePlan, workflowToPlan, createPlanRun, normalisePlanSteps, fillPlanInputs } from './plan.js';
 
 type Emit = (e: StreamEvent) => void;
 type RunRow = typeof agentRuns.$inferSelect;
@@ -235,6 +238,12 @@ class RunExecutor {
   private mapResults = new Map<string, { fileId: string; fileName: string; text: string }[]>();
   /** Phase 8 — F: retry policy for transient model / connector errors. */
   private retry!: RetryPolicy;
+  /** Phase 11 — B5: guardrails on step outputs; feedback for a step being retried by a guardrail. */
+  private guard!: RunGuard;
+  private guardFeedback = new Map<string, string>();
+  /** Phase 11 — B5: a simulation run: side-effecting steps are recorded, never executed. */
+  private sandbox = false;
+  private deliverableId: string | null = null;
 
   constructor(private run: RunRow, private plan: PlanStep[], private priorSteps: StepRow[], private emit: Emit) {}
 
@@ -259,6 +268,23 @@ class RunExecutor {
       }
     }
     this.ordinal = this.priorSteps.reduce((m, s) => Math.max(m, s.ordinal), -1) + 1;
+    // Phase 11 — B5: sandbox (simulation) runs never pause for confirmations and are metered as 'simulation'.
+    this.sandbox = !!simulationLinkOf(run.context);
+    if (this.sandbox) {
+      this.usage.feature = 'simulation';
+      this.connectorBindings = this.connectorBindings.map((b) => ({ ...b, requiresConfirmation: false }));
+    }
+    this.guard = new RunGuard({
+      run: { id: run.id, workspaceId: run.workspaceId, userId: run.userId, workflowId: run.workflowId, context: run.context },
+      custom: this.custom?.link ?? null,
+      template: () => this.custom?.config.outputTemplate ?? (this.def?.steps.filter((s) => s.type === 'draft').map((s) => (s.type === 'draft' ? s.template ?? '' : '')).join('\n') || null),
+      registry: this.registry,
+      allowed: () => this.settings.allowedModelTiers,
+      usage: () => this.usage,
+      emit: this.emit,
+      nextOrdinal: () => this.ordinal++,
+    });
+    await this.guard.init();
     let threadFileIds: string[] = [];
     if (run.threadId) {
       const rows = await this.db.select({ id: files.id }).from(files)
@@ -295,6 +321,8 @@ class RunExecutor {
   private setStepStatus(stepId: string, status: NonNullable<PlanStep['status']>, note?: string): Promise<unknown> {
     const st = this.plan.find((p) => p.id === stepId);
     if (st) st.status = status;
+    // Answers collected so far fill {{inputs.x}} placeholders still shown in plan labels.
+    for (const p of this.plan) { if (p.detail) p.detail = fillPlanInputs(p.detail, this.inputs); }
     this.emit({ type: 'plan.step', runId: this.run.id, stepId, status, note });
     const snapshot = this.plan.map((p) => ({ ...p }));
     this.planWrite = this.planWrite.then(() => this.db.update(agentRuns).set({ plan: snapshot, updatedAt: new Date() }).where(eq(agentRuns.id, this.run.id)));
@@ -406,6 +434,7 @@ class RunExecutor {
       this.priorOutputsBlock(step.id) ? `Outputs of earlier steps:\n\n${this.priorOutputsBlock(step.id)}` : null,
       `Evidence (cite as [[c:N]]):\n\n${this.evidenceBlock() || '(no evidence retrieved)'}`,
       `Current step: ${step.title}\n${instructions}`,
+      this.guardFeedback.get(step.id) ?? null, // Phase 11 — B5: guardrail retry
     ].filter(Boolean).join('\n\n---\n\n');
   }
 
@@ -428,7 +457,7 @@ class RunExecutor {
 
   private async analyze(step: PlanStep): Promise<StepOutcome> {
     const d = this.defStep(step.id);
-    const tier: ModelTier = d?.type === 'llm' ? d.modelTier : 'standard';
+    const tier: ModelTier = (d ? workflowStepTier(d) : null) ?? 'standard';
     const instr = fillTemplate(d?.type === 'llm' ? d.prompt : step.detail || step.title, this.inputs, this.outputs);
     if (this.connectorBindings.length) return this.connectorAnalyze(step, tier, instr);
     return this.llmStep(step, 'agent_analyze', tier, instr);
@@ -461,6 +490,7 @@ class RunExecutor {
         resume: saved ?? undefined,
         nextQuestionId: () => `cf-${step.id}-${++n}`,
         ctx: { workspaceId: this.run.workspaceId, userId: this.run.userId, registry: this.registry, mode: 'agent', runId: this.run.id },
+        execute: this.sandbox ? (b, input) => this.sandboxConnectorCall(step, b, input) : undefined, // Phase 11 — B5
         call: (messages, tools) => callLLM({
           task: 'agent_analyze', tier, model, system: AGENT_WORKER_SYSTEM, systemDynamic: this.memory || undefined,
           messages, tools, maxTokens: 8000, mock: { query: `${step.title}: ${step.detail ?? this.run.task}` },
@@ -491,6 +521,28 @@ class RunExecutor {
     }
   }
 
+  // ── Phase 11 — B5: simulation sandbox ──
+
+  private sandboxEffect(step: PlanStep | null, kind: Parameters<typeof recordSandboxEffect>[0]['kind'], label: string, detail?: string): Promise<void> {
+    return recordSandboxEffect({ runId: this.run.id, ordinal: this.ordinal++, planStepId: step?.id ?? null, kind, label, detail });
+  }
+
+  /** A connector tool call in a simulation: recorded, never sent. The model is told it was not called. */
+  private async sandboxConnectorCall(step: PlanStep, b: ConnectorBinding, input: Record<string, unknown>): Promise<ConnectorCallOutcome> {
+    await this.sandboxEffect(step, 'connector_call', `would call ${b.connectorName} · ${b.tool}`, summarizeConnectorArgs(input));
+    return {
+      content: `Simulation sandbox: ${b.connectorName} · ${b.tool} was not called (no external actions run in a test). Continue without its result and say what is missing.`,
+      summary: 'Not called (simulation)', isError: false, citables: [], status: 'ok',
+    };
+  }
+
+  /** The answer a simulation gives to a checkpoint or question (it never waits for a person). */
+  private sandboxAnswer(step: PlanStep, isCheckpoint: boolean): string {
+    if (isCheckpoint) return 'Continue';
+    const key = step.id.startsWith(INPUT_STEP_PREFIX) ? step.id.slice(INPUT_STEP_PREFIX.length) : step.id;
+    return this.inputs[key]?.trim() || 'No answer was given (simulation). Proceed with reasonable, clearly stated assumptions.';
+  }
+
   private async pauseForConfirmation(): Promise<void> {
     const pending = this.pause!;
     await this.setRunStatus('awaiting_input', { pendingQuestion: pending });
@@ -502,7 +554,7 @@ class RunExecutor {
     const d = this.defStep(step.id);
     let instr = fillTemplate(d?.type === 'draft' ? d.prompt : step.detail || step.title, this.inputs, this.outputs);
     if (d?.type === 'draft' && d.template) instr += `\n\nFollow this template/structure:\n${d.template}`;
-    return this.llmStep(step, 'agent_draft', 'deep', instr, stream ? (t) => this.emit({ type: 'text.delta', text: t }) : undefined);
+    return this.llmStep(step, 'agent_draft', (d ? workflowStepTier(d) : null) ?? 'deep', instr, stream ? (t) => this.emit({ type: 'text.delta', text: t }) : undefined);
   }
 
   private async scopeFileList(limit = 25): Promise<{ id: string; name: string }[]> {
@@ -608,6 +660,7 @@ class RunExecutor {
       findings ? `Findings of earlier steps:\n\n${findings}` : null,
       `Evidence (cite as [[c:N]]):\n\n${this.evidenceBlock() || '(no evidence retrieved)'}`,
       `Current step: ${step.title}\n${instr}`,
+      this.guardFeedback.get(step.id) ?? null, // Phase 11 — B5: guardrail retry
     ].filter(Boolean).join('\n\n---\n\n');
     const filter = new MarkerStreamFilter((n) => this.registry.has(n));
     let streamed = false;
@@ -660,18 +713,32 @@ class RunExecutor {
   private async runWorker(step: PlanStep, streamDraft: boolean): Promise<StepOutcome> {
     const t0 = Date.now();
     await this.setStepStatus(step.id, 'running');
-    let out: StepOutcome;
+    let out: StepOutcome = { status: 'error', summary: '', text: '', citables: [] };
     let attempts: StepAttemptDTO[] = [];
-    try {
-      // Phase 8 — F: transient model / connector failures are retried with backoff (each retry is recorded on the run).
-      const r = await withRetry(this.retry, () => this.dispatch(step, streamDraft), {
-        onRetry: (a) => this.recordRetry(step, step.title, a),
-        shouldStop: () => isCancelled(this.run.id),
+    const once = async (stream: boolean): Promise<void> => {
+      try {
+        // Phase 8 — F: transient model / connector failures are retried with backoff (each retry is recorded on the run).
+        const r = await withRetry(this.retry, () => this.dispatch(step, stream), {
+          onRetry: (a) => this.recordRetry(step, step.title, a),
+          shouldStop: () => isCancelled(this.run.id),
+        });
+        out = r.value; attempts = r.attempts;
+      } catch (err) {
+        attempts = (err as { attempts?: StepAttemptDTO[] }).attempts ?? [];
+        out = { status: 'error', summary: errMsg(err).slice(0, 300), text: '', citables: [] };
+      }
+    };
+    // Phase 11 — B5: guardrails check the output before it is accepted (retry once with feedback, or block the step).
+    if (this.guard.applies(step, step.id === this.deliverableId)) {
+      const g = await this.guard.run(step, step.title, async (feedback, attempt) => {
+        if (feedback) this.guardFeedback.set(step.id, feedback);
+        await once(streamDraft && attempt === 1);
+        return out.status === 'done' && out.text.trim() ? { value: out, text: out.text } : null;
       });
-      out = r.value; attempts = r.attempts;
-    } catch (err) {
-      attempts = (err as { attempts?: StepAttemptDTO[] }).attempts ?? [];
-      out = { status: 'error', summary: errMsg(err).slice(0, 300), text: '', citables: [] };
+      this.guardFeedback.delete(step.id);
+      if (g.blocked) out = { ...out, status: 'error', summary: g.blocked.slice(0, 300), extra: { ...(out.extra ?? {}), guardrailBlocked: true } };
+    } else {
+      await once(streamDraft);
     }
     if (out.status === 'paused') {
       await this.setStepStatus(step.id, 'running', out.summary);
@@ -807,6 +874,11 @@ class RunExecutor {
       ?? [...this.plan.slice(0, idx)].reverse().find((p) => ['draft', 'analyze', 'deep_analysis', 'grid'].includes(p.kind) && this.stepText(p.id).trim())?.id;
     const text = sourceId ? this.stepText(sourceId) : '';
     if (!text.trim()) return { status: 'skipped', summary: 'Nothing to save: the source step has no output', text: '', citables: [] };
+    if (this.sandbox) { // Phase 11 — B5: no Vault write in a simulation
+      const name = `${(fo?.fileName ? fo.fileName.replace(/\.[a-z0-9]+$/i, '') : '') || this.plan.find((p) => p.id === sourceId)?.title || 'Agent output'}.${format}`;
+      await this.sandboxEffect(step, 'file_save', `would save ${name}`, fo?.saveTo === 'none' ? 'to the user\'s files' : 'to the Vault project in scope');
+      return { status: 'done', summary: `Simulation: ${name} not saved`, text: `Simulation: **${name}** would be saved here (nothing was written).`, citables: [] };
+    }
     const includeCitations = fo ? fo.includeCitations : true;
     const markdown = await dlpFilterExport(this.run.workspaceId, this.run.userId, text, 'agent');
     const citations = buildCitations(markdown, this.registry).citations;
@@ -901,6 +973,10 @@ class RunExecutor {
       return this.connectorAnalyze(step, this.def?.modelTier ?? 'standard', `${instr}\n\nUse the ${binding.connectorName} tool "${binding.tool}" for this step.`, bindings);
     }
     const args: Record<string, unknown> = Object.fromEntries(Object.entries(d.arguments).map(([k, v]) => [k, fillTemplate(v, this.inputs, this.outputs)]));
+    if (this.sandbox) { // Phase 11 — B5
+      await this.sandboxEffect(step, 'connector_call', `would call ${binding.connectorName} · ${binding.tool}`, summarizeConnectorArgs(args));
+      return { status: 'done', summary: 'Not called (simulation)', text: `Simulation: ${binding.connectorName} · ${binding.tool} was not called.`, citables: [] };
+    }
     const ctx = { workspaceId: this.run.workspaceId, userId: this.run.userId, registry: this.registry, mode: 'agent' as const, runId: this.run.id };
     if (binding.requiresConfirmation) {
       const saved = this.connectorStepAnswer(step.id);
@@ -947,6 +1023,10 @@ class RunExecutor {
       .filter((f) => { const ext = /\.([a-z0-9]+)$/i.exec(f.name)?.[1]?.toLowerCase() ?? ''; return isOfficeEditFormat(ext) && types.has(ext); })
       .slice(0, max);
     if (!list.length) return { status: 'skipped', summary: 'No Word, Excel or PowerPoint files in scope', text: '', citables: [] };
+    if (this.sandbox) { // Phase 11 — B5: no new file versions in a simulation
+      for (const f of list) await this.sandboxEffect(step, 'office_edit', `would edit ${f.name}`, instructions.slice(0, 300));
+      return { status: 'done', summary: `Simulation: ${list.length} file${list.length === 1 ? '' : 's'} not edited`, text: `Simulation: ${list.map((f) => f.name).join(', ')} would be edited (nothing was changed).`, citables: [] };
+    }
     const role = await workspaceRole(this.run.workspaceId, this.run.userId);
     const lines: string[] = [];
     const generated: GeneratedFileDTO[] = [];
@@ -980,8 +1060,12 @@ class RunExecutor {
   /** Returns 'paused' | 'cancelled' | 'continue'. */
   private async handleQuestion(step: PlanStep): Promise<'paused' | 'cancelled' | 'continue'> {
     const d = this.defStep(step.id);
-    const answer = this.answerFor(step.id);
     const isCheckpoint = step.kind === 'checkpoint' || d?.type === 'checkpoint';
+    let answer = this.answerFor(step.id);
+    if (answer === null && this.sandbox) { // Phase 11 — B5: a simulation never waits for a person
+      answer = this.sandboxAnswer(step, isCheckpoint);
+      await this.sandboxEffect(step, 'question', `answered "${step.title}" automatically`, answer.slice(0, 300));
+    }
     if (answer !== null) {
       if (isCheckpoint && /^\s*(stop|cancel|abort)\b/i.test(answer)) {
         await this.setStepStatus(step.id, 'done', 'Stopped by reviewer');
@@ -1020,6 +1104,7 @@ class RunExecutor {
     const pending = () => this.plan.filter((p) => p.status !== 'done' && p.status !== 'skipped' && !(this.outputs.get(p.id)?.status === 'done'));
     // Index of the last draft step: it is streamed and becomes the deliverable.
     const lastDraftId = [...this.plan].reverse().find((p) => p.kind === 'draft')?.id;
+    this.deliverableId = lastDraftId ?? null; // Phase 11 — B5
 
     let i = 0;
     while (i < this.plan.length) {
@@ -1042,6 +1127,7 @@ class RunExecutor {
           if (r === 'cancelled') { await this.setRunStatus('cancelled'); return; }
         } else {
           await this.runWorker(step, step.id === lastDraftId);
+          if (this.guard.blocked) { await this.setRunStatus('failed', { error: this.guard.blocked }); return; } // Phase 11 — B5
           if (this.pause) { await this.pauseForConfirmation(); return; }
         }
         i++;
@@ -1061,6 +1147,7 @@ class RunExecutor {
       if (!wave.length) { i = j; continue; }
       this.emit({ type: 'status', label: wave.length > 1 ? `Running ${wave.length} steps in parallel` : wave[0]!.title });
       await mapLimit(wave, 4, (s) => this.runWorker(s, false));
+      if (this.guard.blocked) { await this.setRunStatus('failed', { error: this.guard.blocked }); return; } // Phase 11 — B5
       if (this.pause) { await this.pauseForConfirmation(); return; }
       i = j;
     }
@@ -1083,9 +1170,24 @@ class RunExecutor {
       this.emit({ type: 'status', label: 'Writing the final deliverable' });
       const synth: PlanStep = { id: 'final', title: 'Final deliverable', kind: 'draft', detail: 'Synthesise the step outputs into the final deliverable for the task.' };
       const t0 = Date.now();
-      const r = this.custom
-        ? await this.customDraft(synth, true)
-        : await this.llmStep(synth, 'agent_final', 'deep', synth.detail!, (t) => this.emit({ type: 'text.delta', text: t }));
+      const synthOnce = (stream: boolean) => (this.custom
+        ? this.customDraft(synth, stream)
+        : this.llmStep(synth, 'agent_final', 'deep', synth.detail!, stream ? (t) => this.emit({ type: 'text.delta', text: t }) : undefined));
+      let r: StepOutcome;
+      if (this.guard.applies(synth, true)) { // Phase 11 — B5: the synthesised deliverable is checked too
+        let last: StepOutcome | null = null;
+        const g = await this.guard.run(null, synth.title, async (feedback, attempt) => {
+          if (feedback) this.guardFeedback.set(synth.id, feedback);
+          const o = await synthOnce(attempt === 1);
+          last = o;
+          return o.text.trim() ? { value: o, text: o.text } : null;
+        });
+        this.guardFeedback.delete(synth.id);
+        if (g.blocked) { await this.setRunStatus('failed', { error: g.blocked }); return; }
+        r = g.value ?? last ?? { status: 'error', summary: 'No output', text: '', citables: [] };
+      } else {
+        r = await synthOnce(true);
+      }
       await this.db.insert(agentSteps).values({
         runId: this.run.id, planStepId: null, ordinal: this.ordinal++, kind: 'llm', label: 'Final deliverable',
         input: null, output: { status: r.status, summary: r.summary }, model: r.model ?? null, durationMs: Date.now() - t0,
@@ -1100,7 +1202,8 @@ class RunExecutor {
       for (const c of citations) this.emit({ type: 'citation', citation: c });
     }
     await this.setRunStatus('completed', { output: build.text, outputCitations: citations });
-    await emitDomainEvent(this.run.workspaceId, 'agent.run_completed', { type: 'agent_run', id: this.run.id }, {
+    if (this.sandbox) await this.sandboxEffect(null, 'domain_event', 'would notify webhooks: agent.run_completed'); // Phase 11 — B5
+    else await emitDomainEvent(this.run.workspaceId, 'agent.run_completed', { type: 'agent_run', id: this.run.id }, {
       steps: this.plan.length, citations: citations.length,
     });
     await audit({

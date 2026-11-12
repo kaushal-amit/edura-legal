@@ -7,7 +7,7 @@ import { KNOWLEDGE_SOURCE_IDS, type KnowledgeSourceId, type ModelTier } from '..
 // ───────────────────────── A1 Global search ─────────────────────────
 
 export const SEARCH_RESULT_TYPES = [
-  'thread', 'project', 'file', 'grid', 'workflow', 'agent', 'matter', 'contract', 'document',
+  'thread', 'project', 'file', 'grid', 'workflow', 'agent', 'matter', 'contract', 'document', 'chronology', 'research',
 ] as const;
 export type SearchResultType = (typeof SEARCH_RESULT_TYPES)[number];
 

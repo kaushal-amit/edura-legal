@@ -52,7 +52,7 @@ export function PresetsTab() {
 
   const projectFiles = useQuery({
     queryKey: ['addin', 'project-files', fileProject], enabled: !!fileProject, retry: false,
-    queryFn: () => addinApi.get<FileDTO[]>(`/projects/${fileProject}/files`),
+    queryFn: () => addinApi.get<FileDTO[]>(`/projects/${fileProject}/files?limit=1000`),
     select: (fs) => fs.filter((f) => f.status === 'ready'),
   });
 

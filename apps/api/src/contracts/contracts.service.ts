@@ -1,17 +1,18 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
-  and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, internalSpaceGrants, matters, playbookMembers, playbookRules, playbooks, sql, users,
+  and, asc, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, internalSpaceGrants, matters, notInArray, or, playbookMembers, playbookRules, playbooks, projects, sql, users,
 } from '@edura/db';
 import { channel, enqueueContract, enqueuePrecedent, publish } from '@edura/queue';
 import {
-  CONTRACT_FINDING_LABELS,
+  CONTRACT_FINDING_LABELS, encodeListCursor,
   type Citation, type ContractDetailDTO, type ContractFindingDTO, type ContractLabelCounts, type ContractRiskLevel,
   type ContractSummaryDTO, type ContractVersionDTO, type PlaybookDTO, type PlaybookDetailDTO, type PlaybookRuleDTO,
 } from '@edura/shared';
 import { AccessService, assertUuid, type Need, type Permission } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
 import { ai, retrieval } from '../common/lazy.js';
-import { wallBlocks } from '../common/screening.js';
+import { spaceGrantedIds, wallBlocks, wallScreenedIds } from '../common/screening.js';
+import { afterCursor, isoMicros } from '../projects/list-cursor.js'; // Phase 11 — J
 import { isAdminRole, type AuthContext } from '../common/types.js';
 import { storeUploads } from '../common/uploads.js';
 
@@ -99,6 +100,83 @@ export class ContractsService {
     return best;
   }
 
+  /**
+   * Phase 11 — J (F11): permission() for a whole list — a SQL filter plus a per-row permission from a fixed number
+   * of queries (walls, shares and space grants of contracts, matters and projects). Same rules as permission():
+   * walls on the contract, its project or its matter hide it; owner / admin; the contract's own shares and space
+   * grants; the linked matter's owner / share / space grant (anything above view counts as edit); the linked live
+   * project's owner / share / space grant, or view of a knowledge base for internal members.
+   */
+  async listVisibility(auth: AuthContext): Promise<{
+    where: ReturnType<typeof and>;
+    permission: (r: { contract: ContractRow; matterOwnerId: string | null; projectOwnerId: string | null; projectKb: boolean | null }) => Permission;
+  }> {
+    const admin = isAdminRole(auth.role);
+    const guest = auth.role === 'guest';
+    const [wc, wp, wm] = await Promise.all([wallScreenedIds(auth, 'contract'), wallScreenedIds(auth, 'project'), wallScreenedIds(auth, 'matter')]);
+    const none = new Map<string, 'view' | 'edit'>();
+    const [cs, cv, ms, mv, ps, pv] = admin ? [none, none, none, none, none, none] : await Promise.all([
+      this.access.sharedPermissions(auth, 'contract'), spaceGrantedIds(auth, 'contract'),
+      this.access.sharedPermissions(auth, 'matter'), spaceGrantedIds(auth, 'matter'),
+      this.access.sharedPermissions(auth, 'project'), spaceGrantedIds(auth, 'project'),
+    ]);
+    const ids = (...maps: Map<string, unknown>[]) => [...new Set(maps.flatMap((m) => [...m.keys()]))];
+    const notWalled = and(
+      wc.size ? notInArray(contracts.id, [...wc]) : undefined,
+      wp.size ? sql`(${contracts.projectId} is null or ${contracts.projectId} not in (${sql.join([...wp].map((x) => sql`${x}::uuid`), sql`, `)}))` : undefined,
+      wm.size ? sql`(${contracts.matterId} is null or ${contracts.matterId} not in (${sql.join([...wm].map((x) => sql`${x}::uuid`), sql`, `)}))` : undefined,
+    );
+    const contractIds = ids(cs, cv);
+    const matterIds = ids(ms, mv);
+    const projectIds = ids(ps, pv);
+    const reach = admin ? undefined : or(
+      eq(contracts.ownerId, auth.user.id),
+      contractIds.length ? inArray(contracts.id, contractIds) : undefined,
+      sql`${contracts.matterId} in (select m.id from ${matters} m where m.workspace_id = ${auth.workspace.id}
+        and (m.owner_id = ${auth.user.id}${matterIds.length ? sql` or m.id in (${sql.join(matterIds.map((x) => sql`${x}::uuid`), sql`, `)})` : sql``}))`,
+      sql`${contracts.projectId} in (select p.id from ${projects} p where p.workspace_id = ${auth.workspace.id} and p.deleted_at is null
+        and (p.owner_id = ${auth.user.id}${guest ? sql`` : sql` or p.is_knowledge_base`}${projectIds.length ? sql` or p.id in (${sql.join(projectIds.map((x) => sql`${x}::uuid`), sql`, `)})` : sql``}))`,
+    );
+    const share = (s: 'view' | 'edit' | undefined, v: 'view' | 'edit' | undefined): Permission | null =>
+      s === 'edit' || v === 'edit' ? 'edit' : s ?? v ?? null;
+    return {
+      where: and(notWalled, reach),
+      permission: ({ contract: c, matterOwnerId, projectOwnerId, projectKb }) => {
+        if (c.ownerId === auth.user.id) return 'owner';
+        if (admin) return 'admin';
+        let best: Permission | null = share(cs.get(c.id), cv.get(c.id));
+        const consider = (p: Permission | null) => {
+          if (!p) return;
+          const mapped: Permission = p === 'view' ? 'view' : 'edit';
+          if (!best || RANK[mapped] > RANK[best]) best = mapped;
+        };
+        if (c.matterId && matterOwnerId) consider(matterOwnerId === auth.user.id ? 'owner' : share(ms.get(c.matterId), mv.get(c.matterId)));
+        if (c.projectId && projectOwnerId) {
+          consider(projectOwnerId === auth.user.id ? 'owner' : share(ps.get(c.projectId), pv.get(c.projectId)) ?? (projectKb && !guest ? 'view' : null));
+        }
+        return best ?? 'view';
+      },
+    };
+  }
+
+  /**
+   * Phase 11 — J (F11): one page of the contracts the caller can see (filtered in SQL, so `limit` counts visible
+   * rows), newest first, with a keyset cursor for the next page.
+   */
+  async visiblePage(auth: AuthContext, filter: ReturnType<typeof and>, limit: number, cursor?: string | null): Promise<{
+    items: Array<{ contract: ContractRow; permission: Permission }>; nextCursor: string | null;
+  }> {
+    const db = getDb();
+    const vis = await this.listVisibility(auth);
+    const rows = await db.select({ c: contracts, at: isoMicros(contracts.updatedAt) }).from(contracts)
+      .where(and(eq(contracts.workspaceId, auth.workspace.id), filter, vis.where, afterCursor(contracts.updatedAt, contracts.id, cursor)))
+      .orderBy(desc(contracts.updatedAt), desc(contracts.id)).limit(limit + 1);
+    const page = rows.slice(0, limit);
+    const items = await this.withPermissions(auth, vis, page.map((r) => r.c));
+    const last = page[page.length - 1];
+    return { items, nextCursor: rows.length > limit && last ? encodeListCursor(last.at, last.c.id) : null };
+  }
+
   /** Workspace-scoped load + access check: 404 when invisible, 403 when the permission is too low. */
   async contract(auth: AuthContext, id: string, need: Need = 'view'): Promise<{ contract: ContractRow; permission: Permission }> {
     assertUuid(id, 'Contract');
@@ -113,12 +191,40 @@ export class ContractsService {
 
   /** Contracts the caller can see, with their permission. */
   async visibleContracts(auth: AuthContext, rows: ContractRow[]): Promise<Array<{ contract: ContractRow; permission: Permission }>> {
-    const out: Array<{ contract: ContractRow; permission: Permission }> = [];
-    for (const c of rows) {
-      const p = await this.permission(auth, c);
-      if (p) out.push({ contract: c, permission: p });
+    if (!rows.length) return [];
+    // Phase 11 — J (F11): one visibility query for all rows instead of permission() per row.
+    const vis = await this.listVisibility(auth);
+    const ids = [...new Set(rows.map((c) => c.id))];
+    const seen = new Set<string>();
+    for (let i = 0; i < ids.length; i += 1000) {
+      const ok = await getDb().select({ id: contracts.id }).from(contracts)
+        .where(and(eq(contracts.workspaceId, auth.workspace.id), inArray(contracts.id, ids.slice(i, i + 1000)), vis.where));
+      ok.forEach((r) => seen.add(r.id));
     }
-    return out;
+    return this.withPermissions(auth, vis, rows.filter((c) => seen.has(c.id)));
+  }
+
+  private async withPermissions(
+    auth: AuthContext, vis: Awaited<ReturnType<ContractsService['listVisibility']>>, page: ContractRow[],
+  ): Promise<Array<{ contract: ContractRow; permission: Permission }>> {
+    const db = getDb();
+    const matterIds = [...new Set(page.map((c) => c.matterId).filter((x): x is string => !!x))];
+    const projectIds = [...new Set(page.map((c) => c.projectId).filter((x): x is string => !!x))];
+    const [ms, ps] = await Promise.all([
+      matterIds.length ? db.select({ id: matters.id, ownerId: matters.ownerId }).from(matters)
+        .where(and(inArray(matters.id, matterIds), eq(matters.workspaceId, auth.workspace.id))) : Promise.resolve([]),
+      projectIds.length ? db.select({ id: projects.id, ownerId: projects.ownerId, kb: projects.isKnowledgeBase }).from(projects)
+        .where(and(inArray(projects.id, projectIds), eq(projects.workspaceId, auth.workspace.id), sql`${projects.deletedAt} is null`)) : Promise.resolve([]),
+    ]);
+    const mOwner = new Map(ms.map((m) => [m.id, m.ownerId]));
+    const pRow = new Map(ps.map((p) => [p.id, p]));
+    return page.map((c) => {
+      const p = c.projectId ? pRow.get(c.projectId) : undefined;
+      return {
+        contract: c,
+        permission: vis.permission({ contract: c, matterOwnerId: c.matterId ? mOwner.get(c.matterId) ?? null : null, projectOwnerId: p?.ownerId ?? null, projectKb: p?.kb ?? null }),
+      };
+    });
   }
 
   // ── Playbooks: visible to their owner, admins, and everyone in the workspace once published. ──

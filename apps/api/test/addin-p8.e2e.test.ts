@@ -6,6 +6,7 @@
  * first-pass review of a draft. Mock LLM only. Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -100,12 +101,12 @@ describe.skipIf(!ok)('Phase 8 W: add-in additions e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     [owner, member, viewer] = Array.from({ length: 3 }, () => request.agent(http));
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `AddinP8 ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `AddinP8 ${run}` });
     expect(res.status).toBe(201);
     workspaceId = res.body.workspace.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer]] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
-      expect((await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' })).status).toBe(201);
+      expect((await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' })).status).toBe(201);
     }
 
     // A Vault project with a reference file (ready, so it can be searched and read), a personal style and a remembered preference.

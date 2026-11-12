@@ -15,6 +15,7 @@ import { api } from '@/lib/api';
 import { useFeature } from '@/lib/features';
 import { cn, formatBytes } from '@/lib/utils';
 import { Check, ErrorNote, Skeleton, errMsg, timeAgo } from '@/components/vault/shared';
+import { confirmAsync } from '@/components/common/confirm';
 
 export const canEditInPlace = (ext: string | null | undefined) => isOfficeEditFormat(ext);
 
@@ -135,7 +136,7 @@ export function OfficeEditPanel({ file, canEdit }: { file: FileDTO; canEdit: boo
                   <a href={api.url(`/files/${v.fileId}/content`)} download={v.name} aria-label={t('download')} title={t('download')} className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}><Download className="h-4 w-4" /></a>
                   {canEdit && !v.latest && (
                     <Button variant="ghost" size="icon-sm" aria-label={t('restore')} title={t('restore')} disabled={restore.isPending}
-                      onClick={() => { if (window.confirm(t('restoreConfirm', { version: v.version }))) restore.mutate(v.fileId); }}>
+                      onClick={() => { void confirmAsync(t('restoreConfirm', { version: v.version })).then((ok) => { if (ok) restore.mutate(v.fileId); }); }}>
                       <RotateCcw className="h-4 w-4" />
                     </Button>
                   )}

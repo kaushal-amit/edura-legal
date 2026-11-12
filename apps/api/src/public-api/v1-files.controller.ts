@@ -1,5 +1,5 @@
 import { Body, Get, HttpCode, Param, Post, Query, UploadedFiles, UseInterceptors } from '@nestjs/common';
-import { V1CreateProject, type V1FileDTO, type V1FileTextDTO, type V1ProjectDTO } from '@edura/shared';
+import { PROJECT_FILES_PAGE_MAX, V1CreateProject, type FileDTO, type V1FileDTO, type V1FileTextDTO, type V1ProjectDTO } from '@edura/shared';
 import type { z as z4 } from 'zod/v4';
 import { Auth, type AuthContext } from '../common/types.js';
 import { Scope } from './api-key.guard.js';
@@ -32,7 +32,9 @@ export class V1FilesController {
   @Get('projects/:id/files')
   @Scope('files:read')
   async listFiles(@Auth() auth: AuthContext, @Param('id') id: string, @Query('q') q?: string): Promise<{ data: V1FileDTO[] }> {
-    return list((await this.internal.projects.listFiles(auth, id, undefined, typeof q === 'string' ? q : undefined)).map(v1File));
+    // Phase 11 — J (F12): the internal list is paged; the public list returns up to the page maximum (1,000).
+    const page = await this.internal.projects.listFiles(auth, id, undefined, typeof q === 'string' ? q : undefined, String(PROJECT_FILES_PAGE_MAX)) as FileDTO[];
+    return list(page.map(v1File));
   }
 
   @Post('projects/:id/files')

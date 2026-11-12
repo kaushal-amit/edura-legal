@@ -10,7 +10,7 @@ import { Check, ErrorNote, FileIcon, FileStatusBadge, Skeleton } from './shared'
 export function useProjectFiles(projectId: string | null | undefined) {
   return useQuery({
     queryKey: ['files', projectId, { folderId: null, q: '' }],
-    queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files`),
+    queryFn: () => api.get<FileDTO[]>(`/projects/${projectId}/files?limit=1000`),
     enabled: !!projectId,
   });
 }

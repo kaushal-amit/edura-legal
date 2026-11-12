@@ -5,11 +5,11 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  and, asc, desc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, shares, sql, workflows, isNull } from '@edura/db';
+  and, asc, desc, eq, files, getDb, gridCells, gridColumns, gridRows, grids, inArray, lt, or, shares, sql, workflows, isNull } from '@edura/db';
 import { channel, enqueueGrid } from '@edura/queue';
 import {
   AddColumnSchema, CreateGridSchema, EditCellSchema, GridAskSchema, GridColumnInputSchema, ProposeColumnsSchema,
-  GRID_PAGE_SIZE_DEFAULT, GRID_PAGE_THRESHOLD, // Phase 8 — G
+  GRID_CELL_STALE_MS, GRID_PAGE_SIZE_DEFAULT, GRID_PAGE_THRESHOLD, // Phase 8 — G; Phase 11 — J
   type GridCellDTO, type GridColumnInput, type GridDetailDTO, type GridRowDTO, type GridSummaryDTO, type StreamEvent,
   type WorkflowDTO, type WorkflowDefinition,
 } from '@edura/shared';
@@ -21,8 +21,9 @@ import { SseService } from '../common/sse.service.js';
 import { Auth, type AuthContext } from '../common/types.js';
 import { ZBody } from '../common/zod.pipe.js';
 import { exportTable, loadExportData, renderExport } from './grid-export.js'; // Phase 7 — B
-import { assertCellWritable, cellNotProtected, groupedFileIds } from './grid-guards.js'; // Phase 7 — B
+import { assertCellWritable, cellNotProtected } from './grid-guards.js'; // Phase 7 — B
 import { gridRowsPage } from './grid-pages.js'; // Phase 8 — G
+import { enqueueGridCells, insertCellsForRows, insertGridCells, insertGridRows, insertProjectRows } from './grid-bulk.js'; // Phase 11 — J (F9)
 
 const UpdateColumnSchema = GridColumnInputSchema.partial();
 const RunGridSchema = z.object({ cellIds: z.array(z.string().uuid()).max(10_000).optional() });
@@ -44,8 +45,8 @@ export class GridsController {
   ) {}
 
   private async enqueue(gridId: string, cellIds?: string[]): Promise<void> {
-    if (cellIds && cellIds.length === 0) return;
-    await enqueueGrid(cellIds ? { gridId, cellIds } : { gridId });
+    if (cellIds) await enqueueGridCells(gridId, cellIds); // Phase 11 — J: bounded jobs
+    else await enqueueGrid({ gridId });
   }
 
   private touch(gridId: string) {
@@ -58,12 +59,15 @@ export class GridsController {
    */
   private async detail(grid: GridRow, opts: { paged?: boolean } = {}): Promise<GridDetailDTO> {
     const db = getDb();
-    const [columns, readyFiles, [counted]] = await Promise.all([
+    const [columns, [fresh], [counted]] = await Promise.all([
       db.select().from(gridColumns).where(eq(gridColumns.gridId, grid.id)).orderBy(asc(gridColumns.ordinal)),
       // Phase 8 — G: a standalone grid has no project to sync new files from.
+      // Phase 11 — J: counted in SQL (a project can hold 100k files); grouped files count as in the grid (Phase 7 — B).
       grid.projectId
-        ? db.select({ id: files.id }).from(files).where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
-        : Promise.resolve([] as { id: string }[]),
+        ? db.select({ n: sql<number>`count(*)::int` }).from(files).where(and(eq(files.projectId, grid.projectId), eq(files.status, 'ready'), isNull(files.deletedAt),
+            sql`not exists (select 1 from grid_rows r where r.grid_id = ${grid.id}::uuid and r.file_id = ${files.id})`,
+            sql`not exists (select 1 from grid_row_files g where g.grid_id = ${grid.id}::uuid and g.file_id = ${files.id})`))
+        : Promise.resolve([{ n: 0 }]),
       db.select({ n: sql<number>`count(*)::int` }).from(gridRows).innerJoin(files, eq(files.id, gridRows.fileId))
         .where(and(eq(gridRows.gridId, grid.id), isNull(files.deletedAt))),
     ]);
@@ -81,12 +85,7 @@ export class GridsController {
         db.select().from(gridCells).where(eq(gridCells.gridId, grid.id)),
       ]);
     }
-    let newFileCount = 0;
-    if (readyFiles.length) {
-      const inGridRows = await db.select({ fileId: gridRows.fileId }).from(gridRows).where(eq(gridRows.gridId, grid.id));
-      const inGrid = new Set([...inGridRows.map((r) => r.fileId), ...(await groupedFileIds(grid.id))]); // Phase 7 — B: grouped files
-      newFileCount = readyFiles.filter((f) => !inGrid.has(f.id)).length;
-    }
+    const newFileCount = Number(fresh?.n ?? 0);
     return {
       id: grid.id, projectId: grid.projectId, name: grid.name,
       rowCount: totalRows, columnCount: columns.length, updatedAt: iso(grid.updatedAt),
@@ -96,10 +95,14 @@ export class GridsController {
     };
   }
 
+  /**
+   * Phase 11 — J (F10): what column edits and sync return. A large grid comes back as its first page (`paged` set),
+   * never every row and cell; the client keeps the pages it has loaded and refetches them.
+   */
   private async reload(gridId: string): Promise<GridDetailDTO> {
     const [grid] = await getDb().select().from(grids).where(eq(grids.id, gridId)).limit(1);
     if (!grid) throw new NotFoundException('Grid not found');
-    return this.detail(grid);
+    return this.detail(grid, { paged: true });
   }
 
   private async column(gridId: string, colId: string) {
@@ -175,11 +178,9 @@ export class GridsController {
       fileIds = await this.assertProjectFiles(body.projectId, body.fileIds);
     } else {
       await this.access.project(auth, body.projectId, 'edit');
-      const ready = await db.select({ id: files.id }).from(files)
-        .where(and(eq(files.projectId, body.projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
-        .orderBy(asc(files.name), asc(files.createdAt));
-      fileIds = ready.map((f) => f.id);
+      fileIds = []; // every ready file of the project, added server side below (Phase 11 — J, F9)
     }
+    const wholeProject = !!body.projectId && !body.fileIds?.length;
 
     let columns: GridColumnInput[] = body.columns ?? [];
     if (columns.length === 0) {
@@ -189,28 +190,36 @@ export class GridsController {
     }
     columns = columns.slice(0, MAX_GRID_COLUMNS);
 
+    // Phase 11 — J (F9): the grid, its columns and rows in one short transaction (rows server side or in bounded
+    // statements), then the cells a range of rows per statement — a 50k-file project never builds one giant statement
+    // or transaction. If the cells cannot be created the half-made grid is removed.
+    let rowCount = 0;
     const grid = await db.transaction(async (tx) => {
       const [g] = await tx.insert(grids)
         .values({ workspaceId: auth.workspace.id, projectId: body.projectId ?? null, ownerId: auth.user.id, name: body.name.trim() })
         .returning();
-      const cols = columns.length
-        ? await tx.insert(gridColumns).values(columns.map((c, i) => ({
-            gridId: g!.id, ordinal: i, title: c.title, prompt: c.prompt, type: c.type, options: c.options ?? null,
-          }))).returning({ id: gridColumns.id })
-        : [];
-      const rows = fileIds.length
-        ? await tx.insert(gridRows).values(fileIds.map((fileId, i) => ({ gridId: g!.id, fileId, ordinal: i })))
-            .returning({ id: gridRows.id })
-        : [];
-      await insertCells(tx, g!.id, rows.map((r) => r.id), cols.map((c) => c.id));
+      if (columns.length) {
+        await tx.insert(gridColumns).values(columns.map((c, i) => ({
+          gridId: g!.id, ordinal: i, title: c.title, prompt: c.prompt, type: c.type, options: c.options ?? null,
+        })));
+      }
+      rowCount = wholeProject
+        ? await insertProjectRows(tx, g!.id, body.projectId!, 0, 'name')
+        : (await insertGridRows(tx, g!.id, fileIds, 0)).length;
       return g!;
     });
+    try {
+      await insertCellsForRows(db, grid.id, 0);
+    } catch (err) {
+      await db.delete(grids).where(eq(grids.id, grid.id)).catch(() => undefined);
+      throw err;
+    }
 
     await this.enqueue(grid.id);
     await this.audit.log(auth, 'grid.create', { type: 'grid', id: grid.id }, {
-      projectId: body.projectId ?? null, standalone: !body.projectId, name: grid.name, rows: fileIds.length, columns: columns.length, proposedColumns: !body.columns?.length,
+      projectId: body.projectId ?? null, standalone: !body.projectId, name: grid.name, rows: rowCount, columns: columns.length, proposedColumns: !body.columns?.length,
     });
-    return this.detail(grid);
+    return this.detail(grid, { paged: true }); // Phase 11 — J (F10)
   }
 
   @Get('grids/:id')
@@ -313,7 +322,10 @@ export class GridsController {
       await this.enqueue(id, rows.map((r) => r.id));
       await this.audit.log(auth, 'grid.run', { type: 'grid', id }, { cells: rows.length });
     } else {
-      await db.update(gridCells).set(reset).where(and(eq(gridCells.gridId, id), eq(gridCells.status, 'error'), cellNotProtected()));
+      // Phase 11 — J (F6): also cells left `running` by a job that died (no live job holds a cell this long).
+      const stale = new Date(Date.now() - GRID_CELL_STALE_MS);
+      await db.update(gridCells).set(reset).where(and(eq(gridCells.gridId, id), cellNotProtected(),
+        or(eq(gridCells.status, 'error'), and(eq(gridCells.status, 'running'), lt(gridCells.updatedAt, stale)))));
       await this.enqueue(id);
       await this.audit.log(auth, 'grid.run', { type: 'grid', id }, { cells: 'pending' });
     }
@@ -322,7 +334,7 @@ export class GridsController {
   @Get('grids/:id/stream')
   async stream(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.access.grid(auth, id, 'view');
-    await this.sse.relay(req, res, channel.grid(id));
+    await this.sse.relay(req, res, channel.grid(id), { recheck: (a) => this.access.grid(a, id, 'view').then(() => true) });
   }
 
   @Patch('grids/:id/cells/:cellId')
@@ -365,26 +377,16 @@ export class GridsController {
     const db = getDb();
     const projectId = grid.projectId;
     if (!projectId) return this.reload(id); // Phase 8 — G: standalone tables have no project files to sync
-    const cellIds = await db.transaction(async (tx) => {
-      const existing = await tx.select({ fileId: gridRows.fileId, ordinal: gridRows.ordinal }).from(gridRows).where(eq(gridRows.gridId, id));
-      const have = new Set([...existing.map((r) => r.fileId), ...(await groupedFileIds(id))]); // Phase 7 — B: grouped files
-      const ready = await tx.select({ id: files.id }).from(files)
-        .where(and(eq(files.projectId, projectId), eq(files.status, 'ready'), isNull(files.deletedAt)))
-        .orderBy(asc(files.createdAt));
-      const missing = ready.filter((f) => !have.has(f.id));
-      if (missing.length === 0) return [];
-      let next = existing.reduce((m, r) => Math.max(m, r.ordinal), -1) + 1;
-      const rows = await tx.insert(gridRows)
-        .values(missing.map((f) => ({ gridId: id, fileId: f.id, ordinal: next++ })))
-        .onConflictDoNothing().returning({ id: gridRows.id });
-      const cols = await tx.select({ id: gridColumns.id }).from(gridColumns).where(eq(gridColumns.gridId, id));
-      return insertCells(tx, id, rows.map((r) => r.id), cols.map((c) => c.id));
-    });
-    if (cellIds.length) {
-      await this.touch(id);
-      await this.enqueue(id, cellIds);
-    }
-    await this.audit.log(auth, 'grid.run', { type: 'grid', id }, { op: 'sync', cells: cellIds.length });
+    // Phase 11 — J (F9): the new rows server side in one statement (grouped files count as in the grid — Phase 7 — B),
+    // their cells a range of rows per statement, then one run of the pending cells (no cell-id list through Redis).
+    const [{ max } = { max: -1 }] = await db.select({ max: sql<number>`coalesce(max(${gridRows.ordinal}), -1)::int` })
+      .from(gridRows).where(eq(gridRows.gridId, id));
+    const first = Number(max) + 1;
+    const added = await insertProjectRows(db, id, projectId, first, 'created');
+    const cells = added ? await insertCellsForRows(db, id, first) : 0;
+    if (added) await this.touch(id);
+    if (cells) await this.enqueue(id);
+    await this.audit.log(auth, 'grid.run', { type: 'grid', id }, { op: 'sync', rows: added, cells });
     return this.reload(id);
   }
 
@@ -464,12 +466,5 @@ type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
 
 /** Creates a pending cell for every row × column pair; returns the new cell ids. */
 async function insertCells(tx: Tx, gridId: string, rowIds: string[], columnIds: string[]): Promise<string[]> {
-  const values = rowIds.flatMap((rowId) => columnIds.map((columnId) => ({ gridId, rowId, columnId })));
-  const ids: string[] = [];
-  for (let i = 0; i < values.length; i += 1000) {
-    const inserted = await tx.insert(gridCells).values(values.slice(i, i + 1000))
-      .onConflictDoNothing().returning({ id: gridCells.id });
-    ids.push(...inserted.map((c) => c.id));
-  }
-  return ids;
+  return (await insertGridCells(tx, gridId, rowIds, columnIds)).map((c) => c.id);
 }

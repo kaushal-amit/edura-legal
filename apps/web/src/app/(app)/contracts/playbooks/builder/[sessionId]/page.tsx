@@ -23,6 +23,7 @@ import { InterviewPanel } from '@/components/contracts/p7/InterviewPanel'; // Ph
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { confirmAsync } from '@/components/common/confirm';
 
 const ACCEPT = '.pdf,.docx,.doc,.txt,.md,.rtf,.html';
 
@@ -99,7 +100,7 @@ export default function PlaybookBuilderPage() {
           <div className="flex shrink-0 items-center gap-2">
             <Button onClick={() => setSaveOpen(true)} disabled={!s.draft.length}><Save className="h-4 w-4" />{s.playbookId ? t('builder.saveAgain') : t('builder.save')}</Button>
             <OverflowActions actions={[
-              { id: 'delete', label: t('builder.delete'), icon: <Trash2 />, danger: true, onSelect: () => { if (confirm(t('builder.confirmDelete'))) remove.mutate(); } },
+              { id: 'delete', label: t('builder.delete'), icon: <Trash2 />, danger: true, onSelect: () => { void confirmAsync(t('builder.confirmDelete')).then((ok) => { if (ok) remove.mutate(); }); } },
             ]} />
           </div>
         </div>

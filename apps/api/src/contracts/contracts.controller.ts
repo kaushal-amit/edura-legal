@@ -5,7 +5,7 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
-  and, contractFindings, contracts, contractVersions, desc, eq, files, getDb, inArray, isNull, lte, obligations, playbooks,
+  and, contractFindings, contracts, contractVersions, desc, eq, files, getDb, ilike, inArray, isNull, lte, obligations, or, playbooks,
 } from '@edura/db';
 import { channel, enqueueContract, publish } from '@edura/queue';
 import {
@@ -64,23 +64,30 @@ export class ContractsController {
     @Auth() auth: AuthContext,
     @Query('status') status?: string, @Query('playbookId') playbookId?: string, @Query('matterId') matterId?: string,
     @Query('projectId') projectId?: string, @Query('q') q?: string,
+    @Query('limit') limitQ?: string, @Query('cursor') cursor?: string,
+    @Res({ passthrough: true }) res?: Response,
   ): Promise<ContractSummaryDTO[]> {
     const conds = [eq(contracts.workspaceId, auth.workspace.id)];
     if (status) conds.push(eq(contracts.status, status as ContractRow['status']));
     if (playbookId) conds.push(eq(contracts.playbookId, assertUuid(playbookId, 'Playbook')));
     if (matterId) conds.push(eq(contracts.matterId, assertUuid(matterId, 'Matter')));
     if (projectId) conds.push(eq(contracts.projectId, assertUuid(projectId, 'Project')));
-    let rows = await getDb().select().from(contracts).where(and(...conds)).orderBy(desc(contracts.updatedAt)).limit(MAX_LIST);
     if (q?.trim()) {
-      const needle = q.trim().toLowerCase();
-      rows = rows.filter((c) => `${c.title} ${c.counterparty} ${c.contractType}`.toLowerCase().includes(needle));
+      const like = `%${q.trim().replace(/[%_\\]/g, (ch) => '\\' + ch)}%`;
+      conds.push(or(ilike(contracts.title, like), ilike(contracts.counterparty, like), ilike(contracts.contractType, like))!);
     }
-    return this.svc.summaries(await this.svc.visibleContracts(auth, rows));
+    // Phase 11 — J (F11): visibility in SQL (the limit counts contracts the caller can see), batched permission
+    // lookups instead of several queries per row, keyset paging (`cursor` = the previous `X-Next-Cursor`).
+    const n = Number(limitQ);
+    const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_LIST) : MAX_LIST;
+    const { items, nextCursor } = await this.svc.visiblePage(auth, and(...conds), limit, cursor);
+    if (nextCursor) res?.setHeader('X-Next-Cursor', nextCursor);
+    return this.svc.summaries(items);
   }
 
   /** multipart: `files` (one contract) + optional playbookId, projectId, matterId, title, autoReview ('true'). */
   @Post('contracts')
-  @UseInterceptors(UploadFiles())
+  @UseInterceptors(UploadFiles(1)) // Phase 11 — S1 (F5): one file; a second part is refused while streaming
   async create(
     @Auth() auth: AuthContext,
     @UploadedFiles() uploaded: Express.Multer.File[] | undefined,
@@ -165,7 +172,7 @@ export class ContractsController {
   @Get('contracts/:id/stream')
   async stream(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.svc.contract(auth, id, 'view');
-    await this.sse.relay(req, res, channel.contract(id));
+    await this.sse.relay(req, res, channel.contract(id), { recheck: (a) => this.svc.contract(a, id, 'view').then(() => true) });
   }
 
   @Patch('contracts/:id/findings/:fid')

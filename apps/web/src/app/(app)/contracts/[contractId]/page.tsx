@@ -21,6 +21,7 @@ import { FindingsList, type FindingFilter } from '@/components/contracts/Finding
 import { errText, LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
 // Phase 7 — D: review parameters and modes, per-rule follow-ups, accept-and-re-run, review memo.
 import { api, ApiError } from '@/lib/api';
+import { confirmAsync } from '@/components/common/confirm';
 
 // Phase 10: everything outside the default Review tab, plus dialogs and side panels, loads on demand.
 const tabFallback = () => <div className="space-y-3 px-4 py-6 sm:px-8"><SkeletonRows rows={5} /></div>;
@@ -207,7 +208,7 @@ export default function ContractPage() {
     { id: 'executed', label: tc('markExecuted'), icon: <BadgeCheck />, onSelect: () => markExecuted.mutate(), loading: markExecuted.isPending, hidden: !canEdit || c.status === 'signed' },
     { id: 'share', label: ts('share'), icon: <Users />, onSelect: () => setShareOpen(true), hidden: !isManager },
     { id: 'delete', label: tc('deleteContract'), icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !isManager,
-      onSelect: () => { if (confirm(tc('confirmDelete'))) remove.mutate(); } },
+      onSelect: () => { void confirmAsync(tc('confirmDelete')).then((ok) => { if (ok) remove.mutate(); }); } },
   ];
 
   return (

@@ -34,7 +34,8 @@ export interface ChannelsJob { action: 'deliver' | 'inbound'; messageId?: string
 /** Phase 5 — Knowledge graph: `ingest` one source object into the graph; `refresh` a public node (e.g. EU act relations). */
 export interface GraphJob { action: 'ingest' | 'refresh'; workspaceId?: string; source?: string; sourceId?: string; nodeId?: string }
 /** Phase 5 — Evals: `run` executes an eval run; `batch_poll` checks a Message Batches job. */
-export interface EvalJob { action: 'run' | 'batch_poll'; runId: string }
+/** Phase 11 — B5: `simulation` runs a queued agent simulation (runId = simulation_runs.id). */
+export interface EvalJob { action: 'run' | 'batch_poll' | 'simulation'; runId: string }
 /** Phase 5 — SIEM: ship new audit events to one destination. */
 export interface SiemJob { destinationId: string }
 /** Phase 5 — Mailboxes: `sync` a mailbox's recent threads; `file` a thread into a matter or project. */
@@ -159,17 +160,65 @@ export async function publish(ch: string, event: StreamEvent | Record<string, un
   await redisConnection().publish(ch, JSON.stringify(event));
 }
 
-/** Subscribe to a channel; returns an unsubscribe function. */
-export async function subscribe(ch: string, onEvent: (e: StreamEvent) => void): Promise<() => Promise<void>> {
+// Phase 11 — S1 (F14): one SUBSCRIBE-mode connection per process, fanned out in memory. Every SSE client used to
+// open its own Redis connection, so many open tabs could exhaust Redis `maxclients`.
+let sharedSub: Redis | null = null;
+const listeners = new Map<string, Set<(e: StreamEvent) => void>>();
+/** Channels whose SUBSCRIBE is in flight or done (resolves once Redis acknowledged it). */
+const subscribed = new Map<string, Promise<unknown>>();
+
+function subscriber(): Redis {
+  if (sharedSub) return sharedSub;
   const sub = newRedis();
-  await sub.subscribe(ch);
-  sub.on('message', (_c, msg) => {
-    try { onEvent(JSON.parse(msg)); } catch { /* ignore malformed */ }
+  sub.on('message', (ch: string, msg: string) => {
+    const set = listeners.get(ch);
+    if (!set?.size) return;
+    let event: StreamEvent;
+    try { event = JSON.parse(msg); } catch { return; /* ignore malformed */ }
+    for (const fn of [...set]) {
+      try { fn(event); } catch { /* one listener's failure never affects the others */ }
+    }
   });
-  return async () => {
-    await sub.unsubscribe(ch).catch(() => undefined);
-    sub.disconnect();
+  sub.on('error', () => undefined); // ioredis reconnects and re-subscribes by itself
+  sharedSub = sub;
+  return sub;
+}
+
+/** Number of channel listeners in this process (tests). */
+export function subscriberStats(): { connections: number; channels: number; listeners: number } {
+  let n = 0;
+  for (const s of listeners.values()) n += s.size;
+  return { connections: sharedSub ? 1 : 0, channels: listeners.size, listeners: n };
+}
+
+/** Subscribe to a channel; returns an unsubscribe function. Shares one Redis connection per process. */
+export async function subscribe(ch: string, onEvent: (e: StreamEvent) => void): Promise<() => Promise<void>> {
+  const sub = subscriber();
+  let set = listeners.get(ch);
+  if (!set) { set = new Set(); listeners.set(ch, set); }
+  set.add(onEvent);
+  let pending = subscribed.get(ch);
+  if (!pending) {
+    pending = sub.subscribe(ch);
+    subscribed.set(ch, pending);
+  }
+  const remove = async (): Promise<void> => {
+    const s = listeners.get(ch);
+    if (!s || !s.delete(onEvent)) return;
+    if (s.size === 0) {
+      listeners.delete(ch);
+      subscribed.delete(ch);
+      await sub.unsubscribe(ch).catch(() => undefined);
+    }
   };
+  try {
+    await pending;
+  } catch (err) {
+    subscribed.delete(ch);
+    await remove();
+    throw err;
+  }
+  return remove;
 }
 
 /** Set by the API when the user cancels a run; checked by the agent executor between steps. */

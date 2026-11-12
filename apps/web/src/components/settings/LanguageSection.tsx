@@ -14,6 +14,7 @@ import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
 import { writeLocaleCookie } from '@/i18n/cookie';
 import { Button, Select, SettingsCard, SettingsRow, SettingsSection } from '@/components/ui';
+import { confirmAsync } from '@/components/common/confirm';
 
 const NONE = '';
 
@@ -123,7 +124,7 @@ export function LanguageSection() {
                 variant="secondary"
                 loading={reembed.isPending}
                 onClick={() => {
-                  if (window.confirm(tr('reembedConfirm'))) reembed.mutate();
+                  void confirmAsync(tr('reembedConfirm')).then((ok) => { if (ok) reembed.mutate(); });
                 }}
               >
                 {tr('reembedButton')}

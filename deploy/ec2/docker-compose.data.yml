@@ -1,0 +1,41 @@
+# Edura on a single EC2 instance: data services only (Postgres with pgvector, Redis).
+# The four Node services (web, API, worker, collab) run under PM2 on the host (see ecosystem.config.cjs).
+#
+#   docker compose -f deploy/ec2/docker-compose.data.yml --env-file deploy/ec2/.env up -d
+#
+# Both services listen on 127.0.0.1 only: nothing outside the instance can reach them. Data lives in named volumes on
+# the instance's EBS disk; back it up with deploy/ec2/backup.sh (nightly cron) plus EBS snapshots.
+name: edura-data
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-edura}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/ec2/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-edura}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    shm_size: 512mb
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "effective_cache_size=4GB", "-c", "max_connections=200"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edura}"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ (job queues) needs noeviction; appendonly keeps queued jobs across restarts.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction", "--maxmemory", "1gb"]
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+volumes:
+  pgdata:
+  redisdata:

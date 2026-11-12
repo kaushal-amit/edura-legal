@@ -211,7 +211,7 @@ export class ChronologiesController {
   @Get(':id/events')
   async events(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
     await this.svc.chronology(auth, id, 'view');
-    await this.sse.relay(req, res, channel.chronology(id));
+    await this.sse.relay(req, res, channel.chronology(id), { recheck: (a) => this.svc.chronology(a, id, 'view').then(() => true) });
   }
 
   // ───────────────────────── Sources ─────────────────────────
@@ -345,7 +345,7 @@ export class ChronologiesController {
       chronologyId: id, dateStart: date.dateStart, datePrecision: date.precision,
       dateText: body.dateText?.trim() || (date.iso ? formatChronologyDate(date.iso, date.precision) : ''),
       description: body.description, significance: body.significance, status: body.status, origin: 'manual',
-      sourceFileId: body.sourceFileId ?? null, citations, editedBy: auth.user.id,
+      sourceFileId: body.sourceFileId ?? null, citations,
       metadata: { entitiesLinked: true, issuesLinked: true },
     }).returning();
     await this.svc.setLinks(row!.id, entityIds, issueIds);

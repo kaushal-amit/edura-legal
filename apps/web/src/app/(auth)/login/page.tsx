@@ -1,16 +1,20 @@
 'use client';
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { z } from 'zod';
-import { isMfaChallenge, type LoginResultDTO, type LoginMfaChallengeDTO, type MeDTO, type SsoDiscoverDTO } from '@edura/shared';
+import { isMfaChallenge, type LoginResultDTO, type LoginMfaChallengeDTO, type MeDTO, type RegionDirectoryDTO, type SsoDiscoverDTO } from '@edura/shared';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { Button, Input, Notice } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
-import { MfaStep } from '@/components/security-p8/MfaStep'; // Phase 8 — S
+// Phase 8 — S: the second-factor step loads only after a correct password asks for it.
+const MfaStep = dynamic(() => import('@/components/security-p8/MfaStep').then((m) => m.MfaStep), { ssr: false });
+// Phase 11 — B5: multi-region deployments ask for the email first (and may send the person to another region).
+const RegionEmailStep = dynamic(() => import('@/components/guardrails-p11/RegionEmailStep').then((m) => m.RegionEmailStep), { ssr: false });
 
 /** Only same-origin paths are accepted as a post-login destination. */
 function safeNext(): string {
@@ -34,6 +38,19 @@ export default function LoginPage() {
   const [startError, setStartError] = useState<string | null>(null);
   // Phase 8 — S: second factor (verify or enrol) after a correct password.
   const [challenge, setChallenge] = useState<LoginMfaChallengeDTO | null>(null);
+  // Phase 11 — B5: single-region deployments (the default) skip this step entirely.
+  const directory = useQuery({ queryKey: ['regions', 'directory'], queryFn: () => api.get<RegionDirectoryDTO>('/regions/directory'), staleTime: 10 * 60_000, retry: false });
+  // A person sent here by another region's sign-in page has already been through the email step.
+  const [regionDone, setRegionDone] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('region'));
+  const t11 = useTranslations('guardrailsP11.login');
+
+  if (directory.data?.multiRegion && !regionDone && !challenge) {
+    return <RegionEmailStep directory={directory.data} email={email} next={safeNext()} onLocal={(e) => { setEmail(e); setRegionDone(true); }} />;
+  }
+  // Arrived from another region's sign-in page.
+  const from = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('region') : null;
+  const fromLabel = from ? directory.data?.regions.find((r) => r.id === from)?.label ?? from.toUpperCase() : null;
+  const regionNotice = fromLabel && directory.data?.multiRegion ? t11('redirectedFrom', { region: fromLabel }) : null;
 
   if (challenge) {
     return (
@@ -44,7 +61,7 @@ export default function LoginPage() {
       />
     );
   }
-  const common = { email, setEmail, notice, startError };
+  const common = { email, setEmail, notice: notice ?? regionNotice, startError };
   return mode === 'sso'
     ? <SsoForm {...common} onUsePassword={() => { setMode('password'); setNotice(null); }} />
     : (

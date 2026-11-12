@@ -1,4 +1,4 @@
-# Edura Legal: Final Review (after Phase 8)
+# Edura Legal: Final Review (after Phase 11)
 
 Date: 2026-11-12. This covers feature parity with Harvey (functionality only; no Harvey branding is used) and what has been verified to work.
 
@@ -13,7 +13,7 @@ Date: 2026-11-12. This covers feature parity with Harvey (functionality only; no
 | Missing | 27 | 0 |
 | Out of scope | 9 | 9 |
 
-Phase 8 built every partial and missing item that is in scope. The "after" column counts an item as implemented once its code, API, UI and tests exist and pass. It is an internal assessment, not a second independent audit. Some items are narrower than Harvey's version; section 3 lists those limits.
+Phase 8 built every partial and missing item that is in scope. A second research pass on 2026-11-12 (`docs/research/10-harvey-refresh-2026-11.md`) found 16 newer capabilities; Phase 11 built the 10 in scope (see section 1.1). The "after" column counts an item as implemented once its code, API, UI and tests exist and pass. It is an internal assessment, not a second independent audit. Some items are narrower than Harvey's version; section 3 lists those limits.
 
 **Out of scope, and why:**
 - **Licensed partner content** (LexisNexis, Octus, Wolters Kluwer, Tirant lo Blanch, SCC Online, Lovdata, Djøf and others): needs content licences.
@@ -22,36 +22,44 @@ Phase 8 built every partial and missing item that is in scope. The "after" colum
 - **Native iOS and Android apps:** the installable PWA covers phones.
 - **Audio transcription and DICOM:** need a speech or imaging model.
 
+### 1.1 Phases 9–11 (2026-11-12)
+
+- **Phase 9: redesign.** New design system (warm paper and true-dark themes, ink primary, evergreen accent, serif display), grouped navigation, one primary action per view, every area restyled (`docs/12`, `docs/13`).
+- **Phase 10: performance and robustness.** Skeletons for all routes, an error boundary and not-found page, zustand UI store, TanStack Query tuning with optimistic updates, react-hook-form + zod on about 100 forms with translated messages, lazy loading (editor, charts, dialogs, settings sections), tablet layout, Turbopack dev server (`docs/14`).
+- **Phase 11: parity refresh, security and reliability.**
+  - New capabilities: plans and billing (versioned plans, seats, AI credits with a spend cap, trials, proration, invoices, optional Stripe, offline licence), a hosted MCP server with OAuth 2.1, preview features with recorded terms acceptance, optional AI services opt-in, in-app support requests with severities, public API additions (Vault search, deletes, members, client matters, audit log, intake) with per-category rate limits and a sensitive-exports permission, Command Center saved questions and docx/pptx exports, agent guardrails and sandboxed simulation, regional deployments, a public site (product, security, legal templates, status, changelog, developers, academy, pricing).
+  - Fixed: all 18 findings of the code review (`docs/qa/2026-11-12-code-review.md`): email verification before invitations are accepted, ethical-wall and schedule access checks, SSRF-safe fetching, streamed uploads, grid cell claiming and stale-job sweepers, bulk grid creation, paged lists, and more; and the 17 bugs from hands-on QA (`docs/qa/2026-11-12-functional-qa.md`).
+  - Out of scope from the refresh: onboarding services (people), a partner template integration, proprietary benchmarks and reseller terms.
+
 ## 2. What is verified
 
-**Automated tests (all passing on 2026-11-12):**
+**Automated tests (2026-11-12, after Phase 11):**
 
 | Suite | Tests |
 |---|---|
-| API (in-process, real Postgres and Redis) | 612 |
-| AI | 458 |
+| API (in-process, real Postgres and Redis) | 707 |
+| AI | 494 |
 | Retrieval | 64 |
-| Worker | 30 |
+| Worker | 38 |
 | Sources | 28 |
 | Observability | 16 |
 | SDK | 11 |
 | Collaboration server | 9 |
 
-**End-to-end flows on real Claude:** smoke (Phase 1), Phase 2, 3, 4 and 5, and Phases 6–7, all passing.
+All pass. Three failures in the first full run were fixed (two worker tests needed the schedules preview switched on; one API test raced the live worker's cleanup sweep). One worker file has once failed to finish its setup under heavy machine load and passed on rerun.
+
+**End-to-end flows on real Claude:** smoke (Phase 1), Phase 2, 3, 4 and 5, and Phases 6–7, all passing. Scripted flows verify invited sign-ups with a token the API returns only when started with `EDURA_DEV_EXPOSE_VERIFICATION=1` (never in production).
 
 **CI on GitHub** (`.github/workflows/ci.yml`):
 - Runs on every push to `main`: build, typecheck, translation-key check, all tests, and the Phase 1–5 flows (mock model), plus Helm and workflow lint.
 - The run for the Phase 8 commit `4b7179d` passed (lint, Helm, build, typecheck, translation-key check, all tests, scripted flows).
 
-**Database migration 0008:** checked three ways, with no schema drift in any:
-- on a fresh database;
-- on the dev database;
-- as a real upgrade from 0007, with existing shares migrated correctly.
+**Database migrations 0008 and 0010:** each checked three ways, with no schema drift: on a fresh database, on the dev database, and as a real upgrade from the previous migration (0010 puts existing workspaces on the Enterprise plan).
 
 **Web app:**
-- The production build succeeds.
-- 58 pages render without server errors.
-- Browser spot checks: sign-in, home, Settings including account security, Vault in German, Assist, Ctrl/Cmd+K search, the grids home, governance and documents.
+- The production build succeeds (90 routes; average first-load JavaScript 273 kB).
+- A smoke test (`scripts/ui-smoke.mjs --all`) opens every page, including every Settings tab and the public site, at 390, 820 and 1440 px and checks for page errors, server errors and horizontal overflow.
+- Hands-on QA of ten user journeys (`docs/qa/2026-11-12-functional-qa.md`).
 
 ## 3. Known limits
 
@@ -70,8 +78,14 @@ Phase 8 built every partial and missing item that is in scope. The "after" colum
 - PowerPoint speaker notes and charts are not edited.
 
 **Translations**
-- Translations are machine-generated (de, fr, es, it, pt) and have not been reviewed by native speakers.
-- A few shared label maps and date helpers are still English.
+- Translations are machine-generated (de, fr, es, it, pt; Portuguese is Brazilian) and have not been reviewed by native speakers.
+- Legal page templates and the changelog are English; other locales show a note.
+
+**Billing and new features**
+- Stripe is wired but untested against the live service; the default is manual invoicing. Tax is a manual percentage.
+- Preview features (MCP access, agent schedules, gap analysis, agent simulation) and optional AI services (web search, dictation) are off until an admin accepts their terms.
+- Legal pages and the subprocessor list are templates to be reviewed by counsel and completed by the operator.
+- The MCP server has not been tested against a hosted assistant; browser-based MCP clients need CORS that is not enabled.
 
 **Integrations and email**
 - Drive/SharePoint agentic search is in Assist only, not in agent runs.

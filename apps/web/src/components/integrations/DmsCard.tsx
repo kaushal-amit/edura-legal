@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Select, Skeleton } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { LiveSyncBadge, LiveSyncNote, useDmsLive } from './LiveSyncStatus';
+import { confirmAsync } from '@/components/common/confirm';
 
 const fmt = (iso: string | null, never: string) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : never);
 const SCHEDULES: Array<{ value: DmsSchedule }> = [
@@ -218,7 +219,7 @@ export function DmsCard() {
               </div>
               <div className="flex gap-2">
                 {c.mine && c.status !== 'active' && <Button size="sm" variant="secondary" onClick={() => connect.mutate(c.provider)}>{t('reconnect')}</Button>}
-                <Button size="sm" variant="ghost" onClick={() => { if (confirm(t('disconnectConfirm'))) disconnect.mutate(c.id); }}><Unplug className="h-4 w-4" /> {t('disconnect')}</Button>
+                <Button size="sm" variant="ghost" onClick={() => { void confirmAsync(t('disconnectConfirm')).then((ok) => { if (ok) disconnect.mutate(c.id); }); }}><Unplug className="h-4 w-4" /> {t('disconnect')}</Button>
               </div>
             </li>
           ))}
@@ -255,8 +256,11 @@ export function DmsCard() {
                   ) : <span className="text-xs text-fg-muted">{s.schedule}</span>}
                   <Button size="sm" variant="secondary" onClick={() => runNow.mutate(s.id)} loading={runNow.isPending && runNow.variables === s.id}><RefreshCw className="h-3.5 w-3.5" /> {t('syncNow')}</Button>
                   <Button size="icon" variant="ghost" aria-label={t('removeSync')} onClick={() => {
-                    if (!confirm(t('stopConfirm'))) return;
-                    removeSync.mutate({ id: s.id, removeFiles: confirm(t('deleteFilesConfirm')) });
+                    void (async () => {
+                      if (!(await confirmAsync(t('stopConfirm')))) return;
+                      const removeFiles = await confirmAsync(t('deleteFilesConfirm'), { confirmLabel: t('deleteFilesYes') });
+                      removeSync.mutate({ id: s.id, removeFiles });
+                    })();
                   }}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </div>

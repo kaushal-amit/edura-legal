@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  agentRuns, and, asc, eq, getDb, inArray, matterPhases, matters, matterTemplates, memberships, ne, or, projects,
+  agentRuns, and, asc, eq, getDb, inArray, matterPhases, matters, matterTemplates, memberships, ne, notInArray, or, projects,
   spaceMembers, spaceResources, sql, tasks, users, workflows,
 } from '@edura/db';
 import type {
@@ -8,8 +8,8 @@ import type {
   MatterTaskCountsDTO, MatterTaskDTO, WorkspaceRole,
 } from '@edura/shared';
 import { AccessService, assertUuid, type Need, type Permission } from '../common/access.service.js';
-import { wallBlocks } from '../common/screening.js';
-import type { AuthContext } from '../common/types.js';
+import { spaceGrantedIds, wallBlocks, wallScreenedIds } from '../common/screening.js';
+import { isAdminRole, type AuthContext } from '../common/types.js';
 
 export type MatterRow = typeof matters.$inferSelect;
 export type TaskRow = typeof tasks.$inferSelect;
@@ -69,6 +69,36 @@ export class MattersService {
       .limit(1);
     if (t && !(await wallBlocks(auth, 'matter', matter.id))) return 'view';
     return null;
+  }
+
+  /**
+   * Phase 11 — J (F11): matterPermission() for a whole list, as a SQL filter plus a per-row permission, from a fixed
+   * number of queries (walls, shares, space grants) instead of about four per row. Same rules: a wall hides the
+   * matter; owner; admin; share / space grant (edit wins); `view` for internal task assignees / reviewers.
+   */
+  async visibleMatters(auth: AuthContext): Promise<{ where: ReturnType<typeof and>; permission: (m: MatterRow) => Permission }> {
+    const admin = isAdminRole(auth.role);
+    const walled = await wallScreenedIds(auth, 'matter');
+    const shared = admin ? new Map<string, 'view' | 'edit'>() : await this.access.sharedPermissions(auth, 'matter');
+    const viaSpace = admin ? new Map<string, 'view' | 'edit'>() : await spaceGrantedIds(auth, 'matter');
+    const notWalled = walled.size ? notInArray(matters.id, [...walled]) : undefined;
+    const reach = admin ? undefined : or(
+      eq(matters.ownerId, auth.user.id),
+      shared.size ? inArray(matters.id, [...shared.keys()]) : undefined,
+      viaSpace.size ? inArray(matters.id, [...viaSpace.keys()]) : undefined,
+      auth.role === 'guest' ? undefined
+        : sql`exists (select 1 from ${tasks} where ${tasks.matterId} = ${matters.id} and (${tasks.assigneeUserId} = ${auth.user.id} or ${tasks.reviewerId} = ${auth.user.id}))`,
+    );
+    return {
+      where: and(notWalled, reach),
+      permission: (m) => {
+        if (m.ownerId === auth.user.id) return 'owner';
+        if (admin) return 'admin';
+        const s = shared.get(m.id); const v = viaSpace.get(m.id);
+        if (s === 'edit' || v === 'edit') return 'edit';
+        return s ?? v ?? 'view';
+      },
+    };
   }
 
   private check(p: Permission | null, need: Need, what: string): Permission {

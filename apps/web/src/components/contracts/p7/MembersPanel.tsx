@@ -1,5 +1,6 @@
 'use client';
 // Phase 7 — D6: owner / editor / viewer roles on a playbook.
+import { confirmAsync } from '@/components/common/confirm';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -56,7 +57,7 @@ export function MembersPanel({ playbookId, canManage, meId }: { playbookId: stri
             {canManage && m.role !== 'owner' ? (
               <Select aria-label={t('members.role')} className="w-32" value={m.role} onChange={(e) => {
                 const r = e.target.value as PlaybookRole;
-                if (r === 'owner' && !confirm(t('members.confirmTransfer', { name: m.name }))) return;
+                if (r === 'owner') { void confirmAsync(t('members.confirmTransfer', { name: m.name })).then((ok) => { if (ok) set.mutate({ userId: m.userId, role: r }); }); return; }
                 set.mutate({ userId: m.userId, role: r });
               }}>
                 <option value="editor">{t('roles.editor')}</option>

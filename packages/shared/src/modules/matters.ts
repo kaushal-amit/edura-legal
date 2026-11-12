@@ -97,6 +97,9 @@ export const MatterListQuerySchema = z.object({
   status: z.enum(MATTER_STATUSES).optional(),
   client: z.string().max(200).optional(),
   q: z.string().max(200).optional(),
+  /** Phase 11 — J (F11): page size (visible matters) and the `X-Next-Cursor` of the previous page. */
+  limit: z.coerce.number().int().min(1).max(500).default(500),
+  cursor: z.string().max(100).optional(),
 });
 
 export const CreateMatterPhaseSchema = z.object({ title: z.string().min(1).max(200) });

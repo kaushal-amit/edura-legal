@@ -4,6 +4,7 @@
  * Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -59,13 +60,13 @@ describe.skipIf(!ok)('Public API v1: Phase 8 additions', () => {
     app = await createP8MApp();
     http = app.getHttpServer();
     [owner, member] = Array.from({ length: 2 }, () => request.agent(http));
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `P8M ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `P8M ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     expect((await owner.post('/api/admin/invitations').send({ email: email('member'), role: 'member' })).status).toBe(201);
-    await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' });
-    ownerKey = (await owner.post('/api/api-keys').send({ name: 'P8', scopes: OWNER_SCOPES })).body.key;
+    await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mo Member', workspaceName: 'x' });
+    ownerKey = (await owner.post('/api/api-keys').send({ name: 'P8', scopes: OWNER_SCOPES, sensitiveExports: true })).body.key;
     memberKey = (await member.post('/api/api-keys').send({ name: 'Reader', scopes: ['files:read', 'assist', 'grids', 'agents', 'history:read'] })).body.key;
 
     projectId = (await v1(ownerKey).post('/projects').send({ name: `P8 project ${run}` })).body.id;
@@ -263,5 +264,8 @@ describe.skipIf(!ok)('Public API v1: Phase 8 additions', () => {
     expect(rows.some((r) => r.matterId === matterId)).toBe(true);
     expect((await v1(ownerKey).get('/usage?days=abc')).status).toBe(400);
     expect((await v1(memberKey).get('/usage')).status).toBe(403);
+    // Phase 11: usage with matter names is a sensitive export; an owner key without the grant is refused.
+    const plain = (await owner.post('/api/api-keys').send({ name: 'No sensitive', scopes: ['usage:read'] })).body.key;
+    expect((await v1(plain).get('/usage')).status).toBe(403);
   });
 });

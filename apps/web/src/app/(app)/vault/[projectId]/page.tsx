@@ -1,4 +1,5 @@
 'use client';
+import { confirmAsync } from '@/components/common/confirm';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -88,7 +89,7 @@ export default function ProjectPage() {
     { id: 'controls', label: tv('controls.menu'), icon: <Settings2 />, onSelect: () => setControlsOpen(true) },
     {
       id: 'delete', label: tn('deleteProject'), icon: <Trash2 />, danger: true, separatorBefore: true,
-      onSelect: () => { if (p && window.confirm(tv('deleteProjectConfirm', { name: p.name, days: 30 }))) remove.mutate(); },
+      onSelect: () => { if (p) void confirmAsync(tv('deleteProjectConfirm', { name: p.name, days: 30 })).then((ok) => { if (ok) remove.mutate(); }); },
     },
   ];
 

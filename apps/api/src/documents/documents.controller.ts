@@ -235,11 +235,12 @@ export class DocumentsController {
   @Post(':id/snapshots')
   async createSnapshot(@Auth() auth: AuthContext, @Param('id') id: string, @ZBody(CreateDocumentSnapshotSchema) body: z.infer<typeof CreateDocumentSnapshotSchema>): Promise<DocumentSnapshotDTO> {
     const { doc } = await this.svc.document(auth, id, 'edit');
-    const row = await this.svc.createSnapshot(auth, doc, body.label || `Version ${doc.version}`);
+    const next = (await this.svc.snapshots(id)).length + 1;
+    const row = await this.svc.createSnapshot(auth, doc, body.label || `Version ${next}`);
     await this.audit.log(auth, 'document.update', { type: RES, id }, { snapshot: row.id, label: row.label });
     await this.svc.emitUpdated(doc, doc.version, 'snapshot', true);
     await this.svc.publishCollab({ type: 'stateless', documentId: id, payload: { type: 'snapshots' } });
-    return toSnapshotDTO(row, auth.user.name);
+    return toSnapshotDTO(row, auth.user.name, await this.svc.snapshotNumber(id, row.id));
   }
 
   @Get(':id/snapshots/:snapshotId')
@@ -250,7 +251,7 @@ export class DocumentsController {
       .leftJoin(users, eq(users.id, documentSnapshots.createdBy))
       .where(and(eq(documentSnapshots.id, snapshotId), eq(documentSnapshots.documentId, id))).limit(1);
     if (!row) throw new NotFoundException('Snapshot not found');
-    return { ...toSnapshotDTO(row.s, row.name), ...this.svc.contentOf(row.s.state) };
+    return { ...toSnapshotDTO(row.s, row.name, await this.svc.snapshotNumber(id, row.s.id)), ...this.svc.contentOf(row.s.state) };
   }
 
   /**

@@ -87,3 +87,12 @@ export { registerIngestVision, unregisterIngestVision, describeIngestImage, inge
 
 // Phase 8 — F (Office editing, export formatting, workflow builder)
 export * from './modules/office-p8.js';
+
+// Phase 11 — B1 (plans, entitlements, seats, credits, invoices)
+export * from './billing-p11/index.js';
+
+// Phase 11 — B3 (preview terms, optional AI services, Insights reports and weekly questions)
+export * from './preview-p11.js';
+
+// Phase 11 — B5 (agent guardrails, simulation sandbox)
+export * from './guardrails/index.js';

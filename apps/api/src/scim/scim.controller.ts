@@ -7,6 +7,7 @@ import {
 } from '@edura/db';
 import type { WorkspaceRole } from '@edura/shared';
 import { AuditService } from '../common/audit.service.js';
+import { BillingLimitException, assertCapability, assertSeatAvailable } from '../billing/enforce.js'; // Phase 11 — B1
 import { invalidateScreening } from '../common/screening.js';
 import { beforeGroupDeleted, onGroupMembersChanged, onWorkspaceGroupsChanged } from '../sharing-p8/hooks.js'; // Phase 8 — P
 import { Public } from '../common/types.js';
@@ -331,6 +332,14 @@ export class ScimController {
     const db = getDb();
     const { defaultRole } = await this.workspaceState(ctx.workspace.id);
     const role: WorkspaceRole = defaultRole === 'admin' || defaultRole === 'viewer' ? defaultRole : 'member';
+    // Phase 11 — B1: provisioning needs the plan's SCIM capability and a free seat of the role's type.
+    try {
+      await assertCapability(ctx.workspace.id, 'scim');
+      await assertSeatAvailable(ctx.workspace.id, role, { excludeEmail: c.email });
+    } catch (err) {
+      if (err instanceof BillingLimitException) throw new ScimError(403, err.message);
+      throw err;
+    }
 
     const userId = await db.transaction(async (tx) => {
       const [existing] = await tx.select().from(users).where(eq(sql`lower(${users.email})`, c.email!)).limit(1);

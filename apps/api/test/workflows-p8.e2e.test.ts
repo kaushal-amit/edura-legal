@@ -7,6 +7,7 @@
  * worker never picks them up. Mock LLM only. Skipped when Postgres or Redis is unreachable.
  */
 import 'reflect-metadata';
+import { signupVerified } from './verify-helper.js';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -107,12 +108,12 @@ describe.skipIf(!ok)('Phase 8 F: workflow builder depth and agent retries e2e', 
     const http = `http://127.0.0.1:${(app.getHttpServer().address() as AddressInfo).port}`;
     [owner, viewer] = Array.from({ length: 2 }, () => request.agent(http));
 
-    const s = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `WFP8 ${run}` });
+    const s = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `WFP8 ${run}` });
     expect(s.status).toBe(201);
     workspaceId = s.body.workspace.id;
     ownerId = s.body.user.id;
     expect((await owner.post('/api/admin/invitations').send({ email: email('viewer'), role: 'viewer' })).status).toBe(201);
-    expect((await viewer.post('/api/auth/signup').send({ email: email('viewer'), password: PASSWORD, name: 'Vic', workspaceName: 'ignored' })).status).toBe(201);
+    expect((await signupVerified(viewer, { email: email('viewer'), password: PASSWORD, name: 'Vic', workspaceName: 'ignored' })).status).toBe(201);
     projectId = (await owner.post('/api/projects').send({ name: `Deal ${run}` })).body.id;
     const f = await retrieval.saveUpload({ workspaceId, userId: ownerId, projectId, name: 'msa.txt', mimeType: 'text/plain', buffer: Buffer.from(CONTRACT) });
     contractFileId = f.id;

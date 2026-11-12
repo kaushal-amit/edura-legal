@@ -5,7 +5,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Download, MessageSquare, RotateCcw, Scale, X } from 'lucide-react';
+import { Download, MessageSquare, RotateCcw, Scale, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type {
   Citation, ResearchBudget, ResearchConfigDTO, ResearchPlanEdit, ResearchPlanStep, ResearchRunDTO, ResearchSearch, ResearchSourceId,
@@ -16,6 +16,7 @@ import { useEventStream } from '@/components/vault/useEventStream';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { PlanEditor, PlanProgress } from '@/components/research/PlanEditor';
 import { errText, ResearchStatusBadge, useSourceLabel } from '@/components/research/shared';
+import { confirmAsync } from '@/components/common/confirm';
 import { api, ApiError } from '@/lib/api';
 
 // Loaded after the page frame: the report renderer and the source viewer (opened from a citation).
@@ -99,6 +100,11 @@ export default function ResearchRunPage() {
     onSuccess: onDone,
     onError: (e) => toast.error(errText(e, t('replanFailed'))),
   });
+  const remove = useMutation({
+    mutationFn: () => api.del(`/research/${id}`),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['research-runs'] }); toast.success(t('deleted')); router.push('/research'); },
+    onError: (e) => toast.error(errText(e, t('deleteFailed'))),
+  });
   const toThread = useMutation({
     mutationFn: () => api.post<{ threadId: string }>(`/research/${id}/thread`),
     onSuccess: (r) => router.push(`/t/${r.threadId}`),
@@ -143,10 +149,13 @@ export default function ResearchRunPage() {
                   setExporting(true);
                   try { await download(`/research/${id}/export`, 'research.docx'); } catch (e) { toast.error(errText(e, t('exportFailed'))); } finally { setExporting(false); }
                 }}>{!exporting && <Download className="h-3.5 w-3.5" aria-hidden />}{t('exportDocx')}</Button>
+                <Button variant="ghost" size="sm" aria-label={t('deleteRun')} loading={remove.isPending} onClick={() => void confirmAsync(t('confirmDelete')).then((ok) => { if (ok) remove.mutate(); })}>{!remove.isPending && <Trash2 className="h-3.5 w-3.5" aria-hidden />}{t('deleteRun')}</Button>
               </div>
             ) : (run.status === 'running' || run.status === 'planning') ? (
               <Button variant="ghost" size="sm" onClick={() => cancel.mutate()} loading={cancel.isPending}><X className="h-3.5 w-3.5" aria-hidden />{t('cancel')}</Button>
-            ) : undefined
+            ) : (
+              <Button variant="ghost" size="sm" aria-label={t('deleteRun')} loading={remove.isPending} onClick={() => void confirmAsync(t('confirmDelete')).then((ok) => { if (ok) remove.mutate(); })}>{!remove.isPending && <Trash2 className="h-3.5 w-3.5" aria-hidden />}{t('deleteRun')}</Button>
+            )
           }
         />
 

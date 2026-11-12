@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { Badge, Card, Input, Skeleton } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import { CodeBlock } from './shared';
+import { RegionalBaseUrls } from '@/components/guardrails-p11/RegionCard'; // Phase 11 — B5
 
 interface Op { method: string; path: string; operationId: string; summary: string; tag: string; scope: string | null; sse: boolean }
 interface OpenApiDoc { info: { version: string }; paths: Record<string, Record<string, { operationId: string; summary: string; tags?: string[]; 'x-scope'?: string | null; responses: Record<string, { content?: Record<string, unknown> }> }>> }
@@ -47,6 +48,8 @@ export function ApiReference() {
           {t.rich('sdkHint', { code: (c) => <code className="rounded bg-surface-2 px-1">{c}</code> })}
         </p>
       </Card>
+
+      <RegionalBaseUrls />
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-fg-subtle" />

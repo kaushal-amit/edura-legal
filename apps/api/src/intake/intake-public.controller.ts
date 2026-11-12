@@ -4,9 +4,8 @@ import {
   BadRequestException, Body, Controller, Get, HttpCode, Logger, NotFoundException, Param, Post, Req, UploadedFiles, UseGuards,
   UseInterceptors, ConflictException, type CanActivate, type ExecutionContext, Injectable,
 } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { DiskUploads } from '../common/uploads.js';
 import type { Request } from 'express';
-import { memoryStorage } from 'multer';
 import { and, eq, getDb, intakeRequestTypes, intakeRequests } from '@edura/db';
 import {
   INTAKE_PUBLIC_MAX_FILES, INTAKE_PUBLIC_MAX_FILE_BYTES, PublicIntakeReplySchema, PublicIntakeSubmitSchema,
@@ -33,10 +32,7 @@ class SubmitRateGuard implements CanActivate {
   }
 }
 
-const PUBLIC_UPLOAD = () => FilesInterceptor('files', INTAKE_PUBLIC_MAX_FILES, {
-  storage: memoryStorage(),
-  limits: { fileSize: INTAKE_PUBLIC_MAX_FILE_BYTES, files: INTAKE_PUBLIC_MAX_FILES },
-});
+const PUBLIC_UPLOAD = () => DiskUploads('files', INTAKE_PUBLIC_MAX_FILES, INTAKE_PUBLIC_MAX_FILE_BYTES); // Phase 11 — S1 (F5): streamed to disk
 
 @Controller('intake/public')
 export class IntakePublicController {

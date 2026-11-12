@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { redisConnection } from '@edura/queue';
 
-export type AuthLimitScope = 'login' | 'signup' | 'reset' | 'reset_email' | 'mfa' | 'password_change';
+export type AuthLimitScope = 'login' | 'signup' | 'reset' | 'reset_email' | 'mfa' | 'password_change' | 'verify'; // Phase 11 — S1: verify
 
 function num(name: string, fallback: number): number {
   const v = Number(process.env[name]);
@@ -25,6 +25,7 @@ export function authLimits() {
     reset_email: { limit: num('AUTH_RESET_EMAIL_LIMIT', 5), windowSeconds: 60 * 60 },
     mfa: { limit: num('AUTH_MFA_IP_LIMIT', 60), windowSeconds: 15 * 60 },
     password_change: { limit: num('AUTH_PASSWORD_CHANGE_LIMIT', 10), windowSeconds: 15 * 60 },
+    verify: { limit: num('AUTH_VERIFY_LIMIT', 30), windowSeconds: 60 * 60 }, // Phase 11 — S1: email verification links and resends
     lockoutThreshold: num('AUTH_LOCKOUT_THRESHOLD', 5),
     lockoutBaseSeconds: num('AUTH_LOCKOUT_BASE_SECONDS', 60),
     lockoutMaxSeconds: num('AUTH_LOCKOUT_MAX_SECONDS', 60 * 60),

@@ -5,6 +5,7 @@
  * Skipped when Postgres or Redis is unreachable.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -104,12 +105,12 @@ describe.skipIf(!ok)('Office add-ins e2e', () => {
     await app.init();
     http = app.getHttpServer();
     [owner, member, viewer, guest] = Array.from({ length: 4 }, () => request.agent(http));
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Addin ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Olive Owner', workspaceName: `Addin ${run}` });
     expect(res.status).toBe(201);
     workspaceId = res.body.workspace.id;
     for (const [who, role, agent] of [['member', 'member', member], ['viewer', 'viewer', viewer], ['guest', 'member', guest]] as const) {
       expect((await owner.post('/api/admin/invitations').send({ email: email(who), role })).status).toBe(201);
-      expect((await agent.post('/api/auth/signup').send({ email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' })).status).toBe(201);
+      expect((await signupVerified(agent, { email: email(who), password: PASSWORD, name: who, workspaceName: 'ignored' })).status).toBe(201);
     }
     // An external collaborator: role guest in this workspace.
     const [g] = await db.getDb().select({ id: db.users.id }).from(db.users).where(db.eq(db.users.email, email('guest')));

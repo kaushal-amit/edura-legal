@@ -6,6 +6,7 @@
  * The runner is called in-process, which is what the worker does; enqueued jobs stay in the test queue prefix.
  */
 import { createRequire } from 'node:module';
+import { signupVerified } from './verify-helper.js';
 import { randomUUID } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -71,10 +72,10 @@ describe.skipIf(!ok)('Quality & evals e2e', () => {
     await app.init();
     const http = app.getHttpServer();
     owner = request.agent(http); member = request.agent(http);
-    const res = await owner.post('/api/auth/signup').send({ email: email('owner'), password: PASSWORD, name: 'Quinn Quality', workspaceName: `Evals ${run}` });
+    const res = await signupVerified(owner, { email: email('owner'), password: PASSWORD, name: 'Quinn Quality', workspaceName: `Evals ${run}` });
     workspaceId = res.body.workspace.id; ownerId = res.body.user.id;
     await owner.post('/api/admin/invitations').send({ email: email('member'), role: 'member' });
-    await member.post('/api/auth/signup').send({ email: email('member'), password: PASSWORD, name: 'Mel Member', workspaceName: 'ignored' });
+    await signupVerified(member, { email: email('member'), password: PASSWORD, name: 'Mel Member', workspaceName: 'ignored' });
     sets = (await owner.get('/api/evals/sets')).body;
   }, 120_000);
 

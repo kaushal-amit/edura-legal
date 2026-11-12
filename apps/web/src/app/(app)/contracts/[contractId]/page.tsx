@@ -49,6 +49,7 @@ export default function ContractPage() {
   const tp = useTranslations('playbookP7');
   const tr = useTranslations();
   const ts = useTranslations('sharingP8');
+  const tc = useTranslations('contractsL2');
   const [shareOpen, setShareOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [acceptOpen, setAcceptOpen] = useState(false);
@@ -93,12 +94,12 @@ export default function ContractPage() {
       void qc.invalidateQueries({ queryKey: ['contract-history', contractId] });
       void qc.invalidateQueries({ queryKey: benchmarksKey });
       void qc.invalidateQueries({ queryKey: p7Key });
-      if (ev.type === 'contract.status' && (ev.status as ContractStatus) === 'failed') toast.error(String(ev.error ?? 'The review failed'));
+      if (ev.type === 'contract.status' && (ev.status as ContractStatus) === 'failed') toast.error(String(ev.error ?? tc('reviewFailed')));
     } else if (ev.type === 'contract.obligations') {
       setExtracting(false);
       void qc.invalidateQueries({ queryKey: obligationsKey });
-      if (Number(ev.count) < 0) toast.error('Obligation extraction failed');
-      else toast.success(`${ev.count} obligations extracted`);
+      if (Number(ev.count) < 0) toast.error(tc('obligationsFailed'));
+      else toast.success(tc('obligationsExtracted', { count: Number(ev.count) }));
     }
   });
 
@@ -113,31 +114,31 @@ export default function ContractPage() {
 
   const review = useMutation({
     mutationFn: (body: { findingIds?: string[]; playbookId?: string }) => api.post<{ pending: number }>(`/contracts/${contractId}/review`, body),
-    onSuccess: (r) => { toast.success(`Reviewing ${r.pending} rule${r.pending === 1 ? '' : 's'}…`); void qc.invalidateQueries({ queryKey: key }); },
-    onError: (e) => toast.error(errText(e, 'Could not start the review')),
+    onSuccess: (r) => { toast.success(tc('reviewingRules', { count: r.pending })); void qc.invalidateQueries({ queryKey: key }); },
+    onError: (e) => toast.error(errText(e, tc('startReviewFailed'))),
   });
   const setPlaybook = useMutation({
     mutationFn: (playbookId: string | null) => api.patch<ContractDetailDTO>(`/contracts/${contractId}`, { playbookId }),
     onSuccess: (d) => qc.setQueryData(key, d),
-    onError: (e) => toast.error(errText(e, 'Could not change the playbook')),
+    onError: (e) => toast.error(errText(e, tc('changePlaybookFailed'))),
   });
   const remove = useMutation({
     mutationFn: () => api.del(`/contracts/${contractId}`),
-    onSuccess: () => { toast.success('Contract deleted'); void qc.invalidateQueries({ queryKey: ['contracts'] }); router.push('/contracts'); },
-    onError: (e) => toast.error(errText(e, 'Could not delete the contract')),
+    onSuccess: () => { toast.success(tc('contractDeleted')); void qc.invalidateQueries({ queryKey: ['contracts'] }); router.push('/contracts'); },
+    onError: (e) => toast.error(errText(e, tc('deleteFailed'))),
   });
   const markExecuted = useMutation({
     mutationFn: () => api.post<ContractDetailDTO>(`/contracts/${contractId}/executed`, {}),
     onSuccess: (d) => {
       qc.setQueryData(key, d);
-      toast.success('Marked as executed. Its positions join the precedent bank.');
+      toast.success(tc('markedExecuted'));
     },
-    onError: (e) => toast.error(errText(e, 'Could not mark the contract as executed')),
+    onError: (e) => toast.error(errText(e, tc('markExecutedFailed'))),
   });
   const extract = useMutation({
     mutationFn: () => api.post(`/contracts/${contractId}/obligations`),
-    onSuccess: () => { setExtracting(true); toast.success('Extracting obligations…'); },
-    onError: (e) => toast.error(errText(e, 'Could not start extraction')),
+    onSuccess: () => { setExtracting(true); toast.success(tc('extracting')); },
+    onError: (e) => toast.error(errText(e, tc('extractFailed'))),
   });
 
   const [exporting, setExporting] = useState(false);
@@ -161,10 +162,10 @@ export default function ContractPage() {
       a.href = url; a.download = name ? decodeURIComponent(name) : 'redline.docx';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      if (!applied) toast.message('Exported without tracked changes: accept at least one redline first.');
-      else toast.success(`Redline exported with ${applied} tracked change${applied === 1 ? '' : 's'}${unmatched ? `; ${unmatched} could not be placed` : ''}`);
+      if (!applied) toast.message(tc('exportNoChanges'));
+      else toast.success(`${tc('redlineExported', { count: applied })}${unmatched ? tc('redlineUnplaced', { count: unmatched }) : ''}`);
     } catch (e) {
-      toast.error(errText(e, 'Export failed'));
+      toast.error(errText(e, tc('exportFailed')));
     } finally {
       setExporting(false);
     }
@@ -179,7 +180,7 @@ export default function ContractPage() {
     );
   }
   if (q.isError || !c) {
-    return <EmptyState title="Contract not found" description="It may have been deleted, or you no longer have access." icon={<FileText />} action={<Link href="/contracts" className={buttonVariants({ variant: 'secondary' })}>Back to contracts</Link>} />;
+    return <EmptyState title={tc('notFound')} description={tc('notFoundDesc')} icon={<FileText />} action={<Link href="/contracts" className={buttonVariants({ variant: 'secondary' })}>{tc('backToContracts')}</Link>} />;
   }
 
   const finding = c.findings.find((f) => f.id === selected) ?? null;
@@ -194,12 +195,12 @@ export default function ContractPage() {
   const overflow: ActionItem[] = [
     { id: 'accept', label: tp('accept.button'), icon: <CheckCheck />, onSelect: () => setAcceptOpen(true), disabled: reviewing, hidden: !canEdit || !c.findings.length },
     { id: 'memo', label: tp('memo.button'), icon: <FileText />, onSelect: () => void downloadMemo(), loading: memoBusy, hidden: !c.findings.length },
-    { id: 'redline', label: 'Export redline', icon: <Download />, onSelect: () => void exportRedline(), loading: exporting },
-    { id: 'version', label: 'New version', icon: <FilePlus2 />, onSelect: () => setVersionOpen(true), hidden: !canEdit, separatorBefore: true },
-    { id: 'executed', label: 'Mark executed', icon: <BadgeCheck />, onSelect: () => markExecuted.mutate(), loading: markExecuted.isPending, hidden: !canEdit || c.status === 'signed' },
+    { id: 'redline', label: tc('exportRedline'), icon: <Download />, onSelect: () => void exportRedline(), loading: exporting },
+    { id: 'version', label: tc('newVersion'), icon: <FilePlus2 />, onSelect: () => setVersionOpen(true), hidden: !canEdit, separatorBefore: true },
+    { id: 'executed', label: tc('markExecuted'), icon: <BadgeCheck />, onSelect: () => markExecuted.mutate(), loading: markExecuted.isPending, hidden: !canEdit || c.status === 'signed' },
     { id: 'share', label: ts('share'), icon: <Users />, onSelect: () => setShareOpen(true), hidden: !isManager },
-    { id: 'delete', label: 'Delete contract', icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !isManager,
-      onSelect: () => { if (confirm('Delete this contract, its versions, findings and obligations?')) remove.mutate(); } },
+    { id: 'delete', label: tc('deleteContract'), icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !isManager,
+      onSelect: () => { if (confirm(tc('confirmDelete'))) remove.mutate(); } },
   ];
 
   return (
@@ -210,27 +211,27 @@ export default function ContractPage() {
         bordered={false}
         meta={(
           <>
-            {c.counterparty && <span>with <span className="text-fg-muted">{c.counterparty}</span></span>}
+            {c.counterparty && <span>{tc('with')} <span className="text-fg-muted">{c.counterparty}</span></span>}
             {c.contractType && <span>{c.contractType}</span>}
             <span className="max-w-[320px] truncate" title={c.fileName}>v{c.versionNumber} · {c.fileName}</span>
             <span aria-hidden className="hidden h-3 w-px bg-border sm:block" />
             <StatusBadge status={c.status} className="text-xs" />
             <RiskBadge risk={c.riskLevel} />
-            {reviewing && <span className="inline-flex items-center gap-1.5"><Spinner className="h-3 w-3" />{c.pendingCount} rules left</span>}
-            {!canEdit && c.playbookName && <span>Playbook: {c.playbookName}</span>}
+            {reviewing && <span className="inline-flex items-center gap-1.5"><Spinner className="h-3 w-3" />{tc('rulesLeft', { count: c.pendingCount })}</span>}
+            {!canEdit && c.playbookName && <span>{tc('playbookNamed', { name: c.playbookName })}</span>}
           </>
         )}
         actions={canEdit ? (
           <>
             <Select
-              aria-label="Playbook" className="min-w-0 flex-1 sm:w-52 sm:flex-none" value={c.playbookId ?? ''} disabled={reviewing}
+              aria-label={tc('playbook')} className="min-w-0 flex-1 sm:w-52 sm:flex-none" value={c.playbookId ?? ''} disabled={reviewing}
               onChange={(e) => setPlaybook.mutate(e.target.value || null)}
             >
-              <option value="">Choose a playbook…</option>
+              <option value="">{tc('choosePlaybookOption')}</option>
               {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
             <Button className="shrink-0" onClick={() => setSetupOpen(true)} disabled={!c.playbookId || reviewing} loading={review.isPending}>
-              {!review.isPending && <Play className="h-4 w-4" />}{c.findings.length ? 'Re-run review' : 'Run review'}
+              {!review.isPending && <Play className="h-4 w-4" />}{c.findings.length ? tc('rerunReview') : tc('runReview')}
             </Button>
           </>
         ) : undefined}
@@ -240,11 +241,11 @@ export default function ContractPage() {
         <div className="-mx-4 flex items-center justify-between gap-4 border-b border-border px-4 sm:-mx-8 sm:px-8">
           <div className="min-w-0 overflow-x-auto">
             <TabsList>
-              <TabsTrigger value="review">Review</TabsTrigger>
-              <TabsTrigger value="summary">Summary</TabsTrigger>
-              <TabsTrigger value="history">History</TabsTrigger>
-              <TabsTrigger value="obligations">Obligations</TabsTrigger>
-              <TabsTrigger value="discussion">Discussion</TabsTrigger>
+              <TabsTrigger value="review">{tc('tabs.review')}</TabsTrigger>
+              <TabsTrigger value="summary">{tc('tabs.summary')}</TabsTrigger>
+              <TabsTrigger value="history">{tc('tabs.history')}</TabsTrigger>
+              <TabsTrigger value="obligations">{tc('tabs.obligations')}</TabsTrigger>
+              <TabsTrigger value="discussion">{tc('tabs.discussion')}</TabsTrigger>
             </TabsList>
           </div>
           <div className="hidden shrink-0 sm:block"><LabelCounts counts={c.labelCounts} /></div>
@@ -255,11 +256,11 @@ export default function ContractPage() {
           {!c.findings.length ? (
             <EmptyState
               icon={<ListChecks />}
-              title={c.playbookId ? 'Ready to review' : 'Choose a playbook'}
+              title={c.playbookId ? tc('readyToReview') : tc('choosePlaybook')}
               description={c.playbookId
-                ? `Run the review to check every rule of ${c.playbookName ?? 'the playbook'} against this contract.`
-                : 'Pick the playbook to review this contract against, then run the review.'}
-              action={canEdit && c.playbookId ? <Button onClick={() => setSetupOpen(true)} loading={review.isPending}><Play className="h-4 w-4" />Run review</Button> : undefined}
+                ? (c.playbookName ? tc('readyDesc', { name: c.playbookName }) : tc('readyDescGeneric'))
+                : tc('pickPlaybookDesc')}
+              action={canEdit && c.playbookId ? <Button onClick={() => setSetupOpen(true)} loading={review.isPending}><Play className="h-4 w-4" />{tc('runReview')}</Button> : undefined}
             />
           ) : (
             <div className="flex h-full min-h-0 flex-col md:flex-row">
@@ -271,8 +272,8 @@ export default function ContractPage() {
                   {c.summary && (
                     <Card className="px-4 py-3.5">
                       <div className="mb-1.5 flex items-center justify-between gap-3">
-                        <span className="eyebrow">Summary</span>
-                        <button type="button" className="text-xs font-medium text-accent hover:underline focus:outline-none focus-visible:underline" onClick={() => setTab('summary')}>Read full summary</button>
+                        <span className="eyebrow">{tc('tabs.summary')}</span>
+                        <button type="button" className="text-xs font-medium text-accent hover:underline focus:outline-none focus-visible:underline" onClick={() => setTab('summary')}>{tc('readFullSummary')}</button>
                       </div>
                       <div className="line-clamp-3"><Markdown content={c.summary.split('\n\n')[0] ?? ''} citations={c.summaryCitations} onCite={(x) => setCite({ citation: x, all: c.summaryCitations })} className="!text-ui !leading-relaxed text-fg-muted [&_p]:!my-0" /></div>
                     </Card>
@@ -290,7 +291,7 @@ export default function ContractPage() {
                         benchmark={benchmarks.data?.benchmarks.find((b) => b.findingId === finding.id) ?? null}
                         onCite={(x, all) => setCite({ citation: x, all })} onRerun={(id) => review.mutate({ findingIds: [id] })}
                       />
-                    : <p className="text-ui text-fg-muted">Select a finding.</p>}
+                    : <p className="text-ui text-fg-muted">{tc('selectFinding')}</p>}
                 </div>
               </div>
             </div>
@@ -301,11 +302,11 @@ export default function ContractPage() {
           <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8">
             {c.summary ? (
               <>
-                <div className="mb-4 flex flex-wrap items-center gap-3"><h2 className="font-display text-2xl">Review summary</h2><RiskBadge risk={c.riskLevel} variant="soft" /></div>
+                <div className="mb-4 flex flex-wrap items-center gap-3"><h2 className="font-display text-2xl">{tc('reviewSummary')}</h2><RiskBadge risk={c.riskLevel} variant="soft" /></div>
                 <Markdown content={c.summary} citations={c.summaryCitations} onCite={(x) => setCite({ citation: x, all: c.summaryCitations })} />
               </>
             ) : (
-              <EmptyState icon={<FileText />} title={reviewing ? 'Summary in progress' : 'No summary yet'} description={reviewing ? 'The summary is written once every rule has been reviewed.' : 'Run the review to get an overall risk level, the top issues and a negotiation strategy.'} />
+              <EmptyState icon={<FileText />} title={reviewing ? tc('summaryInProgress') : tc('noSummary')} description={reviewing ? tc('summaryInProgressDesc') : tc('noSummaryDesc')} />
             )}
           </div>
         </TabsContent>
@@ -317,17 +318,17 @@ export default function ContractPage() {
         <TabsContent value="obligations" className="min-h-0 flex-1 overflow-auto data-[state=inactive]:hidden">
           <div className="px-4 py-6 sm:px-8">
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-ui text-fg-muted">Each party&apos;s obligations, with the clause they come from. All contracts: <Link href="/contracts/obligations" className="text-accent hover:underline">obligations register</Link>.</p>
+              <p className="text-ui text-fg-muted">{tc.rich('obligationsIntro', { link: (chunks) => <Link href="/contracts/obligations" className="text-accent hover:underline">{chunks}</Link> })}</p>
               {canEdit && (
                 <Button variant="secondary" size="sm" className="shrink-0 self-start sm:self-auto" onClick={() => extract.mutate()} loading={extract.isPending || extracting}>
-                  {obligations.data?.length ? 'Re-extract' : 'Extract obligations'}
+                  {obligations.data?.length ? tc('reExtract') : tc('extractObligations')}
                 </Button>
               )}
             </div>
             {obligations.isLoading ? <SkeletonRows rows={5} />
               : obligations.data?.length
                 ? <ObligationsTable rows={obligations.data} canEdit={canEdit} queryKey={obligationsKey} onCite={(x, all) => setCite({ citation: x, all })} />
-                : <EmptyState icon={<CalendarClock />} title="No obligations extracted" description={extracting ? 'Reading the contract…' : 'Extract the obligations to track payments, notices, deliveries and deadlines.'} />}
+                : <EmptyState icon={<CalendarClock />} title={tc('noObligations')} description={extracting ? tc('readingContract') : tc('noObligationsDesc')} />}
           </div>
         </TabsContent>
 
@@ -340,7 +341,7 @@ export default function ContractPage() {
       <SourceOverlay cite={cite} onClose={() => setCite(null)} />
       <ReviewSetupDialog
         contractId={c.id} open={setupOpen} onOpenChange={setSetupOpen} current={p7.data}
-        onStarted={(n) => { toast.success(`Reviewing ${n} rule${n === 1 ? '' : 's'}…`); void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
+        onStarted={(n) => { toast.success(tc('reviewingRules', { count: n })); void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: p7Key }); }}
       />
       <AcceptRerunDialog
         contractId={c.id} findings={c.findings} open={acceptOpen} onOpenChange={setAcceptOpen}

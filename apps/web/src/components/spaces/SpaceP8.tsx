@@ -14,6 +14,7 @@ const fmtDate = (s: string) => new Date(s).toLocaleDateString(undefined, { month
 
 export function SpaceAnalyticsTab({ space }: { space: SpaceDetailDTO }) {
   const t = useTranslations('sharingP8.analytics');
+  const tsp = useTranslations('spaces');
   const [days, setDays] = useState(30);
   const q = useQuery({
     queryKey: ['spaces', space.id, 'analytics', days],
@@ -62,7 +63,7 @@ export function SpaceAnalyticsTab({ space }: { space: SpaceDetailDTO }) {
               {a.activeUsers.slice(0, 10).map((u) => (
                 <li key={u.user.id} className="flex items-center gap-2 py-1.5">
                   <span className="min-w-0 flex-1 truncate">{u.user.name}</span>
-                  <Badge tone={u.role === 'guest' ? 'caution' : 'neutral'}>{u.role}</Badge>
+                  <Badge tone={u.role === 'guest' ? 'caution' : 'neutral'}>{tsp.has(`tabs.role.${u.role}`) ? tsp(`tabs.role.${u.role}`) : u.role}</Badge>
                   <span className="w-12 text-right tabular-nums text-fg-muted">{u.events}</span>
                 </li>
               ))}

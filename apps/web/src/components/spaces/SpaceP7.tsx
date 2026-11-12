@@ -13,13 +13,13 @@ import {
 import { Badge, Button, Card, Dialog, DialogContent, EmptyState, Field, Input, Select, Skeleton, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { RESOURCE_LABELS } from './api';
 
 // ───────────────────────── Templates ─────────────────────────
 
 /** "New from template": pick a template, name the space, create it. */
 export function SpaceTemplatesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const tr = useTranslations('adminP7.templates');
+  const tsp = useTranslations('spaces');
   const router = useRouter();
   const qc = useQueryClient();
   const templates = useQuery({ queryKey: ['space-templates'], queryFn: () => api.get<SpaceTemplateDTO[]>('/space-templates'), enabled: open });
@@ -68,7 +68,7 @@ export function SpaceTemplatesDialog({ open, onOpenChange }: { open: boolean; on
                 {tpl.description && <p className="text-ui text-fg-muted">{tpl.description}</p>}
                 {tpl.placeholders.length > 0 && (
                   <ul className="list-disc pl-5 text-ui text-fg-muted">
-                    {tpl.placeholders.map((p, i) => <li key={i}>{p.label} <span className="text-fg-subtle">({RESOURCE_LABELS[p.resourceType]}, {p.permission})</span></li>)}
+                    {tpl.placeholders.map((p, i) => <li key={i}>{p.label} <span className="text-fg-subtle">({tsp(`resourceType.${p.resourceType}`)}, {p.permission === 'edit' ? tsp('tabs.canEdit') : tsp('tabs.canView')})</span></li>)}
                   </ul>
                 )}
                 <Field label={tr('spaceName')} htmlFor="tpl-name"><Input id="tpl-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
@@ -115,6 +115,7 @@ export function SaveTemplateDialog({ space, onClose }: { space: SpaceDetailDTO; 
 /** Checklist of the resources a template expects. Shown on spaces created from a template. */
 export function PlaceholdersCard({ spaceId, onShare }: { spaceId: string; onShare?: () => void }) {
   const tr = useTranslations('adminP7.templates');
+  const tsp = useTranslations('spaces');
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ['space', spaceId, 'placeholders'], queryFn: () => api.get<SpacePlaceholderDTO[]>(`/spaces/${spaceId}/placeholders`) });
   const items = list.data ?? [];
@@ -138,7 +139,7 @@ export function PlaceholdersCard({ spaceId, onShare }: { spaceId: string; onShar
           const options = shared.filter((r) => r.resourceType === p.resourceType);
           return (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 text-ui">
-              <span><span className="font-medium">{p.label}</span> <span className="text-fg-subtle">({RESOURCE_LABELS[p.resourceType]}, {p.permission})</span></span>
+              <span><span className="font-medium">{p.label}</span> <span className="text-fg-subtle">({tsp(`resourceType.${p.resourceType}`)}, {p.permission === 'edit' ? tsp('tabs.canEdit') : tsp('tabs.canView')})</span></span>
               {p.filledResourceId ? <Badge tone="positive">{tr('filled')}</Badge> : options.length > 0 ? (
                 <Select aria-label={tr('pick', { label: p.label })} defaultValue="" className="w-52" onChange={(e) => e.target.value && fill.mutate({ pid: p.id, resourceId: e.target.value })}>
                   <option value="">{tr('chooseShared')}</option>
@@ -229,6 +230,7 @@ export function SpaceAccessTab({ space }: { space: SpaceDetailDTO }) {
 
 function PreviewPanel({ spaceId, target, onClose }: { spaceId: string; target: { userId?: string; organisation?: string }; onClose: () => void }) {
   const tr = useTranslations('adminP7.access');
+  const tsp = useTranslations('spaces');
   const qs = target.userId ? `userId=${target.userId}` : `organisation=${encodeURIComponent(target.organisation ?? '')}`;
   const preview = useQuery({ queryKey: ['space', spaceId, 'preview', qs], queryFn: () => api.get<SpacePreviewDTO>(`/spaces/${spaceId}/preview?${qs}`), retry: false });
   const p = preview.data;
@@ -255,7 +257,7 @@ function PreviewPanel({ spaceId, target, onClose }: { spaceId: string; target: {
             <ul className="divide-y divide-border rounded-md border border-border">
               {p.resources.map((r) => (
                 <li key={`${r.resourceType}:${r.resourceId}`} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-ui">
-                  <span className="min-w-0"><span className="font-medium">{r.title}</span> <span className="text-fg-subtle">{RESOURCE_LABELS[r.resourceType]}</span></span>
+                  <span className="min-w-0"><span className="font-medium">{r.title}</span> <span className="text-fg-subtle">{tsp(`resourceType.${r.resourceType}`)}</span></span>
                   <span className="flex items-center gap-1.5">
                     <Badge tone={r.permission === 'edit' ? 'accent' : 'neutral'}>{r.permission === 'edit' ? tr('canEdit') : tr('canView')}</Badge>
                     {r.status === 'pending' ? <Badge tone="caution">{tr('pendingApproval')}</Badge> : !r.openable ? <Badge>{tr('notOpenable')}</Badge> : null}

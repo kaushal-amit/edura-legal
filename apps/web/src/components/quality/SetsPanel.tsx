@@ -4,11 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { EvalEstimateDTO, EvalRunDetailDTO, EvalSetDTO } from '@edura/shared';
-import { EVAL_FEATURE_LABELS } from '@edura/shared';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Skeleton, StatusDot } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { usd } from './LineChart';
+import { usd, useEvalLabels } from './LineChart';
 
 const STATUS_TONE: Record<string, 'neutral' | 'accent' | 'positive' | 'caution' | 'negative'> = {
   queued: 'neutral', running: 'accent', batch_pending: 'accent', done: 'positive', failed: 'negative', cancelled: 'neutral',
@@ -17,6 +16,7 @@ const STATUS_TONE: Record<string, 'neutral' | 'accent' | 'positive' | 'caution' 
 /** Built-in golden sets, each with a Run button that opens the estimate and the confirmation. */
 export function SetsPanel({ onStarted }: { onStarted: (runId: string) => void }) {
   const t = useTranslations('quality.sets');
+  const labels = useEvalLabels();
   const [active, setActive] = useState<EvalSetDTO | null>(null);
   const sets = useQuery({ queryKey: ['evals', 'sets'], queryFn: () => api.get<EvalSetDTO[]>('/evals/sets') });
 
@@ -35,7 +35,7 @@ export function SetsPanel({ onStarted }: { onStarted: (runId: string) => void })
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="font-display text-lg leading-tight">{s.name}</div>
-                <div className="mt-1 text-xs text-fg-subtle">{EVAL_FEATURE_LABELS[s.feature]} · {t('casesCount', { count: s.caseCount })} · v{s.version}</div>
+                <div className="mt-1 text-xs text-fg-subtle">{labels.feature(s.feature)} · {t('casesCount', { count: s.caseCount })} · v{s.version}</div>
               </div>
               {s.builtIn && <Badge variant="outline">{t('builtIn')}</Badge>}
             </div>
@@ -43,7 +43,7 @@ export function SetsPanel({ onStarted }: { onStarted: (runId: string) => void })
             <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-fg-subtle">
                 {s.lastRun
-                  ? <>{t('lastRun')} <StatusDot tone={STATUS_TONE[s.lastRun.status] ?? 'neutral'} label={s.lastRun.status.replace('_', ' ')} className="text-xs capitalize" /> <span>{new Date(s.lastRun.createdAt).toLocaleDateString()}</span></>
+                  ? <>{t('lastRun')} <StatusDot tone={STATUS_TONE[s.lastRun.status] ?? 'neutral'} label={labels.status(s.lastRun.status)} className="text-xs capitalize" /> <span>{new Date(s.lastRun.createdAt).toLocaleDateString()}</span></>
                   : t('neverRun')}
               </div>
               <Button size="sm" variant="secondary" onClick={() => setActive(s)}>{t('runSet')}</Button>

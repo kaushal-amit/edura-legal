@@ -7,7 +7,7 @@ import {
   type ResearchBudget, type ResearchPlanEdit, type ResearchPlanStep, type ResearchSourceId,
 } from '@edura/shared';
 import { Badge, Button, Card, Input, Select, StatusDot } from '@/components/ui';
-import { SEARCH_STATUS, SOURCE_LABEL } from './shared';
+import { SEARCH_STATUS, useSourceLabel } from './shared';
 
 interface DraftSearch { id?: string; source: ResearchSourceId; query: string }
 interface DraftStep { id?: string; question: string; searches: DraftSearch[] }
@@ -26,6 +26,7 @@ export function PlanEditor({ plan, available, budget, busy, onSave, onApprove, o
   onCancel(): void;
 }) {
   const t = useTranslations('research.plan');
+  const sourceLabel = useSourceLabel();
   const [steps, setSteps] = useState<DraftStep[]>(() => toDraft(plan));
   const [maxSearches, setMaxSearches] = useState(budget.maxSearches);
   const total = steps.reduce((n, s) => n + s.searches.length, 0);
@@ -57,7 +58,7 @@ export function PlanEditor({ plan, available, budget, busy, onSave, onApprove, o
                 <li key={q.id ?? `n${k}`} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <CornerDownRight className="hidden h-4 w-4 shrink-0 text-fg-subtle sm:block" aria-hidden />
                   <Select aria-label={t('source')} value={q.source} className="w-full sm:w-44" onChange={(e) => edit(i, (x) => ({ ...x, searches: x.searches.map((y, m) => (m === k ? { ...y, source: e.target.value as ResearchSourceId } : y)) }))}>
-                    {[...new Set([...available, q.source])].map((src) => <option key={src} value={src} disabled={!available.includes(src)}>{SOURCE_LABEL[src]}</option>)}
+                    {[...new Set([...available, q.source])].map((src) => <option key={src} value={src} disabled={!available.includes(src)}>{sourceLabel(src)}</option>)}
                   </Select>
                   <Input aria-label={t('searchQuery')} value={q.query} className="min-w-0 flex-1" onChange={(e) => edit(i, (x) => ({ ...x, searches: x.searches.map((y, m) => (m === k ? { ...y, query: e.target.value.slice(0, 500) } : y)) }))} />
                   <Button type="button" variant="ghost" size="icon" aria-label={t('removeSearch')} onClick={() => edit(i, (x) => ({ ...x, searches: x.searches.filter((_, m) => m !== k) }))}>
@@ -96,6 +97,7 @@ export function PlanEditor({ plan, available, budget, busy, onSave, onApprove, o
 /** Read-only plan with live search status (running / done). */
 export function PlanProgress({ plan }: { plan: ResearchPlanStep[] }) {
   const t = useTranslations('research.plan');
+  const sourceLabel = useSourceLabel();
   return (
     <ol className="space-y-3">
       {plan.map((s, i) => (
@@ -108,7 +110,7 @@ export function PlanProgress({ plan }: { plan: ResearchPlanStep[] }) {
             {s.searches.map((q) => (
               <li key={q.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                 <StatusDot tone={SEARCH_STATUS[q.status].tone} pulse={q.status === 'running'} label={t('searchStatus.' + q.status)} className="w-20 shrink-0 text-xs" />
-                <span className="font-medium text-fg">{SOURCE_LABEL[q.source]}</span>
+                <span className="font-medium text-fg">{sourceLabel(q.source)}</span>
                 <span className="min-w-0 truncate text-fg-muted">“{q.query}”</span>
                 {q.resultCount != null && <span className="tabular-nums text-fg-subtle">{t('results', { count: q.resultCount })}</span>}
                 {q.followUp && <Badge variant="outline">{t('followUp')}</Badge>}

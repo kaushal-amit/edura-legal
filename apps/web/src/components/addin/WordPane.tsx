@@ -583,14 +583,14 @@ export function WordPane() {
   return (
     <PaneShell title={tr('word.forWord')}>
       <Tabs defaultValue="edit" className="flex flex-col">
-        <TabsList className="sticky top-0 z-10 gap-3 overflow-x-auto bg-bg px-3 pt-1">
-          <TabsTrigger value="ask"><MessagesSquare className="h-3.5 w-3.5" />{tr('word.tabAsk')}</TabsTrigger>
-          <TabsTrigger value="edit"><Sparkles className="h-3.5 w-3.5" />{tr('word.tabEdit')}</TabsTrigger>
-          <TabsTrigger value="presets"><Wand2 className="h-3.5 w-3.5" />{tr('word.tabPresets')}</TabsTrigger>
-          <TabsTrigger value="options"><Columns3 className="h-3.5 w-3.5" />{tr('word.tabOptions')}</TabsTrigger>
-          <TabsTrigger value="review"><Scale className="h-3.5 w-3.5" />{tr('word.tabReview')}</TabsTrigger>
-          <TabsTrigger value="agents"><Bot className="h-3.5 w-3.5" />{tr('word.tabAgents')}</TabsTrigger>
-          <TabsTrigger value="save"><FileUp className="h-3.5 w-3.5" />{tr('word.tabSave')}</TabsTrigger>
+        <TabsList className="sticky top-0 z-10 grid grid-cols-7 gap-0 bg-bg px-1 pt-1 [&>button]:h-auto [&>button]:min-w-0 [&>button]:flex-col [&>button]:gap-0.5 [&>button]:px-0.5 [&>button]:py-1.5 [&>button]:text-2xs">
+          <TabsTrigger value="ask" title={tr('word.tabAsk')}><MessagesSquare className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabAsk')}</span></TabsTrigger>
+          <TabsTrigger value="edit" title={tr('word.tabEdit')}><Sparkles className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabEdit')}</span></TabsTrigger>
+          <TabsTrigger value="presets" title={tr('word.tabPresets')}><Wand2 className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabPresets')}</span></TabsTrigger>
+          <TabsTrigger value="options" title={tr('word.tabOptions')}><Columns3 className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabOptions')}</span></TabsTrigger>
+          <TabsTrigger value="review" title={tr('word.tabReview')}><Scale className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabReview')}</span></TabsTrigger>
+          <TabsTrigger value="agents" title={tr('word.tabAgents')}><Bot className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabAgents')}</span></TabsTrigger>
+          <TabsTrigger value="save" title={tr('word.tabSave')}><FileUp className="h-3.5 w-3.5" /><span className="max-w-full truncate">{tr('word.tabSave')}</span></TabsTrigger>
         </TabsList>
         <TabsContent value="ask" forceMount className="data-[state=inactive]:hidden"><AskTab /></TabsContent>
         <TabsContent value="edit" forceMount className="data-[state=inactive]:hidden"><EditTab /></TabsContent>

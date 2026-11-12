@@ -10,7 +10,6 @@ import { Badge, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg } from '@/components/vault/shared';
-import { COLUMN_TYPE_LABELS } from '@/components/grid/ColumnEditor';
 import { CellContent } from '@/components/grid/cells';
 import { CitationList } from '@/components/grid/CellPanel';
 
@@ -29,6 +28,7 @@ export function RowPreviewer({ gridId, rowId, onClose, onNavigate, onCite }: {
   onCite?: (c: Citation, all: Citation[]) => void;
 }) {
   const t = useTranslations('gridP8.preview');
+  const tg = useTranslations('grid');
   const q = useQuery({
     queryKey: ['grid-row-preview', gridId, rowId],
     queryFn: () => api.get<GridRowPreviewDTO>(`/grids/${gridId}/rows/${rowId}/preview`),
@@ -95,7 +95,7 @@ export function RowPreviewer({ gridId, rowId, onClose, onNavigate, onCite }: {
                   <li key={col.id} className="rounded-[var(--radius)] border border-border bg-surface p-3">
                     <div className="mb-1 flex items-center gap-2">
                       <span className="min-w-0 flex-1 truncate text-xs font-medium">{col.title}</span>
-                      <Badge>{COLUMN_TYPE_LABELS[col.type]}</Badge>
+                      <Badge>{tg(`columnType.${col.type}`)}</Badge>
                     </div>
                     <div className={cn('text-sm', !cell && 'text-fg-subtle')}><CellContent cell={cell} type={col.type} /></div>
                     {cell?.rationale && <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">{cell.rationale}</p>}

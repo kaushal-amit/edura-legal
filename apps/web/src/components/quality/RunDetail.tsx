@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import type { EvalResultDTO, EvalRunDetailDTO } from '@edura/shared';
-import { evalMetricLabel } from '@edura/shared';
 import {
   Button, Card, Dialog, DialogContent, ErrorState, Skeleton, StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
 } from '@/components/ui';
@@ -11,12 +10,13 @@ import { Badge } from '@/components/ui';
 import { MetricCard } from '@/components/insights/metrics';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { pct, usd } from './LineChart';
+import { pct, usd, useEvalLabels } from './LineChart';
 import { ACTIVE } from './RunsPanel';
 
 /** One run: headline metrics, the diff against the previous run, and each case with a drill-down. */
 export function RunDetail({ runId, onClose }: { runId: string; onClose: () => void }) {
   const t = useTranslations('quality.runDetail');
+  const labels = useEvalLabels();
   const [caseOpen, setCaseOpen] = useState<EvalResultDTO | null>(null);
   const run = useQuery({
     queryKey: ['evals', 'run', runId],
@@ -44,8 +44,8 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
           <div className="min-w-0">
             <h2 id="run-detail-title" className="font-display text-xl leading-tight">{r.setName}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted">
-              <StatusDot tone={r.status === 'done' ? 'positive' : r.status === 'failed' ? 'negative' : 'accent'} pulse={r.status === 'running'} label={r.status.replace('_', ' ')} className="text-xs capitalize" />
-              <span className="capitalize">{t('modeLabel', { mode: r.mode })}</span>
+              <StatusDot tone={r.status === 'done' ? 'positive' : r.status === 'failed' ? 'negative' : 'accent'} pulse={r.status === 'running'} label={labels.status(r.status)} className="text-xs capitalize" />
+              <span className="capitalize">{t('modeLabel', { mode: labels.mode(r.mode) })}</span>
               {r.mockMode && <span>· {t('mockModel')}</span>}
               <span>· {t('casesProgress', { done: r.progress.done, total: r.progress.total })}</span>
               <span>· {t('estimate', { value: usd(r.estimateUsd) })}</span>
@@ -60,7 +60,7 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
         {r.status === 'done' && (
           <>
             <div className="grid gap-3 sm:grid-cols-3">
-              <Stat label={evalMetricLabel(r.totals.primaryMetric ?? '')} value={pct(r.totals.primaryValue)} />
+              <Stat label={labels.metric(r.totals.primaryMetric ?? '')} value={pct(r.totals.primaryValue)} />
               <Stat label={t('passRate')} value={t('passedOf', { passed: r.totals.passed ?? 0, cases: r.totals.cases ?? 0 })} />
               <Stat label={t('regressions')} value={String(r.totals.regressions?.length ?? 0)} tone={(r.totals.regressions?.length ?? 0) > 0 ? 'negative' : undefined} />
             </div>
@@ -87,7 +87,7 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
                     return (
                       <TableRow key={m} className={reg ? 'bg-negative-soft hover:bg-negative-soft' : ''}>
                         <TableCell>
-                          {evalMetricLabel(m)}
+                          {labels.metric(m)}
                           {reg && <Badge variant="dot" tone="negative" className="ml-2">{t('regression')}</Badge>}
                         </TableCell>
                         <TableCell numeric>{pct(cur)}</TableCell>
@@ -124,7 +124,7 @@ export function RunDetail({ runId, onClose }: { runId: string; onClose: () => vo
                   </span>
                   <span className="flex flex-wrap items-center gap-3 text-xs">
                     {res.error ? <Badge variant="dot" tone="negative">{t('error')}</Badge> : res.passed ? <Badge variant="dot" tone="positive">{t('pass')}</Badge> : <Badge variant="dot" tone="caution">{t('needsWork')}</Badge>}
-                    <span className="tabular-nums text-fg-muted">{primaryText(res)}</span>
+                    <span className="tabular-nums text-fg-muted">{primaryText(res, labels.metric)}</span>
                     <span className="tabular-nums text-fg-subtle">{usd(res.costUsd)}</span>
                   </span>
                 </button>
@@ -149,15 +149,16 @@ function caseTitle(input: Record<string, unknown>, t: (key: string, values?: Rec
   return t('case');
 }
 
-function primaryText(res: EvalResultDTO): string {
+function primaryText(res: EvalResultDTO, metricLabel: (name: string) => string): string {
   const name = typeof res.scores.primary === 'string' ? res.scores.primary : null;
   if (!name) return '';
   const v = res.scores[name];
-  return `${evalMetricLabel(name)} ${typeof v === 'number' ? pct(v) : '—'}`;
+  return `${metricLabel(name)} ${typeof v === 'number' ? pct(v) : '—'}`;
 }
 
 function CaseDialog({ result, onOpenChange }: { result: EvalResultDTO | null; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations('quality.runDetail');
+  const labels = useEvalLabels();
   const rubric = (result?.judge.criteria ?? []) as { id: string; level: number; rationale: string }[];
   return (
     <Dialog open={!!result} onOpenChange={onOpenChange}>
@@ -181,7 +182,7 @@ function CaseDialog({ result, onOpenChange }: { result: EvalResultDTO | null; on
               <h3 className="eyebrow">{t('scores')}</h3>
               <ul className="grid gap-1 text-xs sm:grid-cols-2">
                 {Object.entries(result.scores).filter(([k, v]) => k !== 'rubric' && k !== 'hardFailures' && k !== 'primary' && typeof v === 'number').map(([k, v]) => (
-                  <li key={k} className="flex justify-between gap-2"><span>{evalMetricLabel(k)}</span><span className="tabular-nums">{pct(v as number)}</span></li>
+                  <li key={k} className="flex justify-between gap-2"><span>{labels.metric(k)}</span><span className="tabular-nums">{pct(v as number)}</span></li>
                 ))}
               </ul>
               {Array.isArray(result.scores.hardFailures) && (result.scores.hardFailures as string[]).length > 0 && (
@@ -195,7 +196,7 @@ function CaseDialog({ result, onOpenChange }: { result: EvalResultDTO | null; on
               {rubric.length ? (
                 <ul className="space-y-2">
                   {rubric.map((c) => (
-                    <li key={c.id}><span className="font-medium">{evalMetricLabel(`rubric_${c.id}`).replace('Rubric: ', '')}{t('levelOf', { level: c.level })}</span> <span className="text-fg-muted">{c.rationale}</span></li>
+                    <li key={c.id}><span className="font-medium">{labels.rubricName(c.id)}{t('levelOf', { level: c.level })}</span> <span className="text-fg-muted">{c.rationale}</span></li>
                   ))}
                 </ul>
               ) : (

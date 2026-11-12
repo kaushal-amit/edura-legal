@@ -10,13 +10,14 @@ import { errorMessage, useMe } from '@/lib/hooks';
 import { useSpaces } from '@/components/spaces/api';
 import { CreateSpaceDialog } from '@/components/spaces/CreateSpaceDialog';
 import { SpaceTemplatesDialog } from '@/components/spaces/SpaceP7'; // Phase 7 — G5
-import { timeAgo } from '@/components/vault/shared';
+import { timeAgo } from '@/components/watch/shared';
 
 export default function SpacesPage() {
   const router = useRouter();
   const me = useMe();
   const spaces = useSpaces();
   const tr = useTranslations('adminP7.templates');
+  const ts = useTranslations('spaces');
   const [open, setOpen] = useState(false);
   const [tplOpen, setTplOpen] = useState(false);
   const [q, setQ] = useState('');
@@ -32,14 +33,14 @@ export default function SpacesPage() {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <PageHeader
-        title="Spaces"
+        title={ts('page.title')}
         subtitle={guest
-          ? `Shared rooms with ${me.data?.workspace.name ?? 'the firm'}. You see only what both sides have approved.`
-          : 'Collaborate with clients and co-counsel. Every shared item needs approval from both sides.'}
+          ? ts('page.subtitleGuest', { firm: me.data?.workspace.name ?? ts('page.firmFallback') })
+          : ts('page.subtitleHost')}
         actions={canCreate && (
           <div className="flex items-center gap-2">
             <Button variant="secondary" onClick={() => setTplOpen(true)}><LayoutTemplate className="h-4 w-4" />{tr('fromTemplate')}</Button>
-            <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New space</Button>
+            <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{ts('create.title')}</Button>
           </div>
         )}
       />
@@ -47,7 +48,7 @@ export default function SpacesPage() {
         {(spaces.data?.length ?? 0) > 3 && (
           <div className="relative mb-4 w-full sm:w-72">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search spaces" className="pl-8" aria-label="Search spaces" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={ts('page.search')} className="pl-8" aria-label={ts('page.search')} />
           </div>
         )}
         {spaces.isLoading ? (
@@ -59,11 +60,11 @@ export default function SpacesPage() {
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<Handshake />}
-            title={q ? 'No spaces match' : guest ? 'No spaces yet' : 'No spaces yet'}
-            description={q ? 'Try a different search.' : guest
-              ? 'When the firm adds you to a space, it will appear here.'
-              : 'Create a space to share projects, threads, matters and contracts with an external party, with two-sided approval.'}
-            action={!q && canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />New space</Button>}
+            title={q ? ts('page.noMatch') : ts('page.none')}
+            description={q ? ts('page.tryDifferent') : guest
+              ? ts('page.noneGuest')
+              : ts('page.noneHost')}
+            action={!q && canCreate && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{ts('create.title')}</Button>}
           />
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3">
@@ -78,6 +79,7 @@ export default function SpacesPage() {
 }
 
 function SpaceCard({ s }: { s: SpaceDTO }) {
+  const ts = useTranslations('spaces');
   return (
     <Link href={'/spaces/' + s.id} className="group block rounded-lg">
       <Card interactive className="flex h-full flex-col p-4">
@@ -86,16 +88,16 @@ function SpaceCard({ s }: { s: SpaceDTO }) {
             <Handshake className="h-4 w-4" />
           </div>
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-            {s.status === 'archived' && <Badge variant="outline">Archived</Badge>}
-            {s.pendingCount > 0 && <StatusDot tone="caution" label={`${s.pendingCount} pending`} className="text-xs" />}
-            {s.myRole && <Badge variant="outline">{s.myRole}</Badge>}
+            {s.status === 'archived' && <Badge variant="outline">{ts('page.archived')}</Badge>}
+            {s.pendingCount > 0 && <StatusDot tone="caution" label={ts('page.pending', { count: s.pendingCount })} className="text-xs" />}
+            {s.myRole && <Badge variant="outline">{ts.has(`tabs.role.${s.myRole}`) ? ts(`tabs.role.${s.myRole}`) : s.myRole}</Badge>}
           </div>
         </div>
         <div className="mt-3 line-clamp-1 font-display text-lg">{s.name}</div>
-        {s.counterpartyName && <div className="text-xs text-fg-subtle">with {s.counterpartyName}</div>}
-        <p className="mt-1.5 line-clamp-2 min-h-[2.5em] text-ui text-fg-muted">{s.description || 'No description'}</p>
+        {s.counterpartyName && <div className="text-xs text-fg-subtle">{ts('page.with', { name: s.counterpartyName })}</div>}
+        <p className="mt-1.5 line-clamp-2 min-h-[2.5em] text-ui text-fg-muted">{s.description || ts('page.noDescription')}</p>
         <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-fg-subtle">
-          <span className="tabular-nums">{s.resourceCount} shared · {s.memberCount} firm · {s.guestCount} {s.guestCount === 1 ? 'guest' : 'guests'}</span>
+          <span className="tabular-nums">{ts('page.stats', { resources: s.resourceCount, members: s.memberCount, guests: s.guestCount })}</span>
           <span>{timeAgo(s.updatedAt)}</span>
         </div>
       </Card>

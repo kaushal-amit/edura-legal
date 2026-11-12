@@ -37,6 +37,8 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   const citeCheck = useStartCiteCheck();
   // Phase 7 — C: folder upload (keeps the structure), duplicate, and per-project view-only restrictions.
   const tv = useTranslations('vaultP7.files');
+  const tn = useTranslations('vaultL2.files');
+  const tcm = useTranslations('common');
   const folderInput = useRef<HTMLInputElement>(null);
   const controls = useQuery({ queryKey: ['project-controls', projectId], queryFn: () => api.get<ProjectControlsDTO>(`/projects/${projectId}/controls`) });
   const downloadBlocked = !canEdit && !!controls.data?.restrictViewers;
@@ -76,7 +78,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
     async (accepted: File[]) => {
       const ok = accepted.filter((f) => EXT_SET.has(extOf(f.name)));
       const skipped = accepted.length - ok.length;
-      if (skipped) toast.warning(`${skipped} file${skipped === 1 ? '' : 's'} skipped: unsupported type`);
+      if (skipped) toast.warning(tn('skippedUnsupported', { count: skipped }));
       if (!ok.length) return;
       setUploading((n) => n + ok.length);
       // Upload in small batches so a single large file does not block the rest.
@@ -89,14 +91,14 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
           qc.setQueryData<FileDTO[]>(filesKey, (old) => [...created, ...(old ?? []).filter((o) => !created.some((c) => c.id === o.id))]);
         } catch (e) {
           failed += batch.length;
-          toast.error(errMsg(e, 'Upload failed'));
+          toast.error(errMsg(e, tn('uploadFailed')));
         } finally {
           setUploading((n) => n - batch.length);
         }
       }
       qc.invalidateQueries({ queryKey: ['files', projectId] });
       qc.invalidateQueries({ queryKey: ['project', projectId] });
-      if (failed < ok.length) toast.success(`${ok.length - failed} file${ok.length - failed === 1 ? '' : 's'} uploaded. Processing started.`);
+      if (failed < ok.length) toast.success(tn('uploaded', { count: ok.length - failed }));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [projectId, folderId, search],
@@ -116,19 +118,19 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
         if (folderId) fd.append('folderId', folderId);
         const r = await fetch(`/api/projects/${projectId}/upload-tree`, { method: 'POST', credentials: 'include', body: fd });
         const body = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(body?.message ?? 'Upload failed');
+        if (!r.ok) throw new Error(body?.message ?? tn('uploadFailed'));
         made += body.foldersCreated ?? 0; sent += body.files ?? 0; skipped += body.skipped?.length ?? 0;
       }
       toast.success(tv('folderUploaded', { files: sent, folders: made }) + (skipped ? ' ' + tv('folderSkipped', { count: skipped }) : ''));
     } catch (e) {
-      toast.error(errMsg(e, 'Upload failed'));
+      toast.error(errMsg(e, tn('uploadFailed')));
     } finally {
       setUploading((n) => n - all.length);
       qc.invalidateQueries({ queryKey: ['files', projectId] });
       qc.invalidateQueries({ queryKey: ['folders', projectId] });
       qc.invalidateQueries({ queryKey: ['project', projectId] });
     }
-  }, [projectId, folderId, qc, tv]);
+  }, [projectId, folderId, qc, tv, tn]);
   const duplicate = useMutation({
     mutationFn: (id: string) => api.post<FileDTO>(`/files/${id}/duplicate`, {}),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['files', projectId] }); qc.invalidateQueries({ queryKey: ['project', projectId] }); toast.success(tv('duplicated')); },
@@ -140,9 +142,9 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['files', projectId] });
       qc.invalidateQueries({ queryKey: ['project', projectId] });
-      toast.success('File moved to the recycle bin');
+      toast.success(tn('movedToRecycle'));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not delete the file')),
+    onError: (e) => toast.error(errMsg(e, tn('deleteFailed'))),
   });
 
   const allFolders = folders.data ?? [];
@@ -164,12 +166,12 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   const empty = !files.isLoading && visibleFiles.length === 0 && childFolders.length === 0;
 
   const rowActions = (f: FileDTO): ActionItem[] => [
-    { id: 'download', label: 'Download', icon: <Download />, hidden: downloadBlocked, onSelect: () => window.open(api.url(`/files/${f.id}/content`), '_blank') },
+    { id: 'download', label: tn('download'), icon: <Download />, hidden: downloadBlocked, onSelect: () => window.open(api.url(`/files/${f.id}/content`), '_blank') },
     { id: 'duplicate', label: tv('duplicate'), icon: <Copy />, hidden: !canEdit, onSelect: () => duplicate.mutate(f.id) },
-    { id: 'cite', label: 'Cite check', icon: <Scale />, hidden: f.status !== 'ready', onSelect: () => citeCheck.start({ sourceKind: 'file', sourceId: f.id }) },
+    { id: 'cite', label: tn('citeCheck'), icon: <Scale />, hidden: f.status !== 'ready', onSelect: () => citeCheck.start({ sourceKind: 'file', sourceId: f.id }) },
     {
-      id: 'delete', label: 'Delete', icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !canEdit,
-      onSelect: () => { if (window.confirm(`Move "${f.name}" to the recycle bin?`)) remove.mutate(f.id); },
+      id: 'delete', label: tcm('delete'), icon: <Trash2 />, danger: true, separatorBefore: true, hidden: !canEdit,
+      onSelect: () => { if (window.confirm(tn('confirmRecycle', { name: f.name }))) remove.mutate(f.id); },
     },
   ];
 
@@ -178,7 +180,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
       <input {...getInputProps()} />
       {isDragActive && (
         <div className="anim-fade-in pointer-events-none absolute inset-3 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent-soft/80">
-          <div className="flex items-center gap-2 text-sm font-medium text-accent"><UploadCloud className="h-5 w-5" />Drop files to upload</div>
+          <div className="flex items-center gap-2 text-sm font-medium text-accent"><UploadCloud className="h-5 w-5" />{tn('dropToUpload')}</div>
         </div>
       )}
       {canEdit && (
@@ -197,11 +199,11 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
           <>
             <div className="relative w-44 shrink-0 sm:w-60">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search files" className="pl-8" aria-label="Search files" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tn('search')} className="pl-8" aria-label={tn('search')} />
             </div>
-            <nav aria-label="Folder path" className={cn('min-w-0 items-center gap-0.5 text-ui', crumbs.length ? 'flex' : 'hidden sm:flex')}>
+            <nav aria-label={tn('folderPath')} className={cn('min-w-0 items-center gap-0.5 text-ui', crumbs.length ? 'flex' : 'hidden sm:flex')}>
               <button type="button" onClick={() => setFolderId(null)} className={cn('shrink-0 rounded-md px-1.5 py-1 transition-colors hover:bg-surface-2', folderId ? 'text-fg-muted' : 'font-medium text-fg')}>
-                All files
+                {tn('allFiles')}
               </button>
               {crumbs.map((c, i) => (
                 <span key={c.id} className="flex min-w-0 items-center gap-0.5">
@@ -215,15 +217,15 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
           </>
         )}
         actions={[
-          { id: 'upload', label: 'Upload', icon: <UploadCloud className="h-4 w-4" />, variant: 'primary', hidden: !canEdit, onSelect: openPicker },
-          { id: 'folder', label: 'New folder', icon: <FolderPlus className="h-4 w-4" />, hidden: !canEdit, onSelect: () => setFolderDialog(true) },
+          { id: 'upload', label: tn('upload'), icon: <UploadCloud className="h-4 w-4" />, variant: 'primary', hidden: !canEdit, onSelect: openPicker },
+          { id: 'folder', label: tn('newFolder'), icon: <FolderPlus className="h-4 w-4" />, hidden: !canEdit, onSelect: () => setFolderDialog(true) },
           { id: 'uploadFolder', label: tv('uploadFolder'), icon: <FolderUp className="h-4 w-4" />, hidden: !canEdit, onSelect: () => folderInput.current?.click() },
         ]}
       />
 
       {uploading > 0 && (
         <Notice tone="info" icon={<Spinner className="text-info" />} className="mb-3">
-          Uploading {uploading} file{uploading === 1 ? '' : 's'}…
+          {tn('uploading', { count: uploading })}
         </Notice>
       )}
 
@@ -233,7 +235,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
         <TableContainer><SkeletonRows rows={8} /></TableContainer>
       ) : empty ? (
         search ? (
-          <EmptyState icon={<Search />} title="No files match" description="Try a different search term." />
+          <EmptyState icon={<Search />} title={tn('noMatch')} description={tn('noMatchDesc')} />
         ) : (
           <button
             type="button"
@@ -244,11 +246,11 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
             <span className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-surface-2 text-fg-muted ring-1 ring-border">
               <UploadCloud className="h-5 w-5" />
             </span>
-            <span className="font-display text-xl text-fg">{folderId ? 'This folder is empty' : 'Add documents to this project'}</span>
+            <span className="font-display text-xl text-fg">{folderId ? tn('folderEmpty') : tn('addDocuments')}</span>
             <span className="max-w-md text-ui leading-relaxed text-fg-muted">
               {canEdit
-                ? 'Drag and drop files here, or click to browse. PDF, Word, Excel, PowerPoint, email, text and image files are supported.'
-                : 'You have view access to this project.'}
+                ? tn('dragDrop')
+                : tn('viewAccess')}
             </span>
           </button>
         )
@@ -257,12 +259,12 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
           <Table className="table-fixed">
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Name</TableHead>
-                <TableHead className="hidden w-48 md:table-cell">Type</TableHead>
-                <TableHead numeric className="hidden w-24 sm:table-cell">Size</TableHead>
-                <TableHead className="w-28">Status</TableHead>
-                <TableHead className="hidden w-36 lg:table-cell">Added</TableHead>
-                <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+                <TableHead className="pl-4">{tn('colName')}</TableHead>
+                <TableHead className="hidden w-48 md:table-cell">{tn('colType')}</TableHead>
+                <TableHead numeric className="hidden w-24 sm:table-cell">{tn('colSize')}</TableHead>
+                <TableHead className="w-28">{tn('colStatus')}</TableHead>
+                <TableHead className="hidden w-36 lg:table-cell">{tn('colAdded')}</TableHead>
+                <TableHead className="w-12"><span className="sr-only">{tn('colActions')}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -290,7 +292,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
                   <TableCell className="hidden truncate text-xs text-fg-subtle lg:table-cell">{timeAgo(f.createdAt)}</TableCell>
                   <TableCell className="pr-2 text-right" onClick={(e) => e.stopPropagation()}>
                     <span className="inline-flex opacity-70 transition-opacity focus-within:opacity-100 group-hover/row:opacity-100">
-                      <OverflowActions actions={rowActions(f)} size="icon-sm" label={`Actions for ${f.name}`} />
+                      <OverflowActions actions={rowActions(f)} size="icon-sm" label={tn('actionsFor', { name: f.name })} />
                     </span>
                   </TableCell>
                 </TableRow>
@@ -307,6 +309,8 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
 }
 
 function NewFolderDialog({ projectId, parentId, open, onOpenChange }: { projectId: string; parentId: string | null; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const tn = useTranslations('vaultL2.files');
+  const tcm = useTranslations('common');
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const create = useMutation({
@@ -316,18 +320,18 @@ function NewFolderDialog({ projectId, parentId, open, onOpenChange }: { projectI
       setName('');
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not create the folder')),
+    onError: (e) => toast.error(errMsg(e, tn('folderCreateFailed'))),
   });
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent title="New folder" className="w-[min(420px,calc(100vw-32px))]">
+      <DialogContent title={tn('newFolder')} className="w-[min(420px,calc(100vw-32px))]">
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
-          <Field label="Folder name">
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder="e.g. Supply agreements" />
+          <Field label={tn('folderName')}>
+            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={200} placeholder={tn('folderPlaceholder')} />
           </Field>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={create.isPending} disabled={!name.trim()}>Create</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tcm('cancel')}</Button>
+            <Button type="submit" loading={create.isPending} disabled={!name.trim()}>{tn('create')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

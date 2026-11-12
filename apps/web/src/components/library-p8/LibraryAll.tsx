@@ -171,7 +171,7 @@ export function UploadTemplateDialog({ onClose }: { onClose: () => void }) {
       const data: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         const message = data && typeof data === 'object' && 'message' in data ? String((data as { message: unknown }).message) : res.statusText;
-        throw new ApiError(res.status, message || 'Upload failed', data);
+        throw new ApiError(res.status, message || t('uploadFailed'), data);
       }
       return data as LibraryTemplateDTO;
     },

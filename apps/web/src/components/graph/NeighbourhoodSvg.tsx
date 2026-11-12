@@ -1,8 +1,8 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { KG_EDGE_LABELS, type GraphNeighbourGroup, type GraphNodeDTO } from '@edura/shared';
-import { KIND_COLOR, kindLabel } from './shared';
+import type { GraphNeighbourGroup, GraphNodeDTO } from '@edura/shared';
+import { KIND_COLOR, treatmentText, useKindLabel, useParts } from './shared';
 
 const W = 720;
 const H = 440;
@@ -26,6 +26,9 @@ interface Placed { node: GraphNodeDTO; x: number; y: number; group: GraphNeighbo
  */
 export function NeighbourhoodSvg({ node, groups }: { node: GraphNodeDTO; groups: GraphNeighbourGroup[] }) {
   const router = useRouter();
+  const t = useParts();
+  const kindLabel = useKindLabel();
+  const edgeLabel = (g: GraphNeighbourGroup) => t(`edge.${g.kind}.${g.direction}`);
   const [hover, setHover] = useState<string | null>(null);
   const placed = useMemo<Placed[]>(() => {
     // Share the slots between groups in proportion to their size (at least one each).
@@ -53,7 +56,7 @@ export function NeighbourhoodSvg({ node, groups }: { node: GraphNodeDTO; groups:
   if (!placed.length) return null;
   return (
     <figure className="space-y-1">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Neighbourhood of ${node.label}: ${placed.length} linked nodes`}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t('neighbourhoodAria', { label: node.label, count: placed.length })}>
         <defs>
           <marker id="kg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="var(--border-strong)" />
@@ -81,10 +84,10 @@ export function NeighbourhoodSvg({ node, groups }: { node: GraphNodeDTO; groups:
             onClick={(e) => { e.preventDefault(); router.push(`/graph/${p.node.id}`); }}
             onMouseEnter={() => setHover(p.node.id)} onMouseLeave={() => setHover(null)}
             onFocus={() => setHover(p.node.id)} onBlur={() => setHover(null)}
-            aria-label={`${KG_EDGE_LABELS[p.group.kind][p.group.direction]}: ${p.node.label} (${kindLabel(p.node)})`}
+            aria-label={`${edgeLabel(p.group)}: ${p.node.label} (${kindLabel(p.node)})`}
             className="cursor-pointer focus:outline-none"
           >
-            <title>{`${KG_EDGE_LABELS[p.group.kind][p.group.direction]}${p.treatment ? ` (${p.treatment})` : ''}: ${p.node.label}`}</title>
+            <title>{`${edgeLabel(p.group)}${p.treatment ? ` (${treatmentText(t, p.treatment)})` : ''}: ${p.node.label}`}</title>
             <circle cx={p.x} cy={p.y} r={hover === p.node.id ? 9 : 7} fill={KIND_COLOR[p.node.kind]} stroke="var(--surface)" strokeWidth={2} />
             <text
               x={p.x + (p.anchor === 'start' ? 11 : p.anchor === 'end' ? -11 : 0)} y={p.y + (p.anchor === 'middle' ? (p.y < CY ? -12 : 20) : 4)}
@@ -97,10 +100,10 @@ export function NeighbourhoodSvg({ node, groups }: { node: GraphNodeDTO; groups:
         ))}
       </svg>
       <figcaption className="flex flex-wrap gap-x-3 gap-y-1 text-2xs text-fg-subtle">
-        <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-positive" />followed</span>
-        <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-caution" />caution / amended</span>
-        <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-negative" />overruled / repealed</span>
-        {hidden > 0 && <span>+{hidden} more in the lists below</span>}
+        <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-positive" />{t('legendFollowed')}</span>
+        <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-caution" />{t('legendCaution')}</span>
+        <span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-negative" />{t('legendOverruled')}</span>
+        {hidden > 0 && <span>{t('moreBelow', { count: hidden })}</span>}
       </figcaption>
     </figure>
   );

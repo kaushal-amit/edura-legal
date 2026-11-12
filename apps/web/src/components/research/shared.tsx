@@ -14,6 +14,12 @@ export function ResearchStatusBadge({ status }: { status: ResearchStatusValue })
   return <Badge tone={STATUS_TONE[status] ?? 'neutral'}>{RESEARCH_STATUS_LABELS[status] ? t('status.' + status) : status}</Badge>;
 }
 
+/** Localised source names (proper nouns such as EUR-Lex stay as they are). */
+export function useSourceLabel(): (s: ResearchSourceId) => string {
+  const t = useTranslations('research.shared') as unknown as { (k: string): string; has(k: string): boolean };
+  return (s) => (t.has(`source.${s}`) ? t(`source.${s}`) : SOURCE_LABEL[s]);
+}
+
 export const SOURCE_LABEL: Record<ResearchSourceId, string> = {
   edgar: 'SEC EDGAR', eurlex: 'EUR-Lex', courtlistener: 'CourtListener', ecfr: 'eCFR', uk_legislation: 'UK legislation', web: 'Web', vault: 'Vault',
 };

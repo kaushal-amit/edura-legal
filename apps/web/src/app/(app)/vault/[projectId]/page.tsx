@@ -39,6 +39,8 @@ export default function ProjectPage() {
   const tvo = useTranslations('vaultP8.organise');
   const tp9 = useTranslations('vaultP9');
   const tr = useTranslations();
+  const tn = useTranslations('vaultL2.project');
+  const tShare = useTranslations('sharingP8');
   const organiseOn = useFeature('vault_organise');
   const [organiseOpen, setOrganiseOpen] = useState(false);
 
@@ -57,10 +59,10 @@ export default function ProjectPage() {
     mutationFn: () => api.del('/projects/' + projectId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['projects'] });
-      toast.success('Project moved to the recycle bin');
+      toast.success(tn('recycled'));
       router.push('/vault');
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not delete the project')),
+    onError: (e) => toast.error(errMsg(e, tn('deleteFailed'))),
   });
 
   if (project.isError) {
@@ -68,9 +70,9 @@ export default function ProjectPage() {
       <div className="px-4 py-10 sm:px-8">
         <EmptyState
           icon={<FolderClosed />}
-          title="Project unavailable"
-          description={errMsg(project.error, 'This project could not be loaded.')}
-          action={<Link href="/vault" className={buttonVariants({ variant: 'secondary' })}>Back to Vault</Link>}
+          title={tn('unavailable')}
+          description={errMsg(project.error, tn('loadFailed'))}
+          action={<Link href="/vault" className={buttonVariants({ variant: 'secondary' })}>{tn('backToVault')}</Link>}
         />
       </div>
     );
@@ -78,10 +80,10 @@ export default function ProjectPage() {
 
   const overflow: ActionItem[] = [
     { id: 'organise', label: tvo('button'), icon: <Sparkles />, onSelect: () => setOrganiseOpen(true), hidden: !organiseOn || !canEdit },
-    { id: 'edit', label: 'Edit details', icon: <Pencil />, onSelect: () => setEditOpen(true), separatorBefore: true },
+    { id: 'edit', label: tn('editDetails'), icon: <Pencil />, onSelect: () => setEditOpen(true), separatorBefore: true },
     { id: 'controls', label: tv('controls.menu'), icon: <Settings2 />, onSelect: () => setControlsOpen(true) },
     {
-      id: 'delete', label: 'Delete project', icon: <Trash2 />, danger: true, separatorBefore: true,
+      id: 'delete', label: tn('deleteProject'), icon: <Trash2 />, danger: true, separatorBefore: true,
       onSelect: () => { if (p && window.confirm(tv('deleteProjectConfirm', { name: p.name, days: 30 }))) remove.mutate(); },
     },
   ];
@@ -92,21 +94,21 @@ export default function ProjectPage() {
         bordered={false}
         breadcrumb={[{ label: tr('vault.title'), href: '/vault' }, { label: p?.name ?? '…' }]}
         title={p ? <span className="block truncate" title={p.name}>{p.name}</span> : <span aria-hidden className="skeleton-shimmer inline-block h-8 w-72 max-w-full rounded-md align-middle" />}
-        subtitle={p ? <span className="line-clamp-2">{p.description || 'No description'}</span> : undefined}
+        subtitle={p ? <span className="line-clamp-2">{p.description || tn('noDescription')}</span> : undefined}
         meta={p && (
           <>
-            <span className="tabular-nums">{p.fileCount} {p.fileCount === 1 ? 'file' : 'files'}</span>
+            <span className="tabular-nums">{tn('fileCount', { count: p.fileCount })}</span>
             <span aria-hidden>·</span>
             <span className="tabular-nums">{formatBytes(p.sizeBytes)}</span>
             {p.fileCount - p.readyCount > 0 && (
               <StatusDot tone="accent" pulse label={tp9('status.processing', { count: p.fileCount - p.readyCount })} className="text-xs" />
             )}
             {p.isKnowledgeBase && <Badge tone="accent">{tr('vault.knowledgeBase')}</Badge>}
-            {!canManage && <Badge variant="outline">Shared · {p.permission}</Badge>}
+            {!canManage && <Badge variant="outline">{tn('sharedAs', { permission: ['view', 'edit', 'admin', 'owner'].includes(p.permission) ? tn(`permission.${p.permission}`) : p.permission })}</Badge>}
           </>
         )}
         actions={canManage && (
-          <Button variant="secondary" onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />Share</Button>
+          <Button variant="secondary" onClick={() => setShareOpen(true)}><Share2 className="h-4 w-4" />{tShare('share')}</Button>
         )}
         overflow={canManage ? overflow : undefined}
       />
@@ -115,9 +117,9 @@ export default function ProjectPage() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'files', label: 'Files', count: p?.fileCount },
-          { id: 'grids', label: 'Review grids', count: grids.data?.length },
-          { id: 'ask', label: 'Ask' },
+          { id: 'files', label: tn('tabFiles'), count: p?.fileCount },
+          { id: 'grids', label: tn('tabGrids'), count: grids.data?.length },
+          { id: 'ask', label: tn('tabAsk') },
         ]}
       />
 
@@ -142,6 +144,8 @@ export default function ProjectPage() {
 }
 
 function EditProjectDialog({ project, open, onOpenChange }: { project: ProjectDTO; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const tn = useTranslations('vaultL2.project');
+  const tcm = useTranslations('common');
   const qc = useQueryClient();
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description);
@@ -152,17 +156,17 @@ function EditProjectDialog({ project, open, onOpenChange }: { project: ProjectDT
       qc.invalidateQueries({ queryKey: ['projects'] });
       onOpenChange(false);
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not save changes')),
+    onError: (e) => toast.error(errMsg(e, tn('saveFailed'))),
   });
   return (
     <Dialog open={open} onOpenChange={(o) => { if (o) { setName(project.name); setDescription(project.description); } onOpenChange(o); }}>
-      <DialogContent title="Edit project">
+      <DialogContent title={tn('editProject')}>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
-          <Field label="Name"><Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Description"><Textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></Field>
+          <Field label={tn('name')}><Input value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label={tn('description')}><Textarea value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></Field>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>Save</Button>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{tcm('cancel')}</Button>
+            <Button type="submit" loading={save.isPending} disabled={!name.trim()}>{tcm('save')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

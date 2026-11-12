@@ -28,6 +28,7 @@ export function ItemsPane({
   onSelect: (item: WatchItemDTO) => void;
 }) {
   const t = useTranslations('watchL.items');
+  const tsh = useTranslations('watchL.shared');
   const [searchDraft, setSearchDraft] = useState(filters.q);
 
   const items = useInfiniteQuery({
@@ -114,7 +115,7 @@ export function ItemsPane({
                   <RelevanceChip relevance={r.relevance} />
                   <span className="truncate">{r.item.feedName}</span>
                   {r.item.jurisdiction && <span>· {r.item.jurisdiction}</span>}
-                  <span className="ml-auto shrink-0 tabular-nums">{shortDate(r.item.publishedAt ?? r.item.fetchedAt)}</span>
+                  <span className="ml-auto shrink-0 tabular-nums">{shortDate(r.item.publishedAt ?? r.item.fetchedAt, tsh('noDate'))}</span>
                 </span>
                 <span className={cn('text-sm leading-snug', unread ? 'font-semibold text-fg' : 'font-medium text-fg-muted')}>
                   {unread && <span className="mr-1.5 inline-block h-1.5 w-1.5 translate-y-[-2px] rounded-full bg-accent" aria-label={t('unreadLabel')} />}

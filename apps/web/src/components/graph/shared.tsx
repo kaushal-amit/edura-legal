@@ -2,6 +2,7 @@
 import {
   Book, Briefcase, Building2, FileSignature, FileText, Gavel, Landmark, Lightbulb, ScrollText, User, type LucideIcon,
 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { KG_NODE_KIND_LABELS, type GraphNodeDTO, type KgNodeKindValue, type PrecedentStatus } from '@edura/shared';
 
 export const KIND_ICON: Record<KgNodeKindValue, LucideIcon> = {
@@ -22,6 +23,25 @@ export function kindLabel(n: Pick<GraphNodeDTO, 'kind' | 'data'>): string {
   if (n.kind === 'document' && sub === 'research') return 'Research';
   return KG_NODE_KIND_LABELS[n.kind];
 }
+
+/** Loosely typed translator for the `graph.parts` namespace (keys are built from data values). */
+export type PartsT = { (key: string, values?: Record<string, string | number>): string; has(key: string): boolean };
+export const useParts = (): PartsT => useTranslations('graph.parts') as unknown as PartsT;
+
+/** Localised node kind label (same rules as kindLabel). */
+export function useKindLabel(): (n: Pick<GraphNodeDTO, 'kind' | 'data'>) => string {
+  const t = useParts();
+  return (n) => {
+    const sub = typeof n.data?.subtype === 'string' ? n.data.subtype : null;
+    if (n.kind === 'concept' && sub === 'fact') return t('sub.fact');
+    if (n.kind === 'concept' && sub === 'chronology') return t('sub.chronology');
+    if (n.kind === 'document' && sub === 'research') return t('sub.research');
+    return t(`kind.${n.kind}`);
+  };
+}
+
+/** A citator treatment ("followed", "overruled", ...) in the UI language; unknown values are shown as they are. */
+export const treatmentText = (t: PartsT, v: string): string => (t.has(`treatment.${v}`) ? t(`treatment.${v}`) : v);
 
 export const STATUS_TONE: Record<PrecedentStatus, string> = {
   red: 'bg-negative-soft text-negative',

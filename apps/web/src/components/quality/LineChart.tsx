@@ -2,6 +2,23 @@
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
 
+type Loose = { (key: string, values?: Record<string, string | number>): string; has(key: string): boolean };
+
+/** Localised labels for the shared eval enums (run status, mode, feature, metric). Unknown values fall back to the raw value. */
+export function useEvalLabels() {
+  const t = useTranslations('quality.labels') as unknown as Loose;
+  const known = (group: string, key: string, fallback: string) => (t.has(`${group}.${key}`) ? t(`${group}.${key}`) : fallback);
+  return {
+    status: (s: string) => known('status', s, s.replace(/_/g, ' ')),
+    mode: (m: string) => known('mode', m, m),
+    feature: (f: string, fallback: string = f) => known('feature', f, fallback),
+    metric: (name: string) => (name.startsWith('rubric_')
+      ? t('rubric', { name: name.slice('rubric_'.length).replace(/_/g, ' ') })
+      : known('metric', name, name.replace(/_/g, ' '))),
+    rubricName: (id: string) => id.replace(/_/g, ' '),
+  };
+}
+
 export interface LinePoint { label: string; value: number | null; hint?: string }
 
 /** Small dependency-free SVG line chart for a 0..1 metric over runs (oldest first). */

@@ -2,21 +2,21 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import type { EvalDashboardDTO, EvalFeatureValue } from '@edura/shared';
-import { EVAL_FEATURE_LABELS, evalMetricLabel } from '@edura/shared';
+import type { EvalDashboardDTO } from '@edura/shared';
 import {
   Badge, Card, ErrorState, Notice, Select, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
 } from '@/components/ui';
 import { SectionTitle } from '@/components/insights/metrics';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { MetricLineChart, pct, usd } from './LineChart';
+import { MetricLineChart, pct, usd, useEvalLabels } from './LineChart';
 
 const PERIODS = [30, 90, 365];
 
 /** Runs over time per feature, the latest diff with regressions, and usage and cost for this workspace. */
 export function DashboardPanel() {
   const t = useTranslations('quality.dashboard');
+  const labels = useEvalLabels();
   const [days, setDays] = useState(90);
   const dash = useQuery({
     queryKey: ['evals', 'dashboard', days],
@@ -52,14 +52,14 @@ export function DashboardPanel() {
             <Card key={f.feature} className="space-y-4 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="eyebrow">{EVAL_FEATURE_LABELS[f.feature as EvalFeatureValue] ?? f.label}</div>
+                  <div className="eyebrow">{labels.feature(f.feature, f.label)}</div>
                   {last ? (
                     <>
                       <div className="mt-2 flex items-baseline gap-2">
                         <span className="text-3xl font-medium leading-none tracking-tight tabular-nums">{pct(last.primaryValue)}</span>
                         {delta !== null && <span className={`text-xs font-medium tabular-nums ${delta < -0.005 ? 'text-negative' : 'text-positive'}`}>{delta > 0 ? '+' : ''}{t('pts', { count: Math.round(delta * 100) })}</span>}
                       </div>
-                      <div className="mt-1.5 truncate text-xs text-fg-subtle">{t('latest', { metric: evalMetricLabel(last.primaryMetric ?? '') })}</div>
+                      <div className="mt-1.5 truncate text-xs text-fg-subtle">{t('latest', { metric: labels.metric(last.primaryMetric ?? '') })}</div>
                     </>
                   ) : (
                     <div className="mt-2 text-ui text-fg-subtle">{t('noFinishedRun')}</div>
@@ -68,11 +68,11 @@ export function DashboardPanel() {
                 <Badge variant="outline">{t('runsCount', { count: finished.length })}</Badge>
               </div>
               <MetricLineChart
-                ariaLabel={t('chartAria', { feature: EVAL_FEATURE_LABELS[f.feature as EvalFeatureValue] ?? f.feature })}
+                ariaLabel={t('chartAria', { feature: labels.feature(f.feature) })}
                 points={f.runs.map((r) => ({
                   label: new Date(r.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
                   value: r.status === 'done' ? r.primaryValue : null,
-                  hint: `${r.setSlug}, ${r.mode}`,
+                  hint: `${r.setSlug}, ${labels.mode(r.mode)}`,
                 }))}
               />
             </Card>
@@ -98,7 +98,7 @@ export function DashboardPanel() {
                   <ul className="space-y-1 text-ui">
                     {x.regressions.map((g) => (
                       <li key={g.metric} className="flex justify-between gap-2 rounded-md bg-negative-soft px-2.5 py-1.5">
-                        <span>{evalMetricLabel(g.metric)}</span>
+                        <span>{labels.metric(g.metric)}</span>
                         <span className="tabular-nums">{t('fromTo', { from: pct(g.previous), to: pct(g.current) })}</span>
                       </li>
                     ))}

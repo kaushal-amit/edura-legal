@@ -4,11 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { EvalRunDTO } from '@edura/shared';
-import { EVAL_FEATURE_LABELS, evalMetricLabel } from '@edura/shared';
 import { Button, EmptyState, ErrorState, Skeleton, StatusDot, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
-import { pct, usd } from './LineChart';
+import { pct, usd, useEvalLabels } from './LineChart';
 import { RunDetail } from './RunDetail';
 
 export const ACTIVE = ['queued', 'running', 'batch_pending'];
@@ -19,6 +18,7 @@ const STATUS_TONE: Record<string, 'neutral' | 'accent' | 'positive' | 'caution' 
 /** All runs in this workspace, newest first. Active runs refresh on their own and stream progress. */
 export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string | null) => void }) {
   const t = useTranslations('quality.runs');
+  const labels = useEvalLabels();
   const qc = useQueryClient();
   const runs = useQuery({
     queryKey: ['evals', 'runs'],
@@ -88,12 +88,12 @@ export function RunsPanel({ selectedId, onSelect }: { selectedId: string | null;
                   >
                     <TableCell>
                       <div className="truncate font-medium" title={r.setName}>{r.setName}</div>
-                      <div className="text-xs text-fg-subtle">{EVAL_FEATURE_LABELS[r.feature]}</div>
+                      <div className="text-xs text-fg-subtle">{labels.feature(r.feature)}</div>
                     </TableCell>
-                    <TableCell className="capitalize">{r.mode}{r.mockMode ? <span className="ml-1 text-xs text-fg-subtle normal-case">{t('mock')}</span> : null}</TableCell>
-                    <TableCell><StatusDot tone={STATUS_TONE[r.status] ?? 'neutral'} pulse={r.status === 'running'} label={r.status.replace('_', ' ')} className="capitalize" /></TableCell>
+                    <TableCell className="capitalize">{labels.mode(r.mode)}{r.mockMode ? <span className="ml-1 text-xs text-fg-subtle normal-case">{t('mock')}</span> : null}</TableCell>
+                    <TableCell><StatusDot tone={STATUS_TONE[r.status] ?? 'neutral'} pulse={r.status === 'running'} label={labels.status(r.status)} className="capitalize" /></TableCell>
                     <TableCell numeric>{r.progress.done}/{r.progress.total}</TableCell>
-                    <TableCell numeric title={primary ? evalMetricLabel(primary) : undefined}>{pct(r.totals.primaryValue)}</TableCell>
+                    <TableCell numeric title={primary ? labels.metric(primary) : undefined}>{pct(r.totals.primaryValue)}</TableCell>
                     <TableCell numeric>{pct(r.totals.metrics?.pass_rate)}</TableCell>
                     <TableCell numeric className="text-fg-muted">{usd(r.costUsd ?? r.estimateUsd)}</TableCell>
                     <TableCell className="whitespace-nowrap text-xs text-fg-muted">{new Date(r.createdAt).toLocaleString()}</TableCell>

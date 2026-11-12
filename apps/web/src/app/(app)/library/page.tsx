@@ -43,6 +43,8 @@ export default function LibraryPage() {
   const q = useDebounced(search.trim());
   // Phase 8 — G: kind tabs (prompts keep the original view), practice-area filter, template upload.
   const tp8 = useTranslations('libraryP8');
+  const tl = useTranslations('libraryL');
+  const tc = useTranslations('common');
   const [tab, setTab] = useState<LibraryTab>('all');
   const [practiceArea, setPracticeArea] = useState('');
   const [uploadingTemplate, setUploadingTemplate] = useState(false);
@@ -83,7 +85,7 @@ export default function LibraryPage() {
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/library/${id}`),
     onSuccess: () => {
-      toast.success('Prompt deleted');
+      toast.success(tl('promptDeleted'));
       setDeleting(null);
       setViewing(null);
       qc.invalidateQueries({ queryKey: ['library'] });
@@ -96,14 +98,14 @@ export default function LibraryPage() {
   return (
     <div className="flex min-h-full flex-col">
       <PageHeader
-        title="Library"
+        title={tl('title')}
         subtitle={tp8('subtitle')}
         bordered={false}
         actions={canCreate && (
           <>
             <Button variant="secondary" onClick={() => setUploadingTemplate(true)}><FileText className="h-4 w-4" /> {tp8('templates.button')}</Button>
-            <Button variant="secondary" onClick={() => setImporting(true)}><FileUp className="h-4 w-4" /> Import CSV</Button>
-            <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New prompt</Button>
+            <Button variant="secondary" onClick={() => setImporting(true)}><FileUp className="h-4 w-4" /> {tl('importCsv')}</Button>
+            <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {tl('newPrompt')}</Button>
           </>
         )}
       >
@@ -114,15 +116,15 @@ export default function LibraryPage() {
         <PracticeAreaFilter value={practiceArea} onChange={setPracticeArea} areas={counts?.practiceAreas ?? []} />
         <div className="relative w-full max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search prompts" aria-label="Search prompts" className="pl-9 pr-8" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tl('searchPrompts')} aria-label={tl('searchPrompts')} className="pl-9 pr-8" />
           {search && (
-            <button type="button" aria-label="Clear search" onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-fg-subtle hover:text-fg">
+            <button type="button" aria-label={tl('clearSearch')} onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-fg-subtle hover:text-fg">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
         {tab === 'prompt' && tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by tag">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tl('filterByTag')}>
             {['', ...tags].map((t) => (
               <button
                 key={t || '__all'}
@@ -134,7 +136,7 @@ export default function LibraryPage() {
                   tag === t ? 'border-fg bg-fg text-bg' : 'border-border bg-surface text-fg-muted hover:border-border-strong hover:text-fg',
                 )}
               >
-                {t || 'All'}
+                {t || tl('allTags')}
               </button>
             ))}
           </div>
@@ -154,17 +156,17 @@ export default function LibraryPage() {
           </div>
         )}
         {items.isError && (
-          <ErrorState title="The library could not be loaded" description={errorMessage(items.error)} onRetry={() => items.refetch()} />
+          <ErrorState title={tp8('loadFailed')} description={errorMessage(items.error)} onRetry={() => items.refetch()} />
         )}
         {items.data && items.data.length === 0 && (
           filtered ? (
-            <EmptyState icon={<Search />} title="No prompts match" description="Try a different search or clear the tag filter." action={<Button variant="secondary" onClick={() => { setSearch(''); setTag(''); }}>Clear filters</Button>} />
+            <EmptyState icon={<Search />} title={tl('noMatchTitle')} description={tl('noMatchDesc')} action={<Button variant="secondary" onClick={() => { setSearch(''); setTag(''); }}>{tl('clearFilters')}</Button>} />
           ) : (
             <EmptyState
               icon={<BookMarked />}
-              title="No saved prompts yet"
-              description="Save the prompts that work well, then insert them from the Library button in any prompt box."
-              action={canCreate && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New prompt</Button>}
+              title={tl('emptyTitle')}
+              description={tl('emptyDesc')}
+              action={canCreate && <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {tl('newPrompt')}</Button>}
             />
           )
         )}
@@ -176,7 +178,7 @@ export default function LibraryPage() {
                   <button type="button" onClick={() => setViewing(item)} className="flex flex-1 flex-col gap-1.5 rounded-t-lg p-4 text-left">
                     <span className="flex items-start justify-between gap-2">
                       <span className="line-clamp-2 text-sm font-medium leading-snug">{item.title}</span>
-                      {item.published ? <Badge className="shrink-0"><Globe2 className="h-3 w-3" /> Workspace</Badge> : <Badge className="shrink-0"><Lock className="h-3 w-3" /> Private</Badge>}
+                      {item.published ? <Badge className="shrink-0"><Globe2 className="h-3 w-3" /> {tl('workspace')}</Badge> : <Badge className="shrink-0"><Lock className="h-3 w-3" /> {tl('private')}</Badge>}
                     </span>
                     <span className="line-clamp-3 text-ui leading-relaxed text-fg-muted">{item.body}</span>
                     {item.tags.length > 0 && (
@@ -188,16 +190,16 @@ export default function LibraryPage() {
                   </button>
                   <div className="flex items-center gap-1 border-t border-border px-3 py-2">
                     <span className="min-w-0 flex-1 truncate text-2xs text-fg-subtle">
-                      {item.ownerId === me.data?.user.id ? 'You' : item.ownerName} · used {item.useCount} {item.useCount === 1 ? 'time' : 'times'}
+                      {tl('usedBy', { owner: item.ownerId === me.data?.user.id ? tl('you') : item.ownerName, count: item.useCount })}
                     </span>
                     {canCreate && (
                       <Button variant="ghost" size="sm" onClick={() => sendToAssist(item)}>
-                        <MessageSquarePlus className="h-3.5 w-3.5" /> Use
+                        <MessageSquarePlus className="h-3.5 w-3.5" /> {tp8('use')}
                       </Button>
                     )}
                     {(item.ownerId === me.data?.user.id || admin) && (
-                      <Tooltip content="Delete">
-                        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Delete ${item.title}`} onClick={() => setDeleting(item)}>
+                      <Tooltip content={tc('delete')}>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={tl('deleteAria', { title: item.title })} onClick={() => setDeleting(item)}>
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
                       </Tooltip>
@@ -218,16 +220,16 @@ export default function LibraryPage() {
 
       {viewing && (
         <Dialog open onOpenChange={(o) => !o && setViewing(null)}>
-          <DialogContent title={viewing.title} description={`${viewing.published ? 'Published to the workspace' : 'Private'} · by ${viewing.ownerId === me.data?.user.id ? 'you' : viewing.ownerName}`} className="w-[min(680px,calc(100vw-32px))]">
+          <DialogContent title={viewing.title} description={viewing.ownerId === me.data?.user.id ? tl('metaOwn', { visibility: viewing.published ? tl('published') : tl('private') }) : tl('metaOther', { visibility: viewing.published ? tl('published') : tl('private'), owner: viewing.ownerName })} className="w-[min(680px,calc(100vw-32px))]">
             <div className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-surface-2 p-4 text-ui leading-relaxed">{viewing.body}</div>
             {viewing.tags.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1">{viewing.tags.map((t) => <Badge key={t}>{t}</Badge>)}</div>
             )}
             <DialogFooter className="mt-5">
-              <Button variant="secondary" onClick={() => navigator.clipboard.writeText(viewing.body).then(() => toast.success('Copied'), () => toast.error('Could not copy to the clipboard'))}>
-                <Copy className="h-4 w-4" /> Copy
+              <Button variant="secondary" onClick={() => navigator.clipboard.writeText(viewing.body).then(() => toast.success(tl('copied')), () => toast.error(tl('copyFailed')))}>
+                <Copy className="h-4 w-4" /> {tl('copy')}
               </Button>
-              {canCreate && <Button onClick={() => sendToAssist(viewing)}><MessageSquarePlus className="h-4 w-4" /> Use in Assist</Button>}
+              {canCreate && <Button onClick={() => sendToAssist(viewing)}><MessageSquarePlus className="h-4 w-4" /> {tl('useInAssist')}</Button>}
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -235,10 +237,10 @@ export default function LibraryPage() {
 
       {deleting && (
         <Dialog open onOpenChange={(o) => !o && setDeleting(null)}>
-          <DialogContent title="Delete prompt?" description={`"${deleting.title}" will be removed${deleting.published ? ' for everyone in the workspace' : ''}. This cannot be undone.`} className="w-[min(440px,calc(100vw-32px))]">
+          <DialogContent title={tl('deleteTitle')} description={tl(deleting.published ? 'deleteDescShared' : 'deleteDescPrivate', { title: deleting.title })} className="w-[min(440px,calc(100vw-32px))]">
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
-              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(deleting.id)}>Delete</Button>
+              <Button variant="ghost" onClick={() => setDeleting(null)}>{tc('cancel')}</Button>
+              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(deleting.id)}>{tc('delete')}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -260,14 +262,16 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<'prompt' | 'example'>('prompt'); // Phase 8 — G
   const [areaText, setAreaText] = useState('');
   const tp8 = useTranslations('libraryP8');
+  const tl = useTranslations('libraryL');
+  const tc = useTranslations('common');
   const tags = useMemo(() => parseTags(tagText), [tagText]);
-  const tagError = tags.length > 20 ? 'Use at most 20 tags.' : tags.some((t) => t.length > 40) ? 'Each tag can be at most 40 characters.' : null;
+  const tagError = tags.length > 20 ? tl('tagsMax') : tags.some((t) => t.length > 40) ? tl('tagLength') : null;
   const valid = title.trim() && body.trim() && !tagError;
 
   const create = useMutation({
     mutationFn: () => api.post<LibraryItemDTO>('/library', { title: title.trim(), body: body.trim(), tags, published, kind, practiceAreas: parseAreas(areaText) }),
     onSuccess: () => {
-      toast.success('Prompt saved');
+      toast.success(tl('promptSaved'));
       qc.invalidateQueries({ queryKey: ['library'] });
       qc.invalidateQueries({ queryKey: ['library-all'] });
       onClose();
@@ -277,13 +281,13 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="New prompt" description="Save a prompt to reuse from any prompt box." className="w-[min(620px,calc(100vw-32px))]">
+      <DialogContent title={tl('newPrompt')} description={tl('newPromptDesc')} className="w-[min(620px,calc(100vw-32px))]">
         <form onSubmit={(e) => { e.preventDefault(); if (valid) create.mutate(); }} className="flex flex-col gap-4">
-          <Field label="Title" htmlFor="lib-title">
-            <Input id="lib-title" autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Change-of-control clause review" />
+          <Field label={tl('fieldTitle')} htmlFor="lib-title">
+            <Input id="lib-title" autoFocus maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tl('titlePlaceholder')} />
           </Field>
-          <Field label="Prompt" htmlFor="lib-body" hint={`${body.length.toLocaleString()} / 20,000 characters`}>
-            <Textarea id="lib-body" rows={8} maxLength={20_000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write the instructions exactly as you would type them into Assist." />
+          <Field label={tl('fieldPrompt')} htmlFor="lib-body" hint={tl('promptCount', { count: body.length })}>
+            <Textarea id="lib-body" rows={8} maxLength={20_000} value={body} onChange={(e) => setBody(e.target.value)} placeholder={tl('promptPlaceholder')} />
           </Field>
           <Field label={tp8('itemKind')} htmlFor="lib-kind">
             <Select className="w-full" id="lib-kind" value={kind} onChange={(e) => setKind(e.target.value as 'prompt' | 'example')}>
@@ -295,19 +299,19 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
             <Input id="lib-areas" value={areaText} onChange={(e) => setAreaText(e.target.value)} list="lib-practice-areas" placeholder={PRACTICE_AREAS[1]} />
           </Field>
           <datalist id="lib-practice-areas">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
-          <Field label="Tags" htmlFor="lib-tags" hint={tagError ? <span className="text-negative">{tagError}</span> : 'Separate tags with commas.'}>
-            <Input id="lib-tags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder="m&a, diligence" />
+          <Field label={tl('fieldTags')} htmlFor="lib-tags" hint={tagError ? <span className="text-negative">{tagError}</span> : tl('tagsHint')}>
+            <Input id="lib-tags" value={tagText} onChange={(e) => setTagText(e.target.value)} placeholder={tl('tagsPlaceholder')} />
           </Field>
           <label className="flex items-center justify-between gap-4 rounded-md border border-border px-3 py-2.5">
             <span>
-              <span className="block text-ui font-medium">Publish to workspace</span>
-              <span className="block text-xs text-fg-subtle">Everyone in the workspace can find and use this prompt.</span>
+              <span className="block text-ui font-medium">{tl('publishLabel')}</span>
+              <span className="block text-xs text-fg-subtle">{tl('publishHint')}</span>
             </span>
-            <Switch checked={published} onCheckedChange={setPublished} aria-label="Publish to workspace" />
+            <Switch checked={published} onCheckedChange={setPublished} aria-label={tl('publishLabel')} />
           </label>
           <DialogFooter>
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={create.isPending} disabled={!valid}>Save prompt</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
+            <Button type="submit" loading={create.isPending} disabled={!valid}>{tl('savePrompt')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -317,6 +321,8 @@ function CreatePromptDialog({ onClose }: { onClose: () => void }) {
 
 function ImportCsvDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const tl = useTranslations('libraryL');
+  const tc = useTranslations('common');
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
 
@@ -329,12 +335,12 @@ function ImportCsvDialog({ onClose }: { onClose: () => void }) {
       const data: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         const message = data && typeof data === 'object' && 'message' in data ? String((data as { message: unknown }).message) : res.statusText;
-        throw new ApiError(res.status, message || 'Import failed', data);
+        throw new ApiError(res.status, message || tl('importFailed'), data);
       }
       return data as { imported: number };
     },
     onSuccess: ({ imported }) => {
-      toast.success(`Imported ${imported} ${imported === 1 ? 'prompt' : 'prompts'}`);
+      toast.success(tl('imported', { count: imported }));
       qc.invalidateQueries({ queryKey: ['library'] });
       onClose();
     },
@@ -343,10 +349,10 @@ function ImportCsvDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent title="Import prompts from CSV" description="Add up to 500 prompts at once." className="w-[min(520px,calc(100vw-32px))]">
+      <DialogContent title={tl('importTitle')} description={tl('importDesc')} className="w-[min(520px,calc(100vw-32px))]">
         <div className="flex flex-col gap-4">
           <div className="rounded-md bg-surface-2 px-3 py-2.5 text-xs leading-relaxed text-fg-muted">
-            The file needs a header row with the columns <code className="rounded bg-surface-3 px-1">title</code>, <code className="rounded bg-surface-3 px-1">body</code> and <code className="rounded bg-surface-3 px-1">tags</code>.
+            {tl.rich('importHeader', { c: (chunks) => <code className="rounded bg-surface-3 px-1">{chunks}</code> })}
           </div>
           <input ref={input} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           <button
@@ -355,12 +361,12 @@ function ImportCsvDialog({ onClose }: { onClose: () => void }) {
             className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed border-border-strong px-4 py-7 text-center transition-colors hover:bg-surface-2"
           >
             <FileUp className="h-5 w-5 text-fg-subtle" />
-            <span className="text-ui font-medium">{file ? file.name : 'Choose a CSV file'}</span>
-            <span className="text-xs text-fg-subtle">{file ? `${(file.size / 1024).toFixed(1)} KB · click to choose another` : 'Rows beyond 500 are not imported'}</span>
+            <span className="text-ui font-medium">{file ? file.name : tl('chooseCsv')}</span>
+            <span className="text-xs text-fg-subtle">{file ? tl('fileInfo', { size: (file.size / 1024).toFixed(1) }) : tl('rowsLimit')}</span>
           </button>
           <DialogFooter>
-            <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button loading={upload.isPending} disabled={!file} onClick={() => upload.mutate()}>Import</Button>
+            <Button variant="ghost" onClick={onClose}>{tc('cancel')}</Button>
+            <Button loading={upload.isPending} disabled={!file} onClick={() => upload.mutate()}>{tl('import')}</Button>
           </DialogFooter>
         </div>
       </DialogContent>

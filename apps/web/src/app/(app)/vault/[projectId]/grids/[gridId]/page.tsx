@@ -67,6 +67,7 @@ export default function GridPage() {
   const tp8 = useTranslations('gridP8');
   const tg = useTranslations('grid');
   const tShare = useTranslations('sharingP8');
+  const tn = useTranslations('vaultL2.grid');
   const [shareOpen, setShareOpen] = useState(false);
   const router = useRouter();
   const search = useSearchParams();
@@ -226,9 +227,9 @@ export default function GridPage() {
     onSuccess: (g) => {
       const added = g.rows.length - (grid?.rows.length ?? 0);
       setGrid(g);
-      toast.success(added > 0 ? `${added} document${added === 1 ? '' : 's'} added to the grid` : 'The grid is up to date');
+      toast.success(added > 0 ? tn('docsAdded', { count: added }) : tn('upToDate'));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not sync files')),
+    onError: (e) => toast.error(errMsg(e, tn('syncFailed'))),
   });
   const run = useMutation({
     mutationFn: (cellIds: string[]) => api.post<void>(`/grids/${gridId}/run`, { cellIds }),
@@ -236,23 +237,23 @@ export default function GridPage() {
       const ids = new Set(cellIds);
       qc.setQueryData<GridDetailDTO>(key, (g) => (g ? { ...g, cells: g.cells.map((c) => (ids.has(c.id) ? { ...c, status: 'pending', error: null } : c)) } : g));
     },
-    onError: (e) => toast.error(errMsg(e, 'Could not start the run')),
+    onError: (e) => toast.error(errMsg(e, tn('runFailed'))),
   });
   const deleteColumn = useMutation({
     mutationFn: (colId: string) => api.del<GridDetailDTO>(`/grids/${gridId}/columns/${colId}`),
     onSuccess: (g) => { if (g) setGrid(g); else qc.invalidateQueries({ queryKey: key }); },
-    onError: (e) => toast.error(errMsg(e, 'Could not delete the column')),
+    onError: (e) => toast.error(errMsg(e, tn('deleteColumnFailed'))),
   });
 
   if (gridQ.isError) {
     return (
       <div className="px-4 py-10 sm:px-8">
         <ErrorState
-          title="Review grid unavailable"
-          description={errMsg(gridQ.error, 'This grid could not be loaded.')}
+          title={tn('unavailable')}
+          description={errMsg(gridQ.error, tn('loadFailed'))}
         />
         <div className="flex justify-center">
-          <Link href={backHref} className={buttonVariants({ variant: 'secondary' })}>{projectId ? 'Back to project' : 'All review tables'}</Link>
+          <Link href={backHref} className={buttonVariants({ variant: 'secondary' })}>{projectId ? tn('backToProject') : tn('allTables')}</Link>
         </div>
       </div>
     );
@@ -264,16 +265,16 @@ export default function GridPage() {
   const actions: ActionItem[] = grid ? [
     { id: 'add', label: tg('review.addColumn'), icon: <Plus className="h-4 w-4" />, variant: 'primary', hidden: !canEdit, onSelect: () => setColumnDialog({ open: true, column: null }) },
     {
-      id: 'ask', label: 'Ask the grid', icon: <MessagesSquare className="h-4 w-4" />, priority: 3,
+      id: 'ask', label: tg('ask.title'), icon: <MessagesSquare className="h-4 w-4" />, priority: 3,
       onSelect: () => { setAskOpen((o) => !o); setActionsOpen(false); setSelectedCellId(null); },
     },
-    { id: 'export', label: 'Export', icon: <Download className="h-4 w-4" />, priority: 2, onSelect: () => setExportOpen(true) },
+    { id: 'export', label: tn('export'), icon: <Download className="h-4 w-4" />, priority: 2, onSelect: () => setExportOpen(true) },
     {
-      id: 'retry', label: 'Retry failed', icon: <RotateCw className="h-4 w-4" />, priority: 4, loading: run.isPending, hidden: !canEdit || stats.failed === 0,
+      id: 'retry', label: tn('retryFailed'), icon: <RotateCw className="h-4 w-4" />, priority: 4, loading: run.isPending, hidden: !canEdit || stats.failed === 0,
       onSelect: () => run.mutate(grid.cells.filter((c) => c.status === 'error').map((c) => c.id)),
     },
     {
-      id: 'sync', label: grid.newFileCount > 0 ? `Sync (${grid.newFileCount})` : 'Sync', icon: <RefreshCw className="h-4 w-4" />,
+      id: 'sync', label: grid.newFileCount > 0 ? tn('syncCount', { count: grid.newFileCount }) : tn('sync'), icon: <RefreshCw className="h-4 w-4" />,
       priority: grid.newFileCount > 0 ? 5 : 1, loading: sync.isPending, hidden: !canEdit || standalone, onSelect: () => sync.mutate(),
     },
     { id: 'share', label: tShare('share'), icon: <Users className="h-4 w-4" />, hidden: !isManager, onSelect: () => setShareOpen(true) },
@@ -287,7 +288,7 @@ export default function GridPage() {
       onSelect: () => setInstructionsOpen(true),
     },
     { id: 'group', label: tp8('groupFolder.button'), icon: <FolderTree className="h-4 w-4" />, overflow: true, hidden: !canEdit || standalone, onSelect: () => setGroupFolderOpen(true) },
-    { id: 'publish', label: 'Publish as workflow', icon: <Workflow className="h-4 w-4" />, overflow: true, hidden: !canEdit, disabled: !grid.columns.length, onSelect: () => setPublishOpen(true) },
+    { id: 'publish', label: tn('publishWorkflow'), icon: <Workflow className="h-4 w-4" />, overflow: true, hidden: !canEdit, disabled: !grid.columns.length, onSelect: () => setPublishOpen(true) },
   ] : [];
 
   return (
@@ -299,7 +300,7 @@ export default function GridPage() {
           className="mb-2"
           items={standalone
             ? [{ label: tp8('standalone.back'), href: backHref }, { label: grid?.name ?? '…' }]
-            : [{ label: 'Vault', href: '/vault' }, { label: project.data?.name ?? 'Project', href: backHref }, { label: grid?.name ?? '…' }]}
+            : [{ label: tn('vault'), href: '/vault' }, { label: project.data?.name ?? tn('project'), href: backHref }, { label: grid?.name ?? '…' }]}
         />
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:gap-6">
           <div className="min-w-0">
@@ -314,19 +315,19 @@ export default function GridPage() {
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-subtle" aria-live="polite">
                   <span className="tabular-nums">
-                    {grid.paged ? tp8('paging.loaded', { loaded: grid.rows.length, total: grid.paged.totalRows }) : `${grid.rows.length} documents`} · {grid.columns.length} columns
+                    {grid.paged ? tp8('paging.loaded', { loaded: grid.rows.length, total: grid.paged.totalRows }) : tn('documents', { count: grid.rows.length })} · {tn('columns', { count: grid.columns.length })}
                   </span>
                   {standalone && <Badge variant="outline">{tp8('standalone.badge')}</Badge>}
                   {stats.total > 0 && (stats.active > 0 ? (
                     <span className="flex items-center gap-2 tabular-nums text-fg-muted">
                       <StatusDot tone="accent" pulse />
                       <span className="h-1 w-20 overflow-hidden rounded-full bg-surface-3"><span className="block h-full bg-accent transition-all duration-150" style={{ width: pct + '%' }} /></span>
-                      {stats.done + stats.failed}/{stats.total} cells
+                      {tn('cellsProgress', { done: stats.done + stats.failed, total: stats.total })}
                     </span>
                   ) : (
-                    <StatusDot tone="positive" label="All cells complete" className="text-xs" />
+                    <StatusDot tone="positive" label={tn('allComplete')} className="text-xs" />
                   ))}
-                  {stats.failed > 0 && <StatusDot tone="negative" label={`${stats.failed} failed`} className="text-xs text-negative" />}
+                  {stats.failed > 0 && <StatusDot tone="negative" label={tn('failedCount', { count: stats.failed })} className="text-xs text-negative" />}
                   {overlay?.instructions && (
                     <button type="button" onClick={() => setInstructionsOpen(true)} className="inline-flex items-center gap-1 rounded-md transition-colors hover:text-fg" title={overlay.instructions}>
                       <ScrollText className="h-3.5 w-3.5" />{t('instructions.button')}
@@ -378,18 +379,18 @@ export default function GridPage() {
           <div className="flex-1 border-t border-border">
             <EmptyState
               icon={<Table2 />}
-              title="No documents in this grid"
-              description={standalone ? tp8('standalone.empty') : 'Add processed files to the project, then sync to bring them in as rows.'}
-              action={canEdit && !standalone && <Button loading={sync.isPending} onClick={() => sync.mutate()}><RefreshCw className="h-4 w-4" />Sync files</Button>}
+              title={tn('noDocs')}
+              description={standalone ? tp8('standalone.empty') : tn('noDocsDesc')}
+              action={canEdit && !standalone && <Button loading={sync.isPending} onClick={() => sync.mutate()}><RefreshCw className="h-4 w-4" />{tn('syncFiles')}</Button>}
             />
           </div>
         ) : grid.columns.length === 0 ? (
           <div className="flex-1 border-t border-border">
             <EmptyState
               icon={<Table2 />}
-              title="Add your first column"
-              description="Each column asks one question of every document."
-              action={canEdit && <Button onClick={() => setColumnDialog({ open: true, column: null })}><Plus className="h-4 w-4" />Add column</Button>}
+              title={tn('addFirstColumn')}
+              description={tn('addFirstColumnDesc')}
+              action={canEdit && <Button onClick={() => setColumnDialog({ open: true, column: null })}><Plus className="h-4 w-4" />{tg('review.addColumn')}</Button>}
             />
           </div>
         ) : (
@@ -415,7 +416,7 @@ export default function GridPage() {
             onAddColumn={() => setColumnDialog({ open: true, column: null })}
             onEditColumn={(column) => setColumnDialog({ open: true, column })}
             onRerunColumn={(col) => run.mutate(grid.cells.filter((c) => c.columnId === col.id).map((c) => c.id))}
-            onDeleteColumn={(col) => { if (window.confirm(`Delete the column "${col.title}" and its answers?`)) deleteColumn.mutate(col.id); }}
+            onDeleteColumn={(col) => { if (window.confirm(tn('confirmDeleteColumn', { title: col.title }))) deleteColumn.mutate(col.id); }}
           />
         )}
 

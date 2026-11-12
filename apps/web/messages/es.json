@@ -2767,7 +2767,8 @@
       "publish": "Compartir con el espacio de trabajo",
       "upload": "Cargar",
       "cancel": "Cancelar",
-      "uploaded": "Plantilla cargada"
+      "uploaded": "Plantilla cargada",
+      "uploadFailed": "Error al subir el archivo"
     }
   },
   "ingestP8": {
@@ -4231,7 +4232,9 @@
         "high": "Alta",
         "medium": "Media",
         "low": "Baja"
-      }
+      },
+      "never": "nunca",
+      "noDate": "Sin fecha"
     },
     "item": {
       "dismissed": "Descartado",
@@ -4661,6 +4664,11 @@
         "done": "Terminada",
         "failed": "Fallida",
         "cancelled": "Cancelada"
+      },
+      "source": {
+        "uk_legislation": "Legislación del Reino Unido",
+        "web": "Web",
+        "vault": "Bóveda"
       }
     },
     "form": {
@@ -5145,6 +5153,44 @@
       "revokedResource": "revocó un recurso compartido",
       "noActivity": "Aún no hay actividad",
       "system": "Sistema"
+    },
+    "page": {
+      "title": "Espacios",
+      "subtitleGuest": "Espacios compartidos con {firm}. Solo ve lo que ambas partes han aprobado.",
+      "firmFallback": "el despacho",
+      "subtitleHost": "Colabore con clientes y otros abogados. Cada elemento compartido requiere la aprobación de ambas partes.",
+      "search": "Buscar espacios",
+      "noMatch": "Ningún espacio coincide",
+      "tryDifferent": "Pruebe otra búsqueda.",
+      "none": "Aún no hay espacios",
+      "noneGuest": "Cuando el despacho le añada a un espacio, aparecerá aquí.",
+      "noneHost": "Cree un espacio para compartir proyectos, conversaciones, asuntos y contratos con una parte externa, con aprobación de ambas partes.",
+      "archived": "Archivado",
+      "pending": "{count} pendientes",
+      "with": "con {name}",
+      "noDescription": "Sin descripción",
+      "stats": "{resources} compartidos · {members} despacho · {guests, plural, one {# invitado} other {# invitados}}"
+    },
+    "detail": {
+      "unavailable": "Espacio no disponible",
+      "back": "Volver a los espacios",
+      "deleted": "Espacio eliminado",
+      "withName": "Con {name}",
+      "external": "Colaboración externa",
+      "hostOnly": "Solo aprobación del anfitrión",
+      "youAre": "{role, select, guest {Usted es invitado} space_admin {Usted es administrador del espacio} host {Usted es anfitrión} member {Usted es miembro} other {Su rol: {role}}}",
+      "editDetails": "Editar detalles",
+      "archive": "Archivar (retira el acceso)",
+      "reactivate": "Reactivar",
+      "deleteSpace": "Eliminar espacio",
+      "tabResources": "Recursos",
+      "tabMembers": "Miembros",
+      "tabActivity": "Actividad",
+      "deleteTitle": "¿Eliminar el espacio?",
+      "deleteDesc": "«{name}» se eliminará. Los invitados perderán el acceso a todo lo compartido en él. Los recursos compartidos en sí no se eliminan.",
+      "updated": "Espacio actualizado",
+      "editTitle": "Editar espacio",
+      "requireGuestApprovalLong": "Exigir la aprobación de un invitado para los elementos compartidos"
     }
   },
   "portal": {
@@ -6872,6 +6918,39 @@
       "tabSets": "Conjuntos",
       "tabRuns": "Ejecuciones",
       "tabDashboard": "Panel"
+    },
+    "labels": {
+      "status": {
+        "queued": "En cola",
+        "running": "En curso",
+        "batch_pending": "Lote pendiente",
+        "done": "Completado",
+        "failed": "Fallido",
+        "cancelled": "Cancelado"
+      },
+      "mode": {
+        "live": "En vivo",
+        "batch": "Lote"
+      },
+      "feature": {
+        "assist": "Preguntas y respuestas de Assist",
+        "grid": "Extracción por cuadrícula",
+        "contract_review": "Revisión de contratos",
+        "chronology": "Hechos de la cronología"
+      },
+      "metric": {
+        "fact_recall": "Exhaustividad de hechos",
+        "source_recall": "Exhaustividad de fuentes",
+        "exact_quote_rate": "Citas exactas",
+        "verification_rate": "Citas verificadas",
+        "extraction_accuracy": "Precisión de la extracción",
+        "quote_exact_rate": "Citas exactas",
+        "label_accuracy": "Precisión de las etiquetas",
+        "clause_exact_rate": "Cláusulas exactas",
+        "fact_precision": "Precisión de hechos",
+        "pass_rate": "Tasa de aprobación"
+      },
+      "rubric": "Criterio: {name}"
     }
   },
   "graph": {
@@ -6945,6 +7024,107 @@
       "cellar": "De los metadatos de EUR-Lex (Cellar). Las fechas de modificación son el inicio de la vigencia cuando Cellar lo indica.",
       "provisions": "Disposiciones con vínculos",
       "article": "Art. {n}"
+    },
+    "parts": {
+      "kind": {
+        "case": "Caso",
+        "act": "Acto",
+        "provision": "Disposición",
+        "court": "Tribunal",
+        "judge": "Juez",
+        "entity": "Entidad",
+        "document": "Documento",
+        "contract": "Contrato",
+        "matter": "Asunto",
+        "concept": "Concepto"
+      },
+      "sub": {
+        "fact": "Hecho",
+        "chronology": "Cronología",
+        "research": "Investigación"
+      },
+      "edge": {
+        "cites": {
+          "out": "Cita",
+          "in": "Citado por"
+        },
+        "treats": {
+          "out": "Trata (citando)",
+          "in": "Tratado por (casos que lo citan)"
+        },
+        "amends": {
+          "out": "Modifica",
+          "in": "Modificado por"
+        },
+        "repeals": {
+          "out": "Deroga",
+          "in": "Derogado por"
+        },
+        "implements": {
+          "out": "Aplica",
+          "in": "Aplicado por"
+        },
+        "interprets": {
+          "out": "Interpreta",
+          "in": "Interpretado por"
+        },
+        "based_on": {
+          "out": "Basado en",
+          "in": "Base de"
+        },
+        "party_to": {
+          "out": "Parte en",
+          "in": "Partes"
+        },
+        "mentions": {
+          "out": "Menciona",
+          "in": "Mencionado en"
+        },
+        "about": {
+          "out": "Trata sobre",
+          "in": "Relacionado"
+        },
+        "supersedes": {
+          "out": "Sustituye",
+          "in": "Sustituido por"
+        }
+      },
+      "treatment": {
+        "overruled": "revocado",
+        "criticized": "criticado",
+        "questioned": "cuestionado",
+        "limited": "limitado",
+        "distinguished": "distinguido",
+        "followed": "seguido",
+        "cited": "citado",
+        "unknown": "desconocido"
+      },
+      "neighbourhoodAria": "Entorno de {label}: {count, plural, one {# nodo vinculado} other {# nodos vinculados}}",
+      "legendFollowed": "seguido",
+      "legendCaution": "cautela / modificado",
+      "legendOverruled": "revocado / derogado",
+      "moreBelow": "+{count} más en las listas de abajo",
+      "chip": {
+        "negative": "Negativo",
+        "caution": "Cautela",
+        "followed": "Seguido",
+        "repealed": "Derogado",
+        "amended": "Modificado",
+        "interpreted": "Interpretado",
+        "noChanges": "Sin cambios",
+        "noSignal": "Sin señal"
+      },
+      "flagAria": "Indicador de precedente para {label}: {title}",
+      "flagAriaAi": "Indicador de precedente para {label}: {title} (evaluado por IA)",
+      "graphLink": "Grafo",
+      "why": "Motivo: {reason}",
+      "source": "Fuente",
+      "eurlexNote": "Según los metadatos de EUR-Lex (Cellar). Compruebe el texto consolidado antes de basarse en él.",
+      "aiNote": "Evaluado por IA a partir del pasaje citado. Lea la fuente antes de basarse en ello.",
+      "aiAssessed": "Evaluado por IA",
+      "provision": "Disposición: {location}",
+      "noEvents": "Aún no hay eventos con fecha.",
+      "undated": "Sin fecha"
     }
   },
   "scan": {
@@ -7016,6 +7196,263 @@
       "ready": "Listo",
       "processing": "{count} en proceso",
       "empty": "Sin archivos"
+    }
+  },
+  "libraryL": {
+    "title": "Biblioteca",
+    "importCsv": "Importar CSV",
+    "newPrompt": "Nueva instrucción",
+    "searchPrompts": "Buscar instrucciones",
+    "clearSearch": "Borrar búsqueda",
+    "filterByTag": "Filtrar por etiqueta",
+    "allTags": "Todas",
+    "noMatchTitle": "Ninguna instrucción coincide",
+    "noMatchDesc": "Pruebe otra búsqueda o quite el filtro de etiqueta.",
+    "clearFilters": "Borrar filtros",
+    "emptyTitle": "Aún no hay instrucciones guardadas",
+    "emptyDesc": "Guarde las instrucciones que funcionan bien y luego insértelas desde el botón «Biblioteca» en cualquier cuadro de texto.",
+    "workspace": "Espacio de trabajo",
+    "private": "Privado",
+    "you": "Usted",
+    "usedBy": "{owner} · usado {count, plural, one {# vez} other {# veces}}",
+    "deleteAria": "Eliminar {title}",
+    "published": "Publicado en el espacio de trabajo",
+    "metaOwn": "{visibility} · por usted",
+    "metaOther": "{visibility} · por {owner}",
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar al portapapeles",
+    "useInAssist": "Usar en Assist",
+    "deleteTitle": "¿Eliminar la instrucción?",
+    "deleteDescShared": "«{title}» se eliminará para todos los miembros del espacio de trabajo. Esta acción no se puede deshacer.",
+    "deleteDescPrivate": "«{title}» se eliminará. Esta acción no se puede deshacer.",
+    "promptDeleted": "Instrucción eliminada",
+    "promptSaved": "Instrucción guardada",
+    "tagsMax": "Use como máximo 20 etiquetas.",
+    "tagLength": "Cada etiqueta puede tener como máximo 40 caracteres.",
+    "newPromptDesc": "Guarde una instrucción para reutilizarla desde cualquier cuadro de texto.",
+    "fieldTitle": "Título",
+    "titlePlaceholder": "p. ej. Revisión de la cláusula de cambio de control",
+    "fieldPrompt": "Instrucción",
+    "promptCount": "{count, number} / 20.000 caracteres",
+    "promptPlaceholder": "Escriba las instrucciones exactamente como las escribiría en Assist.",
+    "fieldTags": "Etiquetas",
+    "tagsHint": "Separe las etiquetas con comas.",
+    "tagsPlaceholder": "m&a, diligencia",
+    "publishLabel": "Publicar en el espacio de trabajo",
+    "publishHint": "Todos los miembros del espacio de trabajo pueden encontrar y usar esta instrucción.",
+    "savePrompt": "Guardar instrucción",
+    "imported": "{count, plural, one {# instrucción importada} other {# instrucciones importadas}}",
+    "importFailed": "Error al importar",
+    "importTitle": "Importar instrucciones desde CSV",
+    "importDesc": "Añada hasta 500 instrucciones a la vez.",
+    "importHeader": "El archivo necesita una fila de encabezado con las columnas <c>title</c>, <c>body</c> y <c>tags</c>.",
+    "chooseCsv": "Elegir un archivo CSV",
+    "fileInfo": "{size} KB · haga clic para elegir otro",
+    "rowsLimit": "Las filas a partir de la 500 no se importan",
+    "import": "Importar"
+  },
+  "contractsL2": {
+    "reviewFailed": "La revisión ha fallado",
+    "obligationsFailed": "Ha fallado la extracción de obligaciones",
+    "obligationsExtracted": "{count, plural, one {# obligación extraída} other {# obligaciones extraídas}}",
+    "reviewingRules": "{count, plural, one {Revisando # regla…} other {Revisando # reglas…}}",
+    "startReviewFailed": "No se pudo iniciar la revisión",
+    "changePlaybookFailed": "No se pudo cambiar el playbook",
+    "contractDeleted": "Contrato eliminado",
+    "deleteFailed": "No se pudo eliminar el contrato",
+    "markedExecuted": "Marcado como firmado. Sus posiciones se suman al banco de precedentes.",
+    "markExecutedFailed": "No se pudo marcar el contrato como firmado",
+    "extracting": "Extrayendo obligaciones…",
+    "extractFailed": "No se pudo iniciar la extracción",
+    "exportNoChanges": "Exportado sin cambios con control de cambios: acepte primero al menos una modificación.",
+    "redlineExported": "{count, plural, one {Redline exportado con # cambio controlado} other {Redline exportado con # cambios controlados}}",
+    "redlineUnplaced": "{count, plural, one {; # no se pudo colocar} other {; # no se pudieron colocar}}",
+    "exportFailed": "Error al exportar",
+    "notFound": "Contrato no encontrado",
+    "notFoundDesc": "Puede que se haya eliminado o que ya no tenga acceso.",
+    "backToContracts": "Volver a los contratos",
+    "exportRedline": "Exportar redline",
+    "newVersion": "Nueva versión",
+    "markExecuted": "Marcar como firmado",
+    "deleteContract": "Eliminar contrato",
+    "confirmDelete": "¿Eliminar este contrato, sus versiones, hallazgos y obligaciones?",
+    "with": "con",
+    "rulesLeft": "{count, plural, one {# regla pendiente} other {# reglas pendientes}}",
+    "playbookNamed": "Playbook: {name}",
+    "playbook": "Playbook",
+    "choosePlaybookOption": "Elegir un playbook…",
+    "rerunReview": "Repetir la revisión",
+    "runReview": "Iniciar revisión",
+    "tabs": {
+      "review": "Revisión",
+      "summary": "Resumen",
+      "history": "Historial",
+      "obligations": "Obligaciones",
+      "discussion": "Debate"
+    },
+    "readyToReview": "Listo para revisar",
+    "choosePlaybook": "Elija un playbook",
+    "readyDesc": "Inicie la revisión para comprobar cada regla de «{name}» con este contrato.",
+    "readyDescGeneric": "Inicie la revisión para comprobar cada regla del playbook con este contrato.",
+    "pickPlaybookDesc": "Elija el playbook con el que revisar este contrato y, después, inicie la revisión.",
+    "readFullSummary": "Leer el resumen completo",
+    "selectFinding": "Seleccione un hallazgo.",
+    "reviewSummary": "Resumen de la revisión",
+    "summaryInProgress": "Resumen en curso",
+    "noSummary": "Aún no hay resumen",
+    "summaryInProgressDesc": "El resumen se redacta cuando se han revisado todas las reglas.",
+    "noSummaryDesc": "Inicie la revisión para obtener un nivel de riesgo global, los problemas principales y una estrategia de negociación.",
+    "obligationsIntro": "Las obligaciones de cada parte, con la cláusula de la que proceden. Todos los contratos: <link>registro de obligaciones</link>.",
+    "reExtract": "Volver a extraer",
+    "extractObligations": "Extraer obligaciones",
+    "noObligations": "No se han extraído obligaciones",
+    "readingContract": "Leyendo el contrato…",
+    "noObligationsDesc": "Extraiga las obligaciones para hacer seguimiento de pagos, notificaciones, entregas y plazos."
+  },
+  "playbooksL2": {
+    "created": "Se ha creado «{name}»",
+    "alreadyExists": "Ya existe",
+    "title": "Playbooks",
+    "subtitle": "Sus posiciones de negociación, regla por regla. Los contratos se revisan frente a ellas.",
+    "generateFromContract": "Generar a partir de un contrato",
+    "newPlaybook": "Nuevo playbook",
+    "empty": "Sin playbooks",
+    "emptyDesc": "Cree uno, genérelo a partir de su contrato de referencia o empiece con una plantilla.",
+    "template": "Plantilla",
+    "draft": "Borrador",
+    "noDescription": "Sin descripción",
+    "ruleCount": "{count, plural, one {# regla} other {# reglas}}",
+    "actingFor": "Para: {side}",
+    "createFromTemplate": "Crear a partir de una plantilla",
+    "createWithRules": "Crear ({count, plural, one {# regla} other {# reglas}})",
+    "drafted": "{count, plural, one {Se ha redactado # regla. Revísela antes de publicar.} other {Se han redactado # reglas. Revíselas antes de publicar.}}",
+    "generateFailed": "No se pudo generar el playbook",
+    "generateTitle": "Generar un playbook",
+    "generateDesc": "Suba su contrato de referencia (la versión preferida). Edura redacta posiciones estándar, alternativas y señales de alerta para sus cláusulas clave.",
+    "changeFile": "Cambiar archivo",
+    "chooseContract": "Elegir contrato",
+    "nameOptional": "Nombre (opcional)",
+    "namePlaceholder": "Nuestro MSA de SaaS",
+    "actForOptional": "Actuamos en nombre de (opcional)",
+    "actForPlaceholder": "cliente",
+    "drafting": "Redactando reglas a partir del contrato. Puede tardar un minuto…",
+    "generate": "Generar",
+    "saved": "Playbook guardado",
+    "saveFailed": "No se pudo guardar el playbook",
+    "deleted": "Playbook eliminado",
+    "notFound": "Playbook no encontrado",
+    "backToPlaybooks": "Volver a los playbooks",
+    "untitled": "Playbook sin título",
+    "readOnly": "Solo lectura",
+    "confirmDelete": "¿Eliminar este playbook? Los hallazgos existentes conservan su texto.",
+    "name": "Nombre",
+    "contractType": "Tipo de contrato",
+    "actFor": "Actuamos en nombre de",
+    "description": "Descripción",
+    "published": "Publicado",
+    "publishedHint": "Publicado (visible para todo el espacio de trabajo)",
+    "rules": "Reglas",
+    "addRule": "Añadir regla",
+    "noRules": "Aún no hay reglas. Añada los temas de cláusulas que este playbook debe comprobar.",
+    "untitledRule": "Regla sin título",
+    "moveUp": "Subir",
+    "moveDown": "Bajar",
+    "deleteRule": "Eliminar regla",
+    "clauseTopic": "Tema de la cláusula",
+    "clauseTopicPlaceholder": "Limitación de responsabilidad",
+    "severity": "Gravedad",
+    "standardPosition": "Posición estándar",
+    "guidance": "Orientación"
+  },
+  "vaultL2": {
+    "files": {
+      "skippedUnsupported": "{count, plural, one {# archivo omitido: tipo no admitido} other {# archivos omitidos: tipo no admitido}}",
+      "uploaded": "{count, plural, one {# archivo subido. Procesamiento iniciado.} other {# archivos subidos. Procesamiento iniciado.}}",
+      "uploadFailed": "Error al subir",
+      "movedToRecycle": "Archivo movido a la papelera",
+      "deleteFailed": "No se pudo eliminar el archivo",
+      "download": "Descargar",
+      "citeCheck": "Verificación de citas",
+      "confirmRecycle": "¿Mover «{name}» a la papelera?",
+      "dropToUpload": "Suelte los archivos para subirlos",
+      "search": "Buscar archivos",
+      "folderPath": "Ruta de carpetas",
+      "allFiles": "Todos los archivos",
+      "upload": "Subir",
+      "newFolder": "Nueva carpeta",
+      "uploading": "{count, plural, one {Subiendo # archivo…} other {Subiendo # archivos…}}",
+      "noMatch": "Ningún archivo coincide",
+      "noMatchDesc": "Pruebe con otro término de búsqueda.",
+      "folderEmpty": "Esta carpeta está vacía",
+      "addDocuments": "Añada documentos a este proyecto",
+      "dragDrop": "Arrastre y suelte archivos aquí o haga clic para explorar. Se admiten archivos PDF, Word, Excel, PowerPoint, correo electrónico, texto e imagen.",
+      "viewAccess": "Tiene acceso de lectura a este proyecto.",
+      "colName": "Nombre",
+      "colType": "Tipo",
+      "colSize": "Tamaño",
+      "colStatus": "Estado",
+      "colAdded": "Añadido",
+      "colActions": "Acciones",
+      "actionsFor": "Acciones para {name}",
+      "folderCreateFailed": "No se pudo crear la carpeta",
+      "folderName": "Nombre de la carpeta",
+      "folderPlaceholder": "p. ej. Contratos de suministro",
+      "create": "Crear"
+    },
+    "project": {
+      "recycled": "Proyecto movido a la papelera",
+      "deleteFailed": "No se pudo eliminar el proyecto",
+      "unavailable": "Proyecto no disponible",
+      "loadFailed": "No se pudo cargar este proyecto.",
+      "backToVault": "Volver al Vault",
+      "editDetails": "Editar detalles",
+      "deleteProject": "Eliminar proyecto",
+      "noDescription": "Sin descripción",
+      "fileCount": "{count, plural, one {# archivo} other {# archivos}}",
+      "sharedAs": "Compartido · {permission}",
+      "permission": {
+        "view": "lectura",
+        "edit": "edición",
+        "admin": "administrador",
+        "owner": "propietario"
+      },
+      "tabFiles": "Archivos",
+      "tabGrids": "Cuadrículas de revisión",
+      "tabAsk": "Preguntar",
+      "saveFailed": "No se pudieron guardar los cambios",
+      "editProject": "Editar proyecto",
+      "name": "Nombre",
+      "description": "Descripción"
+    },
+    "grid": {
+      "docsAdded": "{count, plural, one {# documento añadido a la cuadrícula} other {# documentos añadidos a la cuadrícula}}",
+      "upToDate": "La cuadrícula está actualizada",
+      "syncFailed": "No se pudieron sincronizar los archivos",
+      "runFailed": "No se pudo iniciar la ejecución",
+      "deleteColumnFailed": "No se pudo eliminar la columna",
+      "unavailable": "Cuadrícula de revisión no disponible",
+      "loadFailed": "No se pudo cargar esta cuadrícula.",
+      "backToProject": "Volver al proyecto",
+      "allTables": "Todas las tablas de revisión",
+      "export": "Exportar",
+      "retryFailed": "Reintentar los fallidos",
+      "sync": "Sincronizar",
+      "syncCount": "Sincronizar ({count})",
+      "publishWorkflow": "Publicar como flujo de trabajo",
+      "vault": "Bóveda",
+      "project": "Proyecto",
+      "documents": "{count, plural, one {# documento} other {# documentos}}",
+      "columns": "{count, plural, one {# columna} other {# columnas}}",
+      "cellsProgress": "{done}/{total} celdas",
+      "allComplete": "Todas las celdas completadas",
+      "failedCount": "{count} fallidas",
+      "noDocs": "No hay documentos en esta cuadrícula",
+      "noDocsDesc": "Añada archivos procesados al proyecto y sincronice para incorporarlos como filas.",
+      "syncFiles": "Sincronizar archivos",
+      "addFirstColumn": "Añada su primera columna",
+      "addFirstColumnDesc": "Cada columna plantea una pregunta a cada documento.",
+      "confirmDeleteColumn": "¿Eliminar la columna «{title}» y sus respuestas?"
     }
   }
 }

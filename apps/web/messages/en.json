@@ -2767,7 +2767,8 @@
       "publish": "Share with the workspace",
       "upload": "Upload",
       "cancel": "Cancel",
-      "uploaded": "Template uploaded"
+      "uploaded": "Template uploaded",
+      "uploadFailed": "Upload failed"
     }
   },
   "ingestP8": {
@@ -4231,7 +4232,9 @@
         "high": "High",
         "medium": "Medium",
         "low": "Low"
-      }
+      },
+      "never": "never",
+      "noDate": "No date"
     },
     "item": {
       "dismissed": "Dismissed",
@@ -4661,6 +4664,11 @@
         "done": "Done",
         "failed": "Failed",
         "cancelled": "Cancelled"
+      },
+      "source": {
+        "uk_legislation": "UK legislation",
+        "web": "Web",
+        "vault": "Vault"
       }
     },
     "form": {
@@ -5145,6 +5153,44 @@
       "revokedResource": "revoked a shared resource",
       "noActivity": "No activity yet",
       "system": "System"
+    },
+    "page": {
+      "title": "Spaces",
+      "subtitleGuest": "Shared rooms with {firm}. You see only what both sides have approved.",
+      "firmFallback": "the firm",
+      "subtitleHost": "Collaborate with clients and co-counsel. Every shared item needs approval from both sides.",
+      "search": "Search spaces",
+      "noMatch": "No spaces match",
+      "tryDifferent": "Try a different search.",
+      "none": "No spaces yet",
+      "noneGuest": "When the firm adds you to a space, it will appear here.",
+      "noneHost": "Create a space to share projects, threads, matters and contracts with an external party, with two-sided approval.",
+      "archived": "Archived",
+      "pending": "{count} pending",
+      "with": "with {name}",
+      "noDescription": "No description",
+      "stats": "{resources} shared · {members} firm · {guests, plural, one {# guest} other {# guests}}"
+    },
+    "detail": {
+      "unavailable": "Space unavailable",
+      "back": "Back to Spaces",
+      "deleted": "Space deleted",
+      "withName": "With {name}",
+      "external": "External collaboration",
+      "hostOnly": "Host approval only",
+      "youAre": "{role, select, guest {You are a guest} space_admin {You are a space admin} host {You are a host} member {You are a member} other {Your role: {role}}}",
+      "editDetails": "Edit details",
+      "archive": "Archive (withdraws access)",
+      "reactivate": "Reactivate",
+      "deleteSpace": "Delete space",
+      "tabResources": "Resources",
+      "tabMembers": "Members",
+      "tabActivity": "Activity",
+      "deleteTitle": "Delete space?",
+      "deleteDesc": "\"{name}\" will be removed. Guests lose access to everything shared in it. The shared resources themselves are not deleted.",
+      "updated": "Space updated",
+      "editTitle": "Edit space",
+      "requireGuestApprovalLong": "Require a guest approval for shared items"
     }
   },
   "portal": {
@@ -6872,6 +6918,39 @@
       "tabSets": "Sets",
       "tabRuns": "Runs",
       "tabDashboard": "Dashboard"
+    },
+    "labels": {
+      "status": {
+        "queued": "Queued",
+        "running": "Running",
+        "batch_pending": "Batch pending",
+        "done": "Done",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "mode": {
+        "live": "Live",
+        "batch": "Batch"
+      },
+      "feature": {
+        "assist": "Assist Q&A",
+        "grid": "Grid extraction",
+        "contract_review": "Contract review",
+        "chronology": "Chronology facts"
+      },
+      "metric": {
+        "fact_recall": "Fact recall",
+        "source_recall": "Source recall",
+        "exact_quote_rate": "Exact quotes",
+        "verification_rate": "Verified citations",
+        "extraction_accuracy": "Extraction accuracy",
+        "quote_exact_rate": "Exact quotes",
+        "label_accuracy": "Label accuracy",
+        "clause_exact_rate": "Exact clauses",
+        "fact_precision": "Fact precision",
+        "pass_rate": "Pass rate"
+      },
+      "rubric": "Rubric: {name}"
     }
   },
   "graph": {
@@ -6945,6 +7024,107 @@
       "cellar": "From EUR-Lex (Cellar) metadata. Amendment dates are the start of validity when Cellar states it.",
       "provisions": "Provisions with links",
       "article": "Art. {n}"
+    },
+    "parts": {
+      "kind": {
+        "case": "Case",
+        "act": "Act",
+        "provision": "Provision",
+        "court": "Court",
+        "judge": "Judge",
+        "entity": "Entity",
+        "document": "Document",
+        "contract": "Contract",
+        "matter": "Matter",
+        "concept": "Concept"
+      },
+      "sub": {
+        "fact": "Fact",
+        "chronology": "Chronology",
+        "research": "Research"
+      },
+      "edge": {
+        "cites": {
+          "out": "Cites",
+          "in": "Cited by"
+        },
+        "treats": {
+          "out": "Treats (citing)",
+          "in": "Treated by (citing cases)"
+        },
+        "amends": {
+          "out": "Amends",
+          "in": "Amended by"
+        },
+        "repeals": {
+          "out": "Repeals",
+          "in": "Repealed by"
+        },
+        "implements": {
+          "out": "Implements",
+          "in": "Implemented by"
+        },
+        "interprets": {
+          "out": "Interprets",
+          "in": "Interpreted by"
+        },
+        "based_on": {
+          "out": "Based on",
+          "in": "Basis for"
+        },
+        "party_to": {
+          "out": "Party to",
+          "in": "Parties"
+        },
+        "mentions": {
+          "out": "Mentions",
+          "in": "Mentioned in"
+        },
+        "about": {
+          "out": "About",
+          "in": "Related"
+        },
+        "supersedes": {
+          "out": "Supersedes",
+          "in": "Superseded by"
+        }
+      },
+      "treatment": {
+        "overruled": "overruled",
+        "criticized": "criticized",
+        "questioned": "questioned",
+        "limited": "limited",
+        "distinguished": "distinguished",
+        "followed": "followed",
+        "cited": "cited",
+        "unknown": "unknown"
+      },
+      "neighbourhoodAria": "Neighbourhood of {label}: {count, plural, one {# linked node} other {# linked nodes}}",
+      "legendFollowed": "followed",
+      "legendCaution": "caution / amended",
+      "legendOverruled": "overruled / repealed",
+      "moreBelow": "+{count} more in the lists below",
+      "chip": {
+        "negative": "Negative",
+        "caution": "Caution",
+        "followed": "Followed",
+        "repealed": "Repealed",
+        "amended": "Amended",
+        "interpreted": "Interpreted",
+        "noChanges": "No changes",
+        "noSignal": "No signal"
+      },
+      "flagAria": "Precedent flag for {label}: {title}",
+      "flagAriaAi": "Precedent flag for {label}: {title} (AI-assessed)",
+      "graphLink": "Graph",
+      "why": "Why: {reason}",
+      "source": "Source",
+      "eurlexNote": "From EUR-Lex metadata (Cellar). Check the consolidated text before relying on it.",
+      "aiNote": "AI-assessed from the quoted passage. Read the source before relying on it.",
+      "aiAssessed": "AI-assessed",
+      "provision": "Provision: {location}",
+      "noEvents": "No dated events yet.",
+      "undated": "Undated"
     }
   },
   "scan": {
@@ -7016,6 +7196,263 @@
       "ready": "Ready",
       "processing": "{count} processing",
       "empty": "No files yet"
+    }
+  },
+  "libraryL": {
+    "title": "Library",
+    "importCsv": "Import CSV",
+    "newPrompt": "New prompt",
+    "searchPrompts": "Search prompts",
+    "clearSearch": "Clear search",
+    "filterByTag": "Filter by tag",
+    "allTags": "All",
+    "noMatchTitle": "No prompts match",
+    "noMatchDesc": "Try a different search or clear the tag filter.",
+    "clearFilters": "Clear filters",
+    "emptyTitle": "No saved prompts yet",
+    "emptyDesc": "Save the prompts that work well, then insert them from the Library button in any prompt box.",
+    "workspace": "Workspace",
+    "private": "Private",
+    "you": "You",
+    "usedBy": "{owner} · used {count, plural, one {# time} other {# times}}",
+    "deleteAria": "Delete {title}",
+    "published": "Published to the workspace",
+    "metaOwn": "{visibility} · by you",
+    "metaOther": "{visibility} · by {owner}",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyFailed": "Could not copy to the clipboard",
+    "useInAssist": "Use in Assist",
+    "deleteTitle": "Delete prompt?",
+    "deleteDescShared": "\"{title}\" will be removed for everyone in the workspace. This cannot be undone.",
+    "deleteDescPrivate": "\"{title}\" will be removed. This cannot be undone.",
+    "promptDeleted": "Prompt deleted",
+    "promptSaved": "Prompt saved",
+    "tagsMax": "Use at most 20 tags.",
+    "tagLength": "Each tag can be at most 40 characters.",
+    "newPromptDesc": "Save a prompt to reuse from any prompt box.",
+    "fieldTitle": "Title",
+    "titlePlaceholder": "e.g. Change-of-control clause review",
+    "fieldPrompt": "Prompt",
+    "promptCount": "{count, number} / 20,000 characters",
+    "promptPlaceholder": "Write the instructions exactly as you would type them into Assist.",
+    "fieldTags": "Tags",
+    "tagsHint": "Separate tags with commas.",
+    "tagsPlaceholder": "m&a, diligence",
+    "publishLabel": "Publish to workspace",
+    "publishHint": "Everyone in the workspace can find and use this prompt.",
+    "savePrompt": "Save prompt",
+    "imported": "Imported {count, plural, one {# prompt} other {# prompts}}",
+    "importFailed": "Import failed",
+    "importTitle": "Import prompts from CSV",
+    "importDesc": "Add up to 500 prompts at once.",
+    "importHeader": "The file needs a header row with the columns <c>title</c>, <c>body</c> and <c>tags</c>.",
+    "chooseCsv": "Choose a CSV file",
+    "fileInfo": "{size} KB · click to choose another",
+    "rowsLimit": "Rows beyond 500 are not imported",
+    "import": "Import"
+  },
+  "contractsL2": {
+    "reviewFailed": "The review failed",
+    "obligationsFailed": "Obligation extraction failed",
+    "obligationsExtracted": "{count, plural, one {# obligation extracted} other {# obligations extracted}}",
+    "reviewingRules": "{count, plural, one {Reviewing # rule…} other {Reviewing # rules…}}",
+    "startReviewFailed": "Could not start the review",
+    "changePlaybookFailed": "Could not change the playbook",
+    "contractDeleted": "Contract deleted",
+    "deleteFailed": "Could not delete the contract",
+    "markedExecuted": "Marked as executed. Its positions join the precedent bank.",
+    "markExecutedFailed": "Could not mark the contract as executed",
+    "extracting": "Extracting obligations…",
+    "extractFailed": "Could not start extraction",
+    "exportNoChanges": "Exported without tracked changes: accept at least one redline first.",
+    "redlineExported": "{count, plural, one {Redline exported with # tracked change} other {Redline exported with # tracked changes}}",
+    "redlineUnplaced": "{count, plural, one {; # could not be placed} other {; # could not be placed}}",
+    "exportFailed": "Export failed",
+    "notFound": "Contract not found",
+    "notFoundDesc": "It may have been deleted, or you no longer have access.",
+    "backToContracts": "Back to contracts",
+    "exportRedline": "Export redline",
+    "newVersion": "New version",
+    "markExecuted": "Mark executed",
+    "deleteContract": "Delete contract",
+    "confirmDelete": "Delete this contract, its versions, findings and obligations?",
+    "with": "with",
+    "rulesLeft": "{count, plural, one {# rule left} other {# rules left}}",
+    "playbookNamed": "Playbook: {name}",
+    "playbook": "Playbook",
+    "choosePlaybookOption": "Choose a playbook…",
+    "rerunReview": "Re-run review",
+    "runReview": "Run review",
+    "tabs": {
+      "review": "Review",
+      "summary": "Summary",
+      "history": "History",
+      "obligations": "Obligations",
+      "discussion": "Discussion"
+    },
+    "readyToReview": "Ready to review",
+    "choosePlaybook": "Choose a playbook",
+    "readyDesc": "Run the review to check every rule of {name} against this contract.",
+    "readyDescGeneric": "Run the review to check every rule of the playbook against this contract.",
+    "pickPlaybookDesc": "Pick the playbook to review this contract against, then run the review.",
+    "readFullSummary": "Read full summary",
+    "selectFinding": "Select a finding.",
+    "reviewSummary": "Review summary",
+    "summaryInProgress": "Summary in progress",
+    "noSummary": "No summary yet",
+    "summaryInProgressDesc": "The summary is written once every rule has been reviewed.",
+    "noSummaryDesc": "Run the review to get an overall risk level, the top issues and a negotiation strategy.",
+    "obligationsIntro": "Each party’s obligations, with the clause they come from. All contracts: <link>obligations register</link>.",
+    "reExtract": "Re-extract",
+    "extractObligations": "Extract obligations",
+    "noObligations": "No obligations extracted",
+    "readingContract": "Reading the contract…",
+    "noObligationsDesc": "Extract the obligations to track payments, notices, deliveries and deadlines."
+  },
+  "playbooksL2": {
+    "created": "Created {name}",
+    "alreadyExists": "Already exists",
+    "title": "Playbooks",
+    "subtitle": "Your negotiation positions, rule by rule. Contracts are reviewed against them.",
+    "generateFromContract": "Generate from contract",
+    "newPlaybook": "New playbook",
+    "empty": "No playbooks",
+    "emptyDesc": "Create one, generate it from your gold-standard contract, or start from a template.",
+    "template": "Template",
+    "draft": "Draft",
+    "noDescription": "No description",
+    "ruleCount": "{count, plural, one {# rule} other {# rules}}",
+    "actingFor": "For the {side}",
+    "createFromTemplate": "Create from template",
+    "createWithRules": "Create ({count, plural, one {# rule} other {# rules}})",
+    "drafted": "{count, plural, one {Drafted # rule. Review it before publishing.} other {Drafted # rules. Review them before publishing.}}",
+    "generateFailed": "Could not generate a playbook",
+    "generateTitle": "Generate a playbook",
+    "generateDesc": "Upload your gold-standard (preferred form) contract. Edura drafts standard positions, fallbacks and red flags for its key clauses.",
+    "changeFile": "Change file",
+    "chooseContract": "Choose contract",
+    "nameOptional": "Name (optional)",
+    "namePlaceholder": "Our SaaS MSA",
+    "actForOptional": "We act for (optional)",
+    "actForPlaceholder": "customer",
+    "drafting": "Drafting rules from the contract. This can take a minute…",
+    "generate": "Generate",
+    "saved": "Playbook saved",
+    "saveFailed": "Could not save the playbook",
+    "deleted": "Playbook deleted",
+    "notFound": "Playbook not found",
+    "backToPlaybooks": "Back to playbooks",
+    "untitled": "Untitled playbook",
+    "readOnly": "Read only",
+    "confirmDelete": "Delete this playbook? Existing findings keep their text.",
+    "name": "Name",
+    "contractType": "Contract type",
+    "actFor": "We act for",
+    "description": "Description",
+    "published": "Published",
+    "publishedHint": "Published (visible to everyone in the workspace)",
+    "rules": "Rules",
+    "addRule": "Add rule",
+    "noRules": "No rules yet. Add the clause topics this playbook should check.",
+    "untitledRule": "Untitled rule",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "deleteRule": "Delete rule",
+    "clauseTopic": "Clause topic",
+    "clauseTopicPlaceholder": "Limitation of liability",
+    "severity": "Severity",
+    "standardPosition": "Standard position",
+    "guidance": "Guidance"
+  },
+  "vaultL2": {
+    "files": {
+      "skippedUnsupported": "{count, plural, one {# file skipped: unsupported type} other {# files skipped: unsupported type}}",
+      "uploaded": "{count, plural, one {# file uploaded. Processing started.} other {# files uploaded. Processing started.}}",
+      "uploadFailed": "Upload failed",
+      "movedToRecycle": "File moved to the recycle bin",
+      "deleteFailed": "Could not delete the file",
+      "download": "Download",
+      "citeCheck": "Cite check",
+      "confirmRecycle": "Move “{name}” to the recycle bin?",
+      "dropToUpload": "Drop files to upload",
+      "search": "Search files",
+      "folderPath": "Folder path",
+      "allFiles": "All files",
+      "upload": "Upload",
+      "newFolder": "New folder",
+      "uploading": "{count, plural, one {Uploading # file…} other {Uploading # files…}}",
+      "noMatch": "No files match",
+      "noMatchDesc": "Try a different search term.",
+      "folderEmpty": "This folder is empty",
+      "addDocuments": "Add documents to this project",
+      "dragDrop": "Drag and drop files here, or click to browse. PDF, Word, Excel, PowerPoint, email, text and image files are supported.",
+      "viewAccess": "You have view access to this project.",
+      "colName": "Name",
+      "colType": "Type",
+      "colSize": "Size",
+      "colStatus": "Status",
+      "colAdded": "Added",
+      "colActions": "Actions",
+      "actionsFor": "Actions for {name}",
+      "folderCreateFailed": "Could not create the folder",
+      "folderName": "Folder name",
+      "folderPlaceholder": "e.g. Supply agreements",
+      "create": "Create"
+    },
+    "project": {
+      "recycled": "Project moved to the recycle bin",
+      "deleteFailed": "Could not delete the project",
+      "unavailable": "Project unavailable",
+      "loadFailed": "This project could not be loaded.",
+      "backToVault": "Back to Vault",
+      "editDetails": "Edit details",
+      "deleteProject": "Delete project",
+      "noDescription": "No description",
+      "fileCount": "{count, plural, one {# file} other {# files}}",
+      "sharedAs": "Shared · {permission}",
+      "permission": {
+        "view": "view",
+        "edit": "edit",
+        "admin": "admin",
+        "owner": "owner"
+      },
+      "tabFiles": "Files",
+      "tabGrids": "Review grids",
+      "tabAsk": "Ask",
+      "saveFailed": "Could not save changes",
+      "editProject": "Edit project",
+      "name": "Name",
+      "description": "Description"
+    },
+    "grid": {
+      "docsAdded": "{count, plural, one {# document added to the grid} other {# documents added to the grid}}",
+      "upToDate": "The grid is up to date",
+      "syncFailed": "Could not sync files",
+      "runFailed": "Could not start the run",
+      "deleteColumnFailed": "Could not delete the column",
+      "unavailable": "Review grid unavailable",
+      "loadFailed": "This grid could not be loaded.",
+      "backToProject": "Back to project",
+      "allTables": "All review tables",
+      "export": "Export",
+      "retryFailed": "Retry failed",
+      "sync": "Sync",
+      "syncCount": "Sync ({count})",
+      "publishWorkflow": "Publish as workflow",
+      "vault": "Vault",
+      "project": "Project",
+      "documents": "{count, plural, one {# document} other {# documents}}",
+      "columns": "{count, plural, one {# column} other {# columns}}",
+      "cellsProgress": "{done}/{total} cells",
+      "allComplete": "All cells complete",
+      "failedCount": "{count} failed",
+      "noDocs": "No documents in this grid",
+      "noDocsDesc": "Add processed files to the project, then sync to bring them in as rows.",
+      "syncFiles": "Sync files",
+      "addFirstColumn": "Add your first column",
+      "addFirstColumnDesc": "Each column asks one question of every document.",
+      "confirmDeleteColumn": "Delete the column “{title}” and its answers?"
     }
   }
 }

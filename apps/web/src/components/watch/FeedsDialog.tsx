@@ -16,6 +16,7 @@ const KIND_LABEL: Record<WatchFeedKind, string> = { rss: 'RSS', atom: 'Atom', fe
 /** Admin-only feed management: built-in feeds are read-only; workspace feeds can be added, paused, refreshed and removed. */
 export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOpenChange: (o: boolean) => void; feeds: WatchFeedDTO[] }) {
   const t = useTranslations('watchL.feeds');
+  const tsh = useTranslations('watchL.shared');
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
@@ -78,7 +79,7 @@ export function FeedsDialog({ open, onOpenChange, feeds }: { open: boolean; onOp
                 <p className={cn('mt-0.5 truncate text-xs', f.lastError ? 'text-negative' : 'text-fg-subtle')} title={f.lastError ?? f.url}>
                   {f.lastError
                     ? t('lastFailed', { error: f.lastError })
-                    : t('itemsFetched', { count: f.itemCount, when: timeAgo(f.lastFetchedAt) })}
+                    : t('itemsFetched', { count: f.itemCount, when: timeAgo(f.lastFetchedAt, tsh('never')) })}
                 </p>
               </div>
               {!f.system && (

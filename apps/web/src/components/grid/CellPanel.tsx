@@ -60,6 +60,28 @@ export function CitationList({ citations, onCite }: { citations: Citation[]; onC
   );
 }
 
+/** Text with `[[c:n]]` (or `[[c:1,2]]`) markers rendered as small numbered buttons that open that source. */
+function CitedText({ text, citations, onCite }: { text: string; citations: Citation[]; onCite: (c: Citation) => void }) {
+  const parts = text.split(/\[\[c:([\d,\s]+)\]\]/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (i % 2 === 0) return part;
+        return part.split(',').map((n) => Number(n.trim())).filter(Number.isFinite).map((n) => {
+          const c = citations.find((x) => x.index === n);
+          if (!c) return null;
+          return (
+            <button key={`${i}-${n}`} type="button" onClick={() => onCite(c)}
+              className="mx-0.5 inline-flex h-4 min-w-4 -translate-y-px items-center justify-center rounded border border-border bg-surface px-1 align-middle text-2xs font-medium tabular-nums text-fg-muted transition-colors hover:border-accent hover:text-accent">
+              {n}
+            </button>
+          );
+        });
+      })}
+    </>
+  );
+}
+
 /** Inline right-hand panel with a single cell's answer, reasoning and sources. */
 export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite, onCellChange, mark, onMark }: {
   gridId: string; cell: GridCellDTO; column: GridColumnDTO | undefined; row: GridRowDTO | undefined; canEdit: boolean;
@@ -133,7 +155,9 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
             <Notice tone="critical"><span className="text-fg">{cell.error || t('analyseError')}</span></Notice>
           ) : (
             <div className="whitespace-pre-wrap rounded-lg border border-border bg-surface-raised px-3.5 py-3 text-sm leading-relaxed text-fg">
-              {cell.value?.trim() || <span className="text-fg-subtle">{t('notFound')}</span>}
+              {cell.value?.trim()
+                ? <CitedText text={cell.value.trim()} citations={cell.citations} onCite={(c) => onCite(c, cell.citations)} />
+                : <span className="text-fg-subtle">{t('notFound')}</span>}
             </div>
           )}
           {canEdit && !editing && !busy && !mark?.locked && (
@@ -153,7 +177,7 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
         {!busy && cell.rationale && (
           <section>
             <SectionLabel>{t('reasoning')}</SectionLabel>
-            <p className="whitespace-pre-wrap text-ui leading-relaxed text-fg-muted">{cell.rationale}</p>
+            <p className="whitespace-pre-wrap text-ui leading-relaxed text-fg-muted"><CitedText text={cell.rationale} citations={cell.citations} onCite={(c) => onCite(c, cell.citations)} /></p>
           </section>
         )}
 

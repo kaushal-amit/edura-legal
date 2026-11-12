@@ -38,6 +38,19 @@ if (!ok) console.warn('[collab test] Postgres not reachable: skipping');
 
 const SECRET = 'collab-test-secret';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Changes one character in the middle of the ticket's signature. */
+function tamper(t: string): string {
+  const [body, sig] = t.split('.') as [string, string];
+  const i = Math.floor(sig.length / 2);
+  return `${body}.${sig.slice(0, i)}${sig[i] === 'A' ? 'B' : 'A'}${sig.slice(i + 1)}`;
+}
+/** The same signature bytes with a non-canonical last character (the spare bit set). */
+function respell(t: string): string {
+  const [body, sig] = t.split('.') as [string, string];
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const last = alphabet.indexOf(sig.at(-1)!);
+  return `${body}.${sig.slice(0, -1)}${alphabet[last ^ 1]}`;
+}
 async function until(cond: () => boolean | Promise<boolean>, ms = 8000): Promise<void> {
   const end = Date.now() + ms;
   while (Date.now() < end) { if (await cond()) return; await sleep(50); }
@@ -129,13 +142,16 @@ describe.skipIf(!ok)('collaboration server', () => {
   it('rejects invalid, expired, wrong-document and forbidden tickets', async () => {
     grants.set(ownerId, 'owner');
     const bad = connect('not-a-ticket');
-    const forged = connect(ticket(ownerId).replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')));
+    // Tamper a character in the middle of the signature (always changes the signed bytes).
+    const forged = connect(tamper(ticket(ownerId)));
     const expired = connect(ticket(ownerId, documentId, -5));
     const otherDoc = connect(ticket(ownerId, randomUUID()));
+    const respelled = connect(respell(ticket(ownerId)));
     grants.set(otherId, null);
     const forbidden = connect(ticket(otherId));
-    await until(() => [bad, forged, expired, otherDoc, forbidden].every((c) => c.state.failed !== null));
-    for (const c of [bad, forged, expired, otherDoc, forbidden]) expect(c.state.synced).toBe(false);
+    const all = [bad, forged, expired, otherDoc, respelled, forbidden];
+    await until(() => all.every((c) => c.state.failed !== null));
+    for (const c of all) expect(c.state.synced).toBe(false);
     // Only the well-signed ticket for this document reached the access check.
     expect(authorizeCalls.some((a) => a.userId === otherId)).toBe(true);
   });

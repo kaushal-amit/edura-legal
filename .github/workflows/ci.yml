@@ -79,7 +79,8 @@ jobs:
         run: pnpm db:migrate
 
       - name: Unit and API end-to-end tests
-        run: pnpm test
+        # --continue: run every package's tests even after one fails, so a single run shows all failures.
+        run: pnpm turbo run test --continue
 
       - name: Start API and worker for the scripted end-to-end flows
         run: |

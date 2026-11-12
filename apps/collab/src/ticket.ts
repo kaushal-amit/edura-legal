@@ -18,8 +18,11 @@ export function verifyTicket(secret: string, ticket: string, now = Date.now()): 
   const [body, sig, extra] = ticket.split('.');
   if (!body || !sig || extra !== undefined) return null;
   const expected = createHmac('sha256', derive(secret, 'edura-collab-ticket-v1')).update(body).digest();
-  const got = Buffer.from(sig, 'base64url');
-  if (got.length !== expected.length || !timingSafeEqual(got, expected)) return null;
+  // Compare the canonical encoding itself: base64url decoding ignores the spare bits of the last character, so a
+  // differently spelled signature would otherwise decode to the same bytes and be accepted.
+  const got = Buffer.from(sig, 'utf8');
+  const want = Buffer.from(expected.toString('base64url'), 'utf8');
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
   try {
     const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as TicketPayload;
     if (typeof p.exp !== 'number' || p.exp * 1000 < now) return null;

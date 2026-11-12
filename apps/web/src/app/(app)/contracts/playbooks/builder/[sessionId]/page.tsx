@@ -148,7 +148,7 @@ export default function PlaybookBuilderPage() {
             {send.isPending && <div className="flex items-center gap-2 text-ui text-fg-muted"><Spinner />{t('builder.thinking')}</div>}
             <div ref={chatEnd} />
           </div>
-          <form className="flex items-end gap-2 border-t border-border bg-surface px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (message.trim()) send.mutate(message.trim()); }}>
+          <form method="post" className="flex items-end gap-2 border-t border-border bg-surface px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (message.trim()) send.mutate(message.trim()); }}>
             <Textarea value={message} onChange={(e) => setMessage(e.target.value)} aria-label={t('builder.message')}
               placeholder={s.draft.length ? t('builder.placeholderEdit') : t('builder.placeholderDraft')} className="min-h-12 flex-1"
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (message.trim()) send.mutate(message.trim()); } }} />

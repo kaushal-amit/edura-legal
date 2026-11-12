@@ -128,7 +128,7 @@ export function ClientMattersPanel() {
             <Button variant="secondary" size="sm" loading={importCsv.isPending} onClick={() => fileRef.current?.click()}><Upload className="h-3.5 w-3.5" />{t('import')}</Button>
           </div>
         </div>
-        <form
+        <form method="post"
           className="grid gap-2 sm:grid-cols-[110px_110px_1fr_1fr_auto]"
           onSubmit={(e) => { e.preventDefault(); if (form.clientNumber.trim() && form.matterNumber.trim()) add.mutate(); }}
         >

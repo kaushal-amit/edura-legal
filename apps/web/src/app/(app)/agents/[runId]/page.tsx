@@ -11,6 +11,7 @@ import type { AgentRunDetailDTO, AgentRunStatus, Citation, PlanStep, StreamEvent
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { Breadcrumbs, Button, Card, EmptyState, ErrorState, Skeleton, Spinner, buttonVariants } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { agentRunQuery } from '@/lib/route-queries';
 import { PlanCard } from '@/components/agents/PlanCard';
 import { QuestionCard } from '@/components/agents/QuestionCard';
 import { RunSidePanel } from '@/components/agents/RunSidePanel';
@@ -38,8 +39,7 @@ export default function AgentRunPage() {
   const key = useMemo(() => ['agent-run', runId] as const, [runId]);
 
   const runQ = useQuery({
-    queryKey: key,
-    queryFn: () => api.get<AgentRunDetailDTO>('/agents/runs/' + runId),
+    ...agentRunQuery(runId),
     // Safety net behind the live stream.
     refetchInterval: (q) => (q.state.data && !isTerminal(q.state.data.status) ? 8000 : false),
   });

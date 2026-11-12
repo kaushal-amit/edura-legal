@@ -165,7 +165,7 @@ export function PresetsTab() {
       </div>
       <p className="text-xs text-fg-muted">{t(`presets.help.${preset}`)}</p>
 
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <fieldset className="flex gap-1 rounded-md bg-surface-2 p-0.5 text-xs" aria-label={t('scope')}>
           {(['selection', 'document'] as const).map((s) => (
             <label key={s} className={cn('flex-1 cursor-pointer rounded px-2 py-1 text-center font-medium', scope === s ? 'bg-surface text-fg shadow-card' : 'text-fg-muted')}>

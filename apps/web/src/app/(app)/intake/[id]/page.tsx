@@ -6,10 +6,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import type { IntakeRequestDetailDTO } from '@edura/shared';
 import { Badge, Button, EmptyState, PageHeader, Skeleton, StatusDot, buttonVariants } from '@/components/ui';
 import { confirmAsync } from '@/components/common/confirm';
 import { api, ApiError } from '@/lib/api';
+import { intakeRequestQuery } from '@/lib/route-queries';
 import { RequestThread } from '@/components/intake/RequestThread';
 import { RequestPanel } from '@/components/intake/RequestPanel';
 import { PRIORITY_TONE, STATUS_TONE, slaLabel } from '@/components/intake/format';
@@ -29,16 +29,15 @@ export default function IntakeRequestPage() {
     onError: (e) => toast.error(e instanceof ApiError ? e.message : t('deleteFailed')),
   });
   useIntakeLiveUpdates(!!me.data);
-  const detail = useQuery<IntakeRequestDetailDTO, ApiError>({
-    queryKey: ['intake', 'request', id],
-    queryFn: () => api.get<IntakeRequestDetailDTO>(`/intake/requests/${id}`),
+  const detail = useQuery({
+    ...intakeRequestQuery(id),
     enabled: !!me.data,
     refetchInterval: 30_000,
     retry: false,
   });
 
   if (detail.isError) {
-    const notFound = detail.error.status === 404;
+    const notFound = detail.error instanceof ApiError && detail.error.status === 404;
     return (
       <div className="px-4 py-10 sm:px-8">
         <EmptyState

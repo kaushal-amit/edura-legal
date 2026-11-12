@@ -91,7 +91,7 @@ export function SourceFiltersDialog({ sourceId, onClose }: { sourceId: Knowledge
             </div>
           ))}
         </div>
-        <form className="mt-5 space-y-3 border-t border-border pt-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+        <form method="post" className="mt-5 space-y-3 border-t border-border pt-4" onSubmit={(e) => { e.preventDefault(); void create(); }}>
           <h3 className="text-sm font-medium">{t('new')}</h3>
           <Field label={t('name')} htmlFor="sf-name"><Input id="sf-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={120} /></Field>
           {fields.includes('court') && <Field label={t('court')} hint={t('courtHint')} htmlFor="sf-court"><Input id="sf-court" value={court} onChange={(e) => setCourt(e.target.value)} placeholder="scotus ca9" /></Field>}

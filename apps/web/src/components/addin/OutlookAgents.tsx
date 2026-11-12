@@ -61,7 +61,7 @@ export function EmailAgentsSection({ data }: { data: OutlookEmail }) {
   return (
     <section aria-label={t('agents.title')}>
       <SectionTitle>{t('agents.title')}</SectionTitle>
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void runAgent(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void runAgent(); }}>
         <Select value={agentId} onChange={(e) => { setAgentId(e.target.value); setInputs({}); setOut(null); }} aria-label={t('agents.choose')} className="h-8 text-xs" disabled={agents.isLoading}>
           <option value="">{agents.isLoading ? t('context.loading') : t('agents.choose')}</option>
           {(agents.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name} (@{a.handle})</option>)}
@@ -182,7 +182,7 @@ export function ComposeReviewSection() {
           </p>
         )}
       </div>
-      <form className="mt-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+      <form method="post" className="mt-2 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <Input value={focus} onChange={(e) => setFocus(e.target.value)} placeholder={t('review.focus')} aria-label={t('review.focus')} className="h-8 text-xs" />
         <ContextPicker value={ctx} onChange={setCtx} />
         <Button type="submit" loading={busy}><ShieldCheck className="h-4 w-4" />{t('review.run')}</Button>

@@ -64,7 +64,7 @@ export function SpaceTemplatesDialog({ open, onOpenChange }: { open: boolean; on
               ))}
             </div>
             {tpl && (
-              <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
+              <form method="post" className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate(); }}>
                 {tpl.description && <p className="text-ui text-fg-muted">{tpl.description}</p>}
                 {tpl.placeholders.length > 0 && (
                   <ul className="list-disc pl-5 text-ui text-fg-muted">
@@ -99,7 +99,7 @@ export function SaveTemplateDialog({ space, onClose }: { space: SpaceDetailDTO; 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={tr('saveAs')} description={tr('saveAsHint')}>
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
+        <form method="post" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
           <Field label={tr('templateName')} htmlFor="st-name"><Input id="st-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label={tr('description')} htmlFor="st-desc"><Textarea id="st-desc" value={description} maxLength={2000} onChange={(e) => setDescription(e.target.value)} /></Field>
           <div className="flex justify-end gap-2">
@@ -201,7 +201,7 @@ export function SpaceAccessTab({ space }: { space: SpaceDetailDTO }) {
             </div>
           ))}
         </Card>
-        <form
+        <form method="post"
           className="mt-3 flex flex-wrap items-center gap-2"
           onSubmit={(e) => { e.preventDefault(); const d = newOrg.trim().toLowerCase(); if (d) { set.mutate({ organisation: d, level: 'view' }); setNewOrg(''); } }}
         >

@@ -167,7 +167,7 @@ function SaveToVaultDialog({ open, onOpenChange, item, onSaved }: {
           <p className="text-ui text-fg-muted">{t('needEditAccess')}</p>
         )}
         {writable.length > 0 && (
-          <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (projectId) save.mutate(); }}>
+          <form method="post" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (projectId) save.mutate(); }}>
             <Field label={t('project')} htmlFor="watch-vault-project">
               <Select id="watch-vault-project" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
                 {writable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

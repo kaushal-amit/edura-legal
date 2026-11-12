@@ -2,7 +2,7 @@
 // Phase 9: app shell. Sidebar (desktop rail or mobile sheet) + content column with a 48px top bar (page context on the
 // left; status, notifications and help on the right). Workspace-wide states (demo mode, email transport) are compact
 // status pills in the top bar instead of full-width banners.
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -16,6 +16,7 @@ import { NotificationsBell } from './NotificationsBell';
 import { Sidebar } from './Sidebar';
 import { AccentTheme, BrandMark, WorkspaceNotice } from './WorkspaceExperience';
 import { pageContext } from './nav-config';
+import { useMainScroll } from './useMainScroll';
 import { EmailTransportBanner } from '@/components/settings/EmailPrefsSection';
 import { VerifyEmailBanner } from '@/components/auth/VerifyEmailBanner';
 import { BillingStatusPill } from '@/components/billing/BillingStatusPill'; // Phase 11 — B1
@@ -42,7 +43,6 @@ function useCommandShortcut() {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations('shell');
   const me = useMe();
-  const pathname = usePathname();
   useUiStoreHydration();
   useCommandShortcut();
   const railCollapsed = useUiStore((s) => s.railCollapsed);
@@ -55,9 +55,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tablet = useMediaQuery(TABLET_QUERY);
   // Tablets (768–1279px) get the icon rail by default so content keeps its width; desktop follows the person's choice.
   const collapsed = tablet ? !tabletExpanded : railCollapsed;
-  const toggleRail = () => (tablet ? setTabletExpanded(!tabletExpanded) : setRailCollapsed(!railCollapsed));
+  // Stable callbacks: the sidebar and its Recents list are not re-rendered by the shell for nothing.
+  const toggleRail = useCallback(
+    () => (tablet ? setTabletExpanded(!tabletExpanded) : setRailCollapsed(!railCollapsed)),
+    [tablet, tabletExpanded, railCollapsed, setTabletExpanded, setRailCollapsed],
+  );
+  const closeMobileNav = useCallback(() => setMobileOpen(false), [setMobileOpen]);
+  const mainRef = useRef<HTMLElement>(null);
 
-  useEffect(() => { setMobileOpen(false); setTabletExpanded(false); }, [pathname, setMobileOpen, setTabletExpanded]);
 
   if (me.isLoading) return <ShellSkeleton />;
   if (!me.data) {
@@ -80,7 +85,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent side="left" title={t('navigation')} hideHeader className="w-auto max-w-[85vw] border-r-0 md:hidden">
-          <Sidebar me={me.data} collapsed={false} onNavigate={() => setMobileOpen(false)} />
+          <Sidebar me={me.data} collapsed={false} onNavigate={closeMobileNav} />
         </SheetContent>
       </Sheet>
 
@@ -92,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
           <Link href="/" className="min-w-0 truncate font-display text-[18px] font-semibold tracking-[-0.02em] md:hidden"><BrandMark /></Link>
           {/* Desktop: page context */}
-          <PageContext pathname={pathname} />
+          <PageContext />
 
           <div className="ml-auto flex shrink-0 items-center gap-1">
             {me.data.mockLlm && <DemoModePill admin={me.data.role === 'owner' || me.data.role === 'admin'} />}
@@ -114,7 +119,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <WorkspaceNotice />
         <VerifyEmailBanner />
         <AccentTheme />
-        <main className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">{children}</main>
+        <main ref={mainRef} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden">{children}</main>
+        <RouteChange mainRef={mainRef} />
       </div>
       {commandOpen && <CommandPalette />}
       <UpgradePromptHost />
@@ -122,8 +128,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Work that follows the route: close the mobile nav sheet and the tablet's expanded rail, and set <main>'s scroll
+ * position (top for a new page, restored on Back/Forward). Kept in its own component (as is PageContext) so a
+ * navigation re-renders these, not the whole shell.
+ */
+function RouteChange({ mainRef }: { mainRef: React.RefObject<HTMLElement | null> }) {
+  const pathname = usePathname();
+  const setMobileOpen = useUiStore((s) => s.setMobileNavOpen);
+  const setTabletExpanded = useUiStore((s) => s.setTabletExpanded);
+  useEffect(() => { setMobileOpen(false); setTabletExpanded(false); }, [pathname, setMobileOpen, setTabletExpanded]);
+  useMainScroll(mainRef, true);
+  return null;
+}
+
 /** "Group › Page" for the current route (desktop only). */
-function PageContext({ pathname }: { pathname: string }) {
+function PageContext() {
+  const pathname = usePathname();
   const tr = useTranslations();
   const ctx = pageContext(pathname);
   if (!ctx) return <div className="hidden flex-1 md:block" />;

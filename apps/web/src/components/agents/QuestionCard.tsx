@@ -41,7 +41,7 @@ export function QuestionCard({ question, options, sending, onAnswer }: {
         </div>
       )}
 
-      <form className="mt-3" onSubmit={(e) => { e.preventDefault(); if (answer) onAnswer(answer); }}>
+      <form method="post" className="mt-3" onSubmit={(e) => { e.preventDefault(); if (answer) onAnswer(answer); }}>
         <Textarea
           value={text}
           maxLength={10_000}

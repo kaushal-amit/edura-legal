@@ -93,7 +93,7 @@ export function AskGridPanel({ gridId, onClose, onCite }: { gridId: string; onCl
         )}
       </div>
 
-      <form className="shrink-0 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
+      <form method="post" className="shrink-0 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); ask(text); }}>
         <div className="flex items-end gap-2 rounded-xl border border-border-strong bg-surface px-3 py-2 shadow-card transition-[border-color,box-shadow] duration-150 focus-within:border-accent focus-within:ring-[3px] focus-within:ring-[var(--ring)]">
           <textarea
             value={text}

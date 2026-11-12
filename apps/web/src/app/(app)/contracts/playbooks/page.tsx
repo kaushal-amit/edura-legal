@@ -127,7 +127,7 @@ function GenerateDialog({ open, onOpenChange, onDone }: { open: boolean; onOpenC
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={tl('generateTitle')} description={tl('generateDesc')}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (file) m.mutate(); }}>
+        <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (file) m.mutate(); }}>
           <div>
             <Button type="button" variant="secondary" onClick={() => ref.current?.click()}>{file ? tl('changeFile') : tl('chooseContract')}</Button>
             {file && <span className="ml-3 text-ui text-fg-muted">{file.name}</span>}

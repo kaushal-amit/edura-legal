@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
   CHRONOLOGY_FACT_STATUSES, CHRONOLOGY_SIGNIFICANCE,
-  type ChronologyDetailDTO, type ChronologyEntityDTO, type ChronologyFactDTO, type ChronologyFactStatus,
+  type ChronologyEntityDTO, type ChronologyFactDTO, type ChronologyFactStatus,
   type ChronologyInconsistencyDTO, type ChronologyIssueDTO, type ChronologySignificance, type ChronologySourceDTO, type Citation,
 } from '@edura/shared';
 import {
@@ -20,6 +20,7 @@ import { useEventStream } from '@/components/vault/useEventStream';
 import { FactsTable } from '@/components/chronology/FactsTable';
 import { ChronologyStatusBadge, downloadFrom, errText, FACT_STATUS_META, SIGNIFICANCE_META } from '@/components/chronology/shared';
 import { api, ApiError } from '@/lib/api';
+import { chronologyQuery } from '@/lib/route-queries';
 import { cn } from '@/lib/utils';
 import { confirmAsync } from '@/components/common/confirm';
 
@@ -62,8 +63,7 @@ export default function ChronologyPage() {
   const [exporting, setExporting] = useState(false);
 
   const detail = useQuery({
-    queryKey: ['chronology', id],
-    queryFn: () => api.get<ChronologyDetailDTO>(`/chronologies/${id}`),
+    ...chronologyQuery(id),
     refetchInterval: (q) => (q.state.data && ['extracting', 'analyzing'].includes(q.state.data.status) ? 8000 : false),
   });
   const c = detail.data;

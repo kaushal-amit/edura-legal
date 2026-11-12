@@ -148,7 +148,7 @@ function QuickAdd({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {
     try { await onAdd(title.trim()); setTitle(''); } finally { setBusy(false); }
   };
   return (
-    <form className="flex flex-col gap-1.5 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+    <form method="post" className="flex flex-col gap-1.5 px-2 pb-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
       <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder={tm('taskTitle')} aria-label={tm('newTaskTitle')} className="h-8"
         onKeyDown={(e) => { if (e.key === 'Escape') { setOpen(false); setTitle(''); } }} maxLength={300} />
       <div className="flex justify-end gap-1">

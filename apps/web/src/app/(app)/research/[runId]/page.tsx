@@ -18,6 +18,7 @@ import { PlanEditor, PlanProgress } from '@/components/research/PlanEditor';
 import { errText, ResearchStatusBadge, useSourceLabel } from '@/components/research/shared';
 import { confirmAsync } from '@/components/common/confirm';
 import { api, ApiError } from '@/lib/api';
+import { researchRunQuery } from '@/lib/route-queries';
 
 // Loaded after the page frame: the report renderer and the source viewer (opened from a citation).
 const Markdown = dynamic(() => import('@/components/assist/Markdown').then((m) => m.Markdown), {
@@ -52,8 +53,7 @@ export default function ResearchRunPage() {
   const [exporting, setExporting] = useState(false);
   const key = ['research-run', id];
   const q = useQuery({
-    queryKey: key,
-    queryFn: () => api.get<ResearchRunDTO>(`/research/${id}`),
+    ...researchRunQuery(id),
     refetchInterval: (s) => (s.state.data && ['planning', 'running'].includes(s.state.data.status) ? 10_000 : false),
   });
   const config = useQuery({ queryKey: ['research-config'], queryFn: () => api.get<ResearchConfigDTO>('/research/config'), staleTime: 60_000 });

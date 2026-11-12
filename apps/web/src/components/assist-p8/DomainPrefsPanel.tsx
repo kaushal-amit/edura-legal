@@ -35,7 +35,7 @@ export function DomainPrefsPanel() {
         <h3 className="text-sm font-medium">{t('title')}</h3>
         <p className="text-xs text-fg-muted">{t('description')}</p>
       </div>
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <form method="post" className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <Field label={t('preferred')} hint={t('preferredHint')}>
           <Textarea value={preferred} onChange={(e) => setPreferred(e.target.value)} readOnly={!admin} className="min-h-28 font-mono text-xs" aria-label={t('preferred')} />
         </Field>

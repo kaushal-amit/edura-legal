@@ -1,16 +1,15 @@
 'use client';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
-import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Quote, Search, Telescope } from 'lucide-react';
-import type { ResearchRunSummaryDTO } from '@edura/shared';
 import { EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
 import { CiteCheckPanel } from '@/components/citator/CiteCheckPanel';
 import { NewResearchForm } from '@/components/research/NewResearchForm';
 import { ResearchStatusBadge, useSourceLabel, when } from '@/components/research/shared';
-import { api } from '@/lib/api';
+import { researchRunsQuery } from '@/lib/route-queries';
+import { PrefetchLink } from '@/components/common/PrefetchLink';
 import { useMe } from '@/lib/hooks';
 
 function ResearchHome() {
@@ -22,8 +21,7 @@ function ResearchHome() {
   const tab = search.get('tab') === 'cite-check' ? 'cite-check' : 'research';
   const canRun = !!me.data && me.data.role !== 'viewer';
   const runs = useQuery({
-    queryKey: ['research-runs'],
-    queryFn: () => api.get<ResearchRunSummaryDTO[]>('/research'),
+    ...researchRunsQuery(),
     refetchInterval: (q) => (q.state.data?.some((r) => r.status === 'planning' || r.status === 'running') ? 5000 : false),
   });
 
@@ -54,7 +52,7 @@ function ResearchHome() {
                 <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface shadow-card">
                   {runs.data.map((r) => (
                     <li key={r.id}>
-                      <Link href={`/research/${r.id}`} className="block space-y-1.5 px-4 py-3 transition-colors hover:bg-surface-2 focus:outline-none focus-visible:bg-surface-2">
+                      <PrefetchLink href={`/research/${r.id}`} className="block space-y-1.5 px-4 py-3 transition-colors hover:bg-surface-2 focus:outline-none focus-visible:bg-surface-2">
                         <div className="flex items-start justify-between gap-3">
                           <span className="line-clamp-2 min-w-0 text-ui font-medium leading-snug text-fg">{r.title}</span>
                           <span className="shrink-0 pt-0.5"><ResearchStatusBadge status={r.status} /></span>
@@ -64,7 +62,7 @@ function ResearchHome() {
                           {r.citationCount > 0 && <span>{t('citations', { count: r.citationCount })}</span>}
                           <span className="ml-auto tabular-nums">{when(r.updatedAt)}</span>
                         </div>
-                      </Link>
+                      </PrefetchLink>
                     </li>
                   ))}
                 </ul>

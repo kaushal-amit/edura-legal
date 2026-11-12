@@ -189,7 +189,7 @@ function AskTab() {
       </div>
       {phase && <p className="flex items-center gap-1.5 text-xs text-fg-muted"><Spinner className="h-3 w-3" />{phase}…</p>}
       {error && <Notice tone="error">{error}</Notice>}
-      <form className="sticky bottom-0 flex flex-col gap-2 bg-bg pb-1 pt-1" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <form method="post" className="sticky bottom-0 flex flex-col gap-2 bg-bg pb-1 pt-1" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <Textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -292,7 +292,7 @@ function EditTab() {
           {tr('word.noTracking')}
         </Notice>
       )}
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void suggest(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void suggest(); }}>
         <fieldset className="flex gap-1 rounded-md bg-surface-2 p-0.5 text-xs" aria-label={tr('word.scope')}>
           {(['selection', 'document'] as const).map((s) => (
             <label key={s} className={cn('flex-1 cursor-pointer rounded px-2 py-1 text-center font-medium', scope === s ? 'bg-surface text-fg shadow-card' : 'text-fg-muted')}>
@@ -443,7 +443,7 @@ function ReviewTab() {
 
   return (
     <div className="flex flex-col gap-3 p-3">
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void start(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         <Select value={playbookId} onChange={(e) => setPlaybookId(e.target.value)} aria-label={tr('word.playbook')} className="h-8 text-xs" disabled={playbooks.isLoading}>
           {playbooks.isLoading && <option>{tr('word.loadingPlaybooks')}</option>}
           {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{tr('word.playbookOption', { name: p.name, count: p.ruleCount })}</option>)}
@@ -555,7 +555,7 @@ function SaveTab() {
 
   return (
     <div className="flex flex-col">
-    <form className="flex flex-col gap-2 p-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form method="post" className="flex flex-col gap-2 p-3" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <p className="text-xs text-fg-muted">{tr('word.saveIntro')}</p>
       <label className="text-xs font-medium text-fg-muted" htmlFor="save-project">{tr('word.project')}</label>
       <Select id="save-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="h-8 text-xs" disabled={projects.isLoading}>

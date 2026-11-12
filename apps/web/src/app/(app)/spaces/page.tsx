@@ -1,7 +1,7 @@
 'use client';
 import { useDeferredValue, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
+import { PrefetchLink as Link } from '@/components/common/PrefetchLink';
 import { useRouter } from 'next/navigation';
 import { Handshake, LayoutTemplate, Plus, Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';

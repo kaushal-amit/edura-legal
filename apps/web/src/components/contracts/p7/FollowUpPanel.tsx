@@ -63,7 +63,7 @@ export function FollowUpPanel({ contractId, finding, detail, rule, canEdit, onSt
         {canEdit && !busy && <Button size="sm" variant="ghost" onClick={() => setOpen((o) => !o)}>{open ? t('common.close') : t('followUp.open')}</Button>}
       </div>
       {open && rule && (
-        <form className="mt-2 space-y-3 border-t border-border pb-1.5 pt-3" onSubmit={(e) => { e.preventDefault(); rerun.mutate(); }}>
+        <form method="post" className="mt-2 space-y-3 border-t border-border pb-1.5 pt-3" onSubmit={(e) => { e.preventDefault(); rerun.mutate(); }}>
           <Field label={t('followUp.target')} htmlFor={`fu-t-${finding.id}`}>
             <Select id={`fu-t-${finding.id}`} value={target} onChange={(e) => setTarget(e.target.value)}>
               <option value="standard">{t('followUp.standard')}: {rule.standardPosition.slice(0, 90)}</option>

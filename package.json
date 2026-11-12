@@ -2,7 +2,9 @@
   "name": "edura-legal",
   "private": true,
   "packageManager": "pnpm@11.0.8",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev --parallel",
@@ -12,7 +14,9 @@
     "db:migrate": "pnpm --filter @edura/db migrate",
     "db:seed": "pnpm --filter @edura/db seed",
     "dev:bootstrap": "node scripts/dev-bootstrap.mjs",
-    "check:i18n": "node scripts/check-i18n.mjs"
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "dev:warm": "node scripts/dev-warm.mjs",
+    "web:preview": "pnpm --filter @edura/web build && pnpm --filter @edura/web start"
   },
   "devDependencies": {
     "turbo": "^2.5.0",

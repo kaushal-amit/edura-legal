@@ -32,7 +32,7 @@ export function ColumnLanguageDialog({ gridId, column, onOpenChange, onSaved }: 
   return (
     <Dialog open={!!column} onOpenChange={onOpenChange}>
       <DialogContent title={t('title', { column: column?.title ?? '' })} description={t('description')} className="w-[min(460px,calc(100vw-32px))]">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Field label={t('label')}>
             <Select value={value} onChange={(e) => setValue(e.target.value as GridAnswerLanguage | '')} aria-label={t('label')}>
               <option value="">{t('default')}</option>
@@ -76,7 +76,7 @@ export function GroupFolderDialog({ gridId, projectId, open, onOpenChange, onDon
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('title')} description={t('description')} className="w-[min(520px,calc(100vw-32px))]">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (folderId) go.mutate(); }}>
+        <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (folderId) go.mutate(); }}>
           <Field label={t('folder')}>
             <Select value={folderId} onChange={(e) => setFolderId(e.target.value)} aria-label={t('folder')}>
               <option value="">{folders.isLoading ? '…' : t('choose')}</option>

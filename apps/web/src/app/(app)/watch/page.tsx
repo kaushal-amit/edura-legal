@@ -4,12 +4,12 @@ import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { Settings2 } from 'lucide-react';
-import type { WatchFeedDTO, WatchItemDTO, WatchProfileDTO } from '@edura/shared';
+import type { WatchItemDTO } from '@edura/shared';
 import { Button, EmptyState, PageHeader, PageSkeleton } from '@/components/ui';
 import { ItemDetail } from '@/components/watch/ItemDetail';
 import { DEFAULT_ITEM_FILTERS, ItemsPane, type ItemFilters } from '@/components/watch/ItemsPane';
 import { ProfilesPane } from '@/components/watch/ProfilesPane';
-import { api } from '@/lib/api';
+import { watchFeedsQuery, watchProfilesQuery } from '@/lib/route-queries';
 import dynamic from 'next/dynamic';
 import { isAdminRole, useMe } from '@/lib/hooks';
 
@@ -34,8 +34,8 @@ function WatchView() {
   const [selected, setSelected] = useState<WatchItemDTO | null>(null);
   const [feedsOpen, setFeedsOpen] = useState(false);
 
-  const profiles = useQuery({ queryKey: ['watch', 'profiles'], queryFn: () => api.get<WatchProfileDTO[]>('/watch/profiles'), enabled: me.data?.role !== 'guest' });
-  const feeds = useQuery({ queryKey: ['watch', 'feeds'], queryFn: () => api.get<WatchFeedDTO[]>('/watch/feeds'), enabled: me.data?.role !== 'guest' });
+  const profiles = useQuery({ ...watchProfilesQuery(), enabled: me.data?.role !== 'guest' });
+  const feeds = useQuery({ ...watchFeedsQuery(), enabled: me.data?.role !== 'guest' });
 
   if (me.data?.role === 'guest') {
     return (

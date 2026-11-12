@@ -61,7 +61,7 @@ export function ConnectorDialog({ open, onOpenChange, connector, onSaved }: {
         title={connector ? t('dialog.editTitle', { name: connector.name }) : t('dialog.addTitle')}
         description={t('dialog.description')}
       >
-        <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }} className="flex flex-col gap-4">
+        <form method="post" onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }} className="flex flex-col gap-4">
           <Field label={t('dialog.name')} htmlFor="connector-name" hint={t('dialog.nameHint')}>
             <Input id="connector-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('dialog.namePlaceholder')} maxLength={80} autoFocus />
           </Field>

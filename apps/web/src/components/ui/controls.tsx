@@ -139,12 +139,17 @@ export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivEl
   return <div aria-hidden className={cn('skeleton-shimmer rounded-md', className)} {...props} />;
 }
 /** Placeholder rows for a list or table while it loads. */
-export function SkeletonRows({ rows = 5, className }: { rows?: number; className?: string }) {
+/**
+ * Placeholder rows for a list or table. Inside a TableContainer pass `header` (the 36px column-header strip) and, for
+ * rows taller than 44px, `rowClassName` with the real row height, so the swap to content does not shift the page.
+ */
+export function SkeletonRows({ rows = 5, className, header, rowClassName }: { rows?: number; className?: string; header?: boolean; rowClassName?: string }) {
   const widths = [72, 56, 84, 64, 48, 78, 60];
   return (
     <div className={cn('divide-y divide-border', className)} aria-busy="true">
+      {header && <div className="h-9 bg-surface-raised" />}
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="flex h-11 items-center gap-4 px-3">
+        <div key={i} className={cn('flex h-11 items-center gap-4 px-3', rowClassName)}>
           <Skeleton className="h-3.5" style={{ width: `${widths[i % widths.length]}%` }} />
           <Skeleton className="ml-auto h-3.5 w-16" />
         </div>

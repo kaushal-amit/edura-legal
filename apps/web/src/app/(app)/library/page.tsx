@@ -66,6 +66,8 @@ export default function LibraryPage() {
       return api.get<LibraryItemDTO[]>('/library' + (qs ? `?${qs}` : ''));
     },
     placeholderData: keepPreviousData,
+    // Only the Prompts tab shows these; the page opens on "All" (useLibraryAll), so this loads when that tab opens.
+    enabled: tab === 'prompt',
   });
 
   // Remember every tag seen so the filter row does not collapse when a filter is applied.

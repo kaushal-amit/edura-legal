@@ -12,6 +12,7 @@ import type { DocumentDetailDTO } from '@edura/shared';
 import { Button, EmptyState, ErrorState, Input, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger, PageSkeleton } from '@/components/ui';
 import { EditorSkeleton } from '@/components/editor/EditorSkeleton';
 import { api, ApiError } from '@/lib/api';
+import { documentQuery } from '@/lib/route-queries';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { confirmAsync } from '@/components/common/confirm';
 
@@ -34,7 +35,7 @@ export default function DocumentPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [title, setTitle] = useState('');
-  const doc = useQuery({ queryKey: ['document', documentId], queryFn: () => api.get<DocumentDetailDTO>(`/documents/${documentId}`), retry: false });
+  const doc = useQuery({ ...documentQuery(documentId), retry: false });
   useEffect(() => { if (doc.data) setTitle(doc.data.title); }, [doc.data?.title]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canEdit = !!doc.data && doc.data.permission !== 'view' && me.data?.role !== 'viewer';

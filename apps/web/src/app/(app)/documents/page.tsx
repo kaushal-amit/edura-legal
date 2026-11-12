@@ -8,11 +8,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { FilePlus2, FileText, FileUp, Search } from 'lucide-react';
-import type { DocumentDetailDTO, DocumentSummaryDTO } from '@edura/shared';
+import type { DocumentDetailDTO } from '@edura/shared';
 import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { useMe, useProjects } from '@/lib/hooks';
+import { documentsQuery } from '@/lib/route-queries';
+import { usePrefetchRoute } from '@/lib/prefetch';
 
 interface MatterOption { id: string; name: string; clientName?: string; projectId?: string | null }
 const err = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
@@ -88,7 +90,8 @@ export default function DocumentsPage() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
-  const list = useQuery({ queryKey: ['documents'], queryFn: () => api.get<DocumentSummaryDTO[]>('/documents') });
+  const list = useQuery(documentsQuery());
+  const { intent } = usePrefetchRoute();
   const dq = useDeferredValue(q);
   const rows = useMemo(() => {
     const n = dq.trim().toLowerCase();
@@ -123,14 +126,14 @@ export default function DocumentsPage() {
         ) : undefined}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
-        {(list.data?.length ?? 0) > 0 && (
+        {(list.isLoading || (list.data?.length ?? 0) > 0) && (
           <div className="relative mb-4 w-full max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
             <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchAria')} />
           </div>
         )}
         {list.isLoading ? (
-          <SkeletonRows rows={6} />
+          <TableContainer><SkeletonRows rows={6} header /></TableContainer>
         ) : list.isError ? (
           <ErrorState title={t('loadError')} description={list.error instanceof Error ? list.error.message : undefined} onRetry={() => list.refetch()} />
         ) : !rows.length ? (
@@ -154,7 +157,7 @@ export default function DocumentsPage() {
               </TableHeader>
               <TableBody>
                 {rows.map((d) => (
-                  <TableRow key={d.id} interactive onClick={() => router.push(`/documents/${d.id}`)}>
+                  <TableRow key={d.id} interactive onClick={() => router.push(`/documents/${d.id}`)} {...intent(`/documents/${d.id}`)}>
                     <TableCell className="max-w-[420px]">
                       <Link href={`/documents/${d.id}`} className="flex min-w-0 items-center gap-2.5 focus:outline-none focus-visible:underline" onClick={(e) => e.stopPropagation()}>
                         <FileText className="h-4 w-4 shrink-0 text-fg-subtle" />

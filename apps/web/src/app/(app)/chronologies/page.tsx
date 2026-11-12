@@ -6,14 +6,14 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { CalendarRange, Plus, Search } from 'lucide-react';
-import type { ChronologySummaryDTO } from '@edura/shared';
 import {
   Button, EmptyState, ErrorState, Input, PageHeader, SkeletonRows, StatusDot,
   Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
 } from '@/components/ui';
 import { ChronologyStatusBadge, when } from '@/components/chronology/shared';
 const NewChronologyDialog = dynamic(() => import('@/components/chronology/NewChronologyDialog').then((m) => m.NewChronologyDialog));
-import { api } from '@/lib/api';
+import { chronologiesQuery } from '@/lib/route-queries';
+import { usePrefetchRoute } from '@/lib/prefetch';
 import { errorMessage, useMe } from '@/lib/hooks';
 
 export default function ChronologiesPage() {
@@ -23,9 +23,9 @@ export default function ChronologiesPage() {
   const canCreate = !!me.data && me.data.role !== 'viewer' && me.data.role !== 'guest';
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  const { intent } = usePrefetchRoute();
   const list = useQuery({
-    queryKey: ['chronologies'],
-    queryFn: () => api.get<ChronologySummaryDTO[]>('/chronologies'),
+    ...chronologiesQuery(),
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === 'extracting' || c.status === 'analyzing') ? 5000 : false),
   });
   const dq = useDeferredValue(q);
@@ -42,14 +42,14 @@ export default function ChronologiesPage() {
         actions={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" /><span className="hidden sm:inline">{t('newChronology')}</span><span className="sm:hidden">{t('new')}</span></Button> : undefined}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
-        {(list.data?.length ?? 0) > 0 && (
+        {(list.isLoading || (list.data?.length ?? 0) > 0) && (
           <div className="relative mb-4 w-full sm:w-72">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('searchPlaceholder')} className="pl-8" aria-label={t('searchLabel')} />
           </div>
         )}
         {list.isLoading ? (
-          <SkeletonRows rows={5} />
+          <TableContainer><SkeletonRows rows={5} header /></TableContainer>
         ) : list.isError ? (
           <ErrorState title={t('loadError')} description={errorMessage(list.error)} onRetry={() => list.refetch()} />
         ) : !rows.length ? (
@@ -74,7 +74,7 @@ export default function ChronologiesPage() {
               </TableHeader>
               <TableBody>
                 {rows.map((c) => (
-                  <TableRow key={c.id} interactive onClick={() => router.push(`/chronologies/${c.id}`)}>
+                  <TableRow key={c.id} interactive onClick={() => router.push(`/chronologies/${c.id}`)} {...intent(`/chronologies/${c.id}`)}>
                     <TableCell>
                       <Link href={`/chronologies/${c.id}`} onClick={(e) => e.stopPropagation()} className="block max-w-[420px] truncate font-medium hover:underline" title={c.name}>{c.name}</Link>
                       <div className="mt-0.5 max-w-[420px] truncate text-xs text-fg-subtle">

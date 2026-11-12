@@ -14,6 +14,8 @@ import {
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { gridsHomeQuery } from '@/lib/route-queries';
+import { usePrefetchRoute } from '@/lib/prefetch';
 import { Select, errMsg, timeAgo } from '@/components/vault/shared';
 
 const STANDALONE = '__standalone'; // Phase 8 — G: filter value for tables without a project
@@ -26,9 +28,11 @@ export default function GridsHomePage() {
   const [filter, setFilter] = useState<GridHomeFilter>('all');
   const [q, setQ] = useState('');
   const [projectId, setProjectId] = useState('');
-  const key = ['grids-home', filter] as const;
+  const gq = gridsHomeQuery(filter);
+  const key = gq.queryKey;
   // The previous filter's rows stay while the next one loads.
-  const list = useQuery({ queryKey: key, queryFn: () => api.get<GridHomeItemDTO[]>(`/grids?filter=${filter}`), placeholderData: keepPreviousData });
+  const list = useQuery({ ...gq, placeholderData: keepPreviousData });
+  const { intent } = usePrefetchRoute();
   const needleQ = useDeferredValue(q);
 
   const projects = useMemo(() => {
@@ -89,7 +93,7 @@ export default function GridsHomePage() {
         </div>
 
         {list.isLoading ? (
-          <TableContainer><SkeletonRows rows={6} /></TableContainer>
+          <TableContainer><SkeletonRows rows={6} header /></TableContainer>
         ) : list.isError ? (
           <ErrorState description={errMsg(list.error)} onRetry={() => list.refetch()} />
         ) : !shown.length ? (
@@ -109,7 +113,7 @@ export default function GridsHomePage() {
               </TableHeader>
               <TableBody>
                 {shown.map((g) => (
-                  <TableRow key={g.id} interactive onClick={() => router.push(hrefOf(g))}>
+                  <TableRow key={g.id} interactive onClick={() => router.push(hrefOf(g))} {...intent(hrefOf(g))}>
                     <TableCell className="pl-2 pr-0" onClick={(e) => e.stopPropagation()}>
                       <button type="button" onClick={() => star.mutate(g)} aria-pressed={g.starred} aria-label={g.starred ? t('home.unstar') : t('home.star')}
                         title={g.starred ? t('home.unstar') : t('home.star')}

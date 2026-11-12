@@ -6,11 +6,13 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Blocks, Bot, CalendarClock, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
-import type { AgentRunDetailDTO, AgentRunDTO, SendMessageInput } from '@edura/shared';
+import type { SendMessageInput } from '@edura/shared';
 import { PromptBox } from '@/components/assist/PromptBox';
 import { EmptyState, ErrorState, PageHeader, SkeletonRows, buttonVariants } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
+import { agentRunsQuery } from '@/lib/route-queries';
+import { PrefetchLink } from '@/components/common/PrefetchLink';
 import { RunStatusBadge, isTerminal, planDoneCount } from '@/components/agents/status';
 import { errMsg, timeAgo } from '@/components/vault/shared';
 import { PreviewBadge } from '@/components/p11/PreviewBadge'; // Phase 11 — B3
@@ -23,8 +25,7 @@ export default function AgentsPage() {
   const canStart = me.data ? me.data.role !== 'viewer' : false;
   const [starting, setStarting] = useState(false);
   const runs = useQuery({
-    queryKey: ['agent-runs'],
-    queryFn: () => api.get<AgentRunDTO[]>('/agents/runs'),
+    ...agentRunsQuery(),
     refetchInterval: (q) => (q.state.data?.some((r) => !isTerminal(r.status)) ? 6000 : false),
   });
 
@@ -40,9 +41,6 @@ export default function AgentsPage() {
       setStarting(false);
     }
   }
-
-  // The run page is the obvious next step: warm its query on hover or focus.
-  const prefetch = (id: string) => void qc.prefetchQuery({ queryKey: ['agent-run', id], queryFn: () => api.get<AgentRunDetailDTO>('/agents/runs/' + id), staleTime: 15_000 });
 
   const needsYou = (runs.data ?? []).filter((r) => r.status === 'awaiting_approval' || r.status === 'awaiting_input').length;
 
@@ -78,7 +76,7 @@ export default function AgentsPage() {
             </div>
 
             {runs.isLoading ? (
-              <SkeletonRows rows={5} />
+              <div className="overflow-hidden rounded-lg border border-border bg-surface"><SkeletonRows rows={5} rowClassName="h-[65px]" /></div>
             ) : runs.isError ? (
               <ErrorState description={errMsg(runs.error)} onRetry={() => runs.refetch()} />
             ) : !runs.data?.length ? (
@@ -89,7 +87,8 @@ export default function AgentsPage() {
                   const done = planDoneCount(r.plan);
                   return (
                     <li key={r.id}>
-                      <Link href={'/agents/' + r.id} onMouseEnter={() => prefetch(r.id)} onFocus={() => prefetch(r.id)} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2">
+                      {/* The run page is the obvious next step: PrefetchLink warms it on hover, focus or press. */}
+                      <PrefetchLink href={'/agents/' + r.id} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2">
                         <div className="min-w-0 flex-1">
                           <div className="line-clamp-1 text-ui font-medium">{r.task}</div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-subtle">
@@ -106,7 +105,7 @@ export default function AgentsPage() {
                           </div>
                         )}
                         <RunStatusBadge status={r.status} className="shrink-0" />
-                      </Link>
+                      </PrefetchLink>
                     </li>
                   );
                 })}

@@ -3,7 +3,7 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { FolderClosed, Plus, Search, Trash2 } from 'lucide-react';
 import type { ProjectDTO } from '@edura/shared';
 import { useTranslations } from 'next-intl';
@@ -11,7 +11,8 @@ import {
   Badge, Button, EmptyState, ErrorState, Input, PageHeader, SkeletonRows, StatusDot,
   Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, buttonVariants,
 } from '@/components/ui';
-import { api } from '@/lib/api';
+import { projectsQuery } from '@/lib/route-queries';
+import { usePrefetchRoute, type IntentHandlers } from '@/lib/prefetch';
 import { formatBytes } from '@/lib/utils';
 import { errMsg, timeAgo } from '@/components/vault/shared';
 
@@ -23,11 +24,10 @@ export default function VaultPage() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects') });
+  const projects = useQuery(projectsQuery());
   const deferredQ = useDeferredValue(q);
-  const qc = useQueryClient();
-  // Opening a project is the obvious next step: warm its detail query on hover or focus.
-  const prefetch = (id: string) => qc.prefetchQuery({ queryKey: ['project', id], queryFn: () => api.get<ProjectDTO>('/projects/' + id) });
+  // Opening a project is the obvious next step: warm its page and detail query on hover, focus or press.
+  const { intent } = usePrefetchRoute();
 
   const filtered = useMemo(() => {
     const needle = deferredQ.trim().toLowerCase();
@@ -48,20 +48,21 @@ export default function VaultPage() {
         )}
       />
       <div className="flex-1 px-4 py-6 sm:px-8">
-        {(projects.data?.length ?? 0) > 0 && (
+        {/* Shown while loading too, so the table does not move down when the rows arrive. */}
+        {(projects.isLoading || (projects.data?.length ?? 0) > 0) && (
           <div className="mb-4 flex items-center gap-3">
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
               <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('vault.searchProjects')} className="pl-8" aria-label={tr('vault.searchProjects')} />
             </div>
             <span className="ml-auto hidden text-xs tabular-nums text-fg-subtle sm:inline">
-              {tr('vaultP9.projectCount', { count: filtered.length })}
+              {projects.data && tr('vaultP9.projectCount', { count: filtered.length })}
             </span>
           </div>
         )}
 
         {projects.isLoading ? (
-          <TableContainer><SkeletonRows rows={6} /></TableContainer>
+          <TableContainer><SkeletonRows rows={6} header rowClassName="h-[63px]" /></TableContainer>
         ) : projects.isError ? (
           <ErrorState description={errMsg(projects.error)} onRetry={() => projects.refetch()} />
         ) : filtered.length === 0 ? (
@@ -84,7 +85,7 @@ export default function VaultPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((p) => <ProjectRow key={p.id} p={p} onOpen={() => router.push('/vault/' + p.id)} onIntent={() => prefetch(p.id)} />)}
+                {filtered.map((p) => <ProjectRow key={p.id} p={p} onOpen={() => router.push('/vault/' + p.id)} intent={intent('/vault/' + p.id)} />)}
               </TableBody>
             </Table>
           </TableContainer>
@@ -95,11 +96,11 @@ export default function VaultPage() {
   );
 }
 
-function ProjectRow({ p, onOpen, onIntent }: { p: ProjectDTO; onOpen: () => void; onIntent: () => void }) {
+function ProjectRow({ p, onOpen, intent }: { p: ProjectDTO; onOpen: () => void; intent: IntentHandlers }) {
   const tr = useTranslations();
   const processing = p.fileCount - p.readyCount;
   return (
-    <TableRow interactive onClick={onOpen} onMouseEnter={onIntent} onFocus={onIntent}>
+    <TableRow interactive onClick={onOpen} {...intent}>
       <TableCell className="h-auto py-3 pl-4">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-raised text-fg-muted">

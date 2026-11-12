@@ -76,6 +76,13 @@ pnpm --filter @edura/collab start    # real-time document editing on :4100
 pnpm --filter @edura/web dev         # web app on :3000
 ```
 
+### Development vs production speed
+
+The dev server (`pnpm --filter @edura/web dev`, Turbopack) compiles each page the first time it is opened and does not prefetch links, so the first click on a page can take a few seconds and later clicks about a second. That is development only. To see how the app really feels:
+
+- **Warm up the dev server:** with it running, `pnpm dev:warm` compiles every route once, so first clicks are no longer slow.
+- **Run the production build locally:** stop the dev server, then `pnpm web:preview` (builds and starts the web app on :3000). Measured on the production build: pages already visited open in about 0.1 s; `node scripts/ui-nav-timing.mjs` repeats the measurement.
+
 `SESSION_SECRET` must be the same for the API and the collaboration server. Deployment files (Docker, Helm, CI, backups, load tests) are in [`deploy/`](deploy/README.md).
 
 Open http://localhost:3000 and create a workspace.

@@ -9,6 +9,7 @@ import { useTranslations } from 'next-intl';
 import { NOTIFICATION_GROUPS, type HubNotificationDTO, type NotificationGroup, type NotificationHubDTO } from '@edura/shared';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, Skeleton, Switch, Tabs, TabsList, TabsTrigger } from '@/components/ui';
 import { api } from '@/lib/api';
+import { notificationHubQuery } from '@/lib/route-queries';
 import { errorMessage } from '@/lib/hooks';
 import { appLocale, cn } from '@/lib/utils';
 
@@ -35,16 +36,7 @@ export default function NotificationsPage() {
   const [unreadOnly, setUnreadOnly] = React.useState(false);
 
   const list = useInfiniteQuery({
-    queryKey: ['notification-hub', filter, unreadOnly],
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => {
-      const p = new URLSearchParams({ limit: '30' });
-      if (filter !== 'all') p.set('group', filter);
-      if (unreadOnly) p.set('unread', '1');
-      if (pageParam) p.set('cursor', pageParam);
-      return api.get<NotificationHubDTO>(`/notifications/hub?${p}`);
-    },
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    ...notificationHubQuery(filter, unreadOnly),
     refetchInterval: 60_000,
     placeholderData: keepPreviousData, // switching filter keeps the old rows until the new ones arrive
   });

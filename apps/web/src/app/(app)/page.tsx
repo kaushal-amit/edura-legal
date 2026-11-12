@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ArrowUpRight, FolderLock, Languages, LifeBuoy, MessagesSquare, PenLine, ScanLine, Search, Table2 } from 'lucide-react';
-import type { GridHomeItemDTO, SendMessageInput, ThreadDetailDTO, WorkflowDTO } from '@edura/shared';
+import type { SendMessageInput, ThreadDetailDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { threadUrlWithPrompt, usePromptDraft } from '@/lib/assist';
 import { useAssistConfig } from '@/lib/assist-p7';
 import { useMe, useProjects, useThreads } from '@/lib/hooks';
+import { gridsHomeQuery, workflowsQuery } from '@/lib/route-queries';
+import { PrefetchLink } from '@/components/common/PrefetchLink';
 import { intlLocale } from '@/i18n/format';
 import { cn } from '@/lib/utils';
 import { Card, Kbd, Skeleton } from '@/components/ui';
@@ -66,7 +68,7 @@ export default function AssistHome() {
 
   // Guests (external collaborators) never use Assist: nothing is fetched or shown until the role is known.
   const isGuest = me.data?.role === 'guest';
-  const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows'), enabled: !!me.data && !isGuest });
+  const workflows = useQuery({ ...workflowsQuery(), enabled: !!me.data && !isGuest });
   const suggested = (workflows.data ?? []).filter((w) => w.published || w.system).slice(0, 6);
   const firstName = me.data?.user.name.trim().split(/\s+/)[0];
   const readOnly = me.data?.role === 'viewer';
@@ -113,7 +115,7 @@ export default function AssistHome() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {workflows.isLoading && [0, 1, 2].map((i) => <Skeleton key={i} className="h-[112px] rounded-lg" />)}
             {suggested.map((w) => (
-              <Link key={w.id} href={`/workflows/${w.id}`} className="group rounded-lg focus-visible:outline-offset-2">
+              <PrefetchLink key={w.id} href={`/workflows/${w.id}`} className="group rounded-lg focus-visible:outline-offset-2">
                 <Card interactive className="flex h-full flex-col p-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="eyebrow truncate">{w.category}</span>
@@ -122,7 +124,7 @@ export default function AssistHome() {
                   <div className="mt-2 text-sm font-medium leading-snug text-fg">{w.name}</div>
                   <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-fg-muted">{w.description}</p>
                 </Card>
-              </Link>
+              </PrefetchLink>
             ))}
           </div>
         </section>
@@ -177,7 +179,7 @@ function ContinueSection() {
   const locale = useLocale();
   const threads = useThreads();
   const projects = useProjects();
-  const grids = useQuery({ queryKey: ['grids-home', 'all'], queryFn: () => api.get<GridHomeItemDTO[]>('/grids?filter=all') });
+  const grids = useQuery(gridsHomeQuery('all'));
   const byDate = <T extends { updatedAt: string }>(a: T, b: T) => b.updatedAt.localeCompare(a.updatedAt);
 
   const columns: { key: string; title: string; icon: typeof FolderLock; href: string; loading: boolean; rows: Row[] }[] = [
@@ -211,7 +213,7 @@ function ContinueSection() {
                 <span className="truncate">{c.title}</span>
               </span>
               {c.key !== 'threads' && (
-                <Link href={c.href} className="shrink-0 text-2xs font-medium text-fg-subtle transition-colors hover:text-fg">{t('browseAll')}</Link>
+                <PrefetchLink href={c.href} className="shrink-0 text-2xs font-medium text-fg-subtle transition-colors hover:text-fg">{t('browseAll')}</PrefetchLink>
               )}
             </div>
             <ul className="flex flex-1 flex-col p-1.5">
@@ -221,10 +223,10 @@ function ContinueSection() {
               {!c.loading && c.rows.length === 0 && <li className="px-2.5 py-2 text-xs text-fg-subtle">{t('nothingYet')}</li>}
               {c.rows.map((r) => (
                 <li key={r.id}>
-                  <Link href={r.href} title={r.title} className={cn('flex items-baseline justify-between gap-3 rounded-md px-2.5 py-1.5 text-ui transition-colors hover:bg-surface-2')}>
+                  <PrefetchLink href={r.href} title={r.title} className={cn('flex items-baseline justify-between gap-3 rounded-md px-2.5 py-1.5 text-ui transition-colors hover:bg-surface-2')}>
                     <span className="min-w-0 truncate text-fg">{r.title}</span>
                     <span className="shrink-0 text-2xs tabular-nums text-fg-subtle">{r.meta}</span>
-                  </Link>
+                  </PrefetchLink>
                 </li>
               ))}
             </ul>

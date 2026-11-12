@@ -136,7 +136,7 @@ function CellComments({ gridId, cellId }: { gridId: string; cellId: string }) {
           </li>
         ))}
       </ul>
-      <form className="mt-2 space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) add.mutate(); }}>
+      <form method="post" className="mt-2 space-y-1.5" onSubmit={(e) => { e.preventDefault(); if (draft.trim()) add.mutate(); }}>
         {replyTo && (
           <div className="flex items-center justify-between text-2xs text-fg-muted">
             {t('comments.replying')}<button type="button" className="hover:text-fg" onClick={() => setReplyTo(null)}>{t('common.cancel')}</button>

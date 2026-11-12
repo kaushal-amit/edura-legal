@@ -4,13 +4,14 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenCheck, CalendarClock, FileSignature, LayoutDashboard, Plus, Search } from 'lucide-react';
-import { CONTRACT_STATUSES, type ContractStatus, type ContractSummaryDTO } from '@edura/shared';
+import { CONTRACT_STATUSES, type ContractStatus } from '@edura/shared';
 import { useLocale, useTranslations } from 'next-intl';
 import { formatDate } from '@/i18n/format';
 import {
   ActionBar, Button, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow,
 } from '@/components/ui';
-import { api } from '@/lib/api';
+import { contractsQuery } from '@/lib/route-queries';
+import { usePrefetchRoute } from '@/lib/prefetch';
 import { useMe } from '@/lib/hooks';
 import { LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
 const UploadContractDialog = dynamic(() => import('@/components/contracts/UploadContractDialog').then((m) => m.UploadContractDialog));
@@ -28,9 +29,9 @@ export default function ContractsPage() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'' | ContractStatus>('');
+  const { intent } = usePrefetchRoute();
   const list = useQuery({
-    queryKey: ['contracts'],
-    queryFn: () => api.get<ContractSummaryDTO[]>('/contracts'),
+    ...contractsQuery(),
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === 'reviewing' || c.status === 'intake' && c.pendingCount > 0) ? 5000 : false),
   });
 
@@ -51,7 +52,7 @@ export default function ContractsPage() {
       <div className="min-h-0 flex-1 overflow-auto px-4 py-6 sm:px-8">
         <ActionBar
           className="mb-4"
-          leading={(list.data?.length ?? 0) > 0 ? (
+          leading={list.isLoading || (list.data?.length ?? 0) > 0 ? (
             <>
               <div className="relative w-56 sm:w-72">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
@@ -71,7 +72,7 @@ export default function ContractsPage() {
         />
 
         {list.isLoading ? (
-          <SkeletonRows rows={6} />
+          <TableContainer><SkeletonRows rows={6} header rowClassName="h-14" /></TableContainer>
         ) : list.isError ? (
           <ErrorState description={tr('contracts.loadError')} onRetry={() => void list.refetch()} />
         ) : !list.data?.length ? (
@@ -103,6 +104,7 @@ export default function ContractsPage() {
                     tabIndex={0}
                     onClick={() => router.push(`/contracts/${c.id}`)}
                     onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/contracts/${c.id}`); }}
+                    {...intent(`/contracts/${c.id}`)}
                     className="focus-visible:bg-surface-raised focus-visible:outline-none"
                   >
                     <TableCell className="max-w-[360px] py-2.5">

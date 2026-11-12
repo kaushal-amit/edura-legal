@@ -47,7 +47,7 @@ export function WordAgentsTab() {
   return (
     <div className="flex flex-col gap-3 p-3">
       {agents.isSuccess && !agents.data.length && <Notice>{t('word.noAgents')}</Notice>}
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void runAgent(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void runAgent(); }}>
         <Select value={agentId} onChange={(e) => { setAgentId(e.target.value); setInputs({}); setOut(null); }} aria-label={t('word.agent')} className="h-8 text-xs">
           <option value="">{t('word.chooseAgent')}</option>
           {(agents.data ?? []).map((a) => <option key={a.id} value={a.id}>{a.name} (@{a.handle})</option>)}

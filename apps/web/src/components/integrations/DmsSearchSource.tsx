@@ -86,7 +86,7 @@ export function DmsSearchSource({ threadId, ensureThread, onImported, children }
         )}
         {usable.length > 0 && (
           <>
-            <form
+            <form method="post"
               className="flex flex-col gap-2 px-3 py-2.5"
               onSubmit={(e) => { e.preventDefault(); setPicked([]); setSubmitted(q.trim()); }}
             >

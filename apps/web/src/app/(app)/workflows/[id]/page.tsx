@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import type { WorkflowDTO } from '@edura/shared';
 import { Button, Card, EmptyState, PageHeader, StatusDot, Tabs, TabsList, TabsTrigger, buttonVariants, Skeleton, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
+import { workflowQuery } from '@/lib/route-queries';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { STEP_META, stepSummary } from '@/components/workflows/meta';
 import { useSourceLabel } from '@/components/research/shared';
@@ -37,7 +38,7 @@ export default function WorkflowDetailPage() {
   const [runOpen, setRunOpen] = useState(false);
   const tq = useTranslations('guardrailsP11'); // Phase 11 — B5
   const [view, setView] = useState<'overview' | 'guardrails' | 'test'>('overview');
-  const wf = useQuery({ queryKey: ['workflow', id], queryFn: () => api.get<WorkflowDTO>('/workflows/' + id) });
+  const wf = useQuery(workflowQuery(id));
   const w = wf.data;
   const role = me.data?.role;
   const canCreate = !!role && role !== 'viewer';

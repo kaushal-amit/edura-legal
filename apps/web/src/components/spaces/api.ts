@@ -1,15 +1,15 @@
 'use client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { SpaceActivityDTO, SpaceDTO, SpaceDetailDTO, SpaceResourceType } from '@edura/shared';
+import type { SpaceActivityDTO, SpaceDetailDTO, SpaceResourceType } from '@edura/shared';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
+import { spaceQuery, spacesQuery } from '@/lib/route-queries';
 
 export interface ShareableResource { resourceType: SpaceResourceType; resourceId: string; title: string; alreadyShared: boolean }
 
-export const useSpaces = () => useQuery({ queryKey: ['spaces'], queryFn: () => api.get<SpaceDTO[]>('/spaces') });
-export const useSpace = (id: string) =>
-  useQuery({ queryKey: ['space', id], queryFn: () => api.get<SpaceDetailDTO>(`/spaces/${id}`), retry: false });
+export const useSpaces = () => useQuery(spacesQuery());
+export const useSpace = (id: string) => useQuery({ ...spaceQuery(id), retry: false });
 export const useSpaceActivity = (id: string, enabled = true) =>
   useQuery({ queryKey: ['space', id, 'activity'], queryFn: () => api.get<SpaceActivityDTO[]>(`/spaces/${id}/activity`), enabled });
 export const useShareable = (id: string, enabled: boolean) =>

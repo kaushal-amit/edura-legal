@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { MeDTO, ProjectDTO, SourceDTO, ThreadSummaryDTO, WorkspaceRole } from '@edura/shared';
+import type { MeDTO, SourceDTO, WorkspaceRole } from '@edura/shared';
 import { api, ApiError } from './api';
 import { genericErrorText } from '@/lib/generic-error';
+import { projectsQuery, threadsQuery } from './route-queries';
 
 /** Current user, workspace, role and settings (GET /auth/me). */
 export function useMe() {
@@ -20,7 +21,7 @@ export function isAdminRole(role: WorkspaceRole | undefined): boolean {
 }
 
 export function useThreads() {
-  return useQuery({ queryKey: ['threads'], queryFn: () => api.get<ThreadSummaryDTO[]>('/threads') });
+  return useQuery(threadsQuery());
 }
 
 export function useSources(enabled = true) {
@@ -28,7 +29,7 @@ export function useSources(enabled = true) {
 }
 
 export function useProjects(enabled = true) {
-  return useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled });
+  return useQuery({ ...projectsQuery(), enabled });
 }
 
 export type Theme = 'light' | 'dark';

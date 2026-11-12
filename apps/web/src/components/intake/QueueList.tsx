@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import { PrefetchLink as Link } from '@/components/common/PrefetchLink';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { IntakeMemberDTO, IntakeRequestStatus, IntakeRequestSummaryDTO } from '@edura/shared';
@@ -24,7 +24,7 @@ export function QueueList({
   const t = useTranslations('intake.queue');
   const ti = useTranslations('intake');
   if (loading && !rows) {
-    return <div aria-busy="true" aria-label={t('loading')}><SkeletonRows rows={5} /></div>;
+    return <TableContainer aria-busy="true" aria-label={t('loading')}><SkeletonRows rows={5} header rowClassName="h-[57px]" /></TableContainer>;
   }
   if (!rows?.length) return <EmptyState icon={<Inbox />} title={empty.title} description={empty.description} />;
   return (

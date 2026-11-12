@@ -46,7 +46,9 @@ export function Form<TValues extends FieldValues, TOut extends FieldValues>({
   onSubmit: SubmitHandler<TOut>;
 }) {
   return (
-    <form noValidate className={className} onSubmit={form.handleSubmit(onSubmit)} {...props}>
+    // method="post": if JavaScript fails to load, a native submit must never put field values (passwords, tokens) in
+    // the URL, where they would land in server logs and browser history. With JavaScript, onSubmit handles it.
+    <form noValidate method="post" className={className} onSubmit={form.handleSubmit(onSubmit)} {...props}>
       {children}
     </form>
   );

@@ -59,7 +59,7 @@ export function HistoryPanel({ documentId, canEdit, beforeSnapshot, onChanged }:
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {canEdit && (
-        <form className="flex gap-2 border-b border-border p-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form method="post" className="flex gap-2 border-b border-border p-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('namePlaceholder')} maxLength={200} aria-label={t('versionName')} />
           <Button type="submit" size="sm" loading={save.isPending}><Save className="h-3.5 w-3.5" /> {t('save')}</Button>
         </form>

@@ -72,7 +72,7 @@ export function MembersPanel({ playbookId, canManage, meId }: { playbookId: stri
         ))}
       </ul>
       {canManage && (
-        <form className="flex flex-wrap gap-2 rounded-b-lg border-t border-border bg-surface-raised px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (emailAddr.trim()) set.mutate({ email: emailAddr.trim(), role }); }}>
+        <form method="post" className="flex flex-wrap gap-2 rounded-b-lg border-t border-border bg-surface-raised px-4 py-3" onSubmit={(e) => { e.preventDefault(); if (emailAddr.trim()) set.mutate({ email: emailAddr.trim(), role }); }}>
           <Input type="email" aria-label={t('members.email')} placeholder={t('members.email')} value={emailAddr} onChange={(e) => setEmail(e.target.value)} className="min-w-48 flex-1" />
           <Select aria-label={t('members.role')} className="w-32" value={role} onChange={(e) => setRole(e.target.value as PlaybookRole)}>
             <option value="editor">{t('roles.editor')}</option>

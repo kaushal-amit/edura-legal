@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { PRACTICE_AREAS, type LibraryAllDTO, type LibraryEntryDTO, type LibraryKind, type LibraryTemplateDTO } from '@edura/shared';
 import { api, ApiError } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
+import { libraryAllQuery } from '@/lib/route-queries';
 import { cn } from '@/lib/utils';
 import { Badge, Button, Card, Dialog, DialogContent, DialogFooter, EmptyState, ErrorState, Input, Skeleton, Switch, Tabs, TabsList, TabsTrigger, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
@@ -22,16 +23,7 @@ const ICON: Record<LibraryKind, typeof Bot> = { prompt: MessageSquareText, examp
 export const parseAreas = (raw: string): string[] => [...new Set(raw.split(',').map((x) => x.trim()).filter(Boolean))].slice(0, 10);
 
 export function useLibraryAll(kind: LibraryTab, q: string, practiceArea: string) {
-  return useQuery({
-    queryKey: ['library-all', { kind, q, practiceArea }],
-    queryFn: () => {
-      const p = new URLSearchParams({ kind });
-      if (q) p.set('q', q);
-      if (practiceArea) p.set('practiceArea', practiceArea);
-      return api.get<LibraryAllDTO>(`/library/all?${p.toString()}`);
-    },
-    placeholderData: keepPreviousData,
-  });
+  return useQuery({ ...libraryAllQuery(kind, q, practiceArea), placeholderData: keepPreviousData });
 }
 
 /** Tabs with counts (from the All query) and a practice-area filter. */
@@ -132,7 +124,7 @@ function TagDialog({ entry, onClose }: { entry: LibraryEntryDTO; onClose: () => 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={t('tagTitle', { title: entry.title })} description={t('tagHint')} className="w-[min(520px,calc(100vw-32px))]">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Input value={text} onChange={(e) => setText(e.target.value)} list="practice-areas" aria-label={t('practiceArea')} placeholder={PRACTICE_AREAS.slice(0, 3).join(', ')} />
           <datalist id="practice-areas">{PRACTICE_AREAS.map((a) => <option key={a} value={a} />)}</datalist>
           <div className="flex flex-wrap gap-1">

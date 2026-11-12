@@ -265,7 +265,7 @@ export function AskPanel() {
         <h2 className="font-display text-lg leading-tight">{tn('askTitle')}</h2>
       </div>
       <p className="mb-3 text-xs text-fg-subtle">{tn('askIntro')}</p>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(question); }}>
+      <form method="post" className="flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(question); }}>
         <Textarea
           aria-label={tn('questionAria')}
           rows={1}

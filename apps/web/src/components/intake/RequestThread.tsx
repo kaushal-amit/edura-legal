@@ -47,7 +47,7 @@ export function RequestThread({ detail }: { detail: IntakeRequestDetailDTO }) {
 
       <div className="mt-4 rounded-lg border border-border bg-surface p-3 shadow-card">
         {canWrite ? (
-          <form onSubmit={(e) => { e.preventDefault(); void send(); }}>
+          <form method="post" onSubmit={(e) => { e.preventDefault(); void send(); }}>
             <Label htmlFor="intake-message" className="sr-only">{t('message')}</Label>
             <Textarea
               id="intake-message"

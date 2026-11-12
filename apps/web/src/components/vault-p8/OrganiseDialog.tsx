@@ -81,7 +81,7 @@ export function OrganiseDialog({ projectId, folders = [], open, onOpenChange }: 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('title')} description={t('description')} className="w-[min(720px,calc(100vw-32px))]">
         {!plan ? (
-          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length >= 3) propose.mutate(); }}>
+          <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length >= 3) propose.mutate(); }}>
             <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} maxLength={2000} className="min-h-24"
               placeholder={t('placeholder')} aria-label={t('instruction')} autoFocus />
             <DialogFooter>

@@ -192,7 +192,7 @@ function MailboxBrowser({ connection }: { connection: MailboxConnectionDTO }) {
   return (
     <div className="grid gap-4 border-t border-border p-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
       <div className="flex min-w-0 flex-col gap-2">
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setSelected(null); setSearch(q.trim()); }}>
+        <form method="post" className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setSelected(null); setSearch(q.trim()); }}>
           <Input aria-label={tm('searchMail')} placeholder={connection.provider === 'gmail' ? tm('searchGmail') : tm('searchMail')} value={q} onChange={(e) => setQ(e.target.value)} className="h-8 text-sm" />
           <Button type="submit" size="sm" variant="secondary" aria-label={tm('search')}><Search className="h-3.5 w-3.5" /></Button>
         </form>

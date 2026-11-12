@@ -45,7 +45,7 @@ export function ReviewSetupDialog({ contractId, open, onOpenChange, current, onS
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('review.title')} description={t('review.description')} className="max-w-2xl">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
+        <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); start.mutate(); }}>
           <fieldset className="grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label={t('review.mode')}>
             {(['full', 'redline_only'] as const).map((m) => (
               <label key={m} className={cn('cursor-pointer rounded-md border px-3 py-2.5 text-ui transition-colors', mode === m ? 'border-accent bg-accent-soft ring-1 ring-accent' : 'border-border hover:bg-surface-2')}>

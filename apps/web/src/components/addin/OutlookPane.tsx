@@ -209,7 +209,7 @@ function ReplySection({ data }: { data: OutlookEmail }) {
   return (
     <section aria-label={t('outlook.draftReplyLabel')}>
       <SectionTitle>{t('outlook.draftReply')}</SectionTitle>
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void run(); }}>
         <Textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} placeholder={t('outlook.replyPlaceholder')} aria-label={t('outlook.howToReply')} className="min-h-14 text-ui" />
         <fieldset>
           <legend className="mb-1 text-2xs font-medium text-fg-muted">{t('outlook.groundProjects', { max: ADDIN_MAX_REPLY_PROJECTS })}</legend>
@@ -302,7 +302,7 @@ function SaveSection({ data }: { data: OutlookEmail }) {
     <section aria-label={t('outlook.saveToVault')}>
       <SectionTitle>{t('outlook.saveToVault')}</SectionTitle>
       <ProjectSuggestion email={data.email} onUse={setProjectId} />
-      <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <form method="post" className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <Select value={projectId} onChange={(e) => setProjectId(e.target.value)} aria-label={t('outlook.project')} className="h-8 text-xs" disabled={projects.isLoading}>
           {projects.isLoading && <option>{t('outlook.loading')}</option>}
           {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}

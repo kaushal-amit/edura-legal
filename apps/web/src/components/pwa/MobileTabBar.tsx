@@ -1,7 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
+import { PrefetchLink } from '@/components/common/PrefetchLink';
+import { useIdleRoutePrefetch } from '@/lib/prefetch';
 import { usePathname } from 'next/navigation';
 import {
   Bot, BookMarked, Briefcase, CalendarRange, FileSignature, FolderLock, Handshake, Inbox, LineChart, MessagesSquare,
@@ -27,8 +28,12 @@ export function MobileTabBar() {
   const me = useMe();
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
-  if (!me.data) return null;
-  const { tabs, more } = mobileNav(me.data.role);
+  const role = me.data?.role;
+  const nav = useMemo(() => (role ? mobileNav(role) : null), [role]);
+  // Phones: load the tab pages' code while idle (the desktop sidebar does the same for its items).
+  useIdleRoutePrefetch(useMemo(() => (nav && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? nav.tabs.map((t) => t.href) : []), [nav]));
+  if (!nav) return null;
+  const { tabs, more } = nav;
 
   const tabClass = (active: boolean) => cn(
     'relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors',
@@ -45,10 +50,10 @@ export function MobileTabBar() {
             const active = isMobileNavActive(item, pathname);
             return (
               <li key={item.key} className="flex min-w-0 flex-1">
-                <Link href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
+                <PrefetchLink href={item.href} aria-current={active ? 'page' : undefined} className={tabClass(active)}>
                   <Icon className="h-[22px] w-[22px]" aria-hidden="true" />
                   <span className="max-w-full truncate">{navLabel(item.key)}</span>
-                </Link>
+                </PrefetchLink>
               </li>
             );
           })}
@@ -75,7 +80,7 @@ export function MobileTabBar() {
               const active = isMobileNavActive(item, pathname);
               return (
                 <li key={item.key}>
-                  <Link
+                  <PrefetchLink
                     href={item.href}
                     onClick={() => setMoreOpen(false)}
                     aria-current={active ? 'page' : undefined}
@@ -86,7 +91,7 @@ export function MobileTabBar() {
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     {navLabel(item.key)}
-                  </Link>
+                  </PrefetchLink>
                 </li>
               );
             })}

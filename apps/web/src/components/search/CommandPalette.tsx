@@ -12,6 +12,7 @@ import type { GlobalSearchDTO, SearchResultType } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useAssistFeature } from '@/lib/assist-p7';
 import { useMe } from '@/lib/hooks';
+import { usePrefetchRoute } from '@/lib/prefetch';
 import { cn } from '@/lib/utils';
 import { Spinner, Kbd } from '@/components/ui';
 
@@ -78,12 +79,21 @@ export function CommandPalette() {
   useEffect(() => {
     listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [active]);
+  // The highlighted result is the likely next page: warm its code and first query once it stays highlighted.
+  const { prefetch } = usePrefetchRoute();
+  const activeHref = open ? rows[active]?.href : undefined;
+  useEffect(() => {
+    if (!activeHref) return;
+    const id = setTimeout(() => prefetch(activeHref), 120);
+    return () => clearTimeout(id);
+  }, [activeHref, prefetch]);
 
   if (!enabled) return null;
 
   const go = (r: Row | undefined) => {
     if (!r) return;
     setOpen(false);
+    prefetch(r.href, true); // the first query starts with the navigation, not after the page code loads
     router.push(r.href);
   };
 

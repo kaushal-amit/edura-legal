@@ -109,7 +109,7 @@ export function PortalStatus({ token }: { token: string }) {
       </section>
 
       {r.canReply ? (
-        <form className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-card" onSubmit={(e) => { e.preventDefault(); void reply(); }}>
+        <form method="post" className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-card" onSubmit={(e) => { e.preventDefault(); void reply(); }}>
           <Field label={t('replyToLegal')} htmlFor="status-reply" hint={r.status === 'waiting_on_requester' ? t('waitingHint') : undefined}>
             <Textarea id="status-reply" rows={3} value={body} onChange={(e) => setBody(e.target.value)} maxLength={5000} />
           </Field>

@@ -31,7 +31,7 @@ function PasswordDialog({ fileNames, incorrect, onDone }: { fileNames: string[];
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) finish(null); }}>
       <DialogContent title={t('title')} description={t('description')}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready) finish(values); }}>
+        <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ready) finish(values); }}>
           {incorrect && <p role="alert" className="rounded border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{t('incorrect')}</p>}
           {fileNames.map((name, i) => (
             <Field key={name} label={t('passwordFor', { name })} htmlFor={`file-pw-${i}`}>

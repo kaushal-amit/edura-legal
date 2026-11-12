@@ -7,7 +7,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Play, Plus, Search, Workflow } from 'lucide-react';
 import type { WorkflowDTO } from '@edura/shared';
 import { ActionBar, Button, Card, EmptyState, ErrorState, Input, PageHeader, SegmentedControl, Skeleton, StatusDot, buttonVariants } from '@/components/ui';
-import { api } from '@/lib/api';
+import { workflowsQuery } from '@/lib/route-queries';
+import { PrefetchLink } from '@/components/common/PrefetchLink';
 import { useMe } from '@/lib/hooks';
 import { STEP_META } from '@/components/workflows/meta';
 import { errMsg } from '@/components/vault/shared';
@@ -21,7 +22,7 @@ export default function WorkflowsPage() {
   const t = useTranslations('workflowsL.page');
   const me = useMe();
   const canCreate = me.data ? me.data.role !== 'viewer' : false;
-  const workflows = useQuery({ queryKey: ['workflows'], queryFn: () => api.get<WorkflowDTO[]>('/workflows') });
+  const workflows = useQuery(workflowsQuery());
   const [q, setQ] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [running, setRunning] = useState<WorkflowDTO | null>(null);
@@ -71,8 +72,12 @@ export default function WorkflowsPage() {
         />
 
         {workflows.isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-lg" />)}
+          <div>
+            {/* Same frame as a category section (heading + cards), so the content does not jump in. */}
+            <div className="mb-3 flex h-4 items-center"><Skeleton className="h-3 w-24" /></div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[172px] rounded-lg" />)}
+            </div>
           </div>
         ) : workflows.isError ? (
           <ErrorState description={errMsg(workflows.error)} onRetry={() => workflows.refetch()} />
@@ -110,14 +115,14 @@ function WorkflowCard({ w, onRun, canRun }: { w: WorkflowDTO; onRun: () => void;
   const kinds = Array.from(new Set(w.definition.steps.map((s) => s.type)));
   return (
     <Card interactive className="relative flex h-full flex-col">
-      <Link href={'/workflows/' + w.id} className="flex flex-1 flex-col rounded-lg p-4 pb-14">
+      <PrefetchLink href={'/workflows/' + w.id} className="flex flex-1 flex-col rounded-lg p-4 pb-14">
         <div className="flex items-center gap-2 text-xs text-fg-subtle">
           <span>{w.system ? t('scopeBuiltIn') : t('scopeWorkspace')}</span>
           {!w.published && !w.system && <StatusDot tone="caution" label={t('draft')} />}
         </div>
         <div className="mt-1.5 line-clamp-2 font-display text-base leading-snug">{w.name}</div>
         <p className="mt-1 line-clamp-3 flex-1 text-ui text-fg-muted">{w.description || t('noDescription')}</p>
-      </Link>
+      </PrefetchLink>
       <div className="pointer-events-none absolute inset-x-4 bottom-3 flex items-center justify-between gap-2 text-xs text-fg-subtle">
         <span className="flex items-center gap-2">
           <span className="flex items-center gap-1">

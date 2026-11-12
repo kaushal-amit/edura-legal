@@ -29,7 +29,7 @@ export function NewVersionDialog({ contract, open, onOpenChange, onUploaded }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('title', { version: contract.versionNumber + 1 })} description={t('description')}>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (file) m.mutate(); }}>
+        <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (file) m.mutate(); }}>
           <div>
             <Button type="button" variant="secondary" onClick={() => ref.current?.click()}><FileUp className="h-4 w-4" />{file ? t('changeFile') : t('chooseFile')}</Button>
             {file && <span className="ml-3 text-sm">{file.name}</span>}

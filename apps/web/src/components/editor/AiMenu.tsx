@@ -89,7 +89,7 @@ export function AiMenu({ editor, documentId, canEdit, defaultProjectId }: {
 
       <Dialog open={draftOpen} onOpenChange={setDraftOpen}>
         <DialogContent title={t('insertDraftTitle')} description={t('insertDraftDescription')} className="w-[min(560px,calc(100vw-32px))]">
-          <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (prompt.trim() && projectId) draft.mutate(); }}>
+          <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (prompt.trim() && projectId) draft.mutate(); }}>
             <Field label={t('draftPrompt')} htmlFor="doc-draft-prompt">
               <Textarea id="doc-draft-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} maxLength={4000} autoFocus placeholder={t('draftPlaceholder')} />
             </Field>

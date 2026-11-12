@@ -28,6 +28,7 @@ import {
 } from '@/components/ui';
 import { errMsg, timeAgo } from '@/components/vault/shared';
 import { api } from '@/lib/api';
+import { matterQuery } from '@/lib/route-queries';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { confirmAsync } from '@/components/common/confirm';
 
@@ -52,8 +53,7 @@ export default function MatterPage() {
   useEffect(() => { setTaskId(params.get('task')); }, [params]);
 
   const matter = useQuery({
-    queryKey: ['matter', matterId],
-    queryFn: () => api.get<MatterDetailDTO>('/matters/' + matterId),
+    ...matterQuery(matterId),
     refetchInterval: (q) => (q.state.data?.tasks.some((t) => t.agentRunStatus && !['completed', 'failed', 'cancelled'].includes(t.agentRunStatus)) ? 8000 : 30_000),
   });
   const m = matter.data;

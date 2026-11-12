@@ -2,30 +2,16 @@
 import { useEffect } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  IntakeMemberDTO, IntakePortalDTO, IntakeRequestSummaryDTO, IntakeRuleDTO, IntakeTypeDTO,
+  IntakeMemberDTO, IntakePortalDTO, IntakeRuleDTO, IntakeTypeDTO,
 } from '@edura/shared';
 import { api } from '@/lib/api';
+import { intakeRequestsQuery, type IntakeRequestFilters } from '@/lib/route-queries';
 
-export interface RequestFilters {
-  view?: 'triage' | 'mine' | 'all' | 'resolved';
-  status?: string;
-  assignee?: string;
-  priority?: string;
-  typeId?: string;
-  q?: string;
-}
-
-function qs(f: RequestFilters): string {
-  const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(f)) if (v) p.set(k, v);
-  const s = p.toString();
-  return s ? `?${s}` : '';
-}
+export type RequestFilters = IntakeRequestFilters;
 
 export function useIntakeRequests(f: RequestFilters) {
   return useQuery({
-    queryKey: ['intake', 'requests', f],
-    queryFn: () => api.get<IntakeRequestSummaryDTO[]>(`/intake/requests${qs(f)}`),
+    ...intakeRequestsQuery(f),
     refetchInterval: 30_000,
     // Changing a filter or the search keeps the old rows on screen until the new ones arrive.
     placeholderData: keepPreviousData,

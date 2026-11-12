@@ -2,9 +2,11 @@
 // Phase 9: grouped, collapsible primary navigation (248px / 56px rail). Top: brand, search, New thread. Middle (scrolls):
 // nav groups with remembered open/closed state, then Recents. Bottom: the user menu (Settings, Theme, Language, Help,
 // Sign out). Role, guest and feature-flag rules live in nav-config.ts.
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { useUiStore } from '@/lib/stores/ui';
 import Link from 'next/link';
+import { PrefetchLink } from '@/components/common/PrefetchLink';
+import { useIdleRoutePrefetch } from '@/lib/prefetch';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -42,7 +44,14 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
   const canCreate = me.role !== 'viewer' && me.role !== 'guest';
   const flags = useFeatureFlags().data?.flags;
   const searchOn = useAssistFeature('global_search');
-  const groups = visibleNav(me, flags, (k) => FEATURE_DEFINITIONS[k].defaultEnabled);
+  // Only role and flags change the nav, so navigation does not rebuild it.
+  const groups = useMemo(() => visibleNav({ role: me.role }, flags, (k) => FEATURE_DEFINITIONS[k].defaultEnabled), [me.role, flags]);
+  // Desktop and tablet: load the code of every page in the nav while the browser is idle (data loads on hover, focus
+  // or press). Phones prefetch only their bottom tabs (components/pwa/MobileTabBar.tsx).
+  useIdleRoutePrefetch(useMemo(
+    () => (typeof window !== 'undefined' && window.matchMedia?.('(min-width: 768px)').matches ? groups.flatMap((g) => g.items.map((i) => i.href)) : []),
+    [groups],
+  ));
   const [closed, toggleGroup] = useClosedGroups();
   const [mac, setMac] = useState(false);
   useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
@@ -149,10 +158,10 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
                       <li key={href}>
                         {wrap(
                           tr(label),
-                          <Link href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined} aria-label={collapsed ? tr(label) : undefined} className={itemCls(active)}>
+                          <PrefetchLink href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined} aria-label={collapsed ? tr(label) : undefined} className={itemCls(active)}>
                             <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-fg' : 'text-fg-subtle group-hover/item:text-fg-muted')} />
                             {!collapsed && <span className="truncate">{tr(label)}</span>}
-                          </Link>,
+                          </PrefetchLink>,
                         )}
                       </li>
                     );
@@ -162,7 +171,7 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
             </div>
           );
         })}
-        {!collapsed && me.role !== 'guest' && <Recents pathname={pathname} onNavigate={onNavigate} />}
+        {!collapsed && me.role !== 'guest' && <Recents activeId={pathname.startsWith('/t/') ? pathname.slice(3) : null} onNavigate={onNavigate} />}
       </div>
 
       {/* User menu */}
@@ -277,7 +286,8 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
 
 const RECENTS_CAP = 30;
 
-function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+/** Memoised: on navigation it re-renders only when the open thread changes (it shows which one is active). */
+const Recents = memo(function Recents({ activeId, onNavigate }: { activeId: string | null; onNavigate?: () => void }) {
   const tr = useTranslations();
   const threads = useThreads();
   const streaming = useThreadStreams((s) => s.turns);
@@ -297,10 +307,10 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
         {threads.data?.length === 0 && <p className="px-2.5 text-xs leading-relaxed text-fg-subtle">{tr('shell.threadsEmpty')}</p>}
         <ul className="flex flex-col gap-px">
           {threads.data?.slice(0, RECENTS_CAP).map((t) => {
-            const active = pathname === `/t/${t.id}`;
+            const active = activeId === t.id;
             return (
               <li key={t.id} className="group relative">
-                <Link
+                <PrefetchLink
                   href={`/t/${t.id}`}
                   onClick={onNavigate}
                   aria-current={active ? 'page' : undefined}
@@ -313,7 +323,7 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
                   {streaming[t.id] && <Spinner className="h-3 w-3 shrink-0" />}
                   <span className="truncate">{t.title || tr('shell.untitledThread')}</span>
                   {t.shared && <Users className="h-3 w-3 shrink-0 text-fg-subtle" aria-label={tr('shell.shared')} />}
-                </Link>
+                </PrefetchLink>
                 <Menu>
                   <MenuTrigger asChild>
                     <button
@@ -335,10 +345,10 @@ function Recents({ pathname, onNavigate }: { pathname: string; onNavigate?: () =
         </ul>
       </div>
       {renaming && <RenameThreadDialog thread={renaming} onClose={() => setRenaming(null)} />}
-      {deleting && <DeleteThreadDialog thread={deleting} active={pathname === `/t/${deleting.id}`} onClose={() => setDeleting(null)} />}
+      {deleting && <DeleteThreadDialog thread={deleting} active={activeId === deleting.id} onClose={() => setDeleting(null)} />}
     </div>
   );
-}
+});
 
 export function RenameThreadDialog({ thread, onClose }: { thread: Pick<ThreadSummaryDTO, 'id' | 'title'>; onClose: () => void }) {
   const tr = useTranslations();
@@ -356,7 +366,7 @@ export function RenameThreadDialog({ thread, onClose }: { thread: Pick<ThreadSum
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={tr('shell.renameThread')} className="w-[min(440px,calc(100vw-32px))]">
-        <form onSubmit={(e) => { e.preventDefault(); if (title.trim()) save.mutate(); }} className="flex flex-col gap-4">
+        <form method="post" onSubmit={(e) => { e.preventDefault(); if (title.trim()) save.mutate(); }} className="flex flex-col gap-4">
           <Input autoFocus value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} aria-label={tr('shell.threadTitle')} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={onClose}>{tr('common.cancel')}</Button>

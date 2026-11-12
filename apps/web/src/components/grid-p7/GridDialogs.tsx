@@ -25,7 +25,7 @@ export function InstructionsDialog({ gridId, initial, canEdit, open, onOpenChang
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('instructions.title')} description={t('instructions.description')} className="w-[min(600px,calc(100vw-32px))]">
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form method="post" className="space-y-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <Textarea value={text} readOnly={!canEdit} maxLength={GRID_INSTRUCTIONS_MAX} onChange={(e) => setText(e.target.value)}
             placeholder={t('instructions.placeholder')} className="min-h-36" aria-label={t('instructions.title')} />
           <p className="text-xs text-fg-muted">{t('instructions.rerunHint')}</p>
@@ -127,7 +127,7 @@ export function ExportDialog({ grid, projectId, cellLimit, open, onOpenChange }:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={t('export.title')} description={t('export.description')} className="w-[min(460px,calc(100vw-32px))]">
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <Field label={t('export.format')}>
             <Select value={format} onChange={(e) => setFormat(e.target.value as 'csv' | 'xlsx')}>
               <option value="xlsx">Excel (.xlsx)</option>

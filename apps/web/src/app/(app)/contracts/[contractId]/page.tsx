@@ -21,6 +21,7 @@ import { FindingsList, type FindingFilter } from '@/components/contracts/Finding
 import { errText, LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
 // Phase 7 — D: review parameters and modes, per-rule follow-ups, accept-and-re-run, review memo.
 import { api, ApiError } from '@/lib/api';
+import { contractQuery } from '@/lib/route-queries';
 import { confirmAsync } from '@/components/common/confirm';
 
 // Phase 10: everything outside the default Review tab, plus dialogs and side panels, loads on demand.
@@ -63,8 +64,7 @@ export default function ContractPage() {
   const p7 = useQuery({ queryKey: p7Key, queryFn: () => api.get<ContractReviewP7DTO>(`/contracts/${contractId}/p7`) });
 
   const q = useQuery({
-    queryKey: key,
-    queryFn: () => api.get<ContractDetailDTO>(`/contracts/${contractId}`),
+    ...contractQuery(contractId),
     // Safety net behind the live stream while work is in flight.
     refetchInterval: (s) => (s.state.data?.status === 'reviewing' ? 8000 : false),
   });

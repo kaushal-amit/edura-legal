@@ -72,7 +72,7 @@ export function CommentsPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {pending && (
-        <form
+        <form method="post"
           className="space-y-2 border-b border-border p-3"
           onSubmit={(e) => { e.preventDefault(); if (draft.trim()) create.mutate({ body: draft.trim(), anchorStart: pending.start, anchorEnd: pending.end, quote: pending.quote }); }}
         >
@@ -121,7 +121,7 @@ export function CommentsPanel({
               ))}
               <div className="mt-2 flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 {replyTo === root.id ? (
-                  <form className="w-full space-y-2" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) create.mutate({ body: reply.trim(), threadId: root.id }); }}>
+                  <form method="post" className="w-full space-y-2" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) create.mutate({ body: reply.trim(), threadId: root.id }); }}>
                     <Textarea value={reply} onChange={(e) => setReply(e.target.value)} rows={2} placeholder={t('replyPlaceholder')} autoFocus aria-label={t('reply')} />
                     <div className="flex justify-end gap-2">
                       <Button type="button" size="sm" variant="ghost" onClick={() => setReplyTo(null)}>{tc('cancel')}</Button>

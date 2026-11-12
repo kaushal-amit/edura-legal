@@ -44,7 +44,7 @@ export function TableActionsPanel({ gridId, onClose, onApplied }: { gridId: stri
       </div>
       <div className="min-h-0 flex-1 space-y-5 overflow-auto px-5 py-5">
         {!plan || plan.status !== 'proposed' ? (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length >= 3) propose.mutate(); }}>
+          <form method="post" className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (instruction.trim().length >= 3) propose.mutate(); }}>
             <Textarea value={instruction} maxLength={2000} onChange={(e) => setInstruction(e.target.value)} className="min-h-24"
               placeholder={t('actions.placeholder')} aria-label={t('actions.title')} />
             <p className="text-xs leading-relaxed text-fg-muted">{t('actions.hint')}</p>

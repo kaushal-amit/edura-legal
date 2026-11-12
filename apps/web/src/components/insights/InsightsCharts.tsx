@@ -1,13 +1,13 @@
 'use client';
 import { appLocale, cn } from '@/lib/utils';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import {
-  INSIGHT_GROUP_BY, INSIGHT_METRICS, type InsightGroupBy, type InsightMetric, type InsightsOverviewDTO, type InsightsSeriesDTO,
+  INSIGHT_GROUP_BY, INSIGHT_METRICS, type InsightGroupBy, type InsightMetric, type InsightsOverviewDTO,
 } from '@edura/shared';
 import { Card, ErrorState, Select, Skeleton } from '@/components/ui';
-import { api } from '@/lib/api';
+import { insightsTimeseriesQuery } from '@/lib/route-queries';
 import { compact } from './chart';
 import { LazySeriesChart } from './LazySeriesChart';
 
@@ -17,11 +17,9 @@ export function UsageTrend({ days }: { days: number }) {
   const METRIC_LABEL = (m: InsightMetric) => t(`metrics.${m}`);
   const [metric, setMetric] = useState<InsightMetric>('feature_actions');
   const [groupBy, setGroupBy] = useState<InsightGroupBy>('feature');
-  const q = useQuery({
-    queryKey: ['insights', 'timeseries', { metric, groupBy, days }],
-    queryFn: () => api.get<InsightsSeriesDTO>(`/insights/timeseries?metric=${metric}&groupBy=${groupBy}&days=${days}`),
-    placeholderData: keepPreviousData,
-  });
+  const q = useQuery({ ...insightsTimeseriesQuery(metric, groupBy, days), placeholderData: keepPreviousData });
+  // Load the chart code (recharts) alongside the data instead of after it.
+  useEffect(() => { void import('./SeriesChart'); }, []);
   const data = q.data;
   const isCost = metric === 'estimated_cost';
   const fmt = (n: number) => (isCost ? `$${n.toLocaleString(appLocale(), { maximumFractionDigits: 2 })}` : compact.format(n));

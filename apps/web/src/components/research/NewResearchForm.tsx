@@ -8,11 +8,12 @@ import { Info, Telescope } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   RESEARCH_JURISDICTIONS,
-  type KnowledgeSourceId, type ProjectDTO, type ResearchConfigDTO, type ResearchRunDTO,
+  type KnowledgeSourceId, type ResearchRunDTO,
 } from '@edura/shared';
 import { Card, Checkbox, ErrorState, Input, Skeleton, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
+import { projectsQuery, researchConfigQuery } from '@/lib/route-queries';
 import { cn } from '@/lib/utils';
 import { errText } from './shared';
 
@@ -22,8 +23,8 @@ const MAX_PROJECTS = 20;
 export function NewResearchForm({ disabled }: { disabled?: boolean }) {
   const t = useTranslations('research.form');
   const router = useRouter();
-  const config = useQuery({ queryKey: ['research-config'], queryFn: () => api.get<ResearchConfigDTO>('/research/config'), staleTime: 60_000 });
-  const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects') });
+  const config = useQuery(researchConfigQuery());
+  const projects = useQuery(projectsQuery());
   const maxBudget = config.data?.maxBudget.maxSearches ?? 40;
 
   // Mirrors CreateResearchRunSchema, plus: at least one usable source or Vault project.

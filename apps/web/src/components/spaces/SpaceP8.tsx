@@ -151,7 +151,7 @@ export function SpaceGuestGroupsCard({ space }: { space: SpaceDetailDTO }) {
         </ul>
       )}
       {admin ? (
-        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (groupId && domain.trim()) link.mutate(); }}>
+        <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (groupId && domain.trim()) link.mutate(); }}>
           <Field label={t('group')} htmlFor="gg-group" className="min-w-[200px] flex-1">
             <Select id="gg-group" value={groupId} onChange={(e) => setGroupId(e.target.value)}>
               <option value="">{t('pickGroup')}</option>

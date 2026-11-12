@@ -130,7 +130,7 @@ function ReviewDialog({ row, decision, onClose }: { row: CustomAgentOversightDTO
         title={decision === 'approve' ? t('publishTitle', { name: row.name }) : t('rejectTitle', { name: row.name })}
         description={decision === 'approve' ? t('publishDescription', { version: row.version }) : t('rejectDescription')}
       >
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <form method="post" className="space-y-4" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <Field label={t('noteLabel')} htmlFor="ab-review-note">
             <Textarea id="ab-review-note" rows={3} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>

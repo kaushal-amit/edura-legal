@@ -11,6 +11,21 @@ const API = process.env.API_URL ?? 'http://localhost:4000';
 export default function config(phase: string): NextConfig {
   return withNextIntl({
     reactStrictMode: true,
+    // Phase 12 hardening: don't advertise the framework; baseline security headers for direct (no-proxy) serving.
+    poweredByHeader: false,
+    async headers() {
+      const base = [
+        { key: 'X-Content-Type-Options', value: 'nosniff' },
+        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        // Dictation uses the microphone on this origin only; nothing else needs camera, location or payment APIs.
+        { key: 'Permissions-Policy', value: 'camera=(), geolocation=(), payment=(), microphone=(self)' },
+      ];
+      return [
+        // The Office add-in panes are framed by Office on another origin, so they are excluded from anti-framing.
+        { source: '/((?!addin).*)', headers: [...base, { key: 'X-Frame-Options', value: 'SAMEORIGIN' }] },
+        { source: '/addin/:path*', headers: base },
+      ];
+    },
     // Phase 9: keep the dev-only Next.js indicator clear of the sidebar's user menu (bottom-left).
     devIndicators: { position: 'bottom-right' },
     // Phase 6 (deploy/docker/Dockerfile.web): a self-contained server bundle, traced from the monorepo root.

@@ -8,8 +8,10 @@ import { SectionTitle } from '@/components/insights/metrics';
 import { FeatureBreakdown, UsageTrend } from '@/components/insights/InsightsCharts';
 import { MatterCostPanel, ProfileBreakdownPanel, RecommendationsPanel } from '@/components/insights/CostPanels'; // Phase 8 — M
 import { AskPanel, GroupsTable, KpiTiles, ModelTable, RoiCard, UsersTable } from '@/components/insights/InsightsPanels';
+import { WhenVisible } from '@/components/common/WhenVisible';
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
+import { INSIGHTS_DEFAULT_DAYS, insightsOverviewQuery } from '@/lib/route-queries';
 import dynamic from 'next/dynamic';
 
 // Phase 11 — B3: Command Center extras (saved questions, releases) and the report export, loaded after first paint.
@@ -22,35 +24,16 @@ const InsightsExportMenu = dynamic(() => import('@/components/p11/InsightsExtras
 
 const PERIODS = [7, 30, 90, 365];
 
+// First load: only what is above the fold is requested at once (the overview for the KPI tiles and feature
+// breakdown, and the usage trend). Every panel below mounts when it nears the viewport (WhenVisible), so its requests
+// and code do not compete with the first ones. Placeholders keep roughly the panels' heights.
 export default function InsightsPage() {
   const t = useTranslations('insights.page');
   const me = useMe();
   const admin = isAdminRole(me.data?.role);
-  const [days, setDays] = useState(30);
+  const [days, setDays] = useState(INSIGHTS_DEFAULT_DAYS);
 
-  const overview = useQuery({
-    queryKey: ['insights', 'overview', days],
-    queryFn: () => api.get<InsightsOverviewDTO>(`/insights/overview?days=${days}`),
-    enabled: admin,
-    placeholderData: keepPreviousData,
-  });
-  const users = useQuery({
-    queryKey: ['insights', 'users', days],
-    queryFn: () => api.get<InsightsUserRowDTO[]>(`/insights/users?days=${days}`),
-    enabled: admin,
-    placeholderData: keepPreviousData,
-  });
-  const groups = useQuery({
-    queryKey: ['insights', 'groups', days],
-    queryFn: () => api.get<InsightsGroupRowDTO[]>(`/insights/groups?days=${days}`),
-    enabled: admin,
-    placeholderData: keepPreviousData,
-  });
-  const roi = useQuery({
-    queryKey: ['insights', 'roi'],
-    queryFn: () => api.get<RoiSettings>('/insights/roi'),
-    enabled: admin,
-  });
+  const overview = useQuery({ ...insightsOverviewQuery(days), enabled: admin, placeholderData: keepPreviousData });
 
   if (me.isLoading) return <PageSkeleton variant="detail" />;
   if (!admin) {
@@ -90,32 +73,64 @@ export default function InsightsPage() {
           {overview.data ? <FeatureBreakdown overview={overview.data} /> : <Skeleton className="h-64 rounded-lg" />}
         </div>
 
-        {overview.data && <RoiCard settings={roi.data} overview={overview.data} />}
+        {overview.data && (
+          <WhenVisible minHeight={420}>
+            <RoiSection overview={overview.data} />
+          </WhenVisible>
+        )}
 
         {/* Phase 8 — M: cost attribution and recommendations */}
-        <div className="grid gap-6 xl:grid-cols-2">
-          <MatterCostPanel days={days} />
-          <ProfileBreakdownPanel days={days} />
-        </div>
-        <RecommendationsPanel />
-
-        <InsightsExtras days={days} />
-
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
-          <div className="flex min-w-0 flex-col gap-8">
-            <section aria-labelledby="members-heading">
-              <SectionTitle id="members-heading">{t('members')}</SectionTitle>
-              <UsersTable rows={users.data} loading={users.isLoading} />
-            </section>
-            <section aria-labelledby="groups-heading">
-              <SectionTitle id="groups-heading">{t('groups')}</SectionTitle>
-              <GroupsTable rows={groups.data} loading={groups.isLoading} />
-            </section>
-            {overview.data && <ModelTable overview={overview.data} />}
+        <WhenVisible minHeight={200}>
+          <div className="grid gap-6 xl:grid-cols-2">
+            <MatterCostPanel days={days} />
+            <ProfileBreakdownPanel days={days} />
           </div>
-          <AskPanel />
-        </div>
+          <RecommendationsPanel />
+        </WhenVisible>
+
+        <WhenVisible minHeight={256}>
+          <InsightsExtras days={days} />
+        </WhenVisible>
+
+        <WhenVisible minHeight={600}>
+          <PeopleSection days={days} overview={overview.data} />
+        </WhenVisible>
       </div>
+    </div>
+  );
+}
+
+function RoiSection({ overview }: { overview: InsightsOverviewDTO }) {
+  const roi = useQuery({ queryKey: ['insights', 'roi'], queryFn: () => api.get<RoiSettings>('/insights/roi') });
+  return <RoiCard settings={roi.data} overview={overview} />;
+}
+
+function PeopleSection({ days, overview }: { days: number; overview: InsightsOverviewDTO | undefined }) {
+  const t = useTranslations('insights.page');
+  const users = useQuery({
+    queryKey: ['insights', 'users', days],
+    queryFn: () => api.get<InsightsUserRowDTO[]>(`/insights/users?days=${days}`),
+    placeholderData: keepPreviousData,
+  });
+  const groups = useQuery({
+    queryKey: ['insights', 'groups', days],
+    queryFn: () => api.get<InsightsGroupRowDTO[]>(`/insights/groups?days=${days}`),
+    placeholderData: keepPreviousData,
+  });
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+      <div className="flex min-w-0 flex-col gap-8">
+        <section aria-labelledby="members-heading">
+          <SectionTitle id="members-heading">{t('members')}</SectionTitle>
+          <UsersTable rows={users.data} loading={users.isLoading} />
+        </section>
+        <section aria-labelledby="groups-heading">
+          <SectionTitle id="groups-heading">{t('groups')}</SectionTitle>
+          <GroupsTable rows={groups.data} loading={groups.isLoading} />
+        </section>
+        {overview && <ModelTable overview={overview} />}
+      </div>
+      <AskPanel />
     </div>
   );
 }

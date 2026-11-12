@@ -11,7 +11,8 @@ import {
   Button, EmptyState, ErrorState, Input, PageHeader, Select, SkeletonRows, StatusDot,
   Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Tabs, TabsList, TabsTrigger,
 } from '@/components/ui';
-import { api } from '@/lib/api';
+import { mattersQuery } from '@/lib/route-queries';
+import { usePrefetchRoute, type IntentHandlers } from '@/lib/prefetch';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { timeAgo } from '@/components/vault/shared';
 import { MATTER_STATUS } from '@/components/matters/meta';
@@ -32,11 +33,8 @@ export default function MattersPage() {
   const [q, setQ] = useState('');
   const canCreate = !!me.data && me.data.role !== 'viewer' && me.data.role !== 'guest';
 
-  const matters = useQuery({
-    queryKey: ['matters', status],
-    queryFn: () => api.get<MatterSummaryDTO[]>('/matters' + (status ? `?status=${status}` : '')),
-    placeholderData: keepPreviousData,
-  });
+  const matters = useQuery({ ...mattersQuery(status), placeholderData: keepPreviousData });
+  const { intent } = usePrefetchRoute();
   const clients = useMemo(() => [...new Set((matters.data ?? []).map((m) => m.clientName).filter(Boolean))].sort(), [matters.data]);
   const dq = useDeferredValue(q);
   const filtered = useMemo(() => {
@@ -86,7 +84,7 @@ export default function MattersPage() {
               </Select>
             </div>
             {matters.isLoading ? (
-              <SkeletonRows rows={6} />
+              <TableContainer><SkeletonRows rows={6} header /></TableContainer>
             ) : matters.isError ? (
               <ErrorState description={errorMessage(matters.error)} onRetry={() => matters.refetch()} />
             ) : filtered.length === 0 ? (
@@ -111,7 +109,7 @@ export default function MattersPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filtered.map((m) => <MatterRow key={m.id} m={m} onOpen={() => router.push('/matters/' + m.id)} />)}
+                    {filtered.map((m) => <MatterRow key={m.id} m={m} onOpen={() => router.push('/matters/' + m.id)} intent={intent('/matters/' + m.id)} />)}
                   </TableBody>
                 </Table>
               </TableContainer>
@@ -124,12 +122,12 @@ export default function MattersPage() {
   );
 }
 
-function MatterRow({ m, onOpen }: { m: MatterSummaryDTO; onOpen: () => void }) {
+function MatterRow({ m, onOpen, intent }: { m: MatterSummaryDTO; onOpen: () => void; intent: IntentHandlers }) {
   const tr = useTranslations();
   const pct = m.counts.total ? Math.round((m.counts.done / m.counts.total) * 100) : 0;
   const s = MATTER_STATUS[m.status];
   return (
-    <TableRow interactive onClick={onOpen}>
+    <TableRow interactive onClick={onOpen} {...intent}>
       <TableCell>
         <Link href={'/matters/' + m.id} onClick={(e) => e.stopPropagation()} className="block max-w-[420px] truncate font-medium text-fg hover:underline" title={m.name}>{m.name}</Link>
         <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-fg-subtle">

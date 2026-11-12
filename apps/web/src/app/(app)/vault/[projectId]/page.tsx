@@ -14,6 +14,7 @@ import { Badge, Button, Dialog, DialogContent, DialogFooter, EmptyState, Input, 
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { useFeature } from '@/lib/features';
 import { api } from '@/lib/api';
+import { projectQuery } from '@/lib/route-queries';
 import { formatBytes } from '@/lib/utils';
 import { FilesTab } from '@/components/vault/FilesTab';
 import { TabBar, errMsg } from '@/components/vault/shared';
@@ -49,7 +50,7 @@ export default function ProjectPage() {
   const organiseOn = useFeature('vault_organise');
   const [organiseOpen, setOrganiseOpen] = useState(false);
 
-  const project = useQuery({ queryKey: ['project', projectId], queryFn: () => api.get<ProjectDTO>('/projects/' + projectId) });
+  const project = useQuery(projectQuery(projectId));
   const grids = useQuery({ queryKey: ['grids', projectId], queryFn: () => api.get<GridSummaryDTO[]>(`/projects/${projectId}/grids`) });
   const p = project.data;
   const canEdit = !!p && p.permission !== 'view';

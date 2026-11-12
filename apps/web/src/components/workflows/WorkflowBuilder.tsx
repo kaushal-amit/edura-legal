@@ -10,7 +10,7 @@ import { Button, Card, Input, PageHeader, Select, Skeleton, StatusDot, Textarea 
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { IconBtn, cleanColumn } from '@/components/grid/ColumnEditor';
-import { Field, MODEL_TIER_LABELS, Menu, MenuItem, errMsg } from '@/components/vault/shared';
+import { Field, Menu, MenuItem, errMsg, useModelTierLabels } from '@/components/vault/shared';
 import { StepEditor } from './StepEditor';
 import { RetryPolicyFields, WorkflowAssistant } from './WorkflowAssistant'; // Phase 8 — F
 import { STEP_META, STEP_TYPES, newStep, normalizeDefinition, stepProblem, stepSummary, type StepType } from './meta';
@@ -33,6 +33,7 @@ function cleanDefinition(d: WorkflowDefinition): WorkflowDefinition {
 export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; seed?: BuilderSeed }) {
   const t = useTranslations('workflowsL.builder');
   const tw = useTranslations('workflowsL');
+  const modelTierLabels = useModelTierLabels();
   const router = useRouter();
   const qc = useQueryClient();
   const init = workflow ?? seed;
@@ -272,9 +273,9 @@ export function WorkflowBuilder({ workflow, seed }: { workflow?: WorkflowDTO; se
 
             <Card className="space-y-4 p-4">
               <h2 className="eyebrow">{t('runSettings')}</h2>
-              <Field label={t('defaultModel')} hint={MODEL_TIER_LABELS[def.modelTier].hint}>
+              <Field label={t('defaultModel')} hint={modelTierLabels[def.modelTier].hint}>
                 <Select className="w-full" value={def.modelTier} onChange={(e) => { setDef((d) => ({ ...d, modelTier: e.target.value as ModelTier })); touch(); }}>
-                  {MODEL_TIERS.map((t) => <option key={t} value={t}>{MODEL_TIER_LABELS[t].label}</option>)}
+                  {MODEL_TIERS.map((t) => <option key={t} value={t}>{modelTierLabels[t].label}</option>)}
                 </Select>
               </Field>
               <div>

@@ -131,10 +131,12 @@ export class OidcController {
 
     let email: string | null;
     let name: string;
+    let idToken: string;
     try {
       const doc = await oidcDiscovery(cfg);
       const secret = await ai().decryptConnectorAuth(workspaceId, cfg.clientSecretEncrypted);
       const tokens = await exchangeCode(doc, { code, verifier: state.verifier, clientId: cfg.clientId, clientSecret: secret, redirectUri: oidcUrls(workspaceId).redirectUri });
+      idToken = tokens.id_token;
       const claims = await verifyIdToken(tokens.id_token, { jwksUri: doc.jwks_uri, issuer: doc.issuer, clientId: cfg.clientId, nonce: state.nonce });
       email = claimsEmail(claims);
       name = email ? claimsName(claims, email) : '';
@@ -169,7 +171,7 @@ export class OidcController {
     }
     const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, workspaceId)).limit(1);
     if (!workspace) return this.fail(req, res, 'not_configured', false);
-    await startSession(req, res, user.id, workspaceId);
+    await startSession(req, res, user.id, workspaceId, { oidcIdToken: idToken });
     await this.audit.log({ user, workspace, ip: clientIp(req) }, 'oidc.login', { type: 'user', id: user.id }, { jit, issuer: cfg.issuer || cfg.discoveryUrl });
     this.redirect(res, state.next);
   }

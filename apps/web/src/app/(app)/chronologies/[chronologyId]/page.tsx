@@ -268,6 +268,7 @@ export default function ChronologyPage() {
                     checked={checked}
                     onCheck={(ids, on) => setChecked((prev) => { const n = new Set(prev); ids.forEach((x) => (on ? n.add(x) : n.delete(x))); return n; })}
                     canEdit={canEdit} onStatus={(fid, status) => setStatus.mutate({ id: fid, status })}
+                    compact={!!fact}
                   />
                 ) : <EmptyState title={t('noMatch')} description={t('noMatchDescription')} />}
                 <p className="hidden border-t border-border px-4 py-1.5 text-2xs text-fg-subtle lg:block">

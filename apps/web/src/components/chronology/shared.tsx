@@ -5,10 +5,11 @@ import type {
 import { useTranslations } from 'next-intl';
 import { Badge, StatusDot } from '@/components/ui';
 import { api } from '@/lib/api';
+import { genericErrorText } from '@/lib/generic-error';
 
 type Tone = 'neutral' | 'accent' | 'positive' | 'caution' | 'negative';
 
-export function errText(e: unknown, fallback = 'Something went wrong'): string {
+export function errText(e: unknown, fallback = genericErrorText()): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 

@@ -200,7 +200,26 @@
     "cancel": "Annulla",
     "save": "Salva",
     "delete": "Elimina",
-    "undo": "Annulla azione"
+    "undo": "Annulla azione",
+    "genericError": "Si è verificato un errore",
+    "modelTier": {
+      "deep": {
+        "label": "Approfondito",
+        "hint": "Il più accurato; pianificazione e redazione",
+        "assistHint": "Pianificazione, redazione, analisi complesse"
+      },
+      "standard": {
+        "label": "Standard",
+        "hint": "Bilanciato; analisi e revisione",
+        "assistHint": "Bilanciato per la maggior parte delle domande"
+      },
+      "fast": {
+        "label": "Veloce",
+        "hint": "Rapido; classificazione ed estrazione",
+        "assistHint": "Ricerche rapide e risposte brevi"
+      },
+      "notEnabled": "Non abilitato per questo spazio di lavoro"
+    }
   },
   "nav": {
     "assist": "Assistente",
@@ -2520,7 +2539,7 @@
       "title": "Verifica in due passaggi",
       "description": "Richiede un secondo passaggio all'accesso a tutti coloro che accedono con una password. Gli account con single sign-on sono esclusi; se ne occupa il rispettivo identity provider.",
       "requireMfa": "Richiedi la verifica in due passaggi",
-      "requireMfaHint": "Chi non l'ha configurata dovrà farlo al successivo accesso. Non potrà disattivarla finché questa opzione è attiva.",
+      "requireMfaHint": "Attivandola, chi non l’ha configurata viene disconnesso (tranne te) e dovrà configurarla al successivo accesso. Non potrà disattivarla finché questa opzione è attiva. I membri che accedono con SSO non sono interessati.",
       "pending": "{count, plural, one {# persona non l'ha} other {# persone non l'hanno}} ancora configurata; verrà richiesto al successivo accesso.",
       "member": "Membro",
       "role": "Ruolo",

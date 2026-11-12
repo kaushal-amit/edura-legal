@@ -3,8 +3,9 @@ import { useTranslations } from 'next-intl';
 import { formatDate, intlLocale } from '@/i18n/format';
 import type { WatchRelevance } from '@edura/shared';
 import { Badge } from '@/components/ui';
+import { genericErrorText } from '@/lib/generic-error';
 
-export function errMsg(e: unknown, fallback = 'Something went wrong'): string {
+export function errMsg(e: unknown, fallback = genericErrorText()): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 

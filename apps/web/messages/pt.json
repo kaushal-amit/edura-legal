@@ -200,7 +200,26 @@
     "cancel": "Cancelar",
     "save": "Salvar",
     "delete": "Excluir",
-    "undo": "Desfazer"
+    "undo": "Desfazer",
+    "genericError": "Algo correu mal",
+    "modelTier": {
+      "deep": {
+        "label": "Aprofundado",
+        "hint": "O mais rigoroso; planeamento e redação",
+        "assistHint": "Planeamento, redação e análises complexas"
+      },
+      "standard": {
+        "label": "Padrão",
+        "hint": "Equilibrado; análise e revisão",
+        "assistHint": "Equilibrado para a maioria das perguntas"
+      },
+      "fast": {
+        "label": "Rápido",
+        "hint": "Ágil; classificação e extração",
+        "assistHint": "Consultas rápidas e respostas curtas"
+      },
+      "notEnabled": "Não ativado neste espaço de trabalho"
+    }
   },
   "nav": {
     "assist": "Assistente",
@@ -2520,7 +2539,7 @@
       "title": "Verificação em duas etapas",
       "description": "Exija uma segunda etapa no login de todos que entram com senha. Contas de login único ficam isentas; o provedor de identidade cuida disso.",
       "requireMfa": "Exigir verificação em duas etapas",
-      "requireMfaHint": "Quem ainda não a tem a configura no próximo login. Não é possível desativá-la enquanto esta opção estiver ativa.",
+      "requireMfaHint": "Ao ativar, quem não a tem é desconectado (exceto você) e a configura no próximo login. Não é possível desativá-la enquanto esta opção estiver ativa. Membros que entram com SSO não são afetados.",
       "pending": "{count, plural, one {# pessoa ainda não a configurou} other {# pessoas ainda não a configuraram}}; elas serão solicitadas no próximo login.",
       "member": "Membro",
       "role": "Função",

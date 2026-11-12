@@ -12,7 +12,7 @@ import {
 import { Input, Select, Textarea } from '@/components/ui';
 import { api } from '@/lib/api';
 import { Check, Field } from '@/components/vault/shared';
-import { SOURCE_LABELS } from './meta';
+import { useSourceLabel } from '@/components/research/shared';
 
 type ConnectorTool = { connectorId: string; connectorName: string; tool: string; description: string; requiresConfirmation: boolean };
 
@@ -65,6 +65,7 @@ function LaterSteps({ steps, current, selected, onChange, label }: { steps: Work
 
 export function StepEditorP8({ step, onChange, steps }: { step: WorkflowStep; onChange: (s: WorkflowStep) => void; steps: WorkflowStep[] }) {
   const t = useTranslations('workflowsP8.step');
+  const sourceLabel = useSourceLabel();
   const tools = useQuery({
     queryKey: ['workflow-connector-tools'],
     queryFn: () => api.get<ConnectorTool[]>('/workflows-p8/connector-tools'),
@@ -145,7 +146,7 @@ export function StepEditorP8({ step, onChange, steps }: { step: WorkflowStep; on
               const on = step.sources.includes(id);
               return (
                 <label key={id} className="flex cursor-pointer items-center gap-1.5 text-ui">
-                  <Check checked={on} onChange={() => onChange({ ...step, sources: on ? step.sources.filter((s) => s !== id) : [...step.sources, id] })} />{SOURCE_LABELS[id]}
+                  <Check checked={on} onChange={() => onChange({ ...step, sources: on ? step.sources.filter((s) => s !== id) : [...step.sources, id] })} />{sourceLabel(id)}
                 </label>
               );
             })}

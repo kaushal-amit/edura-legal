@@ -13,9 +13,6 @@ export function ToneBadge({ tone, children }: { tone: SecurityStatusTone; childr
   return <Badge variant="dot" tone={TONE[tone]}>{children}</Badge>;
 }
 
-export const th = 'px-3 py-2 text-left text-2xs font-medium uppercase tracking-wide text-fg-subtle';
-export const td = 'px-3 py-2.5 align-middle text-ui';
-
 /** A labelled meter (usage against a limit). */
 export function Meter({ ratio, label }: { ratio: number; label: string }) {
   const pct = Math.min(100, Math.round(ratio * 100));

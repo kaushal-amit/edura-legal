@@ -66,3 +66,15 @@ export function externalHref(n: GraphNodeDTO): string | null {
 }
 
 export const isExternal = (href: string) => /^https?:\/\//.test(href) || href.startsWith('/api/');
+
+/** Localised plain node kind (no subtype handling). */
+export function useKindName(): (k: KgNodeKindValue | string) => string {
+  const t = useParts();
+  return (k) => (t.has(`kind.${k}`) ? t(`kind.${k}`) : k);
+}
+
+/** Localised edge label for a relation kind and direction. */
+export function useEdgeLabel(): (kind: string, direction: 'out' | 'in') => string {
+  const t = useParts();
+  return (kind, direction) => (t.has(`edge.${kind}.${direction}`) ? t(`edge.${kind}.${direction}`) : kind);
+}

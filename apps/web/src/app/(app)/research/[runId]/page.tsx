@@ -16,7 +16,7 @@ import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
 import { PlanEditor, PlanProgress } from '@/components/research/PlanEditor';
-import { errText, ResearchStatusBadge, SOURCE_LABEL } from '@/components/research/shared';
+import { errText, ResearchStatusBadge, useSourceLabel } from '@/components/research/shared';
 import { api } from '@/lib/api';
 
 async function download(path: string, fallback: string) {
@@ -35,6 +35,7 @@ async function download(path: string, fallback: string) {
 
 export default function ResearchRunPage() {
   const t = useTranslations('research.run');
+  const sourceLabel = useSourceLabel();
   const { runId: id } = useParams<{ runId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -117,7 +118,7 @@ export default function ResearchRunPage() {
             <>
               <ResearchStatusBadge status={run.status} />
               {run.jurisdictions.length > 0 && <span>{run.jurisdictions.join(', ')}</span>}
-              <span>{[...run.sources.map((s) => SOURCE_LABEL[s]), ...run.projects.map((p) => t('vaultProject', { name: p.name }))].join(' · ')}</span>
+              <span>{[...run.sources.map((s) => sourceLabel(s)), ...run.projects.map((p) => t('vaultProject', { name: p.name }))].join(' · ')}</span>
               <span className="tabular-nums">{t('searchesUsed', { used: run.usage.searches, max: run.budget.maxSearches })}</span>
             </>
           }

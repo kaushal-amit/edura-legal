@@ -7,15 +7,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Link2, Network, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  KG_EDGE_KINDS, KG_EDGE_LABELS, type GraphEdgeDTO, type GraphNeighbourGroup, type GraphNodeDetailDTO, type GraphNodeDTO, type KgEdgeKindValue,
+  KG_EDGE_KINDS, type GraphEdgeDTO, type GraphNeighbourGroup, type GraphNodeDetailDTO, type GraphNodeDTO, type KgEdgeKindValue,
 } from '@edura/shared';
 import {
-  Badge, Button, buttonVariants, Card, CardHeader, Dialog, DialogContent, DialogFooter, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea,
+  Badge, Button, buttonVariants, Card, Dialog, DialogContent, DialogFooter, EmptyState, Field, Input, PageHeader, Select, Skeleton, Textarea,
 } from '@/components/ui';
 import { FlagDetails } from '@/components/graph/PrecedentFlagChip';
 import { NeighbourhoodSvg } from '@/components/graph/NeighbourhoodSvg';
 import { EvidenceBlock, GraphTimeline } from '@/components/graph/Timeline';
-import { externalHref, isExternal, KIND_ICON, kindLabel, TREATMENT_TONE } from '@/components/graph/shared';
+import { externalHref, isExternal, KIND_ICON, TREATMENT_TONE, treatmentText, useEdgeLabel, useKindLabel, useParts } from '@/components/graph/shared';
 import { api } from '@/lib/api';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
@@ -24,11 +24,15 @@ const GROUP_PAGE = 12;
 
 function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGroup; canEdit: boolean; onDelete(e: GraphEdgeDTO): void }) {
   const t = useTranslations('graph.node');
+  const parts = useParts();
+  const kindLabel = useKindLabel();
+  const edgeLabel = useEdgeLabel();
+  const groupLabel = edgeLabel(group.kind, group.direction);
   const [all, setAll] = useState(false);
   const items = all ? group.items : group.items.slice(0, GROUP_PAGE);
   return (
-    <section aria-label={group.label} className="space-y-2">
-      <h3 className="flex items-center gap-2 text-ui font-medium">{group.label}<span className="text-xs font-normal tabular-nums text-fg-subtle">{group.items.length}</span></h3>
+    <section aria-label={groupLabel} className="space-y-2">
+      <h3 className="flex items-center gap-2 text-ui font-medium">{groupLabel}<span className="text-xs font-normal tabular-nums text-fg-subtle">{group.items.length}</span></h3>
       <Card className="overflow-hidden">
       <ul className="divide-y divide-border">
         {items.map(({ edge, node }) => {
@@ -46,7 +50,7 @@ function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGrou
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    {edge.treatment && <span className={cn('text-xs font-medium capitalize', TREATMENT_TONE[edge.treatment] ?? 'text-fg-muted')}>{edge.treatment}</span>}
+                    {edge.treatment && <span className={cn('text-xs font-medium capitalize', TREATMENT_TONE[edge.treatment] ?? 'text-fg-muted')}>{treatmentText(parts, edge.treatment)}</span>}
                     {edge.manual && <Badge variant="outline">{t('manual')}</Badge>}
                     {canEdit && edge.manual && !edge.public && (
                       <Button variant="ghost" size="icon" aria-label={t('removeLinkTo', { name: node.label })} onClick={() => onDelete(edge)}><Trash2 className="h-3.5 w-3.5" /></Button>
@@ -69,6 +73,8 @@ function NeighbourList({ group, canEdit, onDelete }: { group: GraphNeighbourGrou
 
 function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: boolean; onOpenChange(v: boolean): void }) {
   const t = useTranslations('graph.node');
+  const kindLabel = useKindLabel();
+  const edgeLabel = useEdgeLabel();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [target, setTarget] = useState<GraphNodeDTO | null>(null);
@@ -94,7 +100,7 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
         <div className="space-y-3">
           <Field label={t('relation')} htmlFor="kg-kind">
             <Select id="kg-kind" value={kind} onChange={(e) => setKind(e.target.value as KgEdgeKindValue)}>
-              {KG_EDGE_KINDS.map((k) => <option key={k} value={k}>{KG_EDGE_LABELS[k].out}</option>)}
+              {KG_EDGE_KINDS.map((k) => <option key={k} value={k}>{edgeLabel(k, 'out')}</option>)}
             </Select>
           </Field>
           <Field label={t('target')} htmlFor="kg-target">
@@ -127,6 +133,7 @@ function LinkDialog({ node, open, onOpenChange }: { node: GraphNodeDTO; open: bo
 
 export default function GraphNodePage() {
   const t = useTranslations('graph.node');
+  const kindLabel = useKindLabel();
   const { nodeId } = useParams<{ nodeId: string }>();
   const qc = useQueryClient();
   const me = useMe();

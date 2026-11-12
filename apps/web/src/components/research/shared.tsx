@@ -2,6 +2,7 @@
 import { useTranslations } from 'next-intl';
 import { RESEARCH_STATUS_LABELS, type ResearchSearchStatus, type ResearchSourceId, type ResearchStatusValue } from '@edura/shared';
 import { Badge } from '@/components/ui';
+import { genericErrorText } from '@/lib/generic-error';
 
 type Tone = 'neutral' | 'accent' | 'positive' | 'caution' | 'negative';
 
@@ -32,7 +33,7 @@ export const SEARCH_STATUS: Record<ResearchSearchStatus, { label: string; tone: 
   failed: { label: 'Failed', tone: 'negative' },
 };
 
-export function errText(e: unknown, fallback = 'Something went wrong'): string {
+export function errText(e: unknown, fallback = genericErrorText()): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 

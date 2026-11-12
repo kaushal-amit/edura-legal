@@ -284,6 +284,9 @@ describe.skipIf(!hasDb)('knowledge graph (DB)', () => {
 
     const found = await read.searchGraphNodes({ workspaceId, q: 'acme', isVisible: allVisible });
     expect(found.map((n) => n.externalKey)).toContain('entity:acme');
+    // The graph home lists recent nodes with an empty query (no constant sort key).
+    const recent = await read.searchGraphNodes({ workspaceId, q: '', isVisible: allVisible });
+    expect(recent.length).toBeGreaterThan(0);
     const stats = await read.graphStats(workspaceId);
     expect(stats.workspaceNodes).toBeGreaterThan(5);
   });

@@ -6,6 +6,7 @@ import { ArrowDownRight, ArrowUpRight, Minus, Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Badge, StatusDot } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { genericErrorText } from '@/lib/generic-error';
 
 export const LABEL_META: Record<ContractFindingLabel, { key: string; tone: 'positive' | 'caution' | 'negative' | 'neutral'; dot: string }> = {
   aligned: { key: 'aligned', tone: 'positive', dot: 'bg-positive' },
@@ -82,6 +83,6 @@ export function LabelCounts({ counts, pending }: { counts: Record<ContractFindin
   );
 }
 
-export function errText(e: unknown, fallback = 'Something went wrong'): string {
+export function errText(e: unknown, fallback = genericErrorText()): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }

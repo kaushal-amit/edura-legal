@@ -1,7 +1,6 @@
 'use client';
-import { useTranslations } from 'next-intl';
 import { FileOutput, FilePen, FileSearch, GitBranch, Hand, PenLine, Plug, Sparkles, Table2, Telescope, TextCursorInput, type LucideIcon } from 'lucide-react';
-import type { KnowledgeSourceId, WorkflowDefinition, WorkflowStep } from '@edura/shared';
+import type { WorkflowDefinition, WorkflowStep } from '@edura/shared';
 import { isColumnValid } from '@/components/grid/ColumnEditor';
 import { uid } from '@/components/vault/shared';
 
@@ -22,15 +21,6 @@ export const STEP_META: Record<StepType, { label: string; description: string; i
   office_edit: { label: 'Edit Office files', description: 'Edit the Word, Excel or PowerPoint files in scope in place, as new versions.', icon: FilePen },
 };
 export const STEP_TYPES = Object.keys(STEP_META) as StepType[];
-
-export const SOURCE_LABELS: Record<KnowledgeSourceId, string> = {
-  edgar: 'SEC EDGAR',
-  eurlex: 'EUR-Lex',
-  courtlistener: 'CourtListener',
-  ecfr: 'eCFR',
-  uk_legislation: 'UK legislation',
-  web: 'Web search',
-};
 
 export function newStep(type: StepType): WorkflowStep {
   const id = uid('step');

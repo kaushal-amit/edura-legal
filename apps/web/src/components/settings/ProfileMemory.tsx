@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Brain, Check, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import type { MeDTO, MemoryDTO, ModelTier } from '@edura/shared';
 import { api } from '@/lib/api';
-import { TIER_LABELS } from '@/lib/assist';
+import { useModelTierLabels } from '@/components/vault/shared';
 import { errorMessage, useTheme } from '@/lib/hooks';
 import { Badge, Button, Card, EmptyState, ErrorState, Notice, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, StatusDot, Textarea } from '@/components/ui';
 
@@ -25,6 +25,7 @@ export function SectionHeading({ title, description, actions }: { title: string;
 
 export function ProfileSection({ me }: { me: MeDTO }) {
   const t = useTranslations('settingsL.profile');
+  const tierLabels = useModelTierLabels();
   const { theme, setTheme } = useTheme();
   return (
     <div className="flex flex-col gap-10">
@@ -45,8 +46,8 @@ export function ProfileSection({ me }: { me: MeDTO }) {
       </SettingsSection>
       <SettingsSection title={t('modelsTitle')} description={t('modelsDescription')}>
         <SettingsCard>
-          {(Object.keys(TIER_LABELS) as ModelTier[]).map((tier) => (
-            <SettingsRow key={tier} label={TIER_LABELS[tier].label} description={TIER_LABELS[tier].hint}>
+          {(Object.keys(tierLabels) as ModelTier[]).map((tier) => (
+            <SettingsRow key={tier} label={tierLabels[tier].label} description={tierLabels[tier].assistHint}>
               <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs">{me.models[tier]}</code>
               {me.settings.allowedModelTiers.includes(tier) ? <StatusDot tone="positive" label={t('enabled')} /> : <StatusDot tone="neutral" label={t('notEnabled')} />}
               {me.mockLlm && <Badge variant="dot" tone="caution">{t('mockResponses')}</Badge>}

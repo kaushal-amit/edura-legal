@@ -16,8 +16,9 @@ import {
   Menu as UiMenu, MenuContent as UiMenuContent, MenuItem as UiMenuItem, MenuSeparator as UiMenuSeparator, MenuTrigger as UiMenuTrigger,
 } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { genericErrorText } from '@/lib/generic-error';
 
-export function errMsg(e: unknown, fallback = 'Something went wrong'): string {
+export function errMsg(e: unknown, fallback = genericErrorText()): string {
   return e instanceof Error && e.message ? e.message : fallback;
 }
 
@@ -33,11 +34,15 @@ export function uid(prefix = 's'): string {
   return prefix + '_' + Math.random().toString(36).slice(2, 10);
 }
 
-export const MODEL_TIER_LABELS: Record<ModelTier, { label: string; hint: string }> = {
-  deep: { label: 'Deep', hint: 'Most thorough; planning and drafting' },
-  standard: { label: 'Standard', hint: 'Balanced; analysis and review' },
-  fast: { label: 'Fast', hint: 'Quick; classification and extraction' },
-};
+/** Localised model tier names and hints (labels live in the `common.modelTier` messages). */
+export function useModelTierLabels(): Record<ModelTier, { label: string; hint: string; assistHint: string }> {
+  const t = useTranslations('common.modelTier');
+  return {
+    deep: { label: t('deep.label'), hint: t('deep.hint'), assistHint: t('deep.assistHint') },
+    standard: { label: t('standard.label'), hint: t('standard.hint'), assistHint: t('standard.assistHint') },
+    fast: { label: t('fast.label'), hint: t('fast.hint'), assistHint: t('fast.assistHint') },
+  };
+}
 
 // ── Skeleton ────────────────────────────────────────────
 export function Skeleton({ className }: { className?: string }) {

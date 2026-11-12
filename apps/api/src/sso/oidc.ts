@@ -6,7 +6,7 @@ import { and, eq, getDb, inArray, memberships, oidcConfigs, sql, users } from '@
 import { redisConnection } from '@edura/queue';
 import type { SsoDiscoverDTO, WorkspaceRole } from '@edura/shared';
 import { ai } from '../common/lazy.js';
-import { apiPublicUrl, recomputeUserActive } from './identity.js';
+import { apiPublicUrl, recomputeUserActive, webOrigin } from './identity.js';
 
 export type OidcConfigRow = typeof oidcConfigs.$inferSelect;
 
@@ -64,6 +64,8 @@ export interface OidcDiscovery {
   jwks_uri: string;
   token_endpoint_auth_methods_supported?: string[];
   code_challenge_methods_supported?: string[];
+  /** RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0), when the provider supports it. */
+  end_session_endpoint?: string;
 }
 
 export class OidcError extends Error {
@@ -269,4 +271,27 @@ export async function provisionSsoUser(a: { workspaceId: string; email: string; 
   }
   if (!user) throw new OidcError('server_error', 'Provisioning failed');
   return { user, jit };
+}
+
+/**
+ * The identity provider's sign-out URL for a session that came through OIDC (RP-initiated logout),
+ * or null when the provider has no end_session_endpoint or cannot be reached. Never throws: signing out
+ * of Edura must not depend on the identity provider. Register `<web origin>/login` as a
+ * post-logout redirect URI at the provider.
+ */
+export async function oidcLogoutUrl(workspaceId: string, idToken: string): Promise<string | null> {
+  try {
+    const cfg = await loadOidcConfig(workspaceId);
+    if (!cfg || !cfg.clientId || !(cfg.issuer || cfg.discoveryUrl)) return null;
+    const doc = await oidcDiscovery(cfg);
+    if (!doc.end_session_endpoint) return null;
+    const url = new URL(doc.end_session_endpoint);
+    if (url.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(url.hostname)) return null;
+    url.searchParams.set('id_token_hint', idToken);
+    url.searchParams.set('client_id', cfg.clientId);
+    url.searchParams.set('post_logout_redirect_uri', `${webOrigin()}/login`);
+    return url.toString();
+  } catch {
+    return null;
+  }
 }

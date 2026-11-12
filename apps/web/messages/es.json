@@ -200,7 +200,26 @@
     "cancel": "Cancelar",
     "save": "Guardar",
     "delete": "Eliminar",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "genericError": "Algo salió mal",
+    "modelTier": {
+      "deep": {
+        "label": "Profundo",
+        "hint": "El más exhaustivo; planificación y redacción",
+        "assistHint": "Planificación, redacción y análisis complejos"
+      },
+      "standard": {
+        "label": "Estándar",
+        "hint": "Equilibrado; análisis y revisión",
+        "assistHint": "Equilibrado para la mayoría de las consultas"
+      },
+      "fast": {
+        "label": "Rápido",
+        "hint": "Ágil; clasificación y extracción",
+        "assistHint": "Consultas rápidas y respuestas breves"
+      },
+      "notEnabled": "No habilitado en este espacio de trabajo"
+    }
   },
   "nav": {
     "assist": "Asistente",
@@ -2520,7 +2539,7 @@
       "title": "Verificación en dos pasos",
       "description": "Exigir un segundo paso al iniciar sesión a todas las personas que inician sesión con contraseña. Las cuentas con inicio de sesión único están exentas; su proveedor de identidad se encarga de ello.",
       "requireMfa": "Exigir la verificación en dos pasos",
-      "requireMfaHint": "Quienes no la tengan la configuran la próxima vez que inicien sesión. No pueden desactivarla mientras esta opción esté activa.",
+      "requireMfaHint": "Al activarla se cierra la sesión de quienes no la tengan (salvo la suya); la configuran la próxima vez que inicien sesión. No pueden desactivarla mientras esta opción esté activa. Los miembros que acceden con SSO no se ven afectados.",
       "pending": "{count, plural, one {# persona aún no la ha configurado; se le pedirá} other {# personas aún no la han configurado; se les pedirá}} en su próximo inicio de sesión.",
       "member": "Miembro",
       "role": "Rol",

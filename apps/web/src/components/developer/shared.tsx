@@ -20,9 +20,6 @@ export function fmtRelative(iso: string | null | undefined): string {
   return fmtDateTime(iso);
 }
 
-export const th = 'px-3 py-2 text-left text-2xs font-medium uppercase tracking-wide text-fg-subtle';
-export const td = 'px-3 py-2.5 align-middle text-ui';
-
 export function CopyButton({ value, label }: { value: string; label?: string }) {
   const t = useTranslations('developer');
   const [done, setDone] = useState(false);

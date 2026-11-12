@@ -12,7 +12,8 @@ import {
   type CustomAgentSuggestionDTO, type CustomAgentSummaryDTO, type FileDTO, type KnowledgeSourceId, type LibraryItemDTO, type ModelTier, type QueryContext, type SendMessageInput,
 } from '@edura/shared';
 import { api } from '@/lib/api';
-import { EMPTY_CONTEXT, MODE_LABELS, TIER_LABELS, usePromptDraft } from '@/lib/assist';
+import { EMPTY_CONTEXT, MODE_LABELS, usePromptDraft } from '@/lib/assist';
+import { useModelTierLabels } from '@/components/vault/shared';
 import { errorMessage, useMe, useProjects, useSources } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import { useDictation } from '@/components/pwa/useDictation';
@@ -60,6 +61,7 @@ export function PromptBox({
   onSubmit, defaultContext, placeholder, compact, busy, threadId, ensureThread, onStop, knownFiles, autoFocus, className,
 }: PromptBoxProps) {
   const tr = useTranslations();
+  const tierLabels = useModelTierLabels();
   const me = useMe();
   const [text, setText] = useState('');
   const [context, setContext] = useState<QueryContext>(defaultContext ?? EMPTY_CONTEXT);
@@ -448,7 +450,7 @@ export function PromptBox({
                       <Menu>
                         <MenuTrigger asChild>
                           <button type="button" className={settingsTrigger} aria-label={tr('assist.model')}>
-                            <span className="min-w-0 flex-1 truncate text-left">{tier === 'default' ? tr('assist.automatic') : TIER_LABELS[tier].label}</span>
+                            <span className="min-w-0 flex-1 truncate text-left">{tier === 'default' ? tr('assist.automatic') : tierLabels[tier].label}</span>
                             <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
                           </button>
                         </MenuTrigger>
@@ -461,13 +463,13 @@ export function PromptBox({
                                 <span className="text-[11px] text-fg-subtle">{tr('assist.automaticHint')}</span>
                               </span>
                             </MenuRadioItem>
-                            {(Object.keys(TIER_LABELS) as ModelTier[]).map((t) => {
+                            {(Object.keys(tierLabels) as ModelTier[]).map((t) => {
                               const allowed = allowedTiers.includes(t);
                               return (
                                 <MenuRadioItem key={t} value={t} disabled={!allowed}>
                                   <span className="flex flex-col">
-                                    <span>{TIER_LABELS[t].label}</span>
-                                    <span className="text-[11px] text-fg-subtle">{allowed ? TIER_LABELS[t].hint : 'Not enabled for this workspace'}</span>
+                                    <span>{tierLabels[t].label}</span>
+                                    <span className="text-[11px] text-fg-subtle">{allowed ? tierLabels[t].assistHint : tr('common.modelTier.notEnabled')}</span>
                                   </span>
                                 </MenuRadioItem>
                               );

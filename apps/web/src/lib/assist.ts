@@ -66,8 +66,3 @@ export const MODE_LABELS: Record<SendMessageInput['mode'], { label: string; hint
   plan: { label: 'Plan', hint: 'A multi-step plan you approve first' },
 };
 
-export const TIER_LABELS = {
-  deep: { label: 'Deep', hint: 'Planning, drafting, complex analysis' },
-  standard: { label: 'Standard', hint: 'Balanced for most questions' },
-  fast: { label: 'Fast', hint: 'Quick lookups and short answers' },
-} as const;

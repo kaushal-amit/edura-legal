@@ -13,7 +13,7 @@ An AI workspace for legal teams. Every answer cites the exact passage it relies 
 - **Watch:** regulatory feeds scored against what each user tracks, with digests and actions (draft client email, save to Vault).
 - **Insights:** adoption, usage, cost and ROI for admins, including questions in plain English.
 - **Connectors:** MCP servers with an admin tool allow-list and per-tool human confirmation. Scheduled agents run on a cron schedule.
-- **Identity:** SAML SSO with JIT provisioning and enforced SSO, and SCIM 2.0 provisioning.
+- **Identity:** SAML and OpenID Connect SSO with JIT provisioning and enforced SSO, OIDC sign-out at the identity provider (RP-initiated logout; register `<web origin>/login` as a post-logout redirect URI), TOTP two-factor that admins can require (turning it on signs out members who have not set it up), and SCIM 2.0 provisioning.
 - **Facts & Chronologies:** extracts dated facts from a matter's documents (each quoting its source exactly), links people and issues, flags inconsistencies between accounts, and drafts chronology memos and witness outlines.
 - **Intake:** a front door for requests to Legal. A public portal for requesters without a seat, request types with required details, routing rules, AI triage that asks for missing details, a shared queue with SLAs, and hand-off to agents or contract review.
 - **Word and Outlook add-ins:** edit suggestions applied as tracked changes, playbook review and Q&A on the open document; email summaries, cited reply drafts and save to Vault. They sign in with a pairing code.
@@ -113,7 +113,14 @@ The smoke test checks one complete pass through Phase 1:
 
 ## Local demo account
 
-The local development database has a test account: `demo@edura.test` / `Northwind-Briefing-2026`. It is for local use only. (A fresh database has no accounts: sign up, or create this one with `POST /api/auth/signup`. Passwords need at least 12 characters and must not contain the email address.)
+The local development database has a test account: `demo@edura.test` / `Northwind-Briefing-2026`. It is for local use only. Passwords need at least 12 characters and must not contain the email address.
+
+A fresh or emptied database has no accounts. With the containers and the API running, `pnpm dev:bootstrap` restores everything in one step:
+- applies the migrations;
+- creates the demo account if it is missing;
+- seeds sample data if the workspace has no Vault projects: two projects, a review grid, a cited thread, a reviewed contract and a matter.
+
+It is safe to re-run. The Postgres and Redis containers restart with Docker (`restart: unless-stopped`), but their data lives in the `edura-legal_pgdata` volume: removing that volume (for example `docker compose down -v`) empties the database.
 
 ### Office add-ins
 

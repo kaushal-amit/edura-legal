@@ -200,7 +200,26 @@
     "cancel": "Cancel",
     "save": "Save",
     "delete": "Delete",
-    "undo": "Undo"
+    "undo": "Undo",
+    "genericError": "Something went wrong",
+    "modelTier": {
+      "deep": {
+        "label": "Deep",
+        "hint": "Most thorough; planning and drafting",
+        "assistHint": "Planning, drafting, complex analysis"
+      },
+      "standard": {
+        "label": "Standard",
+        "hint": "Balanced; analysis and review",
+        "assistHint": "Balanced for most questions"
+      },
+      "fast": {
+        "label": "Fast",
+        "hint": "Quick; classification and extraction",
+        "assistHint": "Quick lookups and short answers"
+      },
+      "notEnabled": "Not enabled for this workspace"
+    }
   },
   "nav": {
     "assist": "Assist",
@@ -2520,7 +2539,7 @@
       "title": "Two-step verification",
       "description": "Require a second step at sign-in for everyone who signs in with a password. Single sign-on accounts are exempt; their identity provider handles it.",
       "requireMfa": "Require two-step verification",
-      "requireMfaHint": "People without it set it up the next time they sign in. They cannot turn it off while this is on.",
+      "requireMfaHint": "Turning this on signs out everyone without it (except you); they set it up when they next sign in. They cannot turn it off while this is on. Members who sign in with SSO are not affected.",
       "pending": "{count, plural, one {# person has} other {# people have}} not set it up yet; they will be asked at their next sign-in.",
       "member": "Member",
       "role": "Role",

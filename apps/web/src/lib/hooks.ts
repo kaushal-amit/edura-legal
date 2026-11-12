@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { MeDTO, ProjectDTO, SourceDTO, ThreadSummaryDTO, WorkspaceRole } from '@edura/shared';
 import { api, ApiError } from './api';
+import { genericErrorText } from '@/lib/generic-error';
 
 /** Current user, workspace, role and settings (GET /auth/me). */
 export function useMe() {
@@ -81,5 +82,5 @@ export function useStoredFlag(key: string, initial = false): [boolean, (v: boole
 
 export function errorMessage(e: unknown): string {
   if (e instanceof Error && e.message) return e.message;
-  return 'Something went wrong';
+  return genericErrorText();
 }

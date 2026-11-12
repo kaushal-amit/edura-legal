@@ -9,7 +9,7 @@ import {
   type InvitationDTO, type KnowledgeSourceId, type MeDTO, type MemberDTO, type ModelTier, type WorkspaceRole, type WorkspaceSettings,
 } from '@edura/shared';
 import { api } from '@/lib/api';
-import { TIER_LABELS } from '@/lib/assist';
+import { useModelTierLabels } from '@/components/vault/shared';
 import { errorMessage, useSources } from '@/lib/hooks';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, ErrorState, Field, Input, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, SkeletonRows, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea } from '@/components/ui';
 
@@ -154,6 +154,7 @@ const IP_RE = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-f:]+(\/\d{1,3})?)$/i;
 
 export function WorkspaceSettingsSection() {
   const t = useTranslations('settingsL.admin');
+  const tierLabels = useModelTierLabels();
   const qc = useQueryClient();
   const saved = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get<WorkspaceSettings>('/admin/settings') });
   const sources = useSources();
@@ -210,8 +211,8 @@ export function WorkspaceSettingsSection() {
               {MODEL_TIERS.map((tier: ModelTier) => (
                 <label key={tier} className="flex items-center gap-2.5 text-ui">
                   <Checkbox checked={form.allowedModelTiers.includes(tier)} onCheckedChange={() => set('allowedModelTiers', toggle(form.allowedModelTiers, tier, MODEL_TIERS))} />
-                  <span className="font-medium">{TIER_LABELS[tier].label}</span>
-                  <span className="text-xs text-fg-subtle">{TIER_LABELS[tier].hint}</span>
+                  <span className="font-medium">{tierLabels[tier].label}</span>
+                  <span className="text-xs text-fg-subtle">{tierLabels[tier].assistHint}</span>
                 </label>
               ))}
               {form.allowedModelTiers.length === 0 && <p className="text-xs text-negative">{t('tiersMin')}</p>}

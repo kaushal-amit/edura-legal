@@ -77,7 +77,7 @@ async function startFakeIdp(clientId: string, clientSecret: string): Promise<Fak
   const server: Server = createServer((req, res) => {
     const send = (status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
     if (req.url === '/.well-known/openid-configuration') {
-      return send(200, { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, jwks_uri: `${base}/jwks`, token_endpoint_auth_methods_supported: ['client_secret_basic'], code_challenge_methods_supported: ['S256'] });
+      return send(200, { issuer: base, authorization_endpoint: `${base}/authorize`, token_endpoint: `${base}/token`, jwks_uri: `${base}/jwks`, end_session_endpoint: `${base}/logout`, token_endpoint_auth_methods_supported: ['client_secret_basic'], code_challenge_methods_supported: ['S256'] });
     }
     if (req.url === '/jwks') return send(200, { keys: [jwk] });
     if (req.url === '/token' && req.method === 'POST') {
@@ -273,6 +273,13 @@ describe.skipIf(!ok)('Security and governance (Phase 8 — S) e2e', () => {
       expect(p.status).toBe(200);
       expect(p.body.requireMfa).toBe(true);
       expect(p.body.members.find((m: { userId: string }) => m.userId === ids.owner).mfaEnabled).toBe(true);
+      // Turning the requirement on ends existing sessions of password users without a second factor,
+      // except the admin who made the change; members who already use MFA stay signed in.
+      expect((await member.get('/api/auth/me')).status).toBe(401);
+      expect((await admin.get('/api/auth/me')).status).toBe(200);
+      expect((await owner.get('/api/auth/me')).status).toBe(200);
+      const policyAudit = (await audits('auth.mfa_policy'))[0]!;
+      expect((policyAudit.metadata as { sessionsEnded?: number }).sessionsEnded).toBeGreaterThanOrEqual(1);
 
       const m = request.agent(http);
       const l = await m.post('/api/auth/login').send({ email: email('member'), password: PASSWORD });
@@ -289,7 +296,7 @@ describe.skipIf(!ok)('Security and governance (Phase 8 — S) e2e', () => {
       expect((await m.post('/api/auth/mfa/disable').send({ code: codeFor(e.body.secret, 1), password: PASSWORD })).status).toBe(403);
 
       // Admin reset (lost phone): the factor is removed and the member is signed out everywhere.
-      expect((await member.delete(`/api/security/auth-policy/mfa/${ids.member}`)).status).toBe(403);
+      expect((await m.delete(`/api/security/auth-policy/mfa/${ids.member}`)).status).toBe(403);
       expect((await admin.delete(`/api/security/auth-policy/mfa/${ids.owner}`)).status).toBe(403); // owners only by owners
       expect((await admin.delete(`/api/security/auth-policy/mfa/${ids.member}`)).status).toBe(204);
       expect((await m.get('/api/auth/me')).status).toBe(401);
@@ -392,6 +399,16 @@ describe.skipIf(!ok)('Security and governance (Phase 8 — S) e2e', () => {
       expect(me.body).toMatchObject({ user: { email: `ida-${run}@${oidcDomain}` }, role: 'member', workspace: { id: workspaceId } });
       expect((await a.get('/api/auth/mfa')).body.exempt).toBe(true);
       expect((await audits('oidc.login')).length).toBe(1);
+
+      // Signing out of an OIDC session also returns the provider's end-session URL (RP-initiated logout).
+      const out = await a.post('/api/auth/logout');
+      expect(out.status).toBe(200);
+      const end = new URL(out.body.redirectUrl);
+      expect(end.origin + end.pathname).toBe(`${idp.url}/logout`);
+      expect(end.searchParams.get('client_id')).toBe('edura-client');
+      expect(end.searchParams.get('id_token_hint')?.split('.')).toHaveLength(3);
+      expect(end.searchParams.get('post_logout_redirect_uri')).toMatch(/\/login$/);
+      expect((await a.get('/api/auth/me')).status).toBe(401);
     });
 
     it('rejects a replayed state and a wrong nonce', async () => {

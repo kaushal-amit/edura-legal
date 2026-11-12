@@ -10,15 +10,18 @@ import type { WorkflowDTO } from '@edura/shared';
 import { Button, Card, EmptyState, PageHeader, StatusDot, buttonVariants, Skeleton, type ActionItem } from '@/components/ui';
 import { api } from '@/lib/api';
 import { isAdminRole, useMe } from '@/lib/hooks';
-import { COLUMN_TYPE_LABELS } from '@/components/grid/ColumnEditor';
 import { RunWorkflowDialog } from '@/components/workflows/RunWorkflowDialog';
-import { SOURCE_LABELS, STEP_META, stepSummary } from '@/components/workflows/meta';
-import { MODEL_TIER_LABELS, errMsg, timeAgo } from '@/components/vault/shared';
+import { STEP_META, stepSummary } from '@/components/workflows/meta';
+import { useSourceLabel } from '@/components/research/shared';
+import { errMsg, timeAgo, useModelTierLabels } from '@/components/vault/shared';
 import { ShareButtonP8 } from '@/components/sharing-p8/SharePanel'; // Phase 8 — P
 
 export default function WorkflowDetailPage() {
   const t = useTranslations('workflowsL.detail');
   const tw = useTranslations('workflowsL');
+  const tg = useTranslations('grid');
+  const sourceLabel = useSourceLabel();
+  const modelTierLabels = useModelTierLabels();
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const qc = useQueryClient();
@@ -101,7 +104,7 @@ export default function WorkflowDetailPage() {
                             <div className="mt-1.5 flex flex-wrap gap-1">
                               {s.columns.map((c, j) => (
                                 <span key={j} title={c.prompt} className="rounded-md bg-surface-2 px-1.5 py-0.5 text-xs text-fg-muted">
-                                  {c.title} <span className="text-fg-subtle">· {COLUMN_TYPE_LABELS[c.type]}</span>
+                                  {c.title} <span className="text-fg-subtle">· {tg(`columnType.${c.type}`)}</span>
                                 </span>
                               ))}
                             </div>
@@ -109,7 +112,7 @@ export default function WorkflowDetailPage() {
                             <p className="mt-0.5 line-clamp-3 text-ui text-fg-muted">{stepSummary(s, tw)}</p>
                           )}
                           {s.type === 'retrieve' && s.sources.length > 0 && (
-                            <p className="mt-1 text-xs text-fg-subtle">{t('sources', { list: s.sources.map((x) => SOURCE_LABELS[x] ?? x).join(', ') })}</p>
+                            <p className="mt-1 text-xs text-fg-subtle">{t('sources', { list: s.sources.map((x) => sourceLabel(x)).join(', ') })}</p>
                           )}
                         </Card>
                       </div>
@@ -125,7 +128,7 @@ export default function WorkflowDetailPage() {
             <Card className="divide-y divide-border text-ui">
               {w ? (
                 <>
-                  <Prop label={t('model')}>{MODEL_TIER_LABELS[w.definition.modelTier]?.label ?? w.definition.modelTier}</Prop>
+                  <Prop label={t('model')}>{modelTierLabels[w.definition.modelTier]?.label ?? w.definition.modelTier}</Prop>
                   <Prop label={t('fileTypes')}>{w.definition.acceptedFileTypes?.length ? w.definition.acceptedFileTypes.map((ft) => '.' + ft).join(', ') : t('anySupported')}</Prop>
                   <Prop label={t('maxFiles')}>{w.definition.maxFiles ?? t('noLimit')}</Prop>
                   <Prop label={t('steps')}>{w.definition.steps.length}</Prop>

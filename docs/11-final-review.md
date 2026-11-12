@@ -57,8 +57,7 @@ Phase 8 built every partial and missing item that is in scope. The "after" colum
 
 **Security and access**
 - Changes to a connector's tool description are detected when its tool list is refreshed, not on a schedule.
-- Requiring two-factor does not end existing sessions.
-- OIDC has no sign-out or token refresh.
+- OIDC sign-out also ends the identity provider's session when the provider supports RP-initiated logout (register `<web origin>/login` as a post-logout redirect URI). Edura does not refresh OIDC tokens: after sign-in it uses its own sessions.
 
 **Ingest**
 - OCR covers English, German, French and Spanish.

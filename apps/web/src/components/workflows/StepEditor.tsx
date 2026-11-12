@@ -3,13 +3,15 @@ import { useTranslations } from 'next-intl';
 import { KNOWLEDGE_SOURCE_IDS, MODEL_TIERS, type KnowledgeSourceId, type ModelTier, type WorkflowStep } from '@edura/shared';
 import { Input, Select, Textarea } from '@/components/ui';
 import { ColumnListEditor } from '@/components/grid/ColumnEditor';
-import { Check, Field, MODEL_TIER_LABELS } from '@/components/vault/shared';
-import { SOURCE_LABELS } from './meta';
+import { Check, Field, useModelTierLabels } from '@/components/vault/shared';
+import { useSourceLabel } from '@/components/research/shared';
 import { OptionalToggle, StepEditorP8 } from './StepEditorP8'; // Phase 8 — F
 
 /** Type-specific fields for one workflow step. */
 export function StepEditor({ step, onChange, steps = [] }: { step: WorkflowStep; onChange: (s: WorkflowStep) => void; steps?: WorkflowStep[] }) {
   const t = useTranslations('workflowsL.step');
+  const sourceLabel = useSourceLabel();
+  const modelTierLabels = useModelTierLabels();
   return (
     <div className="space-y-3">
       <Field label={t('stepTitle')}>
@@ -43,7 +45,7 @@ export function StepEditor({ step, onChange, steps = [] }: { step: WorkflowStep;
                 return (
                   <label key={id} className="flex cursor-pointer items-center gap-1.5 text-ui">
                     <Check checked={on} onChange={() => onChange({ ...step, sources: on ? step.sources.filter((s) => s !== id) : [...step.sources, id] })} />
-                    {SOURCE_LABELS[id]}
+                    {sourceLabel(id)}
                   </label>
                 );
               })}
@@ -58,9 +60,9 @@ export function StepEditor({ step, onChange, steps = [] }: { step: WorkflowStep;
           <Field label={t('instructions')}>
             <Textarea value={step.prompt} onChange={(e) => onChange({ ...step, prompt: e.target.value })} placeholder={t('llmPlaceholder')} className="min-h-24" />
           </Field>
-          <Field label={t('model')} hint={MODEL_TIER_LABELS[step.modelTier].hint}>
+          <Field label={t('model')} hint={modelTierLabels[step.modelTier].hint}>
             <Select className="w-full" value={step.modelTier} onChange={(e) => onChange({ ...step, modelTier: e.target.value as ModelTier })}>
-              {MODEL_TIERS.map((t) => <option key={t} value={t}>{MODEL_TIER_LABELS[t].label}</option>)}
+              {MODEL_TIERS.map((t) => <option key={t} value={t}>{modelTierLabels[t].label}</option>)}
             </Select>
           </Field>
         </div>

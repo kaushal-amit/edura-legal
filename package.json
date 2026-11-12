@@ -11,6 +11,7 @@
     "db:up": "docker compose up -d",
     "db:migrate": "pnpm --filter @edura/db migrate",
     "db:seed": "pnpm --filter @edura/db seed",
+    "dev:bootstrap": "node scripts/dev-bootstrap.mjs",
     "check:i18n": "node scripts/check-i18n.mjs"
   },
   "devDependencies": {

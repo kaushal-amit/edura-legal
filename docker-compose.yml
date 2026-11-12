@@ -1,6 +1,7 @@
 services:
   postgres:
     image: pgvector/pgvector:pg17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: edura
       POSTGRES_PASSWORD: edura
@@ -13,6 +14,7 @@ services:
       retries: 10
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     ports: ["6379:6379"]
 volumes:
   pgdata:

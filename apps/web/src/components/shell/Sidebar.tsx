@@ -203,12 +203,15 @@ function UserMenu({ me, collapsed, onNavigate }: { me: MeDTO; collapsed: boolean
     onError: (e) => toast.error(errorMessage(e)),
   });
   async function logout() {
+    let next = '/login';
     try {
-      await api.post('/auth/logout');
+      // OIDC sessions get the identity provider's sign-out URL, so its session ends too.
+      const r = await api.post<{ redirectUrl?: string } | undefined>('/auth/logout');
+      if (r?.redirectUrl && /^https?:\/\//.test(r.redirectUrl)) next = r.redirectUrl;
     } catch {
       /* the session may already be gone */
     }
-    window.location.assign('/login');
+    window.location.assign(next);
   }
   const go = (href: string) => { onNavigate?.(); router.push(href); };
   const themeIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : Monitor;

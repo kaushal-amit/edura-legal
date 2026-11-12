@@ -5,9 +5,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Network, RefreshCw, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { KG_NODE_KIND_LABELS, KG_NODE_KINDS, type GraphNodeDTO, type GraphStatsDTO, type KgNodeKindValue } from '@edura/shared';
+import { KG_NODE_KINDS, type GraphNodeDTO, type GraphStatsDTO, type KgNodeKindValue } from '@edura/shared';
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorState, Input, PageHeader, Select, Skeleton } from '@/components/ui';
 import { NodeRow } from '@/components/graph/NodeRow';
+import { useKindName } from '@/components/graph/shared';
 import { api } from '@/lib/api';
 import { errorMessage, isAdminRole, useMe } from '@/lib/hooks';
 
@@ -19,6 +20,7 @@ function useDebounced<T>(value: T, ms = 250): T {
 
 function GraphHome() {
   const t = useTranslations('graph.home');
+  const kindName = useKindName();
   const me = useMe();
   const router = useRouter();
   const params = useSearchParams();
@@ -74,7 +76,7 @@ function GraphHome() {
               </div>
               <Select value={kind} onChange={(e) => setKind(e.target.value as KgNodeKindValue | '')} aria-label={t('kind')} className="sm:w-40">
                 <option value="">{t('allKinds')}</option>
-                {KG_NODE_KINDS.map((k) => <option key={k} value={k}>{KG_NODE_KIND_LABELS[k]}</option>)}
+                {KG_NODE_KINDS.map((k) => <option key={k} value={k}>{kindName(k)}</option>)}
               </Select>
               <Select value={scope} onChange={(e) => setScope(e.target.value as typeof scope)} aria-label={t('scope')} className="sm:w-40">
                 <option value="all">{t('scopeAll')}</option>
@@ -110,7 +112,7 @@ function GraphHome() {
                     <div className="col-span-2 flex flex-wrap gap-1.5">
                       {Object.entries(s.byKind).sort((a, b) => b[1] - a[1]).map(([k, n]) => (
                         <button key={k} type="button" onClick={() => setKind(k as KgNodeKindValue)} className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]">
-                          <Badge variant="outline" className="transition-colors hover:bg-surface-2">{KG_NODE_KIND_LABELS[k as KgNodeKindValue] ?? k} <span className="tabular-nums text-fg-subtle">{n}</span></Badge>
+                          <Badge variant="outline" className="transition-colors hover:bg-surface-2">{kindName(k)} <span className="tabular-nums text-fg-subtle">{n}</span></Badge>
                         </button>
                       ))}
                     </div>

@@ -7,8 +7,8 @@ import { FileText, FolderClosed, Globe, Library } from 'lucide-react';
 import type { AgentRunDetailDTO, Citation, KnowledgeSourceId, ProjectDTO, WorkflowDTO } from '@edura/shared';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
-import { SOURCE_LABELS } from '@/components/workflows/meta';
-import { MODEL_TIER_LABELS, timeAgo } from '@/components/vault/shared';
+import { useSourceLabel } from '@/components/research/shared';
+import { timeAgo, useModelTierLabels } from '@/components/vault/shared';
 import { RunStatusBadge, StepStatusIcon } from './status';
 
 function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
@@ -25,6 +25,8 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 /** Right-hand panel of the run view: Progress checklist, Context, Properties. */
 export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDetailDTO; liveCitations: Citation[]; onCite: (c: Citation, all: Citation[]) => void }) {
   const t = useTranslations('agentsL.side');
+  const sourceLabel = useSourceLabel();
+  const modelTierLabels = useModelTierLabels();
   const me = useMe();
   const hasProjects = (run.context?.projectIds?.length ?? 0) > 0;
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: hasProjects });
@@ -96,7 +98,7 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
                   <li className="flex items-center gap-2"><FileText className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{t('selectedFiles', { count: fileIds.length })}</li>
                 )}
                 {sources.map((s: KnowledgeSourceId) => (
-                  <li key={s} className="flex items-center gap-2"><Library className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{SOURCE_LABELS[s] ?? s}</li>
+                  <li key={s} className="flex items-center gap-2"><Library className="h-3.5 w-3.5 shrink-0 text-fg-subtle" />{sourceLabel(s)}</li>
                 ))}
               </ul>
             )}
@@ -129,7 +131,7 @@ export function RunSidePanel({ run, liveCitations, onCite }: { run: AgentRunDeta
             {models.length
               ? models.join(', ')
               : tier
-                ? `${MODEL_TIER_LABELS[tier].label}${me.data?.models?.[tier] ? ` (${me.data.models[tier]})` : ''}`
+                ? `${modelTierLabels[tier].label}${me.data?.models?.[tier] ? ` (${me.data.models[tier]})` : ''}`
                 : me.data?.mockLlm ? t('mockModel') : t('default')}
           </Row>
           <Row label={t('workflow')}>

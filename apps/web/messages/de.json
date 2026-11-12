@@ -200,7 +200,26 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "delete": "Löschen",
-    "undo": "Rückgängig"
+    "undo": "Rückgängig",
+    "genericError": "Etwas ist schiefgelaufen",
+    "modelTier": {
+      "deep": {
+        "label": "Tiefgehend",
+        "hint": "Besonders gründlich; Planung und Entwurf",
+        "assistHint": "Planung, Entwurf, komplexe Analysen"
+      },
+      "standard": {
+        "label": "Standard",
+        "hint": "Ausgewogen; Analyse und Prüfung",
+        "assistHint": "Ausgewogen für die meisten Fragen"
+      },
+      "fast": {
+        "label": "Schnell",
+        "hint": "Zügig; Klassifizierung und Extraktion",
+        "assistHint": "Schnelle Recherchen und kurze Antworten"
+      },
+      "notEnabled": "Für diesen Arbeitsbereich nicht aktiviert"
+    }
   },
   "nav": {
     "assist": "Assistent",
@@ -2520,7 +2539,7 @@
       "title": "Zwei-Schritt-Verifizierung",
       "description": "Verlangen Sie von allen, die sich mit einem Passwort anmelden, einen zweiten Schritt bei der Anmeldung. Konten mit Single Sign-on sind ausgenommen; dort übernimmt der Identitätsanbieter dies.",
       "requireMfa": "Zwei-Schritt-Verifizierung verlangen",
-      "requireMfaHint": "Personen ohne Zwei-Schritt-Verifizierung richten sie bei der nächsten Anmeldung ein. Solange dies aktiv ist, können sie sie nicht deaktivieren.",
+      "requireMfaHint": "Beim Aktivieren werden alle ohne Zwei-Schritt-Verifizierung abgemeldet (außer Ihnen); sie richten sie bei der nächsten Anmeldung ein. Solange dies aktiv ist, können sie sie nicht deaktivieren. Mitglieder mit SSO-Anmeldung sind nicht betroffen.",
       "pending": "{count, plural, one {# Person hat} other {# Personen haben}} sie noch nicht eingerichtet; sie werden bei der nächsten Anmeldung dazu aufgefordert.",
       "member": "Mitglied",
       "role": "Rolle",

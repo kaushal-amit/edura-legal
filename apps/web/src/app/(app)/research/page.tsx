@@ -9,12 +9,13 @@ import type { ResearchRunSummaryDTO } from '@edura/shared';
 import { EmptyState, ErrorState, Notice, PageHeader, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui';
 import { CiteCheckPanel } from '@/components/citator/CiteCheckPanel';
 import { NewResearchForm } from '@/components/research/NewResearchForm';
-import { ResearchStatusBadge, SOURCE_LABEL, when } from '@/components/research/shared';
+import { ResearchStatusBadge, useSourceLabel, when } from '@/components/research/shared';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/hooks';
 
 function ResearchHome() {
   const t = useTranslations('research.page');
+  const sourceLabel = useSourceLabel();
   const me = useMe();
   const router = useRouter();
   const search = useSearchParams();
@@ -59,7 +60,7 @@ function ResearchHome() {
                           <span className="shrink-0 pt-0.5"><ResearchStatusBadge status={r.status} /></span>
                         </div>
                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-subtle">
-                          <span className="truncate">{[...r.sources.map((s) => SOURCE_LABEL[s]), ...(r.projectIds.length ? ['Vault'] : [])].join(', ')}</span>
+                          <span className="truncate">{[...r.sources.map((s) => sourceLabel(s)), ...(r.projectIds.length ? [sourceLabel('vault')] : [])].join(', ')}</span>
                           {r.citationCount > 0 && <span>{t('citations', { count: r.citationCount })}</span>}
                           <span className="ml-auto tabular-nums">{when(r.updatedAt)}</span>
                         </div>

@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand';
 import { ADDIN_TOKEN_STORAGE_KEY, type MeDTO, type StreamEvent } from '@edura/shared';
+import { genericErrorText } from '@/lib/generic-error';
 
 export class AddinApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -152,5 +153,5 @@ export async function* addinStream(path: string, body: unknown, signal?: AbortSi
 
 export function addinErrorMessage(e: unknown): string {
   if (e instanceof Error) return e.message;
-  return 'Something went wrong';
+  return genericErrorText();
 }

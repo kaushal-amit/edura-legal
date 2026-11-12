@@ -17,7 +17,7 @@ import {
 } from '../security-p8/auth-limits.js';
 import { auditUserEverywhere, issueChallenge, mfaEnabled, mfaRow, workspaceRequiresMfa } from '../security-p8/mfa.service.js';
 import { BCRYPT_COST } from '../security-p8/password.js';
-import { oidcDiscoverUrl, oidcEnforcedDomains } from '../sso/oidc.js';
+import { oidcDiscoverUrl, oidcEnforcedDomains, oidcLogoutUrl } from '../sso/oidc.js';
 import { AuditService } from '../common/audit.service.js';
 import { hashToken, sessionTokenFrom } from '../common/guards.js';
 import { modelsFor, normalizeSettings, usingMockLlm } from '../common/mappers.js';
@@ -242,10 +242,15 @@ export class AuthController {
   /** Idempotent: clears the cookie even when there is no (valid) session. */
   @Public()
   @AllowViewer()
+  /**
+   * Ends the session. Answers 204, or 200 with `{ redirectUrl }` when the session came through OIDC and the
+   * identity provider supports RP-initiated logout: the web app then sends the browser there to end the
+   * provider's session too.
+   */
   @Post('logout')
-  @HttpCode(204)
-  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
+  async logout(@Req() req: Request, @Res() res: Response): Promise<void> {
     const token = sessionTokenFrom(req);
+    let redirectUrl: string | null = null;
     if (token) {
       const db = getDb();
       const id = hashToken(token);
@@ -256,9 +261,12 @@ export class AuthController {
       if (row) {
         await db.delete(sessions).where(eq(sessions.id, id));
         await this.audit.log({ user: row.user, workspace: row.workspace, ip: clientIp(req) }, 'auth.logout', { type: 'user', id: row.user.id });
+        if (row.session.oidcIdToken) redirectUrl = await oidcLogoutUrl(row.workspace.id, row.session.oidcIdToken);
       }
     }
     res.clearCookie(SESSION_COOKIE, cookieOptions());
+    if (redirectUrl) res.status(200).json({ redirectUrl });
+    else res.status(204).end();
   }
 
   @Get('me')

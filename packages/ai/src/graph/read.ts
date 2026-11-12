@@ -71,8 +71,13 @@ export async function searchGraphNodes(a: {
   if (q) conds.push(or(ilike(kgNodes.label, `%${q}%`), ilike(kgNodes.externalKey, `%${q}%`)));
   // Workspace facts are numerous: only include them when asked for concepts or searched by text.
   if (!q && !a.kind) conds.push(sql`not (${kgNodes.kind} = 'concept' and ${kgNodes.data}->>'subtype' = 'fact')`);
+  // Prefix matches first when searching; with no query, newest first. (A bare `order by 0` is a column
+  // position in Postgres and fails, so the empty-query case must not add a constant sort key.)
+  const order = q
+    ? [sql`case when lower(${kgNodes.label}) like ${`${q.toLowerCase()}%`} then 0 else 1 end`, desc(kgNodes.updatedAt)]
+    : [desc(kgNodes.updatedAt)];
   const rows = await getDb().select().from(kgNodes).where(and(...conds))
-    .orderBy(q ? sql`case when lower(${kgNodes.label}) like ${`${q.toLowerCase()}%`} then 0 else 1 end` : sql`0`, desc(kgNodes.updatedAt))
+    .orderBy(...order)
     .limit(limit * 4);
   const visible = await a.isVisible(rows);
   return rows.filter((r) => visible.has(r.id)).slice(0, limit).map(toNodeDTO);

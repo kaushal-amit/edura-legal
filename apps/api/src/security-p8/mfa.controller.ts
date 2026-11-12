@@ -9,7 +9,7 @@ import {
 import bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import { and, asc, eq, getDb, inArray, memberships, sessions, ssoConfigs, userMfa, users, workspaceAuthPolicies, workspaces } from '@edura/db';
+import { and, asc, eq, getDb, inArray, isNotNull, isNull, memberships, sessions, ssoConfigs, userMfa, users, workspaceAuthPolicies, workspaces } from '@edura/db';
 import {
   DisableMfaSchema, MfaChallengeCodeSchema, MfaChallengeSchema, MfaCodeSchema, UpdateAuthPolicySchema,
   type AuthPolicyDTO, type MeDTO, type MfaEnrolConfirmDTO, type MfaEnrolStartDTO, type MfaRecoveryCodesDTO, type MfaStatusDTO,
@@ -187,9 +187,28 @@ export class AuthPolicyController {
 
   @Put()
   async put(@Auth() auth: AuthContext, @ZBody(UpdateAuthPolicySchema) body: z.infer<typeof UpdateAuthPolicySchema>): Promise<AuthPolicyDTO> {
-    await getDb().insert(workspaceAuthPolicies).values({ workspaceId: auth.workspace.id, requireMfa: body.requireMfa, updatedBy: auth.user.id })
+    const db = getDb();
+    const wasRequired = await workspaceRequiresMfa(auth.workspace.id);
+    await db.insert(workspaceAuthPolicies).values({ workspaceId: auth.workspace.id, requireMfa: body.requireMfa, updatedBy: auth.user.id })
       .onConflictDoUpdate({ target: workspaceAuthPolicies.workspaceId, set: { requireMfa: body.requireMfa, updatedBy: auth.user.id, updatedAt: new Date() } });
-    await this.audit.log(auth, 'auth.mfa_policy', { type: 'workspace', id: auth.workspace.id }, { requireMfa: body.requireMfa });
+    // Turning the requirement on ends this workspace's existing sessions for password users who have no
+    // second factor, so their next sign-in goes through enrolment. The admin making the change keeps
+    // their session (they are prompted to enrol); SSO-only members are governed by their identity provider.
+    let signedOut = 0;
+    if (body.requireMfa && !wasRequired) {
+      const targets = await db.select({ id: users.id })
+        .from(memberships).innerJoin(users, eq(users.id, memberships.userId))
+        .leftJoin(userMfa, eq(userMfa.userId, memberships.userId))
+        .where(and(eq(memberships.workspaceId, auth.workspace.id), isNotNull(users.passwordHash), isNull(userMfa.enabledAt)));
+      const ids = targets.map((t) => t.id).filter((id) => id !== auth.user.id);
+      if (ids.length) {
+        const gone = await db.delete(sessions)
+          .where(and(eq(sessions.workspaceId, auth.workspace.id), inArray(sessions.userId, ids)))
+          .returning({ id: sessions.id });
+        signedOut = gone.length;
+      }
+    }
+    await this.audit.log(auth, 'auth.mfa_policy', { type: 'workspace', id: auth.workspace.id }, { requireMfa: body.requireMfa, sessionsEnded: signedOut });
     return this.get(auth);
   }
 

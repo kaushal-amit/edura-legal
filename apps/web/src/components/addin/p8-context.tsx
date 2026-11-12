@@ -11,6 +11,7 @@ import {
 } from '@edura/shared';
 import { cn } from '@/lib/utils';
 import { Select } from '@/components/ui';
+import { useSourceLabel } from '@/components/research/shared';
 import { addinApi, useAddinAuth } from './api';
 import { useAddinProjects } from './ui';
 
@@ -25,9 +26,6 @@ export interface AddinContextValue {
 const EMPTY: AddinContextValue = { projectIds: [], sources: [], styleId: null, model: null };
 const KEY = (host: string) => `edura-addin-context:${host}`;
 
-const SOURCE_LABELS: Record<KnowledgeSourceId, string> = {
-  edgar: 'SEC EDGAR', eurlex: 'EUR-Lex', courtlistener: 'CourtListener', ecfr: 'eCFR', uk_legislation: 'UK legislation', web: 'Web search',
-};
 
 function load(host: string): AddinContextValue {
   try {
@@ -71,6 +69,7 @@ function useAssistConfig() {
 
 export function ContextPicker({ value, onChange, className, hideProjects = false }: { value: AddinContextValue; onChange(patch: Partial<AddinContextValue>): void; className?: string; hideProjects?: boolean }) {
   const t = useTranslations('addinP8');
+  const sourceLabel = useSourceLabel();
   const me = useAddinAuth((s) => s.me);
   const projects = useAddinProjects(false);
   const config = useAssistConfig();
@@ -136,7 +135,7 @@ export function ContextPicker({ value, onChange, className, hideProjects = false
                 <label key={s} className="flex items-center gap-1.5">
                   <input type="checkbox" className="accent-[var(--accent)]" checked={value.sources.includes(s)} onChange={() => toggleSource(s)}
                     disabled={!value.sources.includes(s) && value.sources.length >= MAX_KNOWLEDGE_SOURCES_PER_QUERY} />
-                  {SOURCE_LABELS[s] ?? s}
+                  {sourceLabel(s)}
                 </label>
               ))}
             </div>

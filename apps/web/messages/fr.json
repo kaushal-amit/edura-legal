@@ -200,7 +200,26 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "delete": "Supprimer",
-    "undo": "Annuler l’action"
+    "undo": "Annuler l’action",
+    "genericError": "Une erreur s’est produite",
+    "modelTier": {
+      "deep": {
+        "label": "Approfondi",
+        "hint": "Le plus rigoureux ; planification et rédaction",
+        "assistHint": "Planification, rédaction, analyses complexes"
+      },
+      "standard": {
+        "label": "Standard",
+        "hint": "Équilibré ; analyse et relecture",
+        "assistHint": "Équilibré pour la plupart des questions"
+      },
+      "fast": {
+        "label": "Rapide",
+        "hint": "Rapide ; classification et extraction",
+        "assistHint": "Recherches rapides et réponses courtes"
+      },
+      "notEnabled": "Non activé pour cet espace de travail"
+    }
   },
   "nav": {
     "assist": "Assistant",
@@ -2520,7 +2539,7 @@
       "title": "Vérification en deux étapes",
       "description": "Exiger une seconde étape à la connexion pour toute personne qui se connecte avec un mot de passe. Les comptes en authentification unique en sont exemptés ; leur fournisseur d’identité s’en charge.",
       "requireMfa": "Exiger la vérification en deux étapes",
-      "requireMfaHint": "Les personnes qui ne l’ont pas la configurent à leur prochaine connexion. Elles ne peuvent pas la désactiver tant que cette option est activée.",
+      "requireMfaHint": "L’activation déconnecte toutes les personnes qui ne l’ont pas (sauf vous) ; elles la configurent à leur prochaine connexion. Elles ne peuvent pas la désactiver tant que cette option est activée. Les membres qui se connectent par SSO ne sont pas concernés.",
       "pending": "{count, plural, one {# personne ne l’a} other {# personnes ne l’ont}} pas encore configurée ; elles seront invitées à le faire à leur prochaine connexion.",
       "member": "Membre",
       "role": "Rôle",

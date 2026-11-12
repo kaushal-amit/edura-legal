@@ -69,6 +69,8 @@ export const sessions = pgTable('sessions', {
   userAgent: text('user_agent'),
   /** 'web' (cookie) or 'addin' (bearer token for the Word/Outlook add-ins). */
   client: text('client').$type<'web' | 'addin'>().notNull().default('web'),
+  /** OIDC sign-ins only: the ID token, sent as id_token_hint when signing out at the identity provider. */
+  oidcIdToken: text('oidc_id_token'),
   createdAt: createdAt(),
 });
 

@@ -7,19 +7,6 @@ import { Field, Select } from '@/components/vault/shared';
 import { ManualColumnHint, SuggestTypeButton } from '@/components/grid-p7/SuggestType';
 import { ImproveQuestionButton } from '@/components/grid-p8/ImproveQuestion'; // Phase 8 — G
 
-export const COLUMN_TYPE_LABELS: Record<GridColumnType, string> = {
-  text: 'Text',
-  yes_no: 'Yes / No',
-  date: 'Date',
-  number: 'Number',
-  currency: 'Currency',
-  classification: 'Classification',
-  list: 'List',
-  // Phase 7 — B
-  duration: 'Duration',
-  verbatim: 'Exact quote',
-  manual: 'Manual input',
-};
 
 export const emptyColumn = (): GridColumnInput => ({ title: '', prompt: '', type: 'text' });
 

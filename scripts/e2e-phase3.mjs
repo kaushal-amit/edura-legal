@@ -268,7 +268,20 @@ const scanned = await owner.post('/scans', undefined, { form: scanForm });
 const ready = await poll(() => owner.get(`/files/${scanned.id}`), (f) => f.status === 'ready' || f.status === 'failed', 'scan ingest');
 if (ready.status === 'failed') fail('scanned PDF failed to ingest: ' + ready.error);
 const scanText = (await owner.get(`/files/${scanned.id}/text`)).text;
-if (!/terminat/i.test(scanText) || !/breach/i.test(scanText)) fail(`scan transcription missed the text: ${scanText.slice(0, 200)}`);
+// With Claude the transcription is corrected, so the words must be exact. With the mock model it is raw OCR, which
+// can misread a letter or two depending on the machine's fonts: accept a near match (edit distance <= 2) instead.
+const words = scanText.toUpperCase().split(/[^A-Z0-9.]+/).filter(Boolean);
+const near = (w, target) => {
+  const d = Array.from({ length: target.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= w.length; i++) {
+    let prev = d[0]; d[0] = i;
+    for (let j = 1; j <= target.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (w[i - 1] === target[j - 1] ? 0 : 1)); prev = t; }
+  }
+  return d[target.length] <= 2;
+};
+const found = (target) => (me.mockLlm ? words.some((w) => near(w, target)) : new RegExp(target, 'i').test(scanText));
+if (!found('TERMINATION') || !found('BREACH')) fail(`scan transcription missed the text: ${scanText.slice(0, 200)}`);
+if (me.mockLlm) log(`scan (raw OCR, mock model): ${scanText.replace(/\s+/g, ' ').slice(0, 90)}`);
 log(`scan: ${ready.name}, ${ready.sizeBytes} bytes; transcribed text "${scanText.replace(/\s+/g, ' ').slice(0, 110)}…"`);
 
 // ═════════ audit ═════════

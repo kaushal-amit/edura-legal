@@ -36,6 +36,14 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<NestEx
     exposedHeaders: ['Content-Disposition', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After'],
   });
   app.enableShutdownHooks();
+  // Built-in workflows exist in every app instance (server, tests, tools), like the matter templates; matter
+  // templates reference them by name.
+  try {
+    const n = await upsertSystemWorkflows();
+    if (n) new Logger('Boot').log(`system workflows synced (${n})`);
+  } catch (err) {
+    new Logger('Boot').error(`could not sync system workflows: ${(err as Error).message}`);
+  }
   return app;
 }
 

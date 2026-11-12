@@ -25,7 +25,8 @@ const hasDb = await dbReachable();
 if (!hasDb) console.warn('[retention.test] Postgres not reachable: skipping');
 
 describe.skipIf(!hasDb)('retention sweep', () => {
-  const d = db.getDb();
+  // Lazy: a skipped suite (no database) must not open a connection while collecting.
+  const d = new Proxy({} as ReturnType<typeof db.getDb>, { get: (_t, k) => { const real = db.getDb(); const v = Reflect.get(real, k); return typeof v === 'function' ? v.bind(real) : v; } });
   const tag = randomUUID().slice(0, 8);
   const old = new Date(Date.now() - 40 * 86_400_000);
   let workspaceId: string;

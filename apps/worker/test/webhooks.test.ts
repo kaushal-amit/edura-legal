@@ -67,7 +67,8 @@ const ok = await reachable();
 if (!ok) console.warn('[webhooks.test] Postgres/Redis not reachable: skipping the delivery tests');
 
 describe.skipIf(!ok)('webhook fan-out and delivery', () => {
-  const d = db.getDb();
+  // Lazy: a skipped suite (no database) must not open a connection while collecting.
+  const d = new Proxy({} as ReturnType<typeof db.getDb>, { get: (_t, k) => { const real = db.getDb(); const v = Reflect.get(real, k); return typeof v === 'function' ? v.bind(real) : v; } });
   const tag = randomUUID().slice(0, 8);
   let workspaceId: string;
   let server: Server;

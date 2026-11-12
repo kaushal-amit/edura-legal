@@ -47,7 +47,8 @@ const hasDb = await dbReachable();
 if (!hasDb) console.warn('[schedules.test] Postgres not reachable: skipping tick() tests');
 
 describe.skipIf(!hasDb)('schedules tick()', () => {
-  const d = db.getDb();
+  // Lazy: a skipped suite (no database) must not open a connection while collecting.
+  const d = new Proxy({} as ReturnType<typeof db.getDb>, { get: (_t, k) => { const real = db.getDb(); const v = Reflect.get(real, k); return typeof v === 'function' ? v.bind(real) : v; } });
   const tag = randomUUID().slice(0, 8);
   let workspaceId: string;
   let userId: string;

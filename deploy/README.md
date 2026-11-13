@@ -32,7 +32,16 @@ docker compose -f deploy/docker-compose.prod.yml --env-file deploy/env.prod buil
 docker compose -f deploy/docker-compose.prod.yml --env-file deploy/env.prod up -d
 ```
 
-`migrate` runs first. Only the web app is published (port `WEB_PORT`, default 3000).
+`migrate` runs first. Only the `proxy` service (Caddy, `docker/Caddyfile`) is published, on ports 80 and 443. It
+routes `/api/` to the API, `/collab/` to the collaboration WebSocket and everything else to the web app, the same
+routes as the EC2 Nginx site.
+
+- **HTTPS:** set `EDURA_SITE_ADDRESS` to your domain. Caddy gets and renews a Let's Encrypt certificate (the DNS record
+  must point at the host, ports 80 and 443 open). Keep the `caddydata` volume so certificates survive rebuilds.
+- **Behind a load balancer** that terminates TLS: `EDURA_SITE_ADDRESS=:80` and forward to port 80.
+- **Settings that must match the domain:** `WEB_ORIGIN`, `API_PUBLIC_URL`, `MCP_PUBLIC_URL` and
+  `COLLAB_PUBLIC_URL=wss://<domain>/collab/`.
+- **Email:** fill in the SMTP block. Without it, email is only logged and new users cannot verify their address.
 
 ## Kubernetes: Helm
 
@@ -72,6 +81,7 @@ Model token and cost counters need prices in `EDURA_MODEL_PRICING_JSON`. No pric
 
 ## Validation status
 
-This repository's build environment has no Docker build, helm or actionlint. The Dockerfiles, compose file and chart
-were checked statically (YAML parse, template block balance). Run `helm lint` and `docker build` in CI or on a machine
-with the disk space, then fix anything they report.
+- **Docker images and compose:** built and run end to end (migrate, health, sign-up, upload, worker ingest, a question
+  thread), then again through the Caddy proxy (`/api/`, the `/collab/` WebSocket and the web app).
+- **Helm chart:** checked statically only (YAML parse, template block balance). Run `helm lint` and a test install on
+  a cluster before relying on it.

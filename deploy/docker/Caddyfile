@@ -1,0 +1,44 @@
+# Reverse proxy for deploy/docker-compose.prod.yml (the `proxy` service). The same routes as deploy/ec2/nginx-edura.conf:
+#   /api/*     → API (4000): streamed answers and uploads pass through unbuffered
+#   /collab/*  → collaboration WebSocket (4100), prefix stripped. COLLAB_PUBLIC_URL=wss://<domain>/collab/
+#   the rest   → web app (3000)
+#
+# EDURA_SITE_ADDRESS (deploy/env.prod):
+#   app.yourfirm.com   automatic HTTPS from Let's Encrypt (DNS must point here; ports 80 and 443 open)
+#   :80                plain HTTP, for a load balancer in front that terminates TLS (and sends X-Forwarded-Proto)
+#   localhost          HTTPS with Caddy's own local certificate authority (testing only; browsers warn)
+
+{$EDURA_SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	# Uploads (Vault files, contracts, scans): keep in step with UPLOAD_MAX_REQUEST_BYTES.
+	request_body {
+		max_size 1GB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy api:4000 {
+			flush_interval -1
+			transport http {
+				read_timeout 600s
+				write_timeout 600s
+			}
+		}
+	}
+
+	handle_path /collab/* {
+		reverse_proxy collab:4100
+	}
+
+	# The web app already sends long-lived Cache-Control for /_next/static (content-hashed file names).
+	handle {
+		reverse_proxy web:3000
+	}
+}

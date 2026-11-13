@@ -157,6 +157,21 @@ cd ~/edura && bash deploy/ec2/deploy.sh
 | Health | `curl -s https://app.yourfirm.com/api/health` and the public page `/status` |
 | OS updates | `sudo apt-get update && sudo apt-get upgrade -y`, then reboot in a quiet hour |
 
+## Server too small
+
+`deploy.sh` checks memory and disk space first and stops when the instance has less than 7 GiB of memory, or less
+than 15 GB free (first run; 5 GB for a release). It warns under 14 GiB of memory. Resize without losing anything:
+
+1. **Disk:** EC2 → Volumes → the instance's volume → Actions → Modify volume → 100 GiB, gp3. Wait until its state is
+   "optimizing" or "completed" (a volume can be modified once every 6 hours).
+2. **Memory:** EC2 → Instances → Instance state → Stop; Actions → Instance settings → Change instance type →
+   `t3.xlarge`; Instance state → Start. Without an Elastic IP the public address changes.
+3. **Check:** `free -h && df -h /` should show about 15 GiB of memory and the new disk size. Ubuntu grows the root
+   partition at boot; if it did not, find it with `lsblk`, then `sudo growpart /dev/nvme0n1 1` and
+   `sudo resize2fs /dev/nvme0n1p1` (ext4; use `xfs_growfs /` for XFS).
+
+`--skip-resource-check` runs the deploy anyway, for instances where you know the limits do not apply.
+
 ## Notes
 
 - Never set `EDURA_DEV_EXPOSE_VERIFICATION` or `CONNECTORS_ALLOW_LOCALHOST` on a server; `deploy.sh` refuses to run if they are set.

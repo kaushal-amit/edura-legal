@@ -4,6 +4,7 @@
 #   bash deploy/ec2/deploy.sh --first-run    # first time: start Postgres + Redis, build, migrate, start PM2
 #   bash deploy/ec2/deploy.sh                # each release: pull, build, migrate, reload PM2
 #   bash deploy/ec2/deploy.sh --no-pull      # rebuild the current checkout
+#   --skip-resource-check                    # run even when memory or disk space is below the minimum
 #
 # Order matters: migrations run BEFORE the new code is reloaded, so the database is ready for it.
 set -euo pipefail
@@ -12,14 +13,58 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 ENV_FILE="deploy/ec2/.env"
 COMPOSE=(docker compose -f deploy/ec2/docker-compose.data.yml --env-file "$ENV_FILE")
-FIRST=0; PULL=1
+FIRST=0; PULL=1; CHECK_RESOURCES=1
 for a in "$@"; do
   case "$a" in
     --first-run) FIRST=1 ;;
     --no-pull) PULL=0 ;;
+    --skip-resource-check) CHECK_RESOURCES=0 ;;
     *) echo "Unknown option: $a"; exit 2 ;;
   esac
 done
+
+# Memory and disk space, before anything is installed or built. The web build alone uses up to 6 GB of memory;
+# dependencies, build output and the Docker images take well over 10 GB of disk on the first run.
+gib() { awk -v k="$1" 'BEGIN { printf "%.1f", k / 1048576 }'; }   # KiB → GiB, one decimal
+check_resources() {
+  local mem_kb swap_kb need_gb seen="" d line avail mount problems=0
+  mem_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
+  swap_kb=$(awk '/^SwapTotal:/ { print $2 }' /proc/meminfo)
+  echo "Memory: $(gib "$mem_kb") GiB, swap: $(gib "$swap_kb") GiB"
+  if [ "$mem_kb" -lt $((7 * 1048576)) ]; then
+    echo "  Too little memory: the build needs 16 GB (8 GB at the very least). Change the instance type to t3.xlarge."
+    problems=1
+  elif [ "$mem_kb" -lt $((14 * 1048576)) ]; then
+    echo "  Warning: under 16 GB. The build will lean on swap and may run out of memory; t3.xlarge is recommended."
+  fi
+  [ "$swap_kb" -gt 0 ] || echo "  Warning: no swap. deploy/ec2/setup-instance.sh adds a 4 GB swap file."
+
+  need_gb=5; [ "$FIRST" = "1" ] && need_gb=15
+  for d in "$ROOT" "$HOME" /var/lib/docker; do
+    [ -e "$d" ] || continue
+    line=$(df -Pk "$d" 2>/dev/null | awk 'NR == 2 { print $4, $6 }') || continue
+    [ -n "$line" ] || continue
+    avail=${line%% *}; mount=${line#* }
+    case " $seen " in *" $mount "*) continue ;; esac
+    seen="$seen $mount"
+    echo "Disk free on $mount: $(gib "$avail") GiB"
+    if [ "$avail" -lt $((need_gb * 1048576)) ]; then
+      echo "  Too little disk space: $( [ "$FIRST" = "1" ] && echo "the first deploy" || echo "a release" ) needs ${need_gb} GB free. Grow the EBS volume (100 GB recommended)."
+      problems=1
+    fi
+  done
+
+  if [ "$problems" = "1" ]; then
+    echo
+    echo "Stopping before anything is installed or built. How to resize: \"Server too small\" in deploy/ec2/README.md."
+    echo "To run anyway, add --skip-resource-check."
+    exit 1
+  fi
+}
+if [ "$CHECK_RESOURCES" = "1" ]; then
+  printf '==> %s\n' "Memory and disk space"
+  check_resources
+fi
 
 [ -f "$ENV_FILE" ] || { echo "Missing $ENV_FILE — copy deploy/ec2/env.example and fill it in."; exit 1; }
 [ "$(stat -c %a "$ENV_FILE")" = "600" ] || { echo "Fixing permissions on $ENV_FILE (600)"; chmod 600 "$ENV_FILE"; }

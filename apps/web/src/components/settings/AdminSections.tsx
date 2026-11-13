@@ -14,6 +14,7 @@ import { errorMessage, useSources } from '@/lib/hooks';
 import { z } from 'zod';
 import { Badge, Button, Card, Checkbox, Dialog, DialogContent, DialogFooter, ErrorState, Input, Select, SettingsCard, SettingsRow, SettingsSection, Skeleton, SkeletonRows, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
+import { InviteLinksCard } from '@/components/activation/InviteLinks'; // Phase 13 — A1
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
@@ -75,6 +76,7 @@ export function MembersSection({ me }: { me: MeDTO }) {
           </Form>
           <p className="mt-2 text-xs text-fg-subtle">{t('inviteHint')}</p>
         </Card>
+        <InviteLinksCard me={me} />
 
         {data.isLoading && <SkeletonRows rows={4} />}
         {data.isError && <ErrorState title={t('membersLoadError')} description={errorMessage(data.error)} onRetry={() => data.refetch()} />}

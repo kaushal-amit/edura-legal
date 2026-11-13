@@ -10,6 +10,7 @@ import { Badge, Button, Notice, Skeleton, Spinner, Textarea } from '@/components
 import { Markdown } from '@/components/assist/Markdown';
 import { CitationList } from '@/components/grid/CellPanel';
 import { CommentThread } from '@/components/comments/CommentThread';
+import { FeedbackButtons } from '@/components/feedback/FeedbackButtons'; // Phase 13 — V
 import { api } from '@/lib/api';
 // The precedent chart pulls in recharts; load it only when a finding has a benchmark.
 const BenchmarkPanel = dynamic(() => import('./BenchmarkPanel').then((m) => m.BenchmarkPanel), { loading: () => <Skeleton className="h-40 w-full" /> });
@@ -66,6 +67,7 @@ export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, o
             {finding.status === 'accepted' && <Badge tone="positive"><Check />{t('redlineAccepted')}</Badge>}
             {finding.status === 'rejected' && <Badge><X />{t('redlineRejected')}</Badge>}
             {finding.originalRedline && <Badge variant="outline">{t('edited')}</Badge>}
+            {!busy && finding.status !== 'error' && <FeedbackButtons resourceType="contract_finding" resourceId={finding.id} scopeId={contractId} /> /* Phase 13 — V */}
           </div>
         </div>
         {canEdit && !busy && (

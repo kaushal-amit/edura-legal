@@ -22,6 +22,8 @@ export interface NavItem {
   editor?: boolean;
   /** Hidden when this workspace feature is off. */
   feature?: FeatureKey;
+  /** Phase 13 — A1: shown in the Essentials navigation (the default for people in their first two weeks). */
+  essential?: boolean;
 }
 export interface NavGroup { id: NavGroupId; label: string; items: NavItem[]; admin?: boolean }
 
@@ -30,25 +32,25 @@ const starts = (prefix: string) => (p: string) => p === prefix || p.startsWith(p
 export const NAV_GROUPS: NavGroup[] = [
   {
     id: 'work', label: 'shell.groups.work', items: [
-      { href: '/', label: 'nav.assist', icon: MessagesSquare, match: (p) => p === '/' || p.startsWith('/t/') || p.startsWith('/assist') },
-      { href: '/vault', label: 'nav.vault', icon: FolderLock, match: (p) => starts('/vault')(p) && !/^\/vault\/[^/]+\/grids/.test(p) },
+      { essential: true, href: '/', label: 'nav.assist', icon: MessagesSquare, match: (p) => p === '/' || p.startsWith('/t/') || p.startsWith('/assist') },
+      { essential: true, href: '/vault', label: 'nav.vault', icon: FolderLock, match: (p) => starts('/vault')(p) && !/^\/vault\/[^/]+\/grids/.test(p) },
       { href: '/documents', label: 'nav.documents', icon: FilePen, match: starts('/documents'), feature: 'documents' },
       { href: '/grids', label: 'gridP7.nav', icon: Table2, match: (p) => starts('/grids')(p) || /^\/vault\/[^/]+\/grids/.test(p) },
     ],
   },
   {
     id: 'practice', label: 'shell.groups.practice', items: [
-      { href: '/matters', label: 'nav.matters', icon: Briefcase, match: starts('/matters'), guest: true },
-      { href: '/contracts', label: 'nav.contracts', icon: FileSignature, match: starts('/contracts') },
-      { href: '/chronologies', label: 'nav.chronologies', icon: CalendarRange, match: starts('/chronologies') },
+      { essential: true, href: '/matters', label: 'nav.matters', icon: Briefcase, match: starts('/matters'), guest: true },
+      { essential: true, href: '/contracts', label: 'nav.contracts', icon: FileSignature, match: starts('/contracts') },
+      { essential: true, href: '/chronologies', label: 'nav.chronologies', icon: CalendarRange, match: starts('/chronologies') },
       { href: '/research', label: 'nav.research', icon: Telescope, match: starts('/research') },
-      { href: '/intake', label: 'nav.intake', icon: Inbox, match: starts('/intake') },
+      { essential: true, href: '/intake', label: 'nav.intake', icon: Inbox, match: starts('/intake') },
       { href: '/spaces', label: 'nav.spaces', icon: Handshake, match: starts('/spaces'), guest: true },
     ],
   },
   {
     id: 'automate', label: 'shell.groups.automate', items: [
-      { href: '/workflows', label: 'nav.workflows', icon: Workflow, match: starts('/workflows') },
+      { essential: true, href: '/workflows', label: 'nav.workflows', icon: Workflow, match: starts('/workflows') },
       { href: '/agents', label: 'nav.agents', icon: Bot, match: starts('/agents') },
       { href: '/library', label: 'nav.library', icon: BookMarked, match: starts('/library') },
     ],
@@ -90,6 +92,20 @@ export function visibleNav(me: Pick<MeDTO, 'role'>, flags: Partial<Record<Featur
         && (!n.feature || (flags?.[n.feature] ?? defaults(n.feature)))),
     }))
     .filter((g) => g.items.length > 0);
+}
+
+/**
+ * Phase 13 — A1: the Essentials navigation keeps the core items (plus the page you are on, so it never vanishes)
+ * and drops groups left empty. Returns how many items it hid, for the "Show everything" control.
+ */
+export function essentialsNav(groups: NavGroup[], pathname: string): { groups: NavGroup[]; hidden: number } {
+  let hidden = 0;
+  const out = groups.map((g) => {
+    const items = g.items.filter((i) => i.essential || i.match(pathname));
+    hidden += g.items.length - items.length;
+    return { ...g, items };
+  }).filter((g) => g.items.length > 0);
+  return { groups: out, hidden };
 }
 
 /** Group label + page label for the current path (top bar). */

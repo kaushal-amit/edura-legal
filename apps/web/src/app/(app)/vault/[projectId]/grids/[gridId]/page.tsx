@@ -33,6 +33,7 @@ const SidePanelSkeleton = () => (
   </aside>
 );
 const CellPanel = dynamic(() => import('@/components/grid/CellPanel').then((m) => m.CellPanel), { loading: SidePanelSkeleton });
+const GridNextSteps = dynamic(() => import('@/components/next-steps/NextSteps').then((m) => m.GridNextSteps)); // Phase 14 — F1
 const AskGridPanel = dynamic(() => import('@/components/grid/AskGridPanel').then((m) => m.AskGridPanel), { loading: SidePanelSkeleton });
 const TableActionsPanel = dynamic(() => import('@/components/grid-p7/TableActionsPanel').then((m) => m.TableActionsPanel), { loading: SidePanelSkeleton });
 const ColumnDialog = dynamic(() => import('@/components/grid/ColumnDialog').then((m) => m.ColumnDialog));
@@ -372,6 +373,13 @@ export default function GridPage() {
       {grid && grid.rows.length > 0 && (
         <RowFilterBar value={filter} onChange={setFilter} members={overlay?.members ?? []} meId={me.data?.user.id}
           shown={visibleRowIds ? visibleRowIds.size : grid.rows.length} total={grid.rows.length} />
+      )}
+      {/* Phase 14 — F1: once every cell is done, suggest what usually comes next. */}
+      {grid && canEdit && stats.total > 0 && stats.active === 0 && !selectedIds.size && (
+        <GridNextSteps
+          gridId={gridId} gridName={grid.name} projectId={projectId ?? null} rowCount={grid.paged?.totalRows ?? grid.rows.length}
+          onExport={() => setExportOpen(true)} onAsk={() => { setAskOpen(true); setActionsOpen(false); setSelectedCellId(null); }}
+        />
       )}
       {exportId && <ExportReadyBanner gridId={gridId} exportId={exportId} onDismiss={() => router.replace(projectId ? `/vault/${projectId}/grids/${gridId}` : `/grids/${gridId}`)} />}
       {selectedIds.size > 0 && (

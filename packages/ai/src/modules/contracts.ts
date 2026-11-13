@@ -16,7 +16,7 @@ export {
 export type { ContractReviewOutcome } from '../contracts/review.js';
 export { buildRedlineDocx as buildContractRedlineDocx } from '../contracts/redline.js';
 export { applyRedlineToDocx as applyContractRedlineToDocx } from '../contracts/redline-docx.js';
-export type { RedlineChange as ContractRedlineChange, RedlineResult as ContractRedlineResult } from '../contracts/redline.js';
+export type { RedlineChange as ContractRedlineChange, RedlineResult as ContractRedlineResult, RedlineUnplaced as ContractRedlineUnplaced } from '../contracts/redline.js';
 export {
   mockRuleFinding as mockContractRuleFinding, locateClause as locateContractClause, resolveClauseText as resolveContractClauseText,
   findExact as findContractText, mockIntake as mockContractIntake, detectContractType, detectParties as detectContractParties,

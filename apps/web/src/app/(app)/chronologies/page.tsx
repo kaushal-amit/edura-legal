@@ -15,6 +15,7 @@ const NewChronologyDialog = dynamic(() => import('@/components/chronology/NewChr
 import { chronologiesQuery } from '@/lib/route-queries';
 import { usePrefetchRoute } from '@/lib/prefetch';
 import { errorMessage, useMe } from '@/lib/hooks';
+import { StarterPackAction } from '@/components/activation/StarterPacks'; // Phase 13 — A1
 
 export default function ChronologiesPage() {
   const t = useTranslations('chronologies.list');
@@ -57,7 +58,7 @@ export default function ChronologiesPage() {
             icon={<CalendarRange />}
             title={list.data?.length ? t('noMatches') : t('noChronologies')}
             description={list.data?.length ? t('tryDifferent') : t('emptyDescription')}
-            action={canCreate && !list.data?.length ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newChronology')}</Button> : undefined}
+            action={canCreate && !list.data?.length ? <StarterPackAction area="chronologies"><Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{t('newChronology')}</Button></StarterPackAction> : undefined}
           />
         ) : (
           <TableContainer>

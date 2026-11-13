@@ -3,10 +3,11 @@ import { useTranslations } from 'next-intl';
 import { useDeferredValue, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { Settings2, SquarePen } from 'lucide-react';
+import { MessageCircleQuestion, Settings2, SquarePen } from 'lucide-react';
 import { Button, EmptyState, ErrorState, Input, PageHeader, Select, Tabs, TabsList, TabsTrigger, buttonVariants } from '@/components/ui';
 import { isAdminRole, useMe } from '@/lib/hooks';
 import { QueueList } from '@/components/intake/QueueList';
+import { StarterPackAction } from '@/components/activation/StarterPacks'; // Phase 13 — A1
 const NewRequestDialog = dynamic(() => import('@/components/intake/NewRequestDialog').then((m) => m.NewRequestDialog));
 import { useIntakeLiveUpdates, useIntakeMembers, useIntakeRequests, useIntakeTypes } from '@/components/intake/hooks';
 import { PRIORITY_LABEL } from '@/components/intake/format';
@@ -60,6 +61,11 @@ export default function IntakePage() {
         subtitle={team ? t('subtitleTeam') : t('subtitleMine')}
         actions={(
           <>
+            {team && (
+              <Link href="/intake/ask-legal" className={buttonVariants({ variant: 'ghost' })}>
+                <MessageCircleQuestion className="h-4 w-4" aria-hidden />{t('askLegalInsights')}
+              </Link>
+            )}
             {admin && (
               <Link href="/settings?tab=intake" className={buttonVariants({ variant: 'secondary' })}>
                 <Settings2 className="h-4 w-4" aria-hidden />{t('portalRouting')}
@@ -120,6 +126,10 @@ export default function IntakePage() {
             members={members.data ?? []}
             empty={team ? copy : { title: t('emptyMineTitle'), description: t('emptyMineDesc') }}
           />
+        )}
+        {/* Phase 13 — A1: an empty queue offers the in-house starter pack (owners and admins, until a pack is loaded). */}
+        {team && !list.isError && list.data?.length === 0 && (
+          <div className="-mt-8 pb-8"><StarterPackAction area="intake" /></div>
         )}
       </div>
 

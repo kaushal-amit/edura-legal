@@ -34,7 +34,7 @@ export function availableResearchSources(
     if (!settings.enabledSources.includes(id)) { notes.push(`${RESEARCH_SOURCE_NAMES[id]} is not enabled for this workspace, so it was not searched.`); continue; }
     if (!configured(id)) {
       notes.push(id === 'courtlistener'
-        ? 'CourtListener needs an API token (free at courtlistener.com, set COURTLISTENER_TOKEN): case-law searches were skipped.'
+        ? 'US case law (CourtListener) is not connected in this workspace, so case-law searches were skipped. An admin can connect it.'
         : `${RESEARCH_SOURCE_NAMES[id]} is not configured on this server, so it was not searched.`);
       continue;
     }

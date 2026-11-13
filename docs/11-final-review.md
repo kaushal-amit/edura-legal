@@ -31,6 +31,23 @@ Phase 8 built every partial and missing item that is in scope. A second research
   - Fixed: all 18 findings of the code review (`docs/qa/2026-11-12-code-review.md`): email verification before invitations are accepted, ethical-wall and schedule access checks, SSRF-safe fetching, streamed uploads, grid cell claiming and stale-job sweepers, bulk grid creation, paged lists, and more; and the 17 bugs from hands-on QA (`docs/qa/2026-11-12-functional-qa.md`).
   - Out of scope from the refresh: onboarding services (people), a partner template integration, proprietary benchmarks and reseller terms.
 
+### 1.2 Phases 12–14 (2026-11-13): performance, deployment and product
+
+- **Phase 12:** near-instant navigation (intent prefetching of code and data; first visits 35–95 ms on the production build), scroll restoration, POST-only forms, security headers, Amazon Bedrock as a model provider, Excel row insert/delete and PowerPoint speaker notes, Italian and Portuguese OCR, CORS for browser MCP clients, Docker images built and run end to end.
+- **Phase 13 (product, from `docs/product/`):** a business-analyst review chose in-house legal teams in the EU/UK as the beachhead and measured five persona journeys. Built:
+  - guided activation: a first-run team-type question, a self-completing setup checklist, in-house and law-firm starter packs, an "Essentials" navigation and invite links;
+  - answer feedback on every AI output, with negative items turned into eval cases;
+  - value reporting with editable assumptions, as a Word or PowerPoint report;
+  - an adoption dashboard: funnel, active users, seat use, cohorts, intake SLA;
+  - "Ask Legal" business self-service, answering only from approved policies with routing to lawyers, a requester seat and deflection analytics.
+- **Phase 14 (walkthrough fixes):**
+  - redline export preview and a guard against empty redlines;
+  - answers that finish server-side when the tab closes, and resume on return;
+  - two-way Space approval and a guest home;
+  - next-step suggestions;
+  - lawyer-native wording;
+  - intake triage that waits for attachments, lawyer-approved AI replies to requesters, an emailed status link and a "Needed by" date.
+
 ## 2. What is verified
 
 **Automated tests (2026-11-12, after Phase 11):**

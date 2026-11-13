@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import type { Citation, GridCellDTO, GridColumnDTO, GridRowDTO, VerificationState } from '@edura/shared';
 import { Badge, Button, Notice, Spinner, Textarea } from '@/components/ui';
+import { FeedbackButtons } from '@/components/feedback/FeedbackButtons'; // Phase 13 — V
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { errMsg } from '@/components/vault/shared';
@@ -137,6 +138,9 @@ export function CellPanel({ gridId, cell, column, row, canEdit, onClose, onCite,
             <div className="flex items-center gap-1.5">
               {cell.status === 'edited' && <Badge variant="outline">{t('edited')}</Badge>}
               {cell.verdict && !busy && <VerdictChip verdict={cell.verdict} />}
+              {!busy && !editing && cell.status === 'done' && column?.type !== 'manual' && (
+                <FeedbackButtons resourceType="grid_cell" resourceId={cell.id} scopeId={gridId} /> /* Phase 13 — V */
+              )}
             </div>
           </div>
           {busy ? (

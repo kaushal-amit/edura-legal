@@ -14,6 +14,7 @@ import { Button, buttonVariants, Card, EmptyState, ErrorState, Notice, PageHeade
 import { SourceOverlay } from '@/components/grid/SourceOverlay';
 import { useEventStream } from '@/components/vault/useEventStream';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
+import { FeedbackButtons } from '@/components/feedback/FeedbackButtons'; // Phase 13 — V
 import { PlanEditor, PlanProgress } from '@/components/research/PlanEditor';
 import { errText, ResearchStatusBadge, useSourceLabel } from '@/components/research/shared';
 import { confirmAsync } from '@/components/common/confirm';
@@ -141,6 +142,7 @@ export default function ResearchRunPage() {
           actions={
             run.status === 'done' ? (
               <div className="flex flex-wrap items-center gap-2">
+                {run.report && <FeedbackButtons resourceType="research_report" resourceId={run.id} scopeId={run.id} /> /* Phase 13 — V */}
                 {run.citeCheckId
                   ? <Link href={`/research/cite-checks/${run.citeCheckId}`} className={buttonVariants({ variant: 'secondary', size: 'sm' })}><Scale className="h-3.5 w-3.5" aria-hidden />{t('viewCiteCheck')}</Link>
                   : <CiteCheckButton sourceKind="research" sourceId={run.id} label={t('citeCheckReport')} />}

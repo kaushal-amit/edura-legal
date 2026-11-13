@@ -16,7 +16,9 @@ import {
   READ_LIMIT_PER_MINUTE, REPLY_LIMIT_PER_HOUR, SUBMIT_LIMIT_PER_HOUR, adminUserId, answersFor, assertUploadsAllowed,
   auditAnonymous, findEnabledPortal, announceNewRequest, insertRequest, newStatusToken, notifyUsers, parseJsonField, parseOrThrow, postMessage,
   publicRequestDTO, publicTypes, publishIntake, queueIntake, rateLimit, requestByToken, saveIntakeFiles, sha256, CLOSED_STATUSES,
+  emailStatusLink,
 } from './intake.service.js';
+import { webOrigin } from '../sso/identity.js';
 
 const logger = new Logger('IntakePublic');
 
@@ -88,7 +90,7 @@ export class IntakePublicController {
       workspaceId: portal.workspaceId, typeId: type.id, title: input.title, description: input.description,
       answers, status: 'new', priority: 'normal', channel: 'portal',
       requesterUserId: null, requesterName: input.requesterName, requesterEmail: input.requesterEmail,
-      accessTokenHash: sha256(token), metadata: {},
+      accessTokenHash: sha256(token), metadata: input.neededBy ? { neededBy: input.neededBy } : {},
     });
     const uploaderId = await adminUserId(portal.workspaceId);
     await saveIntakeFiles({ workspaceId: portal.workspaceId, uploaderId, requestId: row.id, uploaded: files });
@@ -99,7 +101,12 @@ export class IntakePublicController {
     }
     await auditAnonymous(portal.workspaceId, 'intake.submit', row.id, { reference: row.reference, channel: 'portal', typeId: type.id, files: files.length });
     await announceNewRequest(row);
-    return { reference: row.reference, statusToken: token };
+    // Phase 13 — L1: the private link is also emailed, so a requester who closes the page can still get back.
+    const emailed = await emailStatusLink({
+      to: input.requesterEmail, name: input.requesterName, reference: row.reference, title: row.title, portalTitle: portal.title,
+      url: `${webOrigin()}/portal/r/${encodeURIComponent(token)}`,
+    });
+    return { reference: row.reference, statusToken: token, emailed };
   }
 
   /** The requester's status page, reached through the private link (the token is shown once at submit). */

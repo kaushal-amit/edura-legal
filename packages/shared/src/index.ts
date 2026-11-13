@@ -86,3 +86,15 @@ export * from './modules/paging-p11.js';
 
 // Phase 11 — B5 (agent guardrails, simulation, regional deployments)
 export * from './modules/guardrails-p11.js';
+
+// Phase 13 — V (answer feedback, value realisation, adoption analytics)
+export * from './modules/value.js';
+
+// Phase 13 — A1 (guided activation, starter packs, workflow pins, academy progress)
+export * from './modules/activation.js';
+
+// Phase 13 — L1 (Ask Legal business self-service)
+export * from './modules/ask-legal.js';
+
+// Phase 14 — F1 (redline export safeguard, background-safe Assist turns, guest home)
+export * from './modules/quickwins-p14.js';

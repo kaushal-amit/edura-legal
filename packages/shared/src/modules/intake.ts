@@ -72,6 +72,12 @@ export const IntakePortalSchema = z.object({
   title: z.string().trim().min(1).max(120),
   intro: trimmed(1000).default(''),
   allowedDomains: z.array(z.string().trim().max(253).regex(/^[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/, 'Enter a domain such as example.com')).max(50).default([]),
+  /**
+   * Phase 13 — L1: request types whose AI-written messages may go to the requester without a lawyer approving them
+   * (only while the request has no risk flags and normal or low priority). Default none: every AI message is a draft.
+   * Omitted = unchanged.
+   */
+  autoReplyTypeIds: z.array(uuid()).max(100).optional(),
 });
 
 export interface IntakePortalDTO {
@@ -82,6 +88,8 @@ export interface IntakePortalDTO {
   allowedDomains: string[];
   /** Path of the public form, e.g. /portal/acme-legal. */
   publicPath: string;
+  /** Phase 13 — L1: types allowed to auto-reply (see IntakePortalSchema). */
+  autoReplyTypeIds: string[];
 }
 
 // ---------- Request types (admin) ----------
@@ -171,11 +179,19 @@ export const IntakeAnswersSchema = z.record(
 ).refine((o) => Object.keys(o).length <= 60, 'Too many answers').default({});
 
 /** Member submission (JSON body, or the multipart fields with `answers` as a JSON string). */
+/** Phase 13 — L1: optional "Needed by" date (YYYY-MM-DD) the requester gives; it feeds the SLA deadline. */
+export const IntakeNeededBySchema = z.preprocess(
+  (v) => (v === '' || v === null ? undefined : v),
+  z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date such as 2026-12-31')
+    .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), 'Enter a valid date').optional(),
+);
+
 export const CreateIntakeRequestSchema = z.object({
   typeId: uuid(),
   title: z.string().trim().min(1).max(200),
   description: trimmed(10_000).default(''),
   answers: IntakeAnswersSchema,
+  neededBy: IntakeNeededBySchema,
 });
 export type CreateIntakeRequestInput = z.infer<typeof CreateIntakeRequestSchema>;
 
@@ -248,6 +264,10 @@ export interface IntakeRequestSummaryDTO {
   slaDueAt: string | null;
   slaBreached: boolean;
   escalatedAt: string | null;
+  /** Phase 13 — L1: the date the requester needs it by (YYYY-MM-DD), if given. */
+  neededBy: string | null;
+  /** The requested date falls before the type's SLA target: the SLA alone would miss it. */
+  neededByConflict: boolean;
   createdAt: string;
   updatedAt: string;
   resolvedAt: string | null;
@@ -282,7 +302,23 @@ export interface IntakeRequestDetailDTO extends IntakeRequestSummaryDTO {
   viewerIsRequester: boolean;
   /** The caller can change the request (internal team, not a viewer). */
   canManage: boolean;
+  /** Phase 13 — L1: AI-written messages to the requester waiting for a lawyer to approve, edit or discard. Internal only. */
+  agentDrafts: IntakeAgentDraftDTO[];
+  /** Phase 13 — L1: why automatic routing could not run (shown to the lawyer, never sent to the requester). Internal only. */
+  routeProblem: string | null;
+  /** Phase 13 — L1: triage waits until the attachments have been processed. */
+  awaitingAttachments: boolean;
 }
+
+export interface IntakeAgentDraftDTO {
+  id: string;
+  body: string;
+  /** 'questions' asks for missing details (approving sets "Waiting for requester"); 'update' is a status note. */
+  kind: 'questions' | 'update';
+  createdAt: string;
+}
+
+export const ApproveAgentDraftSchema = z.object({ body: z.string().trim().min(1).max(10_000).optional() });
 
 export interface IntakeSubmitResultDTO { id: string; reference: string }
 
@@ -297,7 +333,8 @@ export interface PublicIntakePortalDTO {
 }
 
 /** Returned once, on submit. The token is never shown again. */
-export interface PublicIntakeSubmitResultDTO { reference: string; statusToken: string }
+/** Phase 13 — L1: the private status link is also emailed to the requester (`emailed` = the email was handed to the transport). */
+export interface PublicIntakeSubmitResultDTO { reference: string; statusToken: string; emailed: boolean }
 
 export interface PublicIntakeRequestDTO {
   reference: string;
@@ -320,8 +357,19 @@ export interface PublicIntakeRequestDTO {
 export interface IntakeRequestEvent { type: 'intake.request'; requestId: string; status: IntakeRequestStatus }
 
 /** The deadline in effect: the explicit due date, else created plus the type's SLA. Shared by the API (DTOs) and the worker (escalation). */
-export function intakeDeadline(row: { dueAt: Date | null; createdAt: Date }, slaHours: number | null | undefined): Date | null {
+export function intakeDeadline(row: { dueAt: Date | null; createdAt: Date; metadata?: unknown }, slaHours: number | null | undefined): Date | null {
   if (row.dueAt) return new Date(row.dueAt);
-  if (slaHours && slaHours > 0) return new Date(new Date(row.createdAt).getTime() + slaHours * 3_600_000);
-  return null;
+  const sla = slaHours && slaHours > 0 ? new Date(new Date(row.createdAt).getTime() + slaHours * 3_600_000) : null;
+  // Phase 13 — L1: the requester's "Needed by" date (end of that day, UTC) wins when it is earlier than the SLA target.
+  const needed = intakeNeededByDate(row.metadata);
+  if (needed && (!sla || needed.getTime() < sla.getTime())) return needed;
+  return sla;
+}
+
+/** The end (23:59:59 UTC) of the requester's "Needed by" date stored in request metadata, or null. */
+export function intakeNeededByDate(metadata: unknown): Date | null {
+  const v = (metadata as { neededBy?: unknown } | null | undefined)?.neededBy;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T23:59:59Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
 }

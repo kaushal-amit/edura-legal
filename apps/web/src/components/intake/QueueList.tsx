@@ -11,6 +11,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { OPEN_STATUS_OPTIONS, PRIORITY_TONE, STATUS_TONE, fmtDateTime, slaLabel } from './format';
+import { NeededBy } from './IntakeP13'; // Phase 13 — L1
 
 export function QueueList({
   rows, loading, canManage, members, empty,
@@ -90,6 +91,7 @@ export function QueueList({
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
                   <PriorityBadge r={r} />
                   {slaLabel(r.slaDueAt, r.slaBreached) && <span className={cn(r.slaBreached && 'text-negative')}>{slaLabel(r.slaDueAt, r.slaBreached)}</span>}
+                  <NeededBy neededBy={r.neededBy} conflict={r.neededByConflict} />
                   <span>{r.assigneeName ?? t('unassigned')}</span>
                 </div>
               </Card>
@@ -112,6 +114,7 @@ function PriorityCell({ r }: { r: IntakeRequestSummaryDTO }) {
     <div className="flex flex-col items-start">
       <PriorityBadge r={r} />
       {sla && <span className={cn('pl-3 text-2xs', r.slaBreached ? 'text-negative' : 'text-fg-subtle')}>{sla}</span>}
+      <NeededBy neededBy={r.neededBy} conflict={r.neededByConflict} className="pl-3 text-2xs text-fg-subtle" />
     </div>
   );
 }

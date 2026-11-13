@@ -74,8 +74,9 @@ export function LabelCounts({ counts, pending }: { counts: Record<ContractFindin
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       {LABEL_ORDER.filter((l) => counts[l] > 0).map((l) => (
         <span key={l} title={t(`labels.${LABEL_META[l].key}`)} className="inline-flex items-center gap-1.5 text-xs tabular-nums text-fg-muted">
+          {/* Phase 14 — F1: the counters are labelled (a bare "• 4 • 1 • 6" was unreadable). */}
           <span className={cn('h-1.5 w-1.5 rounded-full', LABEL_META[l].dot)} aria-hidden />{counts[l]}
-          <span className="sr-only">{t(`labels.${LABEL_META[l].key}`)}</span>
+          <span>{t(`labels.${LABEL_META[l].key}`)}</span>
         </span>
       ))}
       {!!pending && <span className="text-xs text-fg-subtle">{t('pendingCount', { count: pending })}</span>}

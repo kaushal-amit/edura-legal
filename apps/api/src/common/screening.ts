@@ -1,6 +1,6 @@
 import {
   and, chronologies, contracts, documents, eq, ethicalWallPrincipals, ethicalWallResources, ethicalWalls, files, getDb, gridRows, grids,
-  groupMembers, inArray, or, spaceMembers, spaceResources, spaces,
+  groupMembers, inArray, isNotNull, or, spaceMembers, spaceResources, spaces,
 } from '@edura/db';
 import { publish, subscribe } from '@edura/queue';
 import { capByOrgLevel, orgLevelFromMetadata, type SharePermission } from '@edura/shared';
@@ -199,6 +199,7 @@ export async function spacePermission(auth: AuthContext, type: ScreenedType, res
       eq(spaceResources.resourceType, type),
       eq(spaceResources.resourceId, resourceId),
       eq(spaceResources.status, 'approved'),
+      isNotNull(spaceResources.hostApprovedBy), // Phase 14 — F1: a grant always carries the host side's approval
     ))
     .limit(10);
   if (rows.length === 0) return null;
@@ -217,6 +218,8 @@ export async function spaceGrantedIds(auth: AuthContext, type: Exclude<ScreenedT
       eq(spaces.status, 'active'),
       eq(spaceResources.resourceType, type),
       eq(spaceResources.status, 'approved'),
+      // Phase 14 — F1: defence in depth: a grant always carries the host side's approval.
+      isNotNull(spaceResources.hostApprovedBy),
     ));
   const out = new Map<string, SharePermission>();
   for (const r of rows) {

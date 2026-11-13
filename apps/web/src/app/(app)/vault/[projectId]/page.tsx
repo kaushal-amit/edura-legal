@@ -41,6 +41,8 @@ export default function ProjectPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false); // Phase 7 — C
+  // Phase 14 — F1: "Create review grid" next step (after an upload, or from an Assist answer's cited files).
+  const [gridPreset, setGridPreset] = useState<string[] | null>(() => (params.get('newGrid') === '1' ? (params.get('files') ?? '').split(',').filter(Boolean) : null));
   const tv = useTranslations('vaultP7');
   const tvo = useTranslations('vaultP8.organise');
   const tp9 = useTranslations('vaultP9');
@@ -133,9 +135,12 @@ export default function ProjectPage() {
         {project.isLoading || !p ? (
           <div className="px-4 py-6 sm:px-8"><TableContainer><SkeletonRows rows={6} /></TableContainer></div>
         ) : tab === 'files' ? (
-          <FilesTab projectId={projectId} canEdit={canEdit} />
+          <FilesTab
+            projectId={projectId} canEdit={canEdit}
+            onNextStep={(step, ids) => { if (step === 'grid') { setGridPreset(ids); setTab('grids'); } else setTab('ask'); }}
+          />
         ) : tab === 'grids' ? (
-          <GridsTab projectId={projectId} canEdit={canEdit} />
+          <GridsTab projectId={projectId} canEdit={canEdit} preset={gridPreset} onPresetUsed={() => setGridPreset(null)} />
         ) : (
           <AskTab project={p} />
         )}

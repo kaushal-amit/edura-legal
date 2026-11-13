@@ -1,6 +1,6 @@
 'use client';
 // Phase 11 - B4: Academy lessons. Completion is kept in this browser; when signed in it is also saved to the account
-// (GET/PUT /api/academy/progress). Plain fetch: a 401 means "signed out" here, not "redirect to /login".
+// (GET/PUT /api/academy/progress, kept in Postgres since Phase 13 — A1; checklist steps link to /academy#<lesson>). Plain fetch: a 401 means "signed out" here, not "redirect to /login".
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Award, Check } from 'lucide-react';
@@ -74,7 +74,7 @@ export function AcademyLessons() {
           const Icon = PRODUCT_ICON[s];
           const finished = Boolean(done[s]);
           return (
-            <li key={s} className="flex flex-col rounded-xl border border-border bg-surface p-6 shadow-sm">
+            <li key={s} id={s} className="flex scroll-mt-24 flex-col rounded-xl border border-border bg-surface p-6 shadow-sm">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <Icon className="h-5 w-5 text-accent" aria-hidden />

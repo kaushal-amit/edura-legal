@@ -52,6 +52,8 @@ export interface ThreadDetailDTO extends ThreadSummaryDTO {
   messages: MessageDTO[];
   files: FileDTO[]; // loose files attached to this thread
   permission: 'owner' | SharePermission;
+  /** Phase 14 — F1: a turn still generating on the server (resume it with GET /threads/:id/live). */
+  activeTurn?: { messageId: string; userMessageId: string; startedAt: string } | null;
 }
 
 export interface ProjectDTO {

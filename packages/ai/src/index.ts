@@ -100,3 +100,9 @@ export * from './preview-p11.js';
 
 // Phase 11 — B5 (agent guardrails, simulation sandbox)
 export * from './guardrails/index.js';
+
+// Phase 13 — L1 (Ask Legal business self-service)
+export * from './ask-legal/index.js';
+
+// Phase 13 — V (answer feedback, value realisation, adoption analytics)
+export * from './value-p13/index.js';

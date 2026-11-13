@@ -178,7 +178,8 @@ export const DEFAULT_PLAN_ID = 'enterprise';
 // ───────────────────────── pure rules ─────────────────────────
 
 export function seatTypeForRole(role: WorkspaceRole): SeatType | null {
-  if (role === 'guest') return null;
+  // Phase 13 — L1: Ask Legal requester seats are free (capped by REQUESTER_SEATS_PER_FULL_SEAT in the API), like guests.
+  if (role === 'guest' || role === 'requester') return null;
   return role === 'viewer' ? 'viewer' : 'full';
 }
 

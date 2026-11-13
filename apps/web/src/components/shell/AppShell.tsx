@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { ChevronRight, CircleHelp, FlaskConical, Menu as MenuIcon, SquarePen } from 'lucide-react';
 import { useMe } from '@/lib/hooks';
 import { TABLET_QUERY, useMediaQuery, useUiStore, useUiStoreHydration } from '@/lib/stores/ui';
@@ -20,6 +20,7 @@ import { useMainScroll } from './useMainScroll';
 import { EmailTransportBanner } from '@/components/settings/EmailPrefsSection';
 import { VerifyEmailBanner } from '@/components/auth/VerifyEmailBanner';
 import { BillingStatusPill } from '@/components/billing/BillingStatusPill'; // Phase 11 — B1
+import { ActivationPill } from '@/components/activation/ActivationPill'; // Phase 13 — A1
 
 // The search palette (cmdk + its queries) loads on first open, not with every page.
 const CommandPalette = dynamic(() => import('@/components/search/CommandPalette').then((m) => m.CommandPalette), { ssr: false });
@@ -62,6 +63,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
   const closeMobileNav = useCallback(() => setMobileOpen(false), [setMobileOpen]);
   const mainRef = useRef<HTMLElement>(null);
+  // Phase 13 — L1: requester seats (Ask Legal only) never get the legal team's app shell.
+  const router = useRouter();
+  const isRequester = me.data?.role === 'requester';
+  useEffect(() => { if (isRequester) router.replace('/ask'); }, [isRequester, router]);
 
 
   if (me.isLoading) return <ShellSkeleton />;
@@ -75,6 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+  if (isRequester) return <ShellSkeleton />;
   const canCreate = me.data.role !== 'viewer' && me.data.role !== 'guest';
 
   return (
@@ -103,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {me.data.mockLlm && <DemoModePill admin={me.data.role === 'owner' || me.data.role === 'admin'} />}
             <EmailTransportBanner variant="pill" />
             <BillingStatusPill />
+            <ActivationPill />
             <NotificationsBell />
             <Tooltip content={t('help')} side="bottom">
               <Link href="/help" aria-label={t('help')} className="hidden h-8 w-8 items-center justify-center rounded-md text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg md:flex">

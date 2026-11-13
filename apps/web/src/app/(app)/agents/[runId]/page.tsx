@@ -22,6 +22,7 @@ import { useEventStream } from '@/components/vault/useEventStream';
 import { RunFilesP8 } from '@/components/agents/RunFilesP8'; // Phase 8 — F
 import { RunGuardrails } from '@/components/guardrails-p11/RunGuardrails'; // Phase 11 — B5
 import { confirmAsync } from '@/components/common/confirm';
+import { FeedbackButtons } from '@/components/feedback/FeedbackButtons'; // Phase 13 — V
 
 // Loaded after the page frame: the markdown renderer (only when there is a result) and the export menu.
 const Markdown = dynamic(() => import('@/components/assist/Markdown').then((m) => m.Markdown), {
@@ -261,7 +262,10 @@ export default function AgentRunPage() {
                         <FileCheck2 className="h-4 w-4" />{run.output ? t('result') : t('writingResult')}
                       </h2>
                       {run.output && (
-                        <span className="text-xs text-fg-subtle">{t('citations', { count: outputCitations.length })}</span>
+                        <span className="flex items-center gap-2 text-xs text-fg-subtle">
+                          {t('citations', { count: outputCitations.length })}
+                          <FeedbackButtons resourceType="agent_output" resourceId={run.id} scopeId={run.id} /> {/* Phase 13 — V */}
+                        </span>
                       )}
                     </div>
                     <Card className="px-5 py-5 sm:px-8 sm:py-6">

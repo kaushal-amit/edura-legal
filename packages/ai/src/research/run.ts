@@ -60,6 +60,14 @@ export function bestSentence(text: string, question: string, maxLen = 320): stri
   return plainQuote(best || text.slice(0, maxLen)).slice(0, maxLen);
 }
 
+/**
+ * Phase 14 — F1: plan-step ids ("q1:", "**q2:**") are internal; a walkthrough report headed a section "q1: Termination
+ * notice periods…". Strips them at the start of headings, bullets and paragraphs.
+ */
+export function stripStepIds(md: string): string {
+  return md.replace(/^(\s*(?:#{1,6}\s+|[-*]\s+)?)(?:\*\*)?q\d{1,2}(?:\*\*)?\s*[:.)—-]\s*(?:\*\*)?/gim, '$1');
+}
+
 /** Deterministic report from the registered passages (mock mode). Claims are sentences of the passages. */
 export function mockResearchReport(a: {
   title: string; question: string; plan: ResearchPlanStep[]; itemsByStep: Map<string, number[]>; registry: CitationRegistry; notes: string[];
@@ -248,7 +256,7 @@ export async function conductResearch(a: ConductResearchInput): Promise<ConductR
   addUsage(res.usage);
   if (!streamed) { pending = res.text; }
   await flush();
-  const markdown = res.text.trim() || `# ${a.title}\n\n(no content)`;
+  const markdown = stripStepIds(res.text.trim()) || `# ${a.title}\n\n(no content)`;
   const build = buildCitations(markdown, registry);
   const citations = build.citations.length ? await verifyCitations(build, registry, { allowed: a.allowed, usage: usageCtx, signal: a.signal }) : [];
   return { cancelled: false, plan, report: build.text, citations, usage };

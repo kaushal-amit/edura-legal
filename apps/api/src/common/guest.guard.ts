@@ -31,8 +31,8 @@ export const GUEST_ALLOW_LIST: Array<[Set<string>, RegExp]> = [
   rule(ANY, `/memories(/${S})?`),
   // Threads: own + explicitly shared list; detail/export via AccessService; messages need edit access.
   rule(READ, '/threads'),
-  rule(READ, `/threads/${S}(/export)?`),
-  rule(['POST'], `/threads/${S}/messages`),
+  rule(READ, `/threads/${S}(/(export|live))?`),
+  rule(['POST'], `/threads/${S}/(messages|stop)`), // Phase 14 — F1: resume a running answer / explicit Stop
   // Projects (no list: guests discover projects through their spaces), their files and grids.
   rule(READ, `/projects/${S}(/(folders|files|grids|events))?`),
   rule(READ, `/files/${S}(/(text|content|chunks/${S}))?`),

@@ -276,9 +276,20 @@ function improve(text: string): string {
   ].join('\n');
 }
 
-async function streamOut(text: string, onText?: (d: string) => void): Promise<void> {
+/**
+ * Phase 14 — F1: MOCK_LLM_STREAM_DELAY_MS (default 0) spaces out the streamed chunks, so tests can drop the client
+ * mid-answer; an aborted request stops at the next chunk, like a real provider.
+ */
+async function streamOut(text: string, onText?: (d: string) => void, signal?: AbortSignal): Promise<void> {
   if (!onText) return;
-  for (let i = 0; i < text.length; i += 48) onText(text.slice(i, i + 48));
+  const delay = Math.max(0, Number(process.env.MOCK_LLM_STREAM_DELAY_MS) || 0);
+  for (let i = 0; i < text.length; i += 48) {
+    if (delay) {
+      await new Promise((r) => setTimeout(r, delay));
+      if (signal?.aborted) throw Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
+    }
+    onText(text.slice(i, i + 48));
+  }
 }
 
 /**
@@ -319,9 +330,9 @@ export class MockProvider implements LLMProvider {
         }
         if (!toolUses.length) {
           text = mockAnswer(query, citables, called.includes('start_draft') ? 'draft' : 'answer');
-          await streamOut(text, req.onText);
+          await streamOut(text, req.onText, req.signal);
         } else if (text) {
-          await streamOut(text, req.onText);
+          await streamOut(text, req.onText, req.signal);
         }
         break;
       }
@@ -329,12 +340,12 @@ export class MockProvider implements LLMProvider {
       case 'agent_draft':
       case 'agent_final':
         text = mockAnswer(query, citables, 'draft');
-        await streamOut(text, req.onText);
+        await streamOut(text, req.onText, req.signal);
         break;
       case 'agent_analyze':
       case 'grid_ask':
         text = mockAnswer(query, citables, req.task === 'agent_analyze' ? 'analysis' : 'answer');
-        await streamOut(text, req.onText);
+        await streamOut(text, req.onText, req.signal);
         break;
       case 'plan':
         text = JSON.stringify({ title: mockTitle(query), steps: planSteps(query) });

@@ -229,6 +229,40 @@ describe.skipIf(!ok)('Contracts e2e', () => {
       expect(['low', 'medium', 'high']).toContain(d2.riskLevel);
     }, 180_000);
 
+    it('Phase 14 — F1: with nothing accepted the preview shows 0 tracked changes and the export needs confirmation', async () => {
+      const bin = (r: request.Test) => r.buffer(true).parse((res, cb) => {
+        const parts: Buffer[] = [];
+        res.on('data', (c: Buffer) => parts.push(c));
+        res.on('end', () => cb(null, Buffer.concat(parts)));
+      });
+      const pv = await owner.get(`/api/contracts/${contractId}/export/preview`);
+      expect(pv.status).toBe(200);
+      expect(pv.body).toMatchObject({ include: 'accepted', acceptedCount: 0, trackedChanges: 0, needsConversion: false, unplaced: [] });
+      expect(pv.body.suggestedCount).toBeGreaterThan(0);
+      const sug = await owner.get(`/api/contracts/${contractId}/export/preview`).query({ include: 'suggested' });
+      expect(sug.status).toBe(200);
+      expect(sug.body.trackedChanges).toBeGreaterThan(0);
+      expect(sug.body.trackedChanges + sug.body.unplaced.length).toBe(sug.body.suggestedCount);
+      expect((await owner.get(`/api/contracts/${contractId}/export/preview`).query({ include: 'everything' })).status).toBe(400);
+      expect((await member.get(`/api/contracts/${contractId}/export/preview`)).status).toBe(404);
+
+      // The silent empty redline from the walkthrough: now refused until the user confirms a clean copy.
+      const blocked = await owner.get(`/api/contracts/${contractId}/export`).query({ format: 'docx' });
+      expect(blocked.status).toBe(409);
+      expect(blocked.body.details).toMatchObject({ code: 'redline_empty', acceptedCount: 0, suggestedCount: pv.body.suggestedCount });
+      expect(blocked.body.message).toMatch(/no tracked changes/);
+      const clean = await bin(owner.get(`/api/contracts/${contractId}/export`).query({ format: 'docx', allowEmpty: 1 }));
+      expect(clean.status).toBe(200);
+      expect(clean.headers['x-edura-redline-applied']).toBe('0');
+      // Exporting the open suggestions as tracked changes.
+      const all = await bin(owner.get(`/api/contracts/${contractId}/export`).query({ format: 'docx', include: 'suggested' }));
+      expect(all.status).toBe(200);
+      expect(all.headers['x-edura-redline-include']).toBe('suggested');
+      expect(Number(all.headers['x-edura-redline-applied'])).toBe(sug.body.trackedChanges);
+      const xml = await (await JSZip.loadAsync(all.body as Buffer)).file('word/document.xml')!.async('string');
+      expect(xml).toMatch(/<w:ins [^>]*w:author="Edura"/);
+    });
+
     it('findings: accept with an edited redline, reject, then export a redline with w:ins/w:del', async () => {
       const d = (await owner.get(`/api/contracts/${contractId}`)).body;
       const target = d.findings.find((f: { clauseExact: boolean; label: string; suggestedRedline: string | null }) => f.clauseExact && f.label !== 'aligned' && f.suggestedRedline);
@@ -258,6 +292,22 @@ describe.skipIf(!ok)('Contracts e2e', () => {
       expect(xml).toContain('(as agreed)');
       expect(xml).toContain('Contoso Legal LLP');
       expect((await owner.get(`/api/contracts/${contractId}/export`).query({ format: 'pdf' })).status).toBe(400);
+    });
+
+    it('Phase 14 — F1: an accepted edit that cannot be placed is reported per finding', async () => {
+      const d = (await owner.get(`/api/contracts/${contractId}`)).body;
+      const other = d.findings.find((f: { status: string; suggestedRedline: string | null; label: string }) => f.status === 'done' && f.suggestedRedline && f.label !== 'aligned');
+      expect(other).toBeTruthy();
+      const [row] = await db.getDb().select().from(db.contractFindings).where(db.eq(db.contractFindings.id, other.id));
+      await db.getDb().update(db.contractFindings).set({ clauseText: 'This sentence appears nowhere in the agreement.' }).where(db.eq(db.contractFindings.id, other.id));
+      try {
+        expect((await owner.patch(`/api/contracts/${contractId}/findings/${other.id}`).send({ status: 'accepted' })).status).toBe(200);
+        const pv = await owner.get(`/api/contracts/${contractId}/export/preview`);
+        expect(pv.body).toMatchObject({ acceptedCount: 2, trackedChanges: 1 });
+        expect(pv.body.unplaced).toEqual([{ findingId: other.id, ruleTitle: other.ruleTitle, reason: 'not_found' }]);
+      } finally {
+        await db.getDb().update(db.contractFindings).set({ clauseText: row!.clauseText, status: 'done' }).where(db.eq(db.contractFindings.id, other.id));
+      }
     });
 
     it('a new version creates v2, re-runs the review and shows negotiation history', async () => {

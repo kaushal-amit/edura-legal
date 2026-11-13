@@ -22,7 +22,11 @@ const schema = z.object({
   columns: z.array(z.custom<GridColumnInput>()),
 });
 
-export function NewGridDialog({ projectId, open, onOpenChange }: { projectId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function NewGridDialog({ projectId, open, onOpenChange, initialFileIds }: {
+  projectId: string; open: boolean; onOpenChange: (o: boolean) => void;
+  /** Phase 14 — F1: preselected files (a next step from an upload or a cited answer); default every ready file. */
+  initialFileIds?: string[];
+}) {
   const t = useTranslations('grid.newGrid');
   const tc = useTranslations('common');
   const router = useRouter();
@@ -39,9 +43,11 @@ export function NewGridDialog({ projectId, open, onOpenChange }: { projectId: st
     if (!open) { seeded.current = false; return; }
     if (files.data && !seeded.current) {
       seeded.current = true;
-      form.reset({ name: '', goal: '', columns: [], fileIds: files.data.filter((f) => f.status === 'ready').map((f) => f.id) });
+      const ready = files.data.filter((f) => f.status === 'ready').map((f) => f.id);
+      const picked = initialFileIds?.length ? ready.filter((id) => initialFileIds.includes(id)) : [];
+      form.reset({ name: '', goal: '', columns: [], fileIds: picked.length ? picked : ready });
     }
-  }, [open, files.data, form]);
+  }, [open, files.data, form, initialFileIds]);
 
   const suggest = useMutation({
     mutationFn: () => api.post<GridColumnInput[]>('/grids/propose-columns', { projectId, goal: goal.trim() || undefined, fileIds: fileIds.length ? fileIds : undefined }),

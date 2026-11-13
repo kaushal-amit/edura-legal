@@ -21,6 +21,15 @@ export const INSIGHT_FEATURE_ACTIONS: Record<InsightFeature, string[]> = {
   contract: ['contract.review'],
   matter: ['matter.create', 'task.update', 'task.review'],
   watch: ['watch.item_action'],
+  // Phase 13 — V: the rest of the product's user actions.
+  chronology: ['chronology.create', 'chronology.extract', 'chronology.draft', 'chronology.export'],
+  research: ['research.create', 'research.export'],
+  citecheck: ['citecheck.run'],
+  documents: ['document.create', 'document.ai', 'document.import', 'document.export'],
+  translate: ['assist.translate'],
+  scan: ['scan.create'],
+  intake: ['intake.submit', 'intake.assign', 'intake.message', 'intake.resolve'],
+  ask_legal: ['ask_legal.ask', 'ask_legal.nda', 'ask_legal.contract_review'],
 };
 
 const ACTION_FEATURE = new Map<string, InsightFeature>(
@@ -79,6 +88,8 @@ export const INSIGHT_GROUP_LABELS: Record<InsightGroupBy, string> = {
 export const INSIGHT_FEATURE_LABELS: Record<InsightFeature, string> = {
   assist: 'Assist', grid: 'Review grids', workflow: 'Workflows', agent: 'Agents',
   contract: 'Contracts', matter: 'Matters', watch: 'Watch',
+  chronology: 'Chronologies', research: 'Research', citecheck: 'Cite check', documents: 'Documents', translate: 'Translation',
+  scan: 'Scans', intake: 'Intake', ask_legal: 'Ask Legal',
 };
 
 const USAGE_METRICS = new Set<InsightMetric>(['llm_calls', 'input_tokens', 'output_tokens', 'estimated_cost']);
@@ -315,9 +326,11 @@ export function computeInsightsKpis(a: { usage: InsightsUsageRow[]; actions: Ins
 /** ROI: hours saved = actions x minutes-per-action (per feature) / 60; value = hours x hourly rate. */
 export function computeInsightsRoi(actionsByFeature: Partial<Record<InsightFeature, number>>, stored: RoiSettings | null): InsightsRoiDTO {
   const settings = stored ?? DEFAULT_ROI_SETTINGS;
-  const byFeature = (Object.keys(INSIGHT_FEATURE_ACTIONS) as InsightFeature[]).map((feature) => {
+  // Legacy per-feature minutes cover the original seven features; the Phase 13 value report covers every activity.
+  const minutes = settings.minutesPerAction as Partial<Record<InsightFeature, number>>;
+  const byFeature = (Object.keys(INSIGHT_FEATURE_ACTIONS) as InsightFeature[]).filter((f) => minutes[f] !== undefined).map((feature) => {
     const actions = actionsByFeature[feature] ?? 0;
-    const hours = (actions * settings.minutesPerAction[feature]) / 60;
+    const hours = (actions * (minutes[feature] ?? 0)) / 60;
     return { feature, actions, hours: round2(hours), value: round2(hours * settings.hourlyRate) };
   });
   const hoursSaved = round2(byFeature.reduce((s, f) => s + f.hours, 0));

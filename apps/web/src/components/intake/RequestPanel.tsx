@@ -16,6 +16,7 @@ import {
   fmtDate, fmtDateTime, isoToDateInput, slaLabel,
 } from './format';
 import { useIntakeMembers, useIntakeTypes } from './hooks';
+import { NeededBy } from './IntakeP13'; // Phase 13 — L1
 
 export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
   const t = useTranslations('intake.panel');
@@ -79,6 +80,7 @@ export function RequestPanel({ detail }: { detail: IntakeRequestDetailDTO }) {
           <dd>
             {sla ? <span className={detail.slaBreached ? 'text-negative' : undefined}>{sla}</span> : t('noTarget')}
             {detail.escalatedAt && <span className="block text-xs text-negative">{t('escalated', { when: fmtDateTime(detail.escalatedAt) })}</span>}
+            {detail.neededBy && <NeededBy neededBy={detail.neededBy} conflict={detail.neededByConflict} className="mt-0.5 flex text-xs" />}
           </dd>
           <dt className="text-fg-muted">{t('priority')}</dt>
           <dd><Badge variant="dot" tone={PRIORITY_TONE[detail.priority]}>{ti('priority.' + detail.priority)}</Badge></dd>

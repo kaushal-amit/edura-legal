@@ -12,6 +12,7 @@ import {
   AddSpaceMemberSchema, CreateSpaceSchema, ShareSpaceResourceSchema, SpaceDecisionSchema, UpdateSpaceSchema,
   type SpaceActivityDTO, type SpaceDTO, type SpaceDetailDTO, type SpaceMemberDTO, type SpaceMemberRole,
   type SpacePendingGuestDTO, type SpaceResourceDTO, type SpaceResourceType, type SpaceUserRefDTO,
+  type GuestHomeDTO, type GuestHomeItemDTO,
 } from '@edura/shared';
 import { AccessService, assertUuid, type Permission } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
@@ -50,8 +51,8 @@ export class SpacesController {
 
   // ───────────────────────── helpers ─────────────────────────
 
-  private async notify(auth: AuthContext, userIds: string[], kind: string, title: string, body: string, link: string) {
-    const ids = userIds.filter((u) => u !== auth.user.id);
+  private async notify(auth: AuthContext, userIds: string[], kind: string, title: string, body: string, link: string, includeSelf = false) {
+    const ids = includeSelf ? [...new Set(userIds)] : userIds.filter((u) => u !== auth.user.id);
     if (!ids.length) return;
     try {
       await notify(
@@ -80,9 +81,35 @@ export class SpacesController {
       const rest = pendingGuests(s).filter((g) => g.email !== email);
       await db.update(spaces).set({ metadata: { ...meta(s), pendingGuests: rest } }).where(eq(spaces.id, s.id));
       await this.audit.log(auth, 'space.member_add', { type: 'space', id: s.id }, { userId: auth.user.id, role, joined: true });
+      if (role === 'guest') await this.reconfirmForGuest(auth, s);
       const hosts = await this.hostIds(s.id);
       await this.notify(auth, hosts, 'space.joined', `${auth.user.name} joined ${s.name}`, `${auth.user.email} accepted the invitation.`, `/spaces/${s.id}`);
     }
+  }
+
+  /**
+   * Phase 14 — F1: two-sided approval for shares made before any guest was in the space. A walkthrough showed a
+   * project as "Approved" to a client who never approved it, because it was shared before the guest joined. When the
+   * first guest joins a space that requires guest approval, every approved share without a guest approval goes back
+   * to pending (the host's approval is kept) and is marked `reconfirm` for the guest to confirm or decline.
+   */
+  private async reconfirmForGuest(auth: AuthContext, space: SpaceRow): Promise<number> {
+    if (!requireGuestApproval(space)) return 0;
+    const db = getDb();
+    const rows = await db.select().from(spaceResources).where(and(
+      eq(spaceResources.spaceId, space.id), eq(spaceResources.status, 'approved'), isNull(spaceResources.guestApprovedBy),
+    ));
+    for (const r of rows) {
+      await db.update(spaceResources).set({ status: 'pending', updatedAt: new Date(), metadata: { ...(r.metadata ?? {}), reconfirm: true } })
+        .where(eq(spaceResources.id, r.id));
+    }
+    if (rows.length) {
+      await this.audit.log(auth, 'space.resource_request', { type: 'space', id: space.id }, { reconfirm: rows.length });
+      const guests = await this.memberIds(space.id, 'guest');
+      await this.notify(auth, guests, 'space.approval', `Please confirm what is shared in ${space.name}`,
+        `${rows.length} item(s) were shared before you joined and need your approval.`, `/spaces/${space.id}`, true);
+    }
+    return rows.length;
   }
 
   /** Host-side managers: hosts and (Phase 8 — P) space admins. */
@@ -123,7 +150,8 @@ export class SpacesController {
   }
 
   private async needsGuest(space: SpaceRow): Promise<boolean> {
-    return requireGuestApproval(space) && (await this.guestCount(space.id)) > 0;
+    // Phase 14 — F1: an invited guest who has not joined yet counts too, so the share waits for the client.
+    return requireGuestApproval(space) && (pendingGuests(space).length > 0 || (await this.guestCount(space.id)) > 0);
   }
 
   private async summaries(auth: AuthContext, rows: SpaceRow[]): Promise<SpaceDTO[]> {
@@ -189,6 +217,7 @@ export class SpacesController {
         canReject: pending && (c.canManage || c.myRole === 'guest'),
         canRevoke: (pending || r.status === 'approved') && (c.canManage || r.requestedBy === auth.user.id) && !guest,
         note: typeof r.metadata?.note === 'string' ? r.metadata.note : '',
+        reconfirm: pending && r.metadata?.reconfirm === true,
         createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
       });
     }
@@ -292,6 +321,61 @@ export class SpacesController {
     }
     const walled = await wallScreenedIds(auth, 'space');
     return this.summaries(auth, rows.filter((r) => !walled.has(r.id)));
+  }
+
+  /**
+   * Phase 14 — F1: the guest home (also useful to hosts): what is shared with me, what waits for my side's approval,
+   * and recent activity, across the spaces I am a member of.
+   */
+  @Get('home')
+  async home(@Auth() auth: AuthContext): Promise<GuestHomeDTO> {
+    await this.attachPendingInvites(auth);
+    const db = getDb();
+    const mine = await db.select({ s: spaces, role: spaceMembers.role }).from(spaces)
+      .innerJoin(spaceMembers, and(eq(spaceMembers.spaceId, spaces.id), eq(spaceMembers.userId, auth.user.id)))
+      .where(and(eq(spaces.workspaceId, auth.workspace.id), eq(spaces.status, 'active')))
+      .orderBy(desc(spaces.updatedAt));
+    const walled = await wallScreenedIds(auth, 'space');
+    const list = mine.filter((m) => !walled.has(m.s.id));
+    const ids = list.map((m) => m.s.id);
+    const out: GuestHomeDTO = { firm: auth.workspace.name, spaces: [], awaiting: [], shared: [], activity: [] };
+    if (!ids.length) return out;
+    const hostRows = await db.select({ spaceId: spaceMembers.spaceId, name: users.name }).from(spaceMembers)
+      .innerJoin(users, eq(users.id, spaceMembers.userId))
+      .where(and(inArray(spaceMembers.spaceId, ids), inArray(spaceMembers.role, ['host', 'space_admin'])));
+    const resRows = await db.select().from(spaceResources)
+      .where(and(inArray(spaceResources.spaceId, ids), inArray(spaceResources.status, ['pending', 'approved'])))
+      .orderBy(desc(spaceResources.updatedAt));
+    const loaded = await loadResources(auth.workspace.id, resRows.map((r) => ({ type: r.resourceType, id: r.resourceId })));
+    const refs = await this.userRefs(resRows.map((r) => r.requestedBy));
+    const guest = auth.role === 'guest';
+    for (const { s, role } of list) {
+      out.spaces.push({ id: s.id, name: s.name, counterpartyName: s.counterpartyName, description: s.description, hosts: hostRows.filter((h) => h.spaceId === s.id).map((h) => h.name) });
+      const needGuest = await this.needsGuest(s);
+      const manage = !guest && role !== 'guest' && (role === 'host' || role === 'space_admin' || s.ownerId === auth.user.id || isAdminRole(auth.role));
+      for (const r of resRows.filter((x) => x.spaceId === s.id)) {
+        const res = loaded.get(`${r.resourceType}:${r.resourceId}`);
+        if (!res || await wallBlocks(auth, r.resourceType, r.resourceId)) continue;
+        const internalOnly = r.resourceType === 'custom_agent' || r.resourceType === 'playbook' || r.resourceType === 'workflow';
+        const item: GuestHomeItemDTO = {
+          spaceId: s.id, spaceName: s.name, spaceResourceId: r.id, resourceType: r.resourceType, title: res.title,
+          link: r.status === 'approved' && !(guest && internalOnly) ? resourceLink({ type: r.resourceType, id: r.resourceId, projectId: res.projectId }) : null,
+          requestedBy: refs.get(r.requestedBy)?.name ?? null, reconfirm: r.metadata?.reconfirm === true, createdAt: iso(r.createdAt),
+        };
+        if (r.status === 'approved') { if (!(guest && internalOnly)) out.shared.push(item); continue; }
+        const mineToApprove = role === 'guest' ? needGuest && !r.guestApprovedBy : manage && !r.hostApprovedBy;
+        if (mineToApprove) out.awaiting.push(item);
+      }
+    }
+    const names = new Map(list.map((m) => [m.s.id, m.s.name]));
+    const events = await db.select({ e: auditEvents, who: users.name }).from(auditEvents).leftJoin(users, eq(users.id, auditEvents.userId))
+      .where(and(eq(auditEvents.workspaceId, auth.workspace.id), eq(auditEvents.resourceType, 'space'), inArray(auditEvents.resourceId, ids)))
+      .orderBy(desc(auditEvents.createdAt)).limit(20);
+    out.activity = events.map(({ e, who }) => ({
+      id: e.id, spaceId: e.resourceId!, spaceName: names.get(e.resourceId!) ?? '', action: e.action, who: who ?? null,
+      metadata: e.metadata ?? {}, createdAt: iso(e.createdAt),
+    }));
+    return out;
   }
 
   @Post()
@@ -413,6 +497,7 @@ export class SpacesController {
         await db.insert(spaceMembers).values({ spaceId: id, userId: existing.user.id, role: 'guest', addedBy: auth.user.id })
           .onConflictDoUpdate({ target: [spaceMembers.spaceId, spaceMembers.userId], set: { role: 'guest' } });
         await this.audit.log(auth, 'space.member_add', { type: 'space', id }, { userId: existing.user.id, email, role: 'guest' });
+        await this.reconfirmForGuest(auth, c.space);
         await this.notify(auth, [existing.user.id], 'space.invite', `You were added to ${c.space.name}`,
           `${auth.user.name} invited you to collaborate in this space.`, `/spaces/${id}`);
         return this.detail(auth, id);

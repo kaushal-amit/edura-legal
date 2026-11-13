@@ -13,7 +13,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
   ChevronDown, ChevronsUpDown, CircleHelp, Globe, LogOut, Monitor, Moon, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Pencil, Search,
-  Settings, SquarePen, Sun, Trash2, Users,
+  Settings, SquarePen, Sun, Trash2, Users, ListTree, ListMinus,
 } from 'lucide-react';
 import { FEATURE_DEFINITIONS, LOCALES, LOCALE_NATIVE_NAMES, resolveLocale, type Locale, type MeDTO, type ThreadSummaryDTO } from '@edura/shared';
 import { api } from '@/lib/api';
@@ -28,7 +28,8 @@ import {
   MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger, Skeleton, Spinner, Tooltip,
 } from '@/components/ui';
 import { BrandMark } from './WorkspaceExperience';
-import { visibleNav, type NavGroupId } from './nav-config';
+import { essentialsNav, visibleNav, type NavGroupId } from './nav-config';
+import { useNavMode } from '@/lib/ui-preferences'; // Phase 13 — A1
 
 /** Which nav groups the person has closed (persisted in the UI store). */
 function useClosedGroups(): [Set<NavGroupId>, (id: NavGroupId) => void] {
@@ -45,7 +46,12 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
   const flags = useFeatureFlags().data?.flags;
   const searchOn = useAssistFeature('global_search');
   // Only role and flags change the nav, so navigation does not rebuild it.
-  const groups = useMemo(() => visibleNav({ role: me.role }, flags, (k) => FEATURE_DEFINITIONS[k].defaultEnabled), [me.role, flags]);
+  const allGroups = useMemo(() => visibleNav({ role: me.role }, flags, (k) => FEATURE_DEFINITIONS[k].defaultEnabled), [me.role, flags]);
+  // Phase 13 — A1: the Essentials view (core items only) for new people, with "Show everything" (remembered per person).
+  const nav = useNavMode();
+  const essentials = nav.mode === 'essentials' && me.role !== 'guest';
+  const trimmed = useMemo(() => essentialsNav(allGroups, pathname), [allGroups, pathname]);
+  const groups = essentials ? trimmed.groups : allGroups;
   // Desktop and tablet: load the code of every page in the nav while the browser is idle (data loads on hover, focus
   // or press). Phones prefetch only their bottom tabs (components/pwa/MobileTabBar.tsx).
   useIdleRoutePrefetch(useMemo(
@@ -171,6 +177,18 @@ export function Sidebar({ me, collapsed, onToggle, onNavigate }: { me: MeDTO; co
             </div>
           );
         })}
+        {me.role !== 'guest' && trimmed.hidden > 0 && wrap(
+          essentials ? tr('activationP13.nav.showAll', { count: trimmed.hidden }) : tr('activationP13.nav.essentials'),
+          <button
+            type="button"
+            onClick={() => nav.setMode(essentials ? 'full' : 'essentials')}
+            aria-label={collapsed ? (essentials ? tr('activationP13.nav.showAll', { count: trimmed.hidden }) : tr('activationP13.nav.essentials')) : undefined}
+            className={cn('mt-2 flex h-7 items-center gap-2 rounded-md text-xs text-fg-subtle transition-colors hover:bg-surface-2 hover:text-fg', collapsed ? 'w-10 justify-center' : 'w-full px-2.5')}
+          >
+            {essentials ? <ListTree className="h-3.5 w-3.5 shrink-0" /> : <ListMinus className="h-3.5 w-3.5 shrink-0" />}
+            {!collapsed && <span className="truncate">{essentials ? tr('activationP13.nav.showAll', { count: trimmed.hidden }) : tr('activationP13.nav.essentials')}</span>}
+          </button>,
+        )}
         {!collapsed && me.role !== 'guest' && <Recents activeId={pathname.startsWith('/t/') ? pathname.slice(3) : null} onNavigate={onNavigate} />}
       </div>
 

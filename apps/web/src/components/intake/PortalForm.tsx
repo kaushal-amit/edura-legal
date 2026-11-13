@@ -12,6 +12,10 @@ import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/comp
 import { api, ApiError } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
 import { DynamicFields, answersPayload, emptyAnswers, type IntakeAnswerState } from './DynamicFields';
+import { AskLegalPortalLink } from '@/components/ask-legal/AskLegalPortalLink'; // Phase 13 — L1
+
+/** Phase 13 — L1: the confirmation also says whether the private link was emailed. */
+interface Submission { reference: string; token: string; emailed: boolean; email: string }
 
 /** The public request form for one portal. No session is needed. */
 export function PortalForm({ slug }: { slug: string }) {
@@ -22,7 +26,7 @@ export function PortalForm({ slug }: { slug: string }) {
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const [submitted, setSubmitted] = useState<{ reference: string; token: string } | null>(null);
+  const [submitted, setSubmitted] = useState<Submission | null>(null);
 
   if (portal.isLoading) {
     return <div className="space-y-3" aria-busy="true"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-64 w-full" /></div>;
@@ -34,12 +38,13 @@ export function PortalForm({ slug }: { slug: string }) {
   }
   const p = portal.data;
 
-  if (submitted) return <Submitted reference={submitted.reference} token={submitted.token} title={p.title} />;
+  if (submitted) return <Submitted s={submitted} title={p.title} />;
 
   return (
     <section aria-labelledby="portal-title">
       <h1 id="portal-title" className="font-display text-3xl">{p.title}</h1>
       {p.intro && <p className="mt-2 whitespace-pre-wrap text-ui leading-relaxed text-fg-muted">{p.intro}</p>}
+      <AskLegalPortalLink slug={slug} />
       {p.types.length === 0 ? (
         <p className="mt-8 text-ui text-fg-muted">{t('noTypes')}</p>
       ) : (
@@ -56,15 +61,17 @@ const schema = z.object({
   typeId: z.string().min(1),
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(10000),
+  neededBy: z.string(), // Phase 13 — L1: optional "Needed by" date (yyyy-mm-dd)
 });
 
 function RequestForm({
   portal, slug, onSubmitted,
-}: { portal: PublicIntakePortalDTO; slug: string; onSubmitted: (v: { reference: string; token: string }) => void }) {
+}: { portal: PublicIntakePortalDTO; slug: string; onSubmitted: (v: Submission) => void }) {
   const t = useTranslations('intake.portal');
   const form = useZodForm(schema, {
-    defaultValues: { requesterName: '', requesterEmail: '', typeId: portal.types.length === 1 ? portal.types[0]!.id : '', title: '', description: '' },
+    defaultValues: { requesterName: '', requesterEmail: '', typeId: portal.types.length === 1 ? portal.types[0]!.id : '', title: '', description: '', neededBy: '' },
   });
+  const tp = useTranslations('intake.p13');
   const typeId = form.watch('typeId');
   const [answers, setAnswers] = useState<IntakeAnswerState>({});
   const [files, setFiles] = useState<File[]>([]);
@@ -92,8 +99,9 @@ function RequestForm({
         title: v.title,
         description: v.description,
         answers: JSON.stringify(answersPayload(type.fields, answers)),
+        ...(v.neededBy ? { neededBy: v.neededBy } : {}),
       });
-      onSubmitted({ reference: res.reference, token: res.statusToken });
+      onSubmitted({ reference: res.reference, token: res.statusToken, emailed: res.emailed === true, email: v.requesterEmail });
     } catch (e) {
       form.setError('root', { message: e instanceof ApiError ? e.message : t('sendFailed') });
     }
@@ -128,6 +136,9 @@ function RequestForm({
         <FormField form={form} name="description" label={t('details')} hint={t('detailsHint')}>
           {(f) => <Textarea rows={5} maxLength={10000} {...f} />}
         </FormField>
+        <FormField form={form} name="neededBy" label={tp('neededByLabel')} hint={tp('neededByHint')}>
+          {(f) => <Input type="date" className="sm:w-48" min={new Date().toISOString().slice(0, 10)} {...f} />}
+        </FormField>
         {type && <DynamicFields fields={type.fields} values={answers} onChange={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))} idPrefix="portal" />}
       </fieldset>
 
@@ -161,8 +172,10 @@ function RequestForm({
   );
 }
 
-function Submitted({ reference, token, title }: { reference: string; token: string; title: string }) {
+function Submitted({ s, title }: { s: Submission; title: string }) {
   const t = useTranslations('intake.portal');
+  const tp = useTranslations('intake.p13');
+  const { reference, token } = s;
   const link = typeof window === 'undefined' ? `/portal/r/${token}` : `${window.location.origin}/portal/r/${token}`;
   return (
     <section aria-labelledby="submitted-heading" className="space-y-6">
@@ -174,6 +187,7 @@ function Submitted({ reference, token, title }: { reference: string; token: stri
       <Card className="p-5">
         <p className="text-ui font-medium">{t('saveLink')}</p>
         <p className="mt-1 text-ui text-fg-muted">{t('saveLinkDesc')}</p>
+        <p className="mt-1 text-ui text-fg-muted">{s.emailed ? tp('linkEmailed', { email: s.email }) : tp('linkNotEmailed')}</p>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input readOnly value={link} aria-label={t('privateLink')} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
           <Button variant="secondary" onClick={() => {

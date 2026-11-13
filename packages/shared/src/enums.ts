@@ -1,5 +1,9 @@
-/** `guest` = external collaborator (Phase 2 Spaces): sees only what is shared into their spaces. */
-export const WORKSPACE_ROLES = ['owner', 'admin', 'member', 'viewer', 'guest'] as const;
+/**
+ * `guest` = external collaborator (Phase 2 Spaces): sees only what is shared into their spaces.
+ * `requester` = Phase 13 — L1 business colleague (sales, HR, procurement) on a free Ask Legal seat: Ask Legal and their
+ * own requests only, never Vault, Assist or any other workspace data (deny-by-default RequesterGuard in the API).
+ */
+export const WORKSPACE_ROLES = ['owner', 'admin', 'member', 'viewer', 'guest', 'requester'] as const;
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 
 export const SHARE_PERMISSIONS = ['view', 'edit'] as const;
@@ -147,6 +151,15 @@ export const AUDIT_ACTIONS = [
   'export.policy_update', 'api_key.sensitive_exports', 'audit.query',
   // Phase 11 — B5 (agent guardrails, simulation)
   'guardrails.update', 'guardrails.block', 'simulation.test_set_save', 'simulation.test_set_delete', 'simulation.run', 'simulation.cancel',
+  // Phase 13 — V (answer feedback, value realisation, adoption analytics)
+  'feedback.submit', 'feedback.delete', 'feedback.eval_case', 'value.assumptions_update', 'value.report_export', 'adoption.refresh',
+  // Phase 13 — A1 (guided activation, starter packs, workflow pins)
+  'activation.step_complete', 'activation.complete', 'activation.dismiss', 'activation.profile_update',
+  'starter_pack.load', 'starter_pack.remove', 'workflow.pin', 'workflow.unpin',
+  'activation.org_type', 'invite_link.create', 'invite_link.revoke', 'invite_link.join', 'ui.preferences_update',
+  // Phase 13 — L1 (Ask Legal business self-service)
+  'ask_legal.config_update', 'ask_legal.ask', 'ask_legal.send', 'ask_legal.feedback', 'ask_legal.promote', 'ask_legal.nda',
+  'ask_legal.contract_review', 'ask_legal.requester_invite', 'ask_legal.source_view',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

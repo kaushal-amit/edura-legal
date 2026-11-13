@@ -10,6 +10,7 @@ import {
 import { channel, publish } from '@edura/queue';
 import { workspaceDataKey, getStorage } from '@edura/retrieval';
 import { GRID_EXPORT_TTL_DAYS, type Citation, type GridDetailDTO } from '@edura/shared';
+import { FEEDBACK_EXPORT_HEADER, feedbackExportCells, feedbackExportRows } from './value-p13/feedback.js'; // Phase 13 — V
 
 /** How long a finished admin export stays downloadable. */
 export const EXPORT_TTL_MS = 7 * 86_400_000;
@@ -140,6 +141,13 @@ export async function runAdminExport(id: string, log: (msg: string) => void = ()
           .where(and(eq(usageEvents.workspaceId, ws), gte(usageEvents.createdAt, since)))
           .orderBy(desc(usageEvents.createdAt), desc(usageEvents.id)).limit(PAGE).offset(offset);
         for (const { u, email } of rows) lines.push(csvRow([u.createdAt, email ?? '', u.feature, u.model, u.tier ?? '', u.inputTokens, u.outputTokens, u.latencyMs ?? '']));
+        if (rows.length < PAGE) break;
+      }
+    } else if (row.kind === 'feedback') { // Phase 13 — V: answer feedback (thumbs and reasons)
+      lines.push(csvRow(FEEDBACK_EXPORT_HEADER));
+      for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
+        const rows = await feedbackExportRows(ws, since, offset, PAGE);
+        for (const r of rows) lines.push(csvRow(feedbackExportCells(r)));
         if (rows.length < PAGE) break;
       }
     } else {

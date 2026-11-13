@@ -85,7 +85,7 @@ function toDto(workspaceId: string, row: SsoConfigRow | null): SsoConfigDTO {
     idpCertPem: row?.idpCertPem ?? '',
     emailDomains: row?.emailDomains ?? [],
     jitProvisioning: row?.jitProvisioning ?? true,
-    defaultRole: (row?.defaultRole === 'admin' || row?.defaultRole === 'viewer') ? row.defaultRole : 'member',
+    defaultRole: (row?.defaultRole === 'admin' || row?.defaultRole === 'viewer' || row?.defaultRole === 'requester') ? row.defaultRole : 'member', // Phase 13 — L1: requester
     updatedAt: row ? row.updatedAt.toISOString() : null,
     certificate: certInfo(row?.idpCertPem ?? ''),
     sp: spUrls(workspaceId),

@@ -83,6 +83,7 @@ export function EmailPrefsSection() {
   });
 
   const p = prefs.data;
+  const tq = useTranslations('quickwinsP14.wording');
   return (
     <SettingsSection title={tr('title')} description={tr('description')}>
       {admin && <EmailTransportBanner compact />}
@@ -91,6 +92,8 @@ export function EmailPrefsSection() {
           <div className="text-ui">
             <div className="flex items-center gap-2 font-medium">{tr('transport')} <Badge variant="dot" tone={status.data.banner ? 'caution' : 'positive'}>{status.data.transport}</Badge></div>
             <p className="mt-1 text-fg-muted">{tr('from', { from: status.data.from })}</p>
+            {/* Phase 14 — F1: the server-setup detail lives here, in the admin settings help, not in banners. */}
+            {status.data.banner && <p className="mt-1 max-w-xl text-xs text-fg-subtle">{tq('emailSetupHint')}</p>}
           </div>
           <Button variant="secondary" onClick={() => test.mutate()} disabled={test.isPending}>{tr('sendTest')}</Button>
         </Card>

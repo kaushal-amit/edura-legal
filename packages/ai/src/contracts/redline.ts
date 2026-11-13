@@ -7,7 +7,13 @@ export interface RedlineChange {
   replacement: string;
   /** Rule title, used to report changes that could not be placed. */
   label?: string;
+  /** Phase 14 — F1: the finding this change comes from, so an unplaced change is reported per finding. */
+  id?: string;
 }
+
+/** Phase 14 — F1: why a change could not be placed as a tracked change. */
+export type RedlineUnplacedReason = 'not_found' | 'overlap' | 'crosses_structure';
+export interface RedlineUnplaced { id?: string; label: string; reason: RedlineUnplacedReason }
 
 export interface RedlineResult {
   buffer: Buffer;
@@ -15,6 +21,8 @@ export interface RedlineResult {
   applied: number;
   /** Labels of changes whose clause text was not found verbatim in the document. */
   unmatched: string[];
+  /** Phase 14 — F1: the same changes with their finding id and the reason they could not be placed. */
+  unplaced: RedlineUnplaced[];
 }
 
 interface Span { start: number; end: number; replacement: string }
@@ -35,6 +43,7 @@ export async function buildRedlineDocx(a: {
 
   const spans: Span[] = [];
   const unmatched: string[] = [];
+  const unplaced: RedlineUnplaced[] = [];
   const additions: string[] = [];
   for (const c of a.changes) {
     const replacement = c.replacement.replace(/\r\n?/g, '\n').trim();
@@ -44,7 +53,9 @@ export async function buildRedlineDocx(a: {
     }
     const hit = findExact(text, c.original);
     if (!hit || spans.some((s) => hit.start < s.end && s.start < hit.end)) {
-      unmatched.push(c.label ?? c.original.slice(0, 60));
+      const label = c.label ?? c.original.slice(0, 60);
+      unmatched.push(label);
+      unplaced.push({ ...(c.id ? { id: c.id } : {}), label, reason: hit ? 'overlap' : 'not_found' });
       continue;
     }
     spans.push({ start: hit.start, end: hit.end, replacement });
@@ -91,5 +102,5 @@ export async function buildRedlineDocx(a: {
     sections: [{ children: paragraphs.length ? paragraphs : [new Paragraph('')] }],
   });
   const buffer = await Packer.toBuffer(doc);
-  return { buffer, applied: spans.length + additions.length, unmatched };
+  return { buffer, applied: spans.length + additions.length, unmatched, unplaced };
 }

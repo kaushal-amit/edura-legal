@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { and, desc, eq, files, getDb, ilike, inArray, intakeRequests, intakeRequestTypes, isNull, notInArray, or, sql } from '@edura/db';
 import { emitDomainEvent, channel } from '@edura/queue';
 import {
-  CreateIntakeRequestSchema, INTAKE_PUBLIC_MAX_FILE_BYTES, IntakeMessageSchema, IntakeQuerySchema,
+  ApproveAgentDraftSchema, CreateIntakeRequestSchema, INTAKE_PUBLIC_MAX_FILE_BYTES, IntakeMessageSchema, IntakeQuerySchema,
   ResolveIntakeRequestSchema, UpdateIntakeRequestSchema,
   type IntakeMemberDTO, type IntakeMessageDTO, type IntakeRequestDetailDTO, type IntakeRequestSummaryDTO, type IntakeSubmitResultDTO,
 } from '@edura/shared';
@@ -18,7 +18,7 @@ import { SseService } from '../common/sse.service.js';
 import { AllowViewer, Auth, type AuthContext } from '../common/types.js';
 import { ZQuery } from '../common/zod.pipe.js';
 import {
-  answersFor, CLOSED_STATUSES, INTAKE_MAX_FILES, assertTeamUsers, assertUploadsAllowed, announceNewRequest, insertRequest, isTeam, likeOf, messageDTO,
+  agentDrafts, answersFor, CLOSED_STATUSES, meta, INTAKE_MAX_FILES, assertTeamUsers, assertUploadsAllowed, announceNewRequest, insertRequest, isTeam, likeOf, messageDTO,
   notifyUsers, parseJsonField, parseOrThrow, postMessage, publishIntake, queueIntake, requestDetail, requireRequest, requireTeam,
   saveIntakeFiles, summaries, teamMembers,
 } from './intake.service.js';
@@ -97,7 +97,7 @@ export class IntakeController {
       workspaceId: auth.workspace.id, typeId: type.id, title: input.title, description: input.description,
       answers, status: 'new', priority: 'normal', channel: 'web',
       requesterUserId: auth.user.id, requesterName: auth.user.name, requesterEmail: auth.user.email,
-      metadata: {},
+      metadata: input.neededBy ? { neededBy: input.neededBy } : {},
     });
     await saveIntakeFiles({ workspaceId: auth.workspace.id, uploaderId: auth.user.id, requestId: row.id, uploaded: files });
     await queueIntake(row.id, 'triage');
@@ -208,6 +208,51 @@ export class IntakeController {
     await this.audit.log(auth, 'intake.message', { type: 'intake_request', id }, { internal: m.internal, fromRequester });
     await publishIntake(auth.workspace.id, row.id, status);
     return messageDTO(m);
+  }
+
+  /**
+   * Phase 13 — L1: send an AI-written message to the requester once a lawyer approves it (optionally edited). The message
+   * goes out under the lawyer's name; a "questions" draft also sets the request to "Waiting for requester".
+   */
+  @Post('requests/:id/agent-drafts/:draftId/approve')
+  @HttpCode(201)
+  async approveDraft(@Auth() auth: AuthContext, @Param('id') id: string, @Param('draftId') draftId: string, @Body() raw: Record<string, unknown>): Promise<IntakeRequestDetailDTO> {
+    const row = await requireRequest(auth, id);
+    requireTeam(auth);
+    const body = parseOrThrow(ApproveAgentDraftSchema, raw);
+    const draft = agentDrafts(row).find((d) => d.id === draftId);
+    if (!draft) throw new BadRequestException('This draft was already sent or discarded');
+    if (CLOSED_STATUSES.includes(row.status)) throw new BadRequestException('This request is closed');
+    const text = body.body ?? draft.body;
+    await postMessage({ requestId: row.id, authorUserId: auth.user.id, authorName: auth.user.name, fromRequester: false, fromAgent: false, internal: false, body: text });
+    const m = meta(row);
+    const rest = agentDrafts(row).filter((d) => d.id !== draftId);
+    const status = draft.kind === 'questions' ? 'waiting_on_requester' as const : row.status;
+    await getDb().update(intakeRequests).set({ status, metadata: { ...m, agentDrafts: rest }, updatedAt: new Date() }).where(eq(intakeRequests.id, row.id));
+    await notifyUsers({
+      workspaceId: auth.workspace.id, userIds: [row.requesterUserId], kind: draft.kind === 'questions' ? 'intake.needs_info' : 'intake.message',
+      title: draft.kind === 'questions' ? `${row.reference} needs more details` : `New message on ${row.reference}`, body: text.slice(0, 200), link: `/intake/${row.id}`,
+    });
+    await this.audit.log(auth, 'intake.message', { type: 'intake_request', id }, { internal: false, approvedDraft: draftId, edited: body.body !== undefined && body.body !== draft.body });
+    await publishIntake(auth.workspace.id, row.id, status);
+    const [fresh] = await getDb().select().from(intakeRequests).where(eq(intakeRequests.id, row.id)).limit(1);
+    return requestDetail(auth, fresh!);
+  }
+
+  /** Phase 13 — L1: discard an AI-written draft; nothing reaches the requester. */
+  @Post('requests/:id/agent-drafts/:draftId/discard')
+  @HttpCode(200)
+  async discardDraft(@Auth() auth: AuthContext, @Param('id') id: string, @Param('draftId') draftId: string): Promise<IntakeRequestDetailDTO> {
+    const row = await requireRequest(auth, id);
+    requireTeam(auth);
+    if (!agentDrafts(row).some((d) => d.id === draftId)) throw new BadRequestException('This draft was already sent or discarded');
+    const m = meta(row);
+    await getDb().update(intakeRequests).set({ metadata: { ...m, agentDrafts: agentDrafts(row).filter((d) => d.id !== draftId) }, updatedAt: new Date() })
+      .where(eq(intakeRequests.id, row.id));
+    await this.audit.log(auth, 'intake.status', { type: 'intake_request', id }, { discardedDraft: draftId });
+    await publishIntake(auth.workspace.id, row.id, row.status);
+    const [fresh] = await getDb().select().from(intakeRequests).where(eq(intakeRequests.id, row.id)).limit(1);
+    return requestDetail(auth, fresh!);
   }
 
   /** Re-run AI triage (team only). */

@@ -272,17 +272,17 @@ describe.skipIf(!ok)('Research & citator e2e', () => {
       const check = (await owner.get(`/api/citator/checks/${c.body.id}`)).body;
       expect(fake.requests.length).toBe(before);
       expect(check.tokenConfigured).toBe(false);
-      expect(check.notes[0]).toMatch(/needs a CourtListener API token/);
+      expect(check.notes[0]).toMatch(/Case law is not connected/);
       expect(check.results.map((r: { normalized: string; resolver: string; flag: string }) => [r.normalized, r.resolver, r.flag])).toEqual([
         ['550 U.S. 544', 'regex', 'grey'], ['355 U.S. 41', 'regex', 'grey'], ['999 F.3d 1', 'regex', 'grey'],
       ]);
       // Research still runs over Vault; a CourtListener-only request is refused with the reason.
       const refused = await owner.post('/api/research').send({ question: 'Pleading standard?', sources: ['courtlistener'] });
       expect(refused.status).toBe(400);
-      expect(refused.body.message).toMatch(/CourtListener needs an API token/);
+      expect(refused.body.message).toMatch(/is not connected in this workspace, so case-law/);
       const vaultOnly = await owner.post('/api/research').send({ question: 'What notice period applies?', sources: ['courtlistener'], projectIds: [projectId] });
       expect(vaultOnly.status).toBe(201);
-      expect(vaultOnly.body.notes.join(' ')).toMatch(/CourtListener needs an API token/);
+      expect(vaultOnly.body.notes.join(' ')).toMatch(/is not connected in this workspace, so case-law/);
       await drain();
       const planned = (await owner.get(`/api/research/${vaultOnly.body.id}`)).body;
       expect(planned.plan.flatMap((s: { searches: { source: string }[] }) => s.searches.map((x) => x.source)).every((s: string) => s === 'vault')).toBe(true);

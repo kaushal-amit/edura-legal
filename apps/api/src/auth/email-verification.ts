@@ -126,7 +126,7 @@ export async function acceptPendingInvitations(userId: string, email: string): P
  * Signup gives everyone a workspace of their own (their oldest membership), so after an invitation is accepted the
  * invited workspace is remembered as where password sign-in lands (there is no workspace switcher).
  */
-async function setLandingWorkspace(userId: string, email: string, workspaceId: string): Promise<void> {
+export async function setLandingWorkspace(userId: string, email: string, workspaceId: string): Promise<void> {
   const db = getDb();
   const [row] = await db.select({ metadata: userEmailVerifications.metadata }).from(userEmailVerifications)
     .where(eq(userEmailVerifications.userId, userId)).limit(1);

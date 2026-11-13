@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { Card, Kbd, Skeleton } from '@/components/ui';
 import { PromptBox } from '@/components/assist/PromptBox';
 import { GuestRedirect } from '@/components/spaces/GuestRedirect';
+import { SetupChecklist } from '@/components/activation/SetupChecklist'; // Phase 13 — A1
 
 const STARTER_KEYS = ['summarise', 'compare', 'research', 'memo'] as const;
 
@@ -106,6 +107,8 @@ export default function AssistHome() {
           </>
         )}
       </div>
+
+      {!readOnly && <SetupChecklist />}
 
       <ContinueSection />
 

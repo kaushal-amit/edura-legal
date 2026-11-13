@@ -12,6 +12,7 @@ import {
   computeContractHistory, MarkExecutedSchema, REDLINE_NEEDS_DOCX_CODE, type RedlineNeedsDocxDetails, OBLIGATION_STATUSES, RunContractReviewSchema, UpdateContractFindingSchema, UpdateContractSchema,
   UpdateObligationSchema,
   type ContractDetailDTO, type ContractHistoryDTO, type ContractSummaryDTO, type ObligationDTO,
+  REDLINE_EMPTY_CODE, REDLINE_INCLUDE, type RedlineEmptyDetails, type RedlineInclude, type RedlinePreviewDTO,
 } from '@edura/shared';
 import { AccessService, assertUuid } from '../common/access.service.js';
 import { AuditService } from '../common/audit.service.js';
@@ -39,6 +40,16 @@ function field(v: unknown): string | undefined {
 
 /** Originals whose text is the whole document, so a text-based .docx redline loses nothing. */
 const TEXT_ORIGINALS = new Set(['txt', 'md', 'rtf', 'html', 'htm']);
+
+/** Phase 14 — F1: body of POST contracts/from-file. */
+const FromFileSchema = z.object({ fileId: z.string().uuid(), playbookId: z.string().uuid().optional(), autoReview: z.boolean().optional() });
+
+/** Phase 14 — F1: `include` query value (accepted findings only by default). */
+function parseInclude(v: string | undefined): RedlineInclude {
+  const t = (v ?? 'accepted').toLowerCase();
+  if (!(REDLINE_INCLUDE as readonly string[]).includes(t)) throw new BadRequestException("include must be 'accepted' or 'suggested'");
+  return t as RedlineInclude;
+}
 
 @Controller()
 export class ContractsController {
@@ -99,6 +110,23 @@ export class ContractsController {
     const created = await this.svc.createFromUpload(auth, uploaded[0]!, {
       playbookId: field(body.playbookId), projectId: field(body.projectId), matterId: field(body.matterId),
       title: field(body.title), autoReview: field(body.autoReview) === 'true',
+    });
+    return this.reload(created.contractId, 'owner');
+  }
+
+  /**
+   * Phase 14 — F1: "Run playbook" next step on a file already in Edura (a cited or just-uploaded document): opens the
+   * contract review for it, reusing an existing review of the same file, and starts the review when a playbook fits.
+   */
+  @Post('contracts/from-file')
+  async createFromFile(@Auth() auth: AuthContext, @ZBody(FromFileSchema) body: z.infer<typeof FromFileSchema>): Promise<ContractDetailDTO> {
+    const { file } = await this.access.file(auth, body.fileId, 'view');
+    const [existing] = await getDb().select().from(contracts)
+      .where(and(eq(contracts.workspaceId, auth.workspace.id), eq(contracts.fileId, file.id), eq(contracts.ownerId, auth.user.id)))
+      .orderBy(desc(contracts.createdAt)).limit(1);
+    if (existing) return this.svc.detail(existing, 'owner');
+    const created = await this.svc.createFromUpload(auth, { fileId: file.id }, {
+      playbookId: body.playbookId, projectId: file.projectId ?? undefined, autoReview: body.autoReview ?? true, source: 'next_step',
     });
     return this.reload(created.contractId, 'owner');
   }
@@ -266,29 +294,27 @@ export class ContractsController {
     return rows.map((o) => this.obligationDTO(o, contract.title)).sort(byDue);
   }
 
-  /** Redlined .docx with real Word tracked changes for the accepted findings of the current version. */
-  @Get('contracts/:id/export')
-  async export(@Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response, @Query('format') format?: string, @Query('convert') convert?: string): Promise<void> {
+  /**
+   * Phase 14 — F1: everything an export needs, worked out once for the preview and the download. A walkthrough
+   * exported a redline with 0 tracked changes and no warning because no finding had been accepted; the preview
+   * now shows the count first, and an empty export needs an explicit confirmation (`allowEmpty=1`).
+   */
+  private async prepareRedline(auth: AuthContext, id: string, include: RedlineInclude) {
     const { contract } = await this.svc.contract(auth, id, 'view');
-    if ((format ?? 'docx').toLowerCase() !== 'docx') throw new BadRequestException("format must be 'docx'");
-    if (auth.role === 'viewer' && auth.workspace.settings?.blockDownloadsForViewers) {
-      throw new ForbiddenException('Downloads are disabled for viewers in this workspace');
-    }
     const version = await ai().latestContractVersion(id);
     const fileId = version?.fileId ?? contract.fileId;
     const ft = await retrieval().getFileText(fileId);
     if (!ft?.text) throw new BadRequestException('The contract text is not available yet (the file is still being processed)');
-    const accepted = await getDb().select().from(contractFindings).where(and(
-      eq(contractFindings.contractId, id), eq(contractFindings.status, 'accepted'),
+    const rows = await getDb().select().from(contractFindings).where(and(
+      eq(contractFindings.contractId, id),
       ...(version ? [eq(contractFindings.versionId, version.id)] : []),
     ));
-    const changes = accepted.filter((f) => f.suggestedRedline?.trim()).map((f) => ({
-      original: f.clauseText, replacement: f.suggestedRedline!, label: f.ruleTitle,
-    }));
-    // A .docx original keeps its formatting: the tracked changes are applied inside the original package.
-    // Anything else (PDF, plain text) or a docx we cannot read/patch falls back to a rebuild from the text.
-    let out: Awaited<ReturnType<ReturnType<typeof ai>['buildContractRedlineDocx']>> | null = null;
-    let source: 'original' | 'text' = 'text';
+    const withRedline = rows.filter((f) => f.suggestedRedline?.trim());
+    const accepted = withRedline.filter((f) => f.status === 'accepted');
+    // Open suggestions: reviewed, carrying a redline, and neither accepted nor rejected yet.
+    const open = withRedline.filter((f) => f.status === 'done' && f.label !== 'aligned');
+    const chosen = include === 'suggested' ? [...accepted, ...open] : accepted;
+    const changes = chosen.map((f) => ({ id: f.id, original: f.clauseText, replacement: f.suggestedRedline!, label: f.ruleTitle }));
     const [file] = await getDb().select({ name: files.name, mimeType: files.mimeType, ext: files.ext }).from(files).where(eq(files.id, fileId)).limit(1);
     const isDocx = !!file && (file.ext?.toLowerCase().replace(/^\./, '') === 'docx' || /\.docx$/i.test(file.name)
       || file.mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -297,36 +323,90 @@ export class ContractsController {
     // extracted text (the original's layout, images and fonts are not kept). Plain-text originals convert losslessly.
     const origExt = (file?.ext ?? /\.([A-Za-z0-9]+)$/.exec(file?.name ?? '')?.[1] ?? '').toLowerCase().replace(/^\./, '');
     const needsConversion = !!file && !isDocx && !TEXT_ORIGINALS.has(origExt);
-    const converting = ['docx', 'word', '1', 'true'].includes((convert ?? '').toLowerCase());
-    if (needsConversion && !converting) {
-      const details: RedlineNeedsDocxDetails = { code: REDLINE_NEEDS_DOCX_CODE, originalFormat: origExt || 'unknown' };
-      throw new HttpException({
-        details,
-        message: `A redline needs Word. This contract is a .${origExt || 'non-Word'} file, which cannot hold tracked changes. Convert it to Word first: the redline is then made on a text copy (layout, images and fonts are not kept), or upload the .docx original instead.`,
-      }, 409);
-    }
-    if (isDocx) {
+    return {
+      contract, version, fileId, text: ft.text, changes, include, isDocx, needsConversion, origExt,
+      acceptedCount: accepted.length, suggestedCount: open.length,
+      rejectedCount: rows.filter((f) => f.status === 'rejected').length,
+    };
+  }
+
+  /** Applies the changes inside the original .docx when there is one, otherwise rebuilds a .docx from the text. */
+  private async buildRedline(p: Awaited<ReturnType<ContractsController['prepareRedline']>>) {
+    let out: Awaited<ReturnType<ReturnType<typeof ai>['buildContractRedlineDocx']>> | null = null;
+    let source: 'original' | 'text' = 'text';
+    if (p.isDocx) {
       try {
-        const original = await retrieval().readFileContent(fileId);
-        out = await ai().applyContractRedlineToDocx({ original: original.buffer, changes, author: 'Edura' });
+        const original = await retrieval().readFileContent(p.fileId);
+        out = await ai().applyContractRedlineToDocx({ original: original.buffer, changes: p.changes, author: 'Edura' });
         source = 'original';
       } catch (e) {
-        this.logger.warn(`Redline in the original .docx failed for contract ${id}; rebuilding from text: ${(e as Error).message}`);
+        this.logger.warn(`Redline in the original .docx failed for contract ${p.contract.id}; rebuilding from text: ${(e as Error).message}`);
       }
     }
-    out ??= await ai().buildContractRedlineDocx({ title: contract.title, text: ft.text, changes, author: 'Edura' });
-    if (needsConversion) await this.audit.log(auth, 'contract.convert_docx', { type: 'contract', id }, { from: origExt, versionNumber: version?.versionNumber ?? 1 });
+    out ??= await ai().buildContractRedlineDocx({ title: p.contract.title, text: p.text, changes: p.changes, author: 'Edura' });
+    const unplaced = (out.unplaced ?? []).map((u) => ({ findingId: u.id ?? null, ruleTitle: u.label, reason: u.reason }));
+    return { out, source, unplaced };
+  }
+
+  /** Phase 14 — F1: what the redline export will contain (tracked changes, and edits that cannot be placed). */
+  @Get('contracts/:id/export/preview')
+  async exportPreview(@Auth() auth: AuthContext, @Param('id') id: string, @Query('include') include?: string): Promise<RedlinePreviewDTO> {
+    const p = await this.prepareRedline(auth, id, parseInclude(include));
+    const { out, unplaced } = await this.buildRedline(p);
+    return {
+      include: p.include, acceptedCount: p.acceptedCount, suggestedCount: p.suggestedCount, rejectedCount: p.rejectedCount,
+      trackedChanges: out.applied, unplaced, needsConversion: p.needsConversion, originalFormat: p.origExt || null,
+    };
+  }
+
+  /**
+   * Redlined .docx with real Word tracked changes for the accepted findings of the current version
+   * (`include=suggested` adds every open suggestion). An export with no tracked changes is refused with 409
+   * `redline_empty` unless `allowEmpty=1` confirms that a clean copy is wanted.
+   */
+  @Get('contracts/:id/export')
+  async export(
+    @Auth() auth: AuthContext, @Param('id') id: string, @Res() res: Response, @Query('format') format?: string, @Query('convert') convert?: string,
+    @Query('include') include?: string, @Query('allowEmpty') allowEmpty?: string,
+  ): Promise<void> {
+    if ((format ?? 'docx').toLowerCase() !== 'docx') throw new BadRequestException("format must be 'docx'");
+    const p = await this.prepareRedline(auth, id, parseInclude(include));
+    if (auth.role === 'viewer' && auth.workspace.settings?.blockDownloadsForViewers) {
+      throw new ForbiddenException('Downloads are disabled for viewers in this workspace');
+    }
+    const converting = ['docx', 'word', '1', 'true'].includes((convert ?? '').toLowerCase());
+    if (p.needsConversion && !converting) {
+      const details: RedlineNeedsDocxDetails = { code: REDLINE_NEEDS_DOCX_CODE, originalFormat: p.origExt || 'unknown' };
+      throw new HttpException({
+        details,
+        message: `A redline needs Word. This contract is a .${p.origExt || 'non-Word'} file, which cannot hold tracked changes. Convert it to Word first: the redline is then made on a text copy (layout, images and fonts are not kept), or upload the .docx original instead.`,
+      }, 409);
+    }
+    const { out, source, unplaced } = await this.buildRedline(p);
+    if (!out.applied && !['1', 'true', 'yes'].includes((allowEmpty ?? '').toLowerCase())) {
+      const details: RedlineEmptyDetails = { code: REDLINE_EMPTY_CODE, acceptedCount: p.acceptedCount, suggestedCount: p.suggestedCount, unplaced };
+      throw new HttpException({
+        details,
+        message: p.acceptedCount
+          ? `None of the ${p.acceptedCount} accepted edits could be placed in the document, so the redline would have no tracked changes.`
+          : `No suggested redlines are accepted (${p.suggestedCount} open), so the redline would have no tracked changes. Accept edits, export the open suggestions, or confirm a clean copy.`,
+      }, 409);
+    }
+    const versionNumber = p.version?.versionNumber ?? 1;
+    if (p.needsConversion) await this.audit.log(auth, 'contract.convert_docx', { type: 'contract', id }, { from: p.origExt, versionNumber });
     await this.audit.log(auth, 'contract.export', { type: 'contract', id }, {
-      format: 'docx', versionNumber: version?.versionNumber ?? 1, applied: out.applied, unmatched: out.unmatched, source,
+      format: 'docx', versionNumber, applied: out.applied, unmatched: out.unmatched, source, include: p.include,
+      unplaced: unplaced.map((u) => ({ findingId: u.findingId, reason: u.reason })),
     });
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    res.setHeader('Content-Disposition', contentDisposition(`${slugify(contract.title, 'contract')}-redline-v${version?.versionNumber ?? 1}.docx`));
+    res.setHeader('Content-Disposition', contentDisposition(`${slugify(p.contract.title, 'contract')}-redline-v${versionNumber}.docx`));
     res.setHeader('Content-Length', String(out.buffer.length));
     res.setHeader('X-Edura-Redline-Applied', String(out.applied));
     res.setHeader('X-Edura-Redline-Unmatched', String(out.unmatched.length));
     res.setHeader('X-Edura-Redline-Source', source);
-    if (needsConversion) res.setHeader('X-Edura-Redline-Converted-From', origExt);
-    res.setHeader('Access-Control-Expose-Headers', 'X-Edura-Redline-Applied, X-Edura-Redline-Unmatched, X-Edura-Redline-Source, X-Edura-Redline-Converted-From, Content-Disposition');
+    res.setHeader('X-Edura-Redline-Include', p.include);
+    if (p.needsConversion) res.setHeader('X-Edura-Redline-Converted-From', p.origExt);
+    res.setHeader('Access-Control-Expose-Headers', 'X-Edura-Redline-Applied, X-Edura-Redline-Unmatched, X-Edura-Redline-Source, X-Edura-Redline-Include, X-Edura-Redline-Converted-From, Content-Disposition');
     res.end(out.buffer);
   }
 

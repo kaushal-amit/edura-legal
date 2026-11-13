@@ -95,6 +95,8 @@ export interface SpaceResourceDTO {
   canReject: boolean;
   canRevoke: boolean;
   note: string;
+  /** Phase 14 — F1: shared before the guest joined; waiting for the guest side to confirm it. */
+  reconfirm?: boolean;
   createdAt: string;
   updatedAt: string;
 }

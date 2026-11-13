@@ -18,6 +18,7 @@ function StatusBadge({ r }: { r: SpaceResourceDTO }) {
   if (r.status === 'approved') return <StatusDot tone="positive" label={t('approved')} className="text-xs" />;
   if (r.status === 'rejected') return <StatusDot tone="negative" label={t('rejected')} className="text-xs" />;
   if (r.status === 'revoked') return <StatusDot tone="neutral" label={t('revoked')} className="text-xs" />;
+  // Phase 14 — F1: the guest side has not approved yet (including items shared before the guest joined).
   const waiting = !r.hostApprovedBy ? 'host' : r.needsGuestApproval && !r.guestApprovedBy ? 'guest' : null;
   return <StatusDot tone="caution" label={`${t('pending')}${waiting ? ` · ${t(waiting === 'host' ? 'hostApproval' : 'guestApproval')}` : ''}`} className="text-xs" />;
 }
@@ -88,6 +89,7 @@ export function ResourcesTab({ space, onShare }: { space: SpaceDetailDTO; onShar
                   {r.status === 'pending' && <ApprovalSteps r={r} />}
                 </div>
                 {r.note && <p className="mt-1 border-l-2 border-border-strong pl-2 text-xs italic text-fg-muted">&ldquo;{r.note}&rdquo;</p>}
+                {r.reconfirm && <p className="mt-1 text-xs text-caution">{t('reconfirmNote')}</p>}
               </div>
               <div className="flex items-center gap-1.5">
                 {r.canApproveAs && (
@@ -217,12 +219,12 @@ export function MembersTab({ space, meId }: { space: SpaceDetailDTO; meId: strin
 }
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
-const ACTION_TEXT: Record<string, (m: Record<string, unknown>, t: Tr) => string> = {
+export const ACTION_TEXT: Record<string, (m: Record<string, unknown>, t: Tr) => string> = {
   'space.create': (_m, t) => t('createdSpace'),
   'space.update': (m, t) => (Array.isArray(m.fields) ? t('updatedFields', { fields: (m.fields as string[]).join(', ') }) : t('updatedSpace')),
   'space.member_add': (m, t) => (m.joined ? t('joinedSpace') : m.pending ? t('invitedGuest', { email: String(m.email) }) : t('addedMember', { who: String(m.email ?? t('aMember')), role: String(m.role) })),
   'space.member_remove': (m, t) => (m.pending ? t('withdrewInvitation', { email: String(m.email) }) : m.left ? t('leftSpace') : t('removedMember')),
-  'space.resource_request': (m, t) => t('sharedResource', { title: String(m.title ?? t('aResource')), permission: String(m.permission ?? 'view') }),
+  'space.resource_request': (m, t) => (typeof m.reconfirm === 'number' ? t('reconfirmRequested', { count: m.reconfirm }) : t('sharedResource', { title: String(m.title ?? t('aResource')), permission: String(m.permission ?? 'view') })),
   'space.resource_approve': (m, t) => (m.status === 'approved' ? t('nowApproved', { title: String(m.title ?? t('resourceLower')) }) : t('approvedAs', { title: String(m.title ?? t('aResource')), side: String(m.side ?? 'host') })),
   'space.resource_revoke': (m, t) => (m.decision === 'reject' ? t('rejectedResource') : t('revokedResource')),
 };

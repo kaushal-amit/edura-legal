@@ -19,6 +19,7 @@ const schema = z.object({
   typeId: z.string().min(1),
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(10000),
+  neededBy: z.string(), // Phase 13 — L1: optional "Needed by" date (yyyy-mm-dd)
 });
 
 export function NewRequestDialog({
@@ -33,7 +34,8 @@ export function NewRequestDialog({
   const router = useRouter();
   const qc = useQueryClient();
   const active = useMemo(() => types.filter((t) => t.active), [types]);
-  const form = useZodForm(schema, { defaultValues: { typeId: defaultTypeId ?? '', title: '', description: '' } });
+  const form = useZodForm(schema, { defaultValues: { typeId: defaultTypeId ?? '', title: '', description: '', neededBy: '' } });
+  const tp = useTranslations('intake.p13');
   const typeId = form.watch('typeId');
   const [answers, setAnswers] = useState<IntakeAnswerState>({});
   const [files, setFiles] = useState<File[]>([]);
@@ -56,7 +58,7 @@ export function NewRequestDialog({
   };
 
   const reset = () => {
-    form.reset({ typeId: defaultTypeId ?? '', title: '', description: '' }); setAnswers({}); setFiles([]);
+    form.reset({ typeId: defaultTypeId ?? '', title: '', description: '', neededBy: '' }); setAnswers({}); setFiles([]);
   };
 
   const submit = async (v: z.output<typeof schema>) => {
@@ -67,6 +69,7 @@ export function NewRequestDialog({
         title: v.title,
         description: v.description,
         answers: JSON.stringify(answersPayload(type.fields, answers)),
+        ...(v.neededBy ? { neededBy: v.neededBy } : {}),
       });
       toast.success(t('sent', { ref: res.reference }));
       await qc.invalidateQueries({ queryKey: ['intake'] });
@@ -96,6 +99,9 @@ export function NewRequestDialog({
           </FormField>
           <FormField form={form} name="description" label={t('details')} hint={t('detailsHint')}>
             {(f) => <Textarea rows={4} maxLength={10000} {...f} />}
+          </FormField>
+          <FormField form={form} name="neededBy" label={tp('neededByLabel')} hint={tp('neededByHint')}>
+            {(f) => <Input type="date" className="sm:w-48" min={new Date().toISOString().slice(0, 10)} {...f} />}
           </FormField>
           {type && <DynamicFields fields={type.fields} values={answers} onChange={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))} idPrefix="intake-new" />}
           <div>

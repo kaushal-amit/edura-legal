@@ -29,7 +29,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
   const role = me.data?.role;
-  const nav = useMemo(() => (role ? mobileNav(role) : null), [role]);
+  const nav = useMemo(() => (role && role !== 'requester' ? mobileNav(role) : null), [role]); // Phase 13 — L1: requesters use /ask
   // Phones: load the tab pages' code while idle (the desktop sidebar does the same for its items).
   useIdleRoutePrefetch(useMemo(() => (nav && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 767px)').matches ? nav.tabs.map((t) => t.href) : []), [nav]));
   if (!nav) return null;

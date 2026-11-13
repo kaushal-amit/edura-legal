@@ -12,6 +12,7 @@ import { PrefetchLink } from '@/components/common/PrefetchLink';
 import { useMe } from '@/lib/hooks';
 import { STEP_META } from '@/components/workflows/meta';
 import { errMsg } from '@/components/vault/shared';
+import { PinButton, WorkflowStarter, pinnedWorkflows, useWorkflowPins } from '@/components/activation/WorkflowPins'; // Phase 13 — A1
 
 type Scope = 'all' | 'system' | 'workspace';
 
@@ -23,6 +24,9 @@ export default function WorkflowsPage() {
   const me = useMe();
   const canCreate = me.data ? me.data.role !== 'viewer' : false;
   const workflows = useQuery(workflowsQuery());
+  const pins = useWorkflowPins(!!me.data && me.data.role !== 'guest');
+  const pinnedIds = useMemo(() => new Set((pins.data ?? []).map((p) => p.workflowId)), [pins.data]);
+  const pinned = useMemo(() => pinnedWorkflows(workflows.data, pins.data), [workflows.data, pins.data]);
   const [q, setQ] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [running, setRunning] = useState<WorkflowDTO | null>(null);
@@ -71,6 +75,18 @@ export default function WorkflowsPage() {
           actions={[]}
         />
 
+        <WorkflowStarter workflows={workflows.data} pins={pins.data} />
+        {!q && scope === 'all' && pinned.length > 0 && (
+          <section aria-label={t('pinned')} className="mb-8">
+            <div className="mb-3 flex items-baseline gap-2">
+              <h2 className="eyebrow">{t('pinned')}</h2>
+              <span className="text-2xs tabular-nums text-fg-subtle">{pinned.length}</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {pinned.map((w) => <WorkflowCard key={w.id} w={w} onRun={() => setRunning(w)} canRun={canCreate} pinned canPin={canCreate} />)}
+            </div>
+          </section>
+        )}
         {workflows.isLoading ? (
           <div>
             {/* Same frame as a category section (heading + cards), so the content does not jump in. */}
@@ -97,7 +113,7 @@ export default function WorkflowsPage() {
                   <span className="text-2xs tabular-nums text-fg-subtle">{g.items.length}</span>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {g.items.map((w) => <WorkflowCard key={w.id} w={w} onRun={() => setRunning(w)} canRun={canCreate} />)}
+                  {g.items.map((w) => <WorkflowCard key={w.id} w={w} onRun={() => setRunning(w)} canRun={canCreate} pinned={pinnedIds.has(w.id)} canPin={canCreate} />)}
                 </div>
               </section>
             ))}
@@ -109,20 +125,21 @@ export default function WorkflowsPage() {
   );
 }
 
-function WorkflowCard({ w, onRun, canRun }: { w: WorkflowDTO; onRun: () => void; canRun: boolean }) {
+function WorkflowCard({ w, onRun, canRun, pinned = false, canPin = false }: { w: WorkflowDTO; onRun: () => void; canRun: boolean; pinned?: boolean; canPin?: boolean }) {
   const t = useTranslations('workflowsL.page');
   const tp = useTranslations('workflowsL');
   const kinds = Array.from(new Set(w.definition.steps.map((s) => s.type)));
   return (
     <Card interactive className="relative flex h-full flex-col">
       <PrefetchLink href={'/workflows/' + w.id} className="flex flex-1 flex-col rounded-lg p-4 pb-14">
-        <div className="flex items-center gap-2 text-xs text-fg-subtle">
+        <div className="flex items-center gap-2 pr-7 text-xs text-fg-subtle">
           <span>{w.system ? t('scopeBuiltIn') : t('scopeWorkspace')}</span>
           {!w.published && !w.system && <StatusDot tone="caution" label={t('draft')} />}
         </div>
         <div className="mt-1.5 line-clamp-2 font-display text-base leading-snug">{w.name}</div>
         <p className="mt-1 line-clamp-3 flex-1 text-ui text-fg-muted">{w.description || t('noDescription')}</p>
       </PrefetchLink>
+      {canPin && <PinButton workflow={w} pinned={pinned} className="absolute right-2 top-2" />}
       <div className="pointer-events-none absolute inset-x-4 bottom-3 flex items-center justify-between gap-2 text-xs text-fg-subtle">
         <span className="flex items-center gap-2">
           <span className="flex items-center gap-1">

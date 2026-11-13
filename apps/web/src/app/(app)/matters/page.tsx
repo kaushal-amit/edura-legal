@@ -16,6 +16,7 @@ import { usePrefetchRoute, type IntentHandlers } from '@/lib/prefetch';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { timeAgo } from '@/components/vault/shared';
 import { MATTER_STATUS } from '@/components/matters/meta';
+import { StarterPackAction } from '@/components/activation/StarterPacks'; // Phase 13 — A1
 const MyTasks = dynamic(() => import('@/components/matters/MyTasks').then((m) => m.MyTasks), { loading: () => <SkeletonRows rows={5} /> });
 const NewMatterDialog = dynamic(() => import('@/components/matters/NewMatterDialog').then((m) => m.NewMatterDialog));
 
@@ -94,7 +95,7 @@ export default function MattersPage() {
                 description={(matters.data?.length ?? 0) > 0 ? tr('matters.tryDifferent') : canCreate
                   ? tr('matters.createHint')
                   : tr('matters.sharedHint')}
-                action={canCreate && !(matters.data?.length) ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('matters.newMatter')}</Button> : undefined}
+                action={canCreate && !(matters.data?.length) ? <StarterPackAction area="matters"><Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('matters.newMatter')}</Button></StarterPackAction> : undefined}
               />
             ) : (
               <TableContainer>

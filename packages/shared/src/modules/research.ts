@@ -158,7 +158,8 @@ export const CITE_FLAG_LABELS: Record<CiteFlag, string> = {
 
 /** Shown with every treatment and flag: they are model assessments of the citing passages, not an authoritative citator. */
 export const CITATOR_AI_NOTE = 'AI-assessed from the citing passages shown. Not an authoritative citator: read the passages and check before relying on a case.';
-export const CITATOR_TOKEN_NOTE = 'Case-law resolution needs a CourtListener API token (free at courtlistener.com). Set COURTLISTENER_TOKEN to resolve citations and check treatment; citations were found by pattern only.';
+// Phase 14 — F1: no environment-variable names in user-facing text (the setup detail is in the admin settings help).
+export const CITATOR_TOKEN_NOTE = 'Case law is not connected in this workspace, so citations were found by pattern only and could not be resolved or checked for treatment. An admin can connect CourtListener (free) to turn this on.';
 /** Default cap on citing opinions fetched per case (most recent first). */
 export const CITATOR_DEFAULT_CITING_CAP = 25;
 /** Cases whose treatment is checked per cite check. */

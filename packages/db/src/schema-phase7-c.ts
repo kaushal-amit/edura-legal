@@ -83,7 +83,7 @@ export const clientMatterAcks = pgTable('client_matter_acks', {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex('client_matter_acks_uq').on(t.userId, t.clientMatterId, t.policyVersion)]);
 
-export type AdminExportKind = 'audit' | 'usage' | 'queries';
+export type AdminExportKind = 'audit' | 'usage' | 'queries' | 'feedback'; // Phase 13 — V: feedback
 export type AdminExportStatus = 'queued' | 'pending' | 'running' | 'ready' | 'failed' | 'expired';
 /** Background CSV exports (audit log, usage, query history): stored encrypted until they expire. */
 export const adminExports = pgTable('admin_exports', {

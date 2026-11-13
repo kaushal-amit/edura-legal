@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
   DEFAULT_ROI_SETTINGS, type InsightFeature, type InsightsAskDTO, type InsightsGroupRowDTO, type InsightsOverviewDTO,
-  type InsightsUserRowDTO, type RoiSettings,
+  type InsightsUserRowDTO, type RoiSettings, type ValueSummaryDTO,
 } from '@edura/shared';
 import { Badge, Button, Card, EmptyState, Input, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
@@ -20,17 +20,26 @@ import { LazySeriesChart } from './LazySeriesChart';
 
 // ───────── KPI tiles ─────────
 
-export function KpiTiles({ overview }: { overview: InsightsOverviewDTO }) {
+/** Phase 13 — V: `value` (per-activity assumptions) replaces the overview's single minutes-per-action ROI when given. */
+export function KpiTiles({ overview, value }: { overview: InsightsOverviewDTO; value?: ValueSummaryDTO }) {
   const tn = useTranslations('insights.panels');
   const k = overview.kpis;
   const bedrock = useMe().data?.llmProvider === 'bedrock';
+  const tv = useTranslations('valueP13.overviewCard');
+  // Value comes first (from the per-activity assumptions, prefilled with defaults), then usage, then cost.
+  const hours = value
+    ? {
+      label: tn('hoursSaved'), value: `${value.hoursSaved.toLocaleString(appLocale(), { maximumFractionDigits: 1 })} h`,
+      hint: !value.configured ? tv('defaultsShort') : value.costAvoided === null ? tn('dayWindow', { days: value.days }) : tn('atYourRate', { value: money(value.costAvoided, value.currency) }),
+    }
+    : { label: tn('hoursSaved'), value: `${overview.roi.hoursSaved.toLocaleString(appLocale(), { maximumFractionDigits: 1 })} h`, hint: overview.roi.configured ? tn('atYourRate', { value: money(overview.roi.value, overview.roi.currency) }) : tv('defaultsShort') };
   const tiles: { label: string; value: string; exact?: string; hint?: string }[] = [
+    hours,
     { label: tn('activeToday'), value: compact.format(k.dau), exact: k.dau.toLocaleString(appLocale()), hint: tn('activeHint', { wau: k.wau, mau: k.mau }) },
     { label: tn('activeInPeriod'), value: compact.format(k.activeUsers), exact: k.activeUsers.toLocaleString(appLocale()), hint: tn('dayWindow', { days: overview.days }) },
     { label: tn('featureActions'), value: compact.format(k.featureActions), exact: k.featureActions.toLocaleString(appLocale()), hint: tn('featureActionsHint') },
     { label: tn('llmCalls'), value: compact.format(k.llmCalls), exact: k.llmCalls.toLocaleString(appLocale()), hint: tn('tokens', { count: compact.format(k.inputTokens + k.outputTokens) }) },
     { label: tn('estimatedCost'), value: money(k.estimatedCost), hint: tn(bedrock ? 'listPriceEstimateBedrock' : 'listPriceEstimate') },
-    { label: tn('hoursSaved'), value: overview.roi.configured ? `${overview.roi.hoursSaved.toLocaleString(appLocale(), { maximumFractionDigits: 1 })} h` : tn('notSet'), hint: overview.roi.configured ? tn('atYourRate', { value: money(overview.roi.value, overview.roi.currency) }) : tn('setRoi') },
   ];
   return (
     <div className="grid grid-cols-2 gap-3 xl:grid-cols-3 2xl:grid-cols-6">

@@ -14,6 +14,7 @@ import { contractsQuery } from '@/lib/route-queries';
 import { usePrefetchRoute } from '@/lib/prefetch';
 import { useMe } from '@/lib/hooks';
 import { LabelCounts, RiskBadge, StatusBadge } from '@/components/contracts/shared';
+import { StarterPackAction } from '@/components/activation/StarterPacks'; // Phase 13 — A1
 const UploadContractDialog = dynamic(() => import('@/components/contracts/UploadContractDialog').then((m) => m.UploadContractDialog));
 
 function when(iso: string, locale: string): string {
@@ -80,7 +81,7 @@ export default function ContractsPage() {
             icon={<FileSignature />}
             title={tr('contracts.noContracts')}
             description={tr('contracts.noContractsDescription')}
-            action={canCreate ? <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('contracts.upload')}</Button> : undefined}
+            action={canCreate ? <StarterPackAction area="contracts"><Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('contracts.upload')}</Button></StarterPackAction> : undefined}
           />
         ) : (
           <TableContainer>

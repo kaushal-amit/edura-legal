@@ -128,7 +128,7 @@ export interface ClientMatterGateDTO {
 export const CLIENT_MATTER_REQUIRED = 'CLIENT_MATTER_REQUIRED';
 export const CLIENT_POLICY_ACK_REQUIRED = 'CLIENT_POLICY_ACK_REQUIRED';
 
-export const AdminExportKindSchema = z.enum(['audit', 'usage', 'queries']);
+export const AdminExportKindSchema = z.enum(['audit', 'usage', 'queries', 'feedback']); // Phase 13 — V: feedback
 export const CreateAdminExportSchema = z.object({
   kind: AdminExportKindSchema,
   /** Report window in days (audit, usage, queries). */
@@ -140,7 +140,7 @@ export type CreateAdminExportInput = z.infer<typeof CreateAdminExportSchema>;
 
 export interface AdminExportDTO {
   id: string;
-  kind: 'audit' | 'usage' | 'queries';
+  kind: 'audit' | 'usage' | 'queries' | 'feedback';
   status: 'pending' | 'running' | 'ready' | 'failed' | 'expired';
   days: number;
   rowCount: number | null;

@@ -116,25 +116,25 @@ describe.skipIf(!ok)('Phase 11 security fixes (e2e)', () => {
 
   // ───────────── F1 ─────────────
   describe('F1: invitations need a verified email', () => {
-    it('signup creates the person\'s own workspace and leaves the invitation pending until the link is opened', async () => {
+    // Phase 13 — A1: invited people no longer get a workspace of their own (persona walkthrough G1). The F1 rule is
+    // unchanged: the invitation stays pending, with no session, until the owner of the mailbox opens the emailed link.
+    it('signup with an invited address joins nothing (and opens no session) until the link is opened', async () => {
       const mallory = request.agent(http);
       expect((await owner.post('/api/admin/invitations').send({ email: email('alice'), role: 'member' })).status).toBe(201);
       // Someone who merely knows the invited address signs up with it.
       const s = await mallory.post('/api/auth/signup').send({ email: email('alice'), password: PASSWORD, name: 'Not Alice', workspaceName: 'Mallory Co' });
       expect(s.status).toBe(201);
-      expect(s.body.workspace.id).not.toBe(workspaceId);
-      expect(s.body.role).toBe('owner');
-      expect(s.body.emailVerified).toBe(false);
-      expect((await mallory.get('/api/auth/me')).body.emailVerified).toBe(false);
+      expect(s.body).toMatchObject({ joinPending: true, emailVerified: false });
+      expect(s.body.workspace).toBeUndefined();
+      expect((await mallory.get('/api/auth/me')).status).toBe(401);
       expect(await members()).not.toContain(email('alice'));
       const pending = (await owner.get('/api/admin/members')).body.invitations as { email: string }[];
       expect(pending.map((i) => i.email)).toContain(email('alice'));
 
-      // Logging in again does not accept it either.
+      // Logging in does not accept it either: it asks for the address to be confirmed first.
       const relog = request.agent(http);
       const l = await relog.post('/api/auth/login').send({ email: email('alice'), password: PASSWORD });
-      expect(l.status).toBe(200);
-      expect(l.body.workspace.id).not.toBe(workspaceId);
+      expect(l.status).toBe(403);
       expect(await members()).not.toContain(email('alice'));
 
       // A wrong token changes nothing.
@@ -155,7 +155,7 @@ describe.skipIf(!ok)('Phase 11 security fixes (e2e)', () => {
       expect(me.emailVerified).toBe(true);
       // Single use.
       expect((await mallory.post('/api/auth/verify-email').send({ token })).status).toBe(400);
-      // A later password sign-in lands in the invited workspace, not the one signup created.
+      // A later password sign-in lands in the invited workspace.
       const again = await request(http).post('/api/auth/login').send({ email: email('alice'), password: PASSWORD });
       expect(again.status).toBe(200);
       expect(again.body.workspace.id).toBe(workspaceId);

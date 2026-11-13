@@ -16,6 +16,8 @@ import { Badge, Button, Card, Checkbox, Dialog, DialogContent, ErrorState, Field
 import { Form, FormField, FormRootError, SubmitButton, translateMessage, useZodForm } from '@/components/ui/form';
 import { api, ApiError } from '@/lib/api';
 import { useIntakeMembers, useIntakePortal, useIntakeRules, useIntakeTypes } from '@/components/intake/hooks';
+import { AutoReplySettings } from '@/components/intake/IntakeP13'; // Phase 13 — L1
+import { AskLegalSettings } from '@/components/ask-legal/AskLegalSettings'; // Phase 13 — L1
 
 
 const FIELD_TYPES: Array<{ value: IntakeFieldType }> = [
@@ -30,6 +32,8 @@ export function IntakeSettingsSection() {
       <PortalCard />
       <TypesCard />
       <RulesCard />
+      <AutoReplySettings />
+      <AskLegalSettings />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res,
+  BadRequestException, ConflictException, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post, Query, Req, Res,
   UploadedFiles, UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -21,6 +21,7 @@ import { SseService } from '../common/sse.service.js';
 import { Auth, type AuthContext } from '../common/types.js';
 import { UploadFiles, storeUploads } from '../common/uploads.js';
 import { ZBody } from '../common/zod.pipe.js';
+import { activeTurn, beginTurn, followTurn, stopTurn } from './assist-turns.js'; // Phase 14 — F1
 
 const UpdateThreadSchema = z.object({ title: z.string().trim().min(1).max(200) });
 const SaveDraftSchema = z.object({ draft: z.string().max(500_000) });
@@ -43,10 +44,11 @@ export class ThreadsController {
   private async detail(auth: AuthContext, id: string): Promise<ThreadDetailDTO> {
     const { thread, permission } = await this.access.thread(auth, id, 'view');
     const db = getDb();
-    const [msgs, loose, sharedSet] = await Promise.all([
+    const [msgs, loose, sharedSet, running] = await Promise.all([
       db.select().from(messages).where(eq(messages.threadId, id)).orderBy(asc(messages.createdAt)),
       db.select().from(files).where(and(eq(files.threadId, id), eq(files.workspaceId, auth.workspace.id))).orderBy(asc(files.createdAt)),
       this.access.idsWithShares('thread', [id]),
+      activeTurn(id),
     ]);
     return {
       ...summary(thread, sharedSet.has(id)),
@@ -54,6 +56,8 @@ export class ThreadsController {
       messages: msgs.map(toMessageDTO),
       files: loose.map(toFileDTO),
       permission: permission === 'admin' ? 'owner' : permission,
+      // Phase 14 — F1: an answer still generating on the server (the client resumes it with GET :id/live).
+      activeTurn: running && msgs.some((m) => m.id === running.messageId) ? running : null,
     };
   }
 
@@ -152,6 +156,8 @@ export class ThreadsController {
     if (input.context.sources.includes('web') && !(await ai().isAssistFeatureOn('web_search', auth.workspace.id, auth.user.id))) {
       throw new BadRequestException('Web search is not enabled for your workspace');
     }
+    // Phase 14 — F1: one turn at a time per thread (the previous one may still be running after its tab closed).
+    if (await activeTurn(id)) throw new ConflictException('The assistant is still answering in this thread. Wait for it to finish or stop it.');
     const db = getDb();
     const [prior] = await db.select({ n: count() }).from(messages).where(eq(messages.threadId, id));
     const isFirstTurn = (prior?.n ?? 0) === 0;
@@ -167,8 +173,11 @@ export class ThreadsController {
       ...(input.assist ? { assist: input.assist } : {}),
     });
 
+    // Phase 14 — F1: the turn has its own abort signal. Closing the tab only ends this response; generation goes on
+    // and the answer is saved. Only POST :id/stop cancels it. Events are buffered for a client that comes back.
+    const turn = await beginTurn(id, userMessage!.id);
     const stream = this.sse.open(req, res);
-    const emit = (e: StreamEvent): void => stream.send(e);
+    const emit = (e: StreamEvent): void => { turn.record(e); stream.send(e); };
 
     // Title the thread from its first message, without holding up the answer.
     const titled = isFirstTurn && thread.title === 'New thread'
@@ -183,17 +192,56 @@ export class ThreadsController {
     try {
       await ai().runAssistTurn({
         workspaceId: auth.workspace.id, userId: auth.user.id, threadId: id,
-        userMessageId: userMessage!.id, input, emit, signal: stream.signal,
+        userMessageId: userMessage!.id, input, emit, signal: turn.signal,
         confirmConnectorCalls: true, // Phase 8 — S: confirm-required connector tools pause for a confirm card
       });
     } catch (err) {
-      if (!stream.signal.aborted) {
+      if (!turn.stopped) {
         this.logger.error(`assist turn failed: ${(err as Error).stack ?? err}`);
-        stream.send({ type: 'error', message: 'The assistant could not complete this request. Please try again.' });
+        emit({ type: 'error', message: 'The assistant could not complete this request. Please try again.' });
       }
     } finally {
       await titled;
       await db.update(threads).set({ updatedAt: new Date() }).where(eq(threads.id, id)).catch(() => undefined);
+      await turn.end();
+      stream.close();
+    }
+  }
+
+  /** Phase 14 — F1: explicit Stop. The only way to cancel a turn (closing the tab no longer does). */
+  @Post(':id/stop')
+  @HttpCode(202)
+  async stop(@Auth() auth: AuthContext, @Param('id') id: string): Promise<{ stopped: boolean }> {
+    await this.access.thread(auth, id, 'edit');
+    const stopped = await stopTurn(id);
+    if (stopped) await this.audit.log(auth, 'thread.message', { type: 'thread', id }, { op: 'stop' });
+    return { stopped };
+  }
+
+  /**
+   * Phase 14 — F1: SSE for a turn that is still running (e.g. after the tab was closed and reopened): replays the
+   * events so far, then follows live until `message.done`. With no turn running it sends `turn.idle` and closes.
+   */
+  @Get(':id/live')
+  async live(@Auth() auth: AuthContext, @Param('id') id: string, @Req() req: Request, @Res() res: Response): Promise<void> {
+    await this.access.thread(auth, id, 'view');
+    const stream = this.sse.open(req, res);
+    if (!(await activeTurn(id))) {
+      stream.send({ type: 'turn.idle' });
+      stream.close();
+      return;
+    }
+    try {
+      const off = await followTurn(id, (e) => {
+        stream.send(e);
+        if (e.type === 'message.done') stream.close();
+      });
+      stream.onClose(off);
+      // The turn may have finished between the check and the subscription (its buffer is then kept briefly).
+      if (!stream.closed && !(await activeTurn(id))) setTimeout(() => { if (!stream.closed) { stream.send({ type: 'turn.idle' }); stream.close(); } }, 1500).unref?.();
+    } catch (err) {
+      this.logger.warn(`live turn ${id}: ${(err as Error).message}`);
+      stream.send({ type: 'error', message: 'Live updates are unavailable' });
       stream.close();
     }
   }

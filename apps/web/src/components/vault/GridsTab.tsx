@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,13 +16,24 @@ import { NewGridDialog } from '@/components/grid/NewGridDialog';
 import { errMsg, timeAgo } from './shared';
 import { confirmAsync } from '@/components/common/confirm';
 
-export function GridsTab({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+export function GridsTab({ projectId, canEdit, preset, onPresetUsed }: {
+  projectId: string; canEdit: boolean;
+  /** Phase 14 — F1: open "New review grid" straight away with these files selected (empty = every ready file). */
+  preset?: string[] | null; onPresetUsed?: () => void;
+}) {
   const t = useTranslations('vault.grids');
   const tc = useTranslations('gridP7.home.cols');
   const tu = useTranslations('ui');
   const qc = useQueryClient();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [initialFileIds, setInitialFileIds] = useState<string[] | undefined>(undefined);
+  useEffect(() => {
+    if (!preset || !canEdit) return;
+    setInitialFileIds(preset.length ? preset : undefined);
+    setOpen(true);
+    onPresetUsed?.();
+  }, [preset, canEdit, onPresetUsed]);
   const grids = useQuery({ queryKey: ['grids', projectId], queryFn: () => api.get<GridSummaryDTO[]>(`/projects/${projectId}/grids`) });
   const remove = useMutation({
     mutationFn: (id: string) => api.del(`/grids/${id}`),
@@ -89,7 +100,7 @@ export function GridsTab({ projectId, canEdit }: { projectId: string; canEdit: b
           </Table>
         </TableContainer>
       )}
-      <NewGridDialog projectId={projectId} open={open} onOpenChange={setOpen} />
+      <NewGridDialog projectId={projectId} open={open} onOpenChange={(o) => { setOpen(o); if (!o) setInitialFileIds(undefined); }} initialFileIds={initialFileIds} />
     </div>
   );
 }

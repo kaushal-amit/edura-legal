@@ -10,7 +10,10 @@ export const SignupSchema = z.object({
   email: z.string().email(),
   password: z.string().min(8),
   name: z.string().min(1).max(120),
-  workspaceName: z.string().min(1).max(120),
+  /** Required unless the person was invited (Phase 13 — A1: invited people get no workspace of their own). */
+  workspaceName: z.string().trim().max(120).optional(),
+  /** Phase 13 — A1: the token of a copied invite link (/signup?invite=…). */
+  inviteToken: z.string().min(20).max(200).optional(),
 });
 export const LoginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 

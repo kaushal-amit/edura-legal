@@ -194,14 +194,14 @@ export function ExportsPanel() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-exports'] }),
     onError: (e) => toast.error(errMsg(e)),
   });
-  const kindLabel = (k: AdminExportDTO['kind']) => (k === 'audit' ? t('kindAudit') : k === 'usage' ? t('kindUsage') : t('kindQueries'));
+  const kindLabel = (k: AdminExportDTO['kind']) => (k === 'audit' ? t('kindAudit') : k === 'usage' ? t('kindUsage') : k === 'feedback' ? t('kindFeedback') : t('kindQueries'));
   return (
     <div className="space-y-5">
       <p className="text-sm text-fg-muted">{t('intro')}</p>
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <Field label={t('title')}>
           <Select value={kind} onChange={(e) => setKind(e.target.value as AdminExportDTO['kind'])}>
-            <option value="audit">{t('kindAudit')}</option><option value="usage">{t('kindUsage')}</option><option value="queries">{t('kindQueries')}</option>
+            <option value="audit">{t('kindAudit')}</option><option value="usage">{t('kindUsage')}</option><option value="queries">{t('kindQueries')}</option><option value="feedback">{t('kindFeedback')}</option>
           </Select>
         </Field>
         <Field label={`${t('days')} (${t('daysUnit')})`}><Input type="number" min={1} max={365} className="w-24" value={days} onChange={(e) => setDays(e.target.value)} /></Field>

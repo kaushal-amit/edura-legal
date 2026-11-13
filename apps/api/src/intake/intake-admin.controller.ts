@@ -2,7 +2,7 @@
 import {
   BadRequestException, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Patch, Post, Put,
 } from '@nestjs/common';
-import { and, asc, eq, getDb, intakePortals, intakeRequestTypes, intakeRules, intakeRequests, notInArray, sql } from '@edura/db';
+import { and, asc, eq, getDb, inArray, intakePortals, intakeRequestTypes, intakeRules, intakeRequests, notInArray, sql } from '@edura/db';
 import {
   CreateIntakeRuleSchema, CreateIntakeTypeSchema, IntakePortalSchema, UpdateIntakeRuleSchema, UpdateIntakeTypeSchema,
   type IntakePortalDTO, type IntakeRuleDTO, type IntakeTypeDTO, type IntakeFieldDTO, type IntakeRouteDTO,
@@ -49,11 +49,23 @@ export class IntakeAdminController {
     if (taken && taken.ws !== auth.workspace.id) throw new ConflictException('That link is already in use. Choose another.');
     const current = await ensurePortal(auth.workspace.id);
     const allowedDomains = [...new Set(body.allowedDomains.map((d) => d.toLowerCase()))];
+    // Phase 13 — L1: types allowed to auto-reply to requesters (omitted = unchanged; default none).
+    let metadata = (current.metadata ?? {}) as Record<string, unknown>;
+    if (body.autoReplyTypeIds !== undefined) {
+      const ids = [...new Set(body.autoReplyTypeIds)];
+      if (ids.length) {
+        const found = await db.select({ id: intakeRequestTypes.id }).from(intakeRequestTypes)
+          .where(and(eq(intakeRequestTypes.workspaceId, auth.workspace.id), inArray(intakeRequestTypes.id, ids)));
+        if (found.length !== ids.length) throw new BadRequestException('Request type not found');
+      }
+      metadata = { ...metadata, autoReplyTypeIds: ids };
+    }
     const [row] = await db.update(intakePortals).set({
-      enabled: body.enabled, slug, title: body.title, intro: body.intro, allowedDomains, updatedAt: new Date(),
+      enabled: body.enabled, slug, title: body.title, intro: body.intro, allowedDomains, metadata, updatedAt: new Date(),
     }).where(eq(intakePortals.workspaceId, auth.workspace.id)).returning();
     await this.audit.log(auth, 'intake.portal_update', { type: 'intake_portal', id: auth.workspace.id }, {
       enabled: body.enabled, changedSlug: slug !== current.slug, domains: allowedDomains.length,
+      ...(body.autoReplyTypeIds !== undefined ? { autoReplyTypes: body.autoReplyTypeIds.length } : {}),
     });
     return portalDTO(row!);
   }

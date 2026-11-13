@@ -255,7 +255,7 @@ describe.skipIf(!ok)('Phase 8 I: ingest and PDF redline e2e', () => {
       expect(blocked.body.message).toMatch(/needs Word/);
       expect(blocked.body.message).toMatch(/Convert it to Word/);
 
-      const conv = await owner.get(`/api/contracts/${contractId}/export`).query({ format: 'docx', convert: 'docx' }).buffer(true).parse((res, cb) => {
+      const conv = await owner.get(`/api/contracts/${contractId}/export`).query({ format: 'docx', convert: 'docx', allowEmpty: 1 }).buffer(true).parse((res, cb) => {
         const parts: Buffer[] = [];
         res.on('data', (c: Buffer) => parts.push(c));
         res.on('end', () => cb(null, Buffer.concat(parts)));
@@ -275,7 +275,11 @@ describe.skipIf(!ok)('Phase 8 I: ingest and PDF redline e2e', () => {
       expect(up.status).toBe(201);
       const f = await wait(up.body.fileId, 'ready', 6000);
       if (f.status !== 'ready') await retrieval.ingestFile(up.body.fileId);
-      const ok2 = await owner.get(`/api/contracts/${up.body.id}/export`).query({ format: 'docx' });
+      // Phase 14 — F1: nothing is accepted, so the empty export needs an explicit confirmation.
+      const empty = await owner.get(`/api/contracts/${up.body.id}/export`).query({ format: 'docx' });
+      expect(empty.status).toBe(409);
+      expect(empty.body.details).toMatchObject({ code: 'redline_empty', acceptedCount: 0 });
+      const ok2 = await owner.get(`/api/contracts/${up.body.id}/export`).query({ format: 'docx', allowEmpty: 1 });
       expect(ok2.status).toBe(200);
       expect(ok2.headers['x-edura-redline-converted-from']).toBeUndefined();
     }, 60_000);

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { ChronologyDetailDTO, ProjectDTO } from '@edura/shared';
 import { Button, Dialog, DialogContent, Field, Input, Select, Textarea } from '@/components/ui';
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
-import { FilePicker } from '@/components/vault/FilePicker';
+import { FilePicker, useProjectFiles } from '@/components/vault/FilePicker';
 import { api } from '@/lib/api';
 import { errText } from './shared';
 
@@ -48,7 +48,16 @@ export function NewChronologyDialog({ open, onOpenChange }: { open: boolean; onO
     if (m?.projectId && !projectId) form.setValue('projectId', m.projectId, { shouldDirty: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matterId]);
-  useEffect(() => { form.setValue('fileIds', []); }, [projectId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phase 14 — F1: choosing a project selects all of its processed documents (a walkthrough created an empty
+  // chronology because nothing was selected); the user can still untick some.
+  const projectFiles = useProjectFiles(open && projectId ? projectId : null);
+  const seededFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!projectId) { seededFor.current = null; form.setValue('fileIds', []); return; }
+    if (seededFor.current === projectId || !projectFiles.data) return;
+    seededFor.current = projectId;
+    form.setValue('fileIds', projectFiles.data.filter((f) => f.status === 'ready').map((f) => f.id), { shouldDirty: true });
+  }, [projectId, projectFiles.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const create = useMutation({
     mutationFn: (v: z.output<typeof schema>) => api.post<ChronologyDetailDTO>('/chronologies', {

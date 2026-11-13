@@ -24,11 +24,13 @@ const sourcesSchema = z.object({
   if (v.projectId && !v.all && !v.fileIds.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['fileIds'], message: 'validation.chooseAtLeastOne' });
 });
 
-function AddSourcesDialog({ chronology, open, onOpenChange }: { chronology: ChronologyDetailDTO; open: boolean; onOpenChange: (v: boolean) => void }) {
+function AddSourcesDialog({ chronology, open, onOpenChange, fallbackProjectId }: { chronology: ChronologyDetailDTO; open: boolean; onOpenChange: (v: boolean) => void; fallbackProjectId?: string | null }) {
   const t = useTranslations('chronologies.sources');
   const tc = useTranslations('common');
   const qc = useQueryClient();
-  const form = useZodForm(sourcesSchema, { defaultValues: { projectId: chronology.projectId ?? '', all: false, fileIds: [], extract: true } });
+  // Phase 14 — F1: preselect the linked project (or the one its sources come from) and default to every file.
+  const preselected = chronology.projectId ?? fallbackProjectId ?? '';
+  const form = useZodForm(sourcesSchema, { defaultValues: { projectId: preselected, all: !!preselected, fileIds: [], extract: true } });
   const [projectId, all, extract] = form.watch(['projectId', 'all', 'extract']);
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: open });
   const add = useMutation({
@@ -139,7 +141,7 @@ export function SourcesTab({ chronology, canEdit, onFilter }: { chronology: Chro
           ))}
         </Card>
       )}
-      {open && <AddSourcesDialog chronology={chronology} open={open} onOpenChange={setOpen} />}
+      {open && <AddSourcesDialog chronology={chronology} open={open} onOpenChange={setOpen} fallbackProjectId={sources.data?.find((s) => s.projectId)?.projectId ?? null} />}
     </div>
   );
 }

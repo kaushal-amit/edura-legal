@@ -12,7 +12,7 @@ import {
   type IntakeAttachmentDTO, type IntakeChannelName, type IntakeFieldDTO, type IntakeMessageDTO, type IntakePortalDTO,
   type IntakePriorityLevel, type IntakeRequestDetailDTO, type IntakeRequestStatus, type IntakeRequestSummaryDTO,
   type IntakeRouteDTO, type IntakeRuleDTO, type IntakeTriageDTO, type IntakeTypeDTO, type IntakeMemberDTO, type PublicIntakeRequestDTO,
-  intakeDeadline,
+  type IntakeAgentDraftDTO, intakeDeadline, intakeNeededByDate,
 } from '@edura/shared';
 import { assertUuid } from '../common/access.service.js';
 import { ai, retrieval } from '../common/lazy.js';
@@ -165,6 +165,7 @@ export function portalDTO(p: PortalRow): IntakePortalDTO {
   return {
     enabled: p.enabled, slug: p.slug, title: p.title, intro: p.intro, allowedDomains: p.allowedDomains ?? [],
     publicPath: `/portal/${p.slug}`,
+    autoReplyTypeIds: autoReplyTypeIds(p),
   };
 }
 
@@ -312,6 +313,10 @@ export async function summaries(rows: RequestRow[]): Promise<IntakeRequestSummar
     const t = r.typeId ? typeById.get(r.typeId) : undefined;
     const deadline = slaDeadline(r, t?.slaHours ?? null);
     const open = !CLOSED_STATUSES.includes(r.status);
+    // Phase 13 — L1: the requester's date beside the SLA target; a conflict when the SLA alone would be too late.
+    const needed = intakeNeededByDate(r.metadata);
+    const slaOnly = t?.slaHours ? new Date(new Date(r.createdAt).getTime() + t.slaHours * 3_600_000) : null;
+    const neededBy = typeof meta(r).neededBy === 'string' && needed ? (meta(r).neededBy as string) : null;
     return {
       id: r.id, reference: r.reference, title: r.title,
       typeId: r.typeId, typeName: t?.name ?? null,
@@ -322,6 +327,8 @@ export async function summaries(rows: RequestRow[]): Promise<IntakeRequestSummar
       dueAt: iso(r.dueAt), slaDueAt: iso(deadline),
       slaBreached: open && !!deadline && deadline.getTime() < now,
       escalatedAt: typeof meta(r).escalatedAt === 'string' ? (meta(r).escalatedAt as string) : null,
+      neededBy,
+      neededByConflict: !!needed && !!slaOnly && needed.getTime() < slaOnly.getTime(),
       createdAt: iso(r.createdAt)!, updatedAt: iso(r.updatedAt)!, resolvedAt: iso(r.resolvedAt),
     };
   });
@@ -369,6 +376,9 @@ export async function requestDetail(auth: AuthContext, row: RequestRow): Promise
     },
     viewerIsRequester: row.requesterUserId === auth.user.id,
     canManage: team,
+    agentDrafts: team ? agentDrafts(row) : [],
+    routeProblem: team && typeof m.routeProblem === 'string' ? m.routeProblem : null,
+    awaitingAttachments: m.awaitingAttachments === true,
   };
 }
 
@@ -553,4 +563,52 @@ export function triageDTO(t: unknown): IntakeTriageDTO | null {
 export function publicTypes(types: TypeRow[]): Array<{ id: string; name: string; description: string; fields: IntakeFieldDTO[] }> {
   return types.filter((t) => t.active && t.public).sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
     .map((t) => ({ id: t.id, name: t.name, description: t.description, fields: fieldsOf(t) }));
+}
+
+// ───────────── Phase 13 — L1: AI drafts to requesters, auto-reply setting, "Needed by", status-link email ─────────────
+
+export function autoReplyTypeIds(p: PortalRow): string[] {
+  const v = meta(p).autoReplyTypeIds;
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+}
+
+/** AI-written messages to the requester held for a lawyer (request metadata.agentDrafts). */
+export function agentDrafts(row: RequestRow): IntakeAgentDraftDTO[] {
+  const v = meta(row).agentDrafts;
+  if (!Array.isArray(v)) return [];
+  return v.filter((d): d is IntakeAgentDraftDTO => !!d && typeof (d as IntakeAgentDraftDTO).id === 'string' && typeof (d as IntakeAgentDraftDTO).body === 'string')
+    .map((d) => ({ id: d.id, body: d.body, kind: d.kind === 'questions' ? 'questions' : 'update', createdAt: d.createdAt }));
+}
+
+/** Test hook (never in production): status-link emails that would have been sent. */
+export const intakeStatusLinkOutbox: { to: string; reference: string; url: string }[] = [];
+
+/**
+ * Emails the requester their reference and private status link through the workspace email channel. Never throws;
+ * returns true when the message was handed to the transport (the confirmation page says so).
+ */
+export async function emailStatusLink(a: { to: string; name: string; reference: string; title: string; url: string; portalTitle: string }): Promise<boolean> {
+  if (process.env.NODE_ENV !== 'production') {
+    intakeStatusLinkOutbox.push({ to: a.to, reference: a.reference, url: a.url });
+    if (intakeStatusLinkOutbox.length > 200) intakeStatusLinkOutbox.shift();
+  }
+  try {
+    const mail = ai();
+    const { transport } = mail.channelsEmailTransport();
+    await transport.send({
+      from: mail.channelsEmailFrom(), to: a.to, replyTo: null, subject: `${a.reference}: we received your request`,
+      text: [
+        `Hello ${a.name},`, '',
+        `${a.portalTitle} received your request "${a.title}" (reference ${a.reference}).`, '',
+        'Follow it, answer questions from the legal team and read the outcome at this private link:', '',
+        a.url, '',
+        'Keep this email: anyone with the link can see the request. If you did not submit it, ignore this email.',
+      ].join('\n'),
+      messageId: mail.channelsMessageId(mail.channelsNewOutboundId()),
+    });
+    return true;
+  } catch (e) {
+    logger.warn(`status link email failed: ${(e as Error).message.slice(0, 200)}`);
+    return false;
+  }
 }

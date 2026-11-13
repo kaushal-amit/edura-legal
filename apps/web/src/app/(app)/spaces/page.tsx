@@ -10,6 +10,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Input, PageHeader, Skeleto
 import { errorMessage, useMe } from '@/lib/hooks';
 import { useSpaces } from '@/components/spaces/api';
 const CreateSpaceDialog = dynamic(() => import('@/components/spaces/CreateSpaceDialog').then((m) => m.CreateSpaceDialog));
+const GuestHome = dynamic(() => import('@/components/spaces/GuestHome').then((m) => m.GuestHome)); // Phase 14 — F1
 const SpaceTemplatesDialog = dynamic(() => import('@/components/spaces/SpaceP7').then((m) => m.SpaceTemplatesDialog));
 import { timeAgo } from '@/components/watch/shared';
 
@@ -47,6 +48,8 @@ export default function SpacesPage() {
         )}
       />
       <div className="min-h-0 flex-1 overflow-auto px-4 sm:px-8 py-6">
+        {guest && <GuestHome />}
+        {guest && (spaces.data?.length ?? 0) > 0 && <h2 className="mb-3 text-ui font-medium text-fg">{ts('page.title')}</h2>}
         {(spaces.data?.length ?? 0) > 3 && (
           <div className="relative mb-4 w-full sm:w-72">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-fg-subtle" />

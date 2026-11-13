@@ -11,6 +11,7 @@ import type { LiveTurn } from '@/lib/thread-stream';
 import { Menu, MenuContent, MenuItem, MenuTrigger, Notice, Tooltip } from '@/components/ui';
 import dynamic from 'next/dynamic';
 import { CiteCheckButton } from '@/components/citator/CiteCheckButton';
+import { FeedbackButtons } from '@/components/feedback/FeedbackButtons'; // Phase 13 — V
 import { Markdown } from './Markdown';
 import { WorkSteps } from './WorkSteps';
 import { DraftCard, PlanCard } from './cards';
@@ -19,6 +20,7 @@ import { DraftCard, PlanCard } from './cards';
 // appear after the answer.
 const ExportMenuItems = dynamic(() => import('@/components/files-p7/ExportMenu').then((m) => m.ExportMenuItems));
 const MessageMemory = dynamic(() => import('@/components/files-p7/MessageMemory').then((m) => m.MessageMemory));
+const AnswerNextSteps = dynamic(() => import('@/components/next-steps/NextSteps').then((m) => m.AnswerNextSteps)); // Phase 14 — F1
 const ConnectorConfirmCard = dynamic(() => import('@/components/security-p8/ConnectorConfirmCard').then((m) => m.ConnectorConfirmCard)); // Phase 8 — S
 
 export const LIVE_DRAFT_ID = 'live';
@@ -33,7 +35,14 @@ export interface MessageListProps {
   onCite(c: Citation, all: Citation[]): void;
   onShowSources(all: Citation[]): void;
   onOpenDraft(id: string): void;
+  /** Phase 14 — F1: next-step chips under the latest cited answer (only for people who can continue the thread). */
+  threadTitle?: string;
+  canAct?: boolean;
+  onDraft?: (kind: 'email' | 'memo') => void;
 }
+
+/** Phase 14 — F1: answers that were stopped or failed get no memory prompt and no next steps. */
+const FAILED_NOTE = /_\((Response stopped\.|An error occurred while generating this response\.)\)_\s*$/;
 
 async function copyText(text: string, done: string, failed: string) {
   try {
@@ -56,7 +65,7 @@ function contextSummary(c: QueryContext | null, t: (key: string, values?: Record
   return parts.length ? parts.join(' · ') : null;
 }
 
-export const MessageList = memo(function MessageList({ threadId, messages, live, activeDraftId, canSave, onCite, onShowSources, onOpenDraft }: MessageListProps) {
+export const MessageList = memo(function MessageList({ threadId, messages, live, activeDraftId, canSave, onCite, onShowSources, onOpenDraft, threadTitle, canAct, onDraft }: MessageListProps) {
   const shown = live ? messages.slice(0, live.baseCount) : messages;
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-4 pb-8 pt-6 sm:px-6 sm:pt-10">
@@ -73,6 +82,9 @@ export const MessageList = memo(function MessageList({ threadId, messages, live,
             onCite={onCite}
             onShowSources={onShowSources}
             onOpenDraft={onOpenDraft}
+            threadTitle={threadTitle}
+            canAct={canAct}
+            onDraft={onDraft}
           />
         ),
       )}
@@ -116,14 +128,17 @@ const UserMessage = memo(function UserMessage({ content, context, canSave }: { c
   );
 });
 
-const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, draftActive, latest = false, onCite, onShowSources, onOpenDraft }: {
+const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, draftActive, latest = false, onCite, onShowSources, onOpenDraft, threadTitle, canAct, onDraft }: {
   threadId: string; message: MessageDTO; draftActive: boolean; latest?: boolean;
   onCite(c: Citation, all: Citation[]): void; onShowSources(all: Citation[]): void; onOpenDraft(id: string): void;
+  threadTitle?: string; canAct?: boolean; onDraft?: (kind: 'email' | 'memo') => void;
 }) {
   const t = useTranslations('assist');
+  const tq = useTranslations('quickwinsP14.wording');
   const cite = useCallback((c: Citation) => onCite(c, m.citations), [onCite, m.citations]);
   const exportHref = (withCitations: boolean) => api.url(`/threads/${threadId}/export?messageId=${encodeURIComponent(m.id)}&citations=${withCitations ? 1 : 0}`);
   const plain = (m.draft ?? m.content).replace(/\[\[c:\d+\]\]/g, '');
+  const failed = FAILED_NOTE.test(m.content);
   return (
     <article aria-label={t('assistantResponse')} className="min-w-0">
       <WorkSteps steps={m.steps} />
@@ -138,6 +153,7 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
       <div className="-ml-1.5 mt-2 flex flex-wrap items-center gap-0.5">
         <Tooltip content={t('copy')}><button type="button" className={actionCls} aria-label={t('copyResponse')} onClick={() => copyText(plain, t('copied'), t('copyFailed'))}><Copy className="h-3.5 w-3.5" /></button></Tooltip>
         <CiteCheckButton sourceKind="message" sourceId={m.id} variant="ghost" size="sm" title={m.draftTitle ?? undefined} />
+        <FeedbackButtons resourceType="message" resourceId={m.id} scopeId={threadId} />
         <Menu>
           <MenuTrigger asChild>
             <button type="button" className={actionCls} aria-label={t('exportToWord')}><Download className="h-3.5 w-3.5" /></button>
@@ -153,12 +169,16 @@ const AssistantMessage = memo(function AssistantMessage({ threadId, message: m, 
         </Menu>
         {m.citations.length > 0 && (
           <button type="button" className={actionCls} onClick={() => onShowSources(m.citations)}>
-            <Library className="h-3.5 w-3.5" /> {t('sourcesCount', { count: m.citations.length })}
+            <Library className="h-3.5 w-3.5" /> {tq('sourcesSummary', { passages: m.citations.length, documents: new Set(m.citations.map((c) => (c.target.kind === 'file' ? c.target.fileId : c.target.url))).size })}
           </button>
         )}
         {m.model && <span className="ml-auto pl-2 text-2xs text-fg-subtle">{m.model}</span>}
       </div>
-      <MessageMemory threadId={threadId} messageId={m.id} analyze={latest} />
+      {/* Phase 14 — F1: no "Remember this?" prompt over a stopped or failed answer. */}
+      {!failed && <MessageMemory threadId={threadId} messageId={m.id} analyze={latest} />}
+      {latest && canAct && !failed && m.citations.length > 0 && (
+        <AnswerNextSteps threadId={threadId} threadTitle={threadTitle ?? ''} message={m} onDraft={onDraft} />
+      )}
     </article>
   );
 });

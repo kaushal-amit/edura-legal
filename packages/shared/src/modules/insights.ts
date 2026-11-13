@@ -9,7 +9,11 @@ export const INSIGHT_GROUP_BY = ['none', 'feature', 'user', 'group', 'model'] as
 export type InsightGroupBy = (typeof INSIGHT_GROUP_BY)[number];
 
 /** Product features that have a user-visible action (also used for the ROI calculator). */
-export const INSIGHT_FEATURES = ['assist', 'grid', 'workflow', 'agent', 'contract', 'matter', 'watch'] as const;
+export const INSIGHT_FEATURES = [
+  'assist', 'grid', 'workflow', 'agent', 'contract', 'matter', 'watch',
+  // Phase 13 — V: every feature with a user action counts (the walkthrough found these reported as 0).
+  'chronology', 'research', 'citecheck', 'documents', 'translate', 'scan', 'intake', 'ask_legal',
+] as const;
 export type InsightFeature = (typeof INSIGHT_FEATURES)[number];
 
 export const INSIGHT_PERIODS = ['7d', '30d', '90d', '365d'] as const;

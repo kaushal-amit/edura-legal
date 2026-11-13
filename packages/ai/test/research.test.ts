@@ -138,7 +138,7 @@ describe('checkCitations against the fake CourtListener', () => {
     const out = await checkCitations({ text: BRIEF, client: courtlistener.client({ baseUrl: fake.url, token: '' }), cache: memoryTreatmentCache(), model: 'mock', usage });
     expect(fake.requests.length).toBe(before);
     expect(out.tokenConfigured).toBe(false);
-    expect(out.notes[0]).toMatch(/CourtListener API token/);
+    expect(out.notes[0]).toMatch(/Case law is not connected/);
     expect(out.results.map((r) => [r.normalized, r.resolver, r.resolution, r.flag])).toEqual([
       ['550 U.S. 544', 'regex', 'unresolved', 'grey'], ['355 U.S. 41', 'regex', 'unresolved', 'grey'], ['999 F.3d 1', 'regex', 'unresolved', 'grey'],
     ]);
@@ -165,7 +165,7 @@ describe('research planning', () => {
       (id) => id !== 'courtlistener',
     );
     expect(out.available).toEqual(['ecfr', 'vault']);
-    expect(out.notes.join(' ')).toMatch(/CourtListener needs an API token/);
+    expect(out.notes.join(' ')).toMatch(/is not connected in this workspace, so case-law/);
     expect(out.notes.join(' ')).toMatch(/SEC EDGAR is not enabled/);
   });
   it('normalises plans: unknown sources dropped, duplicates removed, budget enforced, ids kept', () => {

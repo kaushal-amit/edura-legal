@@ -60,6 +60,9 @@ import { BillingModule } from './billing/billing.module.js'; // Phase 11 — B1
 import { SiteP11Module } from './site-p11/site.module.js'; // Phase 11 — B4
 import { PreviewP11Module } from './preview-p11/preview-p11.module.js'; // Phase 11 — B3
 import { GuardrailsP11Module } from './guardrails-p11/guardrails-p11.module.js'; // Phase 11 — B5
+import { ActivationP13Module } from './activation-p13/activation-p13.module.js'; // Phase 13 — A1
+import { ValueP13Module } from './value-p13/value-p13.module.js'; // Phase 13 — V
+import { AskLegalModule } from './ask-legal/ask-legal.module.js'; // Phase 13 — L1
 
 @Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
@@ -102,6 +105,9 @@ export class HealthModule {}
     SiteP11Module, // Phase 11 — B4 (status, academy progress)
     PreviewP11Module, // Phase 11 — B3 (preview features, AI services, support, insights extras)
     GuardrailsP11Module, // Phase 11 — B5 (agent guardrails, simulation, regional deployments)
+    ActivationP13Module, // Phase 13 — A1 (setup checklist, starter packs, workflow pins)
+    ValueP13Module, // Phase 13 — V (answer feedback, value realisation, adoption analytics)
+    AskLegalModule, // Phase 13 — L1 (Ask Legal business self-service, requester seats)
   ],
 })
 export class AppModule {}

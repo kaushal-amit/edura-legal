@@ -2,7 +2,8 @@
 import { z } from 'zod';
 
 /** Roles that SSO just-in-time provisioning and SCIM may grant. Never 'owner' (break-glass) or 'guest'. */
-export const IDENTITY_PROVISION_ROLES = ['admin', 'member', 'viewer'] as const;
+// Phase 13 — L1: 'requester' lets SSO give everyone in the company domain an Ask Legal-only seat.
+export const IDENTITY_PROVISION_ROLES = ['admin', 'member', 'viewer', 'requester'] as const;
 export type IdentityProvisionRole = (typeof IDENTITY_PROVISION_ROLES)[number];
 
 const DOMAIN_RE = /^(?=.{1,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;

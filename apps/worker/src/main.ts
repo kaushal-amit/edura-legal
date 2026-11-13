@@ -38,6 +38,7 @@ import { deleteFile, ingestFile } from '@edura/retrieval';
 import { executeAgentRun, planAgentRun, registerIngestVision, registerSecurityHooks, runGridJob, summarizeFile } from '@edura/ai';
 import { assertModelConfigured, currentLlmProviderLabel } from '@edura/ai'; // Phase 8 — S
 import { runWeeklyInsightQuestions } from '@edura/ai'; // Phase 11 — B3
+import { tickAdoption } from './adoption-p13.js'; // Phase 13 — V
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
 
 loadEnv();
@@ -104,9 +105,11 @@ async function handleIngest(job: Job<IngestJob>): Promise<void> {
     const msg = errMsg(e);
     emit('failed', msg);
     log.error({ fileId, err: msg }, 'ingest failed');
+    await intakeHandler.afterIngest(fileId).catch(() => undefined); // Phase 13 — L1: triage waits for attachments
     throw e;
   }
   log.info({ fileId, ms: Date.now() - t0 }, 'ingested');
+  await intakeHandler.afterIngest(fileId).catch((e) => log.warn({ fileId, err: errMsg(e) }, 'intake follow-up failed')); // Phase 13 — L1
 
   try {
     await summarizeFile(fileId);
@@ -281,6 +284,7 @@ async function main(): Promise<void> {
     // Phase 11 — J: stale grid cells (F6) and dead agent runs (F15).
     grids: { tick: async () => { const r = await sweepGrids(); if (r.cells) log.warn(r, 'recovered stale grid cells'); } },
     agents: { tick: async () => { const n = await sweepAgentRuns(); if (n) log.warn({ runs: n }, 'failed stale agent runs'); } },
+    adoption: { tick: async (now: Date) => { const n = await tickAdoption(now, (m) => log.warn(m)); if (n) log.info({ workspaces: n }, 'adoption rollup'); } }, // Phase 13 — V
   };
   const runTicks = async () => {
     for (const [name, mod] of Object.entries(tickers)) {

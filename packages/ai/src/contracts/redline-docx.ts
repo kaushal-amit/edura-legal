@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { findExact } from './heuristics.js';
-import type { RedlineChange, RedlineResult } from './redline.js';
+import type { RedlineChange, RedlineResult, RedlineUnplaced } from './redline.js';
 
 /**
  * Applies accepted contract changes as real Word tracked changes INSIDE the original .docx, so the
@@ -308,6 +308,7 @@ export async function applyRedlineToDocx(a: {
   // 1. Locate every change in the visible paragraph text.
   const spans: Span[] = [];
   const unmatched: string[] = [];
+  const unplaced: RedlineUnplaced[] = [];
   const additions: string[] = [];
   for (const c of a.changes) {
     const replacement = c.replacement.replace(/\r\n?/g, '\n').trim();
@@ -318,12 +319,14 @@ export async function applyRedlineToDocx(a: {
     const hit = findExact(model.text, c.original.replace(/\r\n?/g, '\n'));
     const first = hit ? paraAt(hit.start) : -1;
     const last = hit ? paraAt(hit.end) : -1;
-    const ok = hit && first >= 0 && last >= first
-      && !spans.some((s) => hit.start < s.end && s.start < hit.end)
-      // A clause may span paragraphs of one container (body, one table cell…), never cross cells or tables.
+    const overlaps = !!hit && spans.some((s) => hit.start < s.end && s.start < hit.end);
+    // A clause may span paragraphs of one container (body, one table cell…), never cross cells or tables.
+    const sameContainer = first >= 0 && last >= first
       && model.paras.slice(first, last + 1).every((p) => p.p.parent === model.paras[first]!.p.parent);
-    if (!ok) {
-      unmatched.push(c.label ?? c.original.slice(0, 60));
+    if (!hit || overlaps || !sameContainer) {
+      const label = c.label ?? c.original.slice(0, 60);
+      unmatched.push(label);
+      unplaced.push({ ...(c.id ? { id: c.id } : {}), label, reason: !hit ? 'not_found' : overlaps ? 'overlap' : 'crosses_structure' });
       continue;
     }
     spans.push({ start: hit.start, end: hit.end, first, last, replacement });
@@ -382,7 +385,7 @@ export async function applyRedlineToDocx(a: {
   zip.file(docPath, serialize(root));
   await enableTrackRevisions(zip, docPath);
   const buffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-  return { buffer, applied: spans.length + additions.length, unmatched };
+  return { buffer, applied: spans.length + additions.length, unmatched, unplaced };
 }
 
 function toLines(s: string): string[] {

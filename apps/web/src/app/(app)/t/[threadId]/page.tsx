@@ -9,7 +9,7 @@ import { renumberCitations, type Citation, type SendMessageInput, type ThreadDet
 import { api, ApiError } from '@/lib/api';
 import { takePendingPrompt } from '@/lib/assist';
 import { useMe } from '@/lib/hooks';
-import { sendThreadMessage, stopThreadMessage, useThreadStreams } from '@/lib/thread-stream';
+import { resumeThreadTurn, sendThreadMessage, stopThreadMessage, useThreadStreams } from '@/lib/thread-stream';
 import { cn } from '@/lib/utils';
 import { ActionBar, Badge, Button, EmptyState, Skeleton, buttonVariants, type ActionItem } from '@/components/ui';
 import { PromptBox } from '@/components/assist/PromptBox';
@@ -33,6 +33,9 @@ const SourcePanel = dynamic(() => import('@/components/doc-viewer/SourcePanel').
 // Phase 7 — A9: named drafts beside the thread.
 const DraftsPanel = dynamic(() => import('@/components/assist-p7/DraftsPanel').then((m) => m.DraftsPanel), { loading: PanelSkeleton });
 const ShareDialog = dynamic(() => import('@/components/assist/ShareDialog').then((m) => m.ShareDialog));
+
+/** Distinct documents (files or web pages) behind a set of citations. */
+const documentCount = (cs: Citation[]) => new Set(cs.map((c) => (c.target.kind === 'file' ? `f:${c.target.fileId}` : `s:${c.target.url}`))).size;
 
 type Panel =
   | { type: 'source'; citation: Citation | null; citations: Citation[] }
@@ -84,6 +87,23 @@ function ThreadView({ threadId }: { threadId: string }) {
       sendThreadMessage({ threadId, input, baseCount: countRef.current, queryClient: qc, onError: (m) => toast.error(m) }),
     [threadId, qc],
   );
+
+  // Phase 14 — F1: an answer still generating on the server (the tab was closed or reloaded mid-answer) is followed
+  // live from where it is; once it finishes the saved answer replaces it. Each turn is resumed at most once per view.
+  const active = thread.data?.activeTurn ?? null;
+  const resumed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active || rawLive || resumed.current === active.messageId) return;
+    const msgs = thread.data?.messages ?? [];
+    const ui = msgs.findIndex((m) => m.id === active.userMessageId);
+    if (ui < 0) return;
+    resumed.current = active.messageId;
+    const u = msgs[ui]!;
+    void resumeThreadTurn({
+      threadId, baseCount: ui, startedAt: active.startedAt, queryClient: qc, onError: (m) => toast.error(m),
+      user: { content: u.content, context: u.context ?? { sources: [], projectIds: [], fileIds: [] } },
+    });
+  }, [active, rawLive, thread.data, threadId, qc]);
 
   // First message handed over via sessionStorage (?send=1): send once, then strip the flag so a refresh does not resend.
   const q = search.get('send');
@@ -154,6 +174,13 @@ function ThreadView({ threadId }: { threadId: string }) {
   const onShowSources = useCallback((all: Citation[]) => setPanel({ type: 'source', citation: null, citations: all }), []);
   const onOpenDraft = useCallback((id: string) => setPanel({ type: 'draft', id }), []);
   const onStop = useCallback(() => stopThreadMessage(threadId), [threadId]);
+  // Phase 14 — F1: "Draft email / memo" next step: a follow-up turn in draft mode over the same sources.
+  const onDraft = useCallback((kind: 'email' | 'memo') => {
+    const last = [...(thread.data?.messages ?? [])].reverse().find((m) => m.role === 'user');
+    const context = last?.context ?? thread.data?.context ?? { sources: [], projectIds: [], fileIds: [] };
+    send({ content: tr(kind === 'email' ? 'quickwinsP14.nextSteps.emailPrompt' : 'quickwinsP14.nextSteps.memoPrompt'), mode: 'draft', context })
+      .catch((e: unknown) => toast.error(e instanceof Error ? e.message : tr('assist.p10.sendFailed')));
+  }, [thread.data, send, tr]);
 
   if (thread.isLoading) return <ThreadSkeleton />;
   if (thread.isError || !thread.data) {
@@ -198,7 +225,8 @@ function ThreadView({ threadId }: { threadId: string }) {
       hidden: !draftsOn, onSelect: () => setPanel((p) => (p?.type === 'drafts' ? null : { type: 'drafts' })),
     },
     {
-      id: 'sources', label: `${tr('assist.thread.sources')} · ${allCitations.length}`, icon: <Library className="h-4 w-4" />,
+      // Phase 14 — F1: passages and documents are counted separately ("Sources · 2" for one document misled).
+      id: 'sources', label: tr('quickwinsP14.wording.sourcesSummary', { passages: allCitations.length, documents: documentCount(allCitations) }), icon: <Library className="h-4 w-4" />,
       variant: panel?.type === 'source' ? 'secondary' : 'ghost', hidden: allCitations.length === 0, priority: 1,
       onSelect: () => onShowSources(allCitations),
     },
@@ -241,6 +269,9 @@ function ThreadView({ threadId }: { threadId: string }) {
                 messages={messages}
                 live={live}
                 activeDraftId={draftPanel ? (panel as { id: string }).id : null}
+                threadTitle={t.title}
+                canAct={canWrite && !live}
+                onDraft={onDraft}
                 canSave={me.data?.role !== 'viewer'}
                 onCite={onCite}
                 onShowSources={onShowSources}

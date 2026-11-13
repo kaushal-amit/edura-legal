@@ -22,6 +22,7 @@ import { confirmAsync } from '@/components/common/confirm';
 
 // Phase 10: the drawer opens on a click, so it loads on demand.
 const FileDrawer = dynamic(() => import('./FileDrawer').then((m) => m.FileDrawer));
+const UploadNextSteps = dynamic(() => import('@/components/next-steps/NextSteps').then((m) => m.UploadNextSteps)); // Phase 14 — F1
 
 /** Above this many files the table renders only the rows in view. */
 const VIRTUAL_FROM = 100;
@@ -30,7 +31,11 @@ const ROW_H = 44;
 const EXT_SET = new Set<string>(SUPPORTED_EXTENSIONS);
 const extOf = (name: string) => name.slice(name.lastIndexOf('.') + 1).toLowerCase();
 
-export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: boolean }) {
+export function FilesTab({ projectId, canEdit, onNextStep }: {
+  projectId: string; canEdit: boolean;
+  /** Phase 14 — F1: next steps after an upload (switch to the Ask tab, or open a new grid on these files). */
+  onNextStep?: (step: 'ask' | 'grid', fileIds: string[]) => void;
+}) {
   const qc = useQueryClient();
   const [folderId, setFolderId] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -42,6 +47,8 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
   useEffect(() => { if (fileParam) setOpenFile(fileParam); }, [fileParam]);
   const [folderDialog, setFolderDialog] = useState(false);
   const [uploading, setUploading] = useState(0);
+  // Phase 14 — F1: files uploaded in this visit; once they are processed, next steps are suggested.
+  const [recent, setRecent] = useState<string[]>([]);
   const citeCheck = useStartCiteCheck();
   // Phase 7 — C: folder upload (keeps the structure), duplicate, and per-project view-only restrictions.
   const tv = useTranslations('vaultP7.files');
@@ -77,6 +84,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
     placeholderData: keepPreviousData,
   });
   const fileList = useMemo(() => files.data?.pages.flatMap((pg) => pg.items) ?? [], [files.data]);
+  const recentFiles = useMemo(() => fileList.filter((f) => recent.includes(f.id)), [fileList, recent]);
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = files;
   const loadMore = useCallback(() => { if (hasNextPage && !isFetchingNextPage) void fetchNextPage(); }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
@@ -112,6 +120,7 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
       for (const batch of batches) {
         try {
           const created = await api.upload<FileDTO[]>(`/projects/${projectId}/files`, batch, folderId ? { folderId } : undefined);
+          setRecent((prev) => [...prev, ...created.map((c) => c.id)]);
           qc.setQueryData<InfiniteData<ProjectFilesPageDTO>>(filesKey, (old) => (old?.pages.length
             ? { ...old, pages: old.pages.map((pg, i) => ({ ...pg, items: [...(i === 0 ? created : []), ...pg.items.filter((o) => !created.some((c) => c.id === o.id))] })) }
             : old));
@@ -274,6 +283,12 @@ export function FilesTab({ projectId, canEdit }: { projectId: string; canEdit: b
         <Notice tone="info" icon={<Spinner className="text-info" />} className="mb-3">
           {tn('uploading', { count: uploading })}
         </Notice>
+      )}
+      {uploading === 0 && onNextStep && recentFiles.length > 0 && recentFiles.every((f) => f.status === 'ready' || f.status === 'failed') && (
+        <UploadNextSteps
+          projectId={projectId} files={recentFiles}
+          onAsk={() => onNextStep('ask', recentFiles.map((f) => f.id))} onGrid={(ids) => onNextStep('grid', ids)}
+        />
       )}
 
       {files.isError ? (

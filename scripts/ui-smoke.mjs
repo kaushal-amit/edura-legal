@@ -33,7 +33,7 @@ const STATIC = [
   '/graph', '/insights', '/quality', '/governance', '/notifications', '/help', '/translate', '/scan', '/assist/styles',
   '/addin/word?harness=1', '/addin/outlook?harness=1',
   // Phase 11
-  '/support', '/pricing', '/welcome', '/product/assist', '/security', '/legal/terms', '/status', '/changelog', '/developers', '/academy',
+  '/ask', '/settings?tab=ask-legal', '/support', '/pricing', '/welcome', '/product/assist', '/security', '/legal/terms', '/status', '/changelog', '/developers', '/academy',
   '/settings?tab=account-security',
   '/settings?tab=addins',
   '/settings?tab=agent-approvals',

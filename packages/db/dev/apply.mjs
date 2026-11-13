@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const db = require('../dist/index.js');
 const name = basename(process.argv[2] ?? '');
-if (!/^phase(7|8|11)-[a-z0-9]+\.sql$/.test(name)) { console.error('usage: apply.mjs phase11-<agent>.sql'); process.exit(2); }
+if (!/^phase(7|8|11|13)-[a-z0-9]+\.sql$/.test(name)) { console.error('usage: apply.mjs phase13-<agent>.sql'); process.exit(2); }
 db.loadEnv();
 const sqlText = readFileSync(join(here, name), 'utf8');
 await db.getDb().execute(db.sql.raw(sqlText));

@@ -10,8 +10,9 @@ import {
 } from '@edura/db';
 import {
   DEFAULT_WORKSPACE_SETTINGS, LOCALES, LoginSchema, SECURITY_REGIONS, SignupSchema, SsoDiscoverSchema, passwordProblem,
-  type Locale, type LoginMfaChallengeDTO, type MeDTO, type SsoDiscoverDTO, type WorkspaceRole,
+  type Locale, type LoginMfaChallengeDTO, type MeDTO, type SignupPendingInviteDTO, type SsoDiscoverDTO, type WorkspaceRole,
 } from '@edura/shared';
+import { acceptPendingInviteLinks, findUsableInviteLink, hasPendingInviteRedemption, recordInviteRedemption } from '../activation-p13/invite-links.js'; // Phase 13 — A1
 // Phase 8 — S: rate limits, lockout, password policy, MFA challenge, OIDC home-realm discovery.
 import {
   TooManyAttemptsException, assertAuthLimit, clearAuthFailures, lockoutRemaining, recordAuthFailure, waitPhrase,
@@ -80,7 +81,8 @@ export function meDto(user: UserRow, workspace: WorkspaceRow, role: WorkspaceRol
 }
 
 export const SSO_REQUIRED_MESSAGE = 'Your organisation requires single sign-on. Use “Continue with SSO” to sign in.';
-export const DEACTIVATED_MESSAGE = 'This account has been deactivated. Contact your workspace administrator.';
+export const VERIFY_TO_JOIN_MESSAGE = 'Confirm your email address to join the workspace you were invited to. We have sent you a new link.';
+export const DEACTIVATED_MESSAGE ='This account has been deactivated. Contact your workspace administrator.';
 
 // Compared against when the email is unknown, so login timing does not reveal which emails exist.
 const DUMMY_HASH = bcrypt.hashSync('edura-timing-equaliser', 10);
@@ -98,7 +100,7 @@ export class AuthController {
     @ZBody(SignupSchema) body: z.infer<typeof SignupSchema>,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
-  ): Promise<MeDTO | LoginMfaChallengeDTO> {
+  ): Promise<MeDTO | LoginMfaChallengeDTO | SignupPendingInviteDTO> {
     const db = getDb();
     const email = body.email.trim().toLowerCase();
     await assertAuthLimit('signup', clientIp(req)); // Phase 8 — S
@@ -113,15 +115,47 @@ export class AuthController {
     const domain = emailDomain(email);
     const invitedWs = await pendingInvitationWorkspaces(email);
     if (invitedWs.length && (await ssoEnforcedFor(invitedWs, domain)).length) throw new ForbiddenException(SSO_REQUIRED_MESSAGE);
+    // Phase 13 — A1: a copied invite link (/signup?invite=…).
+    const link = body.inviteToken ? await findUsableInviteLink(body.inviteToken) : null;
+    if (body.inviteToken && !link) throw new BadRequestException('This invite link has expired or is no longer valid. Ask for a new one.');
+    if (link && (await ssoEnforcedFor([link.link.workspaceId], domain)).length) throw new ForbiddenException(SSO_REQUIRED_MESSAGE);
 
-    // Phase 11 — S1 (F1): signup always creates the person's own workspace. Pending invitations for the email are
-    // accepted only once the address is verified (POST /auth/verify-email), never on the strength of a typed email.
+    // Phase 13 — A1 (persona walkthrough G1): invited people (an invitation for the email, or an invite link) get no
+    // workspace of their own and no session yet. They join the inviting workspace when they open the emailed
+    // verification link (Phase 11 — S1: never on the strength of a typed email), which also signs them in.
+    if (invitedWs.length || link) {
+      let user: UserRow;
+      try {
+        user = await db.transaction(async (tx) => {
+          const [u] = await tx.insert(users).values({ email, name: body.name.trim(), passwordHash }).returning();
+          await tx.insert(userEmailVerifications).values({ userId: u!.id, email });
+          return u!;
+        });
+      } catch (err) {
+        if ((err as { code?: string }).code === '23505') throw new ConflictException('An account with this email already exists');
+        throw err;
+      }
+      if (link) await recordInviteRedemption(link.link.id, user.id);
+      await sendEmailVerification(user);
+      const auditWs = link?.link.workspaceId ?? invitedWs[0]!;
+      await getDb().insert(auditEvents).values({
+        workspaceId: auditWs, userId: user.id, action: 'auth.signup', resourceType: 'user', resourceId: user.id,
+        metadata: { invited: true, via: link ? 'invite_link' : 'invitation', joinPending: true }, ip: clientIp(req),
+      }).catch(() => undefined);
+      const devToken = devVerificationToken(user.id);
+      const pending: SignupPendingInviteDTO = { joinPending: true, emailVerified: false, ...(devToken ? { devVerificationToken: devToken } : {}) };
+      return pending;
+    }
+    if (!body.workspaceName?.trim()) throw new BadRequestException('Enter a name for your workspace');
+    const workspaceName = body.workspaceName.trim();
+
+    // Phase 11 — S1 (F1): signup creates the person's own workspace (people with no invitation).
     let result: { user: UserRow; workspace: WorkspaceRow; role: WorkspaceRole };
     try {
       result = await db.transaction(async (tx) => {
         const [user] = await tx.insert(users).values({ email, name: body.name.trim(), passwordHash }).returning();
         const [workspace] = await tx.insert(workspaces).values({
-          name: body.workspaceName.trim(),
+          name: workspaceName,
           settings: DEFAULT_WORKSPACE_SETTINGS,
           wrappedDataKey: newWrappedDataKey(),
           ...instanceRegionColumn(), // Phase 11 — B5: a regional instance records its region (unset: the default, as before)
@@ -178,13 +212,16 @@ export class AuthController {
     if (!user || !user.active || user.email.trim().toLowerCase() !== out.email.trim().toLowerCase()) {
       throw new BadRequestException('This verification link is invalid or has already been used.');
     }
-    const joined = await acceptPendingInvitations(user.id, user.email);
+    // Phase 13 — A1: invited signups have no workspace yet; opening the link signs them into the one they join.
+    const [hadWorkspace] = await db.select({ ws: memberships.workspaceId }).from(memberships).where(eq(memberships.userId, user.id)).limit(1);
+    const joined = [...await acceptPendingInvitations(user.id, user.email), ...await acceptPendingInviteLinks(user.id, user.email)];
     await auditUserEverywhere(user.id, 'auth.email_verified', { joined: joined.map((j) => j.workspaceId) }, ip);
 
     let switched = false;
     let signInRequired = false;
     const first = joined[0];
-    if (first && (await this.sessionUser(req)) === user.id) {
+    const sessionUser = await this.sessionUser(req);
+    if (first && (sessionUser === user.id || (!sessionUser && !hadWorkspace))) {
       const ssoBlocked = first.role !== 'owner' && (await ssoEnforcedFor([first.workspaceId], emailDomain(user.email))).length > 0;
       const needsMfa = mfaEnabled(await mfaRow(user.id)) || await workspaceRequiresMfa(first.workspaceId);
       if (ssoBlocked || needsMfa) {
@@ -268,8 +305,18 @@ export class AuthController {
     // for an address the person has verified (Phase 11 — S1, F1). An unverified signup leaves them pending.
     let workspaceId: string | null = null;
     if (await isEmailVerified(user.id)) {
-      const joined = await acceptPendingInvitations(user.id, email);
+      const joined = [...await acceptPendingInvitations(user.id, email), ...await acceptPendingInviteLinks(user.id, email)];
       workspaceId = joined[0]?.workspaceId ?? null;
+    } else {
+      // Phase 13 — A1: an invited person without a workspace of their own joins only after verifying: say so and resend.
+      const [any] = await db.select({ ws: memberships.workspaceId }).from(memberships).where(eq(memberships.userId, user.id)).limit(1);
+      if (!any && ((await pendingInvitationWorkspaces(email)).length || await hasPendingInviteRedemption(user.id))) {
+        try {
+          await assertAuthLimit('verify', `resend:${user.id}`);
+          await sendEmailVerification(user);
+        } catch { /* rate limited: the earlier link still works */ }
+        throw new ForbiddenException(VERIFY_TO_JOIN_MESSAGE);
+      }
     }
     // Otherwise the workspace an earlier accepted invitation opened (signup also created the person's own workspace).
     workspaceId ??= await landingWorkspace(user.id);

@@ -11,6 +11,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 process.env.ANTHROPIC_API_KEY = '';
+// Phase 13 — L1: triage normally waits for attachments to be processed (intake-p13.e2e.test.ts covers that); here it runs at once.
+process.env.INTAKE_ATTACHMENT_WAIT_MS = '0';
 
 const require = createRequire(import.meta.url);
 const db = require('@edura/db') as typeof import('@edura/db');
@@ -246,10 +248,20 @@ describe.skipIf(!hasDb || !hasRedis)('Intake e2e', () => {
       dpaRequestId = dpa[0]!.id;
 
       await worker.triageRequest(dpaRequestId);
+      // Phase 13 — L1: the AI's questions are a draft until a lawyer approves them; the requester sees nothing yet.
+      const held = await request(http).get(`/api/intake/public/requests/${dpaToken}`);
+      expect(held.body.status).toBe('triage');
+      expect(held.body.messages.some((m: { fromAgent: boolean }) => m.fromAgent)).toBe(false);
+      const internal = await ownerAgent.get(`/api/intake/requests/${dpaRequestId}`);
+      expect(internal.body.agentDrafts).toHaveLength(1);
+      expect(internal.body.agentDrafts[0].body).toMatch(/What is the vendor name\?/);
+      const approved = await ownerAgent.post(`/api/intake/requests/${dpaRequestId}/agent-drafts/${internal.body.agentDrafts[0].id}/approve`).send({});
+      expect(approved.status).toBe(201);
+      expect(approved.body.agentDrafts).toHaveLength(0);
       const asked = await request(http).get(`/api/intake/public/requests/${dpaToken}`);
       expect(asked.body.status).toBe('waiting_on_requester');
-      const question = asked.body.messages.find((m: { fromAgent: boolean }) => m.fromAgent);
-      expect(question.body).toMatch(/What is the vendor name\?/);
+      const question = asked.body.messages.find((m: { body: string }) => /What is the vendor name\?/.test(m.body));
+      expect(question.authorName).toBe('Legal team');
       expect(asked.body.canReply).toBe(true);
 
       const reply = await request(http).post(`/api/intake/public/requests/${dpaToken}/messages`).send({ body: 'The vendor is Acme Analytics.' });

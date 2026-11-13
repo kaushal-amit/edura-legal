@@ -38,4 +38,6 @@ export type StreamEvent =
   | { type: 'connector.confirm'; confirmId: string; connector: string; tool: string; question: string; expiresAt: string }
   | { type: 'connector.confirmed'; confirmId: string; decision: 'allow' | 'deny' | 'timeout' }
   | { type: 'message.done'; messageId: string; usage?: { inputTokens: number; outputTokens: number } }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  // Phase 14 — F1: GET /threads/:id/live found no turn in progress (the answer is already saved).
+  | { type: 'turn.idle' };

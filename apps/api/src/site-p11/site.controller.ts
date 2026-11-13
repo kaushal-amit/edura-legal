@@ -1,6 +1,8 @@
 import { BadRequestException, Controller, Get, HttpCode, Param, Put } from '@nestjs/common';
-import { z } from 'zod';
+import type { z } from 'zod';
 import { redisConnection } from '@edura/queue';
+import { academyProgress, and, count, eq, getDb } from '@edura/db';
+import { ACADEMY_LESSON_ID, ACADEMY_MAX_LESSONS, AcademyProgressPutSchema, type AcademyProgressDTO } from '@edura/shared';
 import { ai, sources } from '../common/lazy.js';
 import { usingMockLlm } from '../common/mappers.js';
 import { dependenciesOk } from './deps.js';
@@ -66,31 +68,61 @@ export class StatusController {
   }
 }
 
-// Academy lesson progress: one Redis hash per user (lesson id -> completion time). Small, per user, no migration.
-const LESSON_ID = /^[a-z0-9][a-z0-9-]{0,59}$/;
-const MAX_LESSONS = 200;
-const PutSchema = z.object({ done: z.boolean() });
+// Academy lesson progress (Phase 13 — A1: moved from a Redis hash per user to Postgres, so it survives Redis restarts
+// and can be reported per cohort). Same API contract. Progress still in the old Redis hash (edura:academy:<userId>) is
+// copied on first read and the hash is then deleted; when Redis is unreachable the read just uses Postgres.
+const LESSON_ID = ACADEMY_LESSON_ID;
+const MAX_LESSONS = ACADEMY_MAX_LESSONS;
+const PutSchema = AcademyProgressPutSchema;
 const key = (userId: string) => `edura:academy:${userId}`;
+
+async function migrateRedisProgress(userId: string): Promise<void> {
+  let legacy: Record<string, string> = {};
+  try {
+    legacy = await timeout(redisConnection().hgetall(key(userId)), 1500, {});
+  } catch { return; /* Redis down: nothing to migrate now */ }
+  const entries = Object.entries(legacy).filter(([id]) => LESSON_ID.test(id)).slice(0, MAX_LESSONS);
+  if (entries.length) {
+    await getDb().insert(academyProgress).values(entries.map(([lessonId, at]) => {
+      const d = new Date(at);
+      return { userId, lessonId, completedAt: Number.isNaN(d.getTime()) ? new Date() : d };
+    })).onConflictDoNothing();
+  }
+  if (Object.keys(legacy).length) await redisConnection().del(key(userId)).catch(() => undefined);
+}
+
+async function readProgress(userId: string): Promise<Record<string, string>> {
+  const rows = await getDb().select().from(academyProgress).where(eq(academyProgress.userId, userId));
+  return Object.fromEntries(rows.map((r) => [r.lessonId, r.completedAt.toISOString()]));
+}
 
 @Controller('academy')
 export class AcademyController {
   @Get('progress')
   @AllowViewer()
-  async progress(@Auth() auth: AuthContext): Promise<{ completed: Record<string, string> }> {
-    return { completed: await redisConnection().hgetall(key(auth.user.id)) };
+  async progress(@Auth() auth: AuthContext): Promise<AcademyProgressDTO> {
+    await migrateRedisProgress(auth.user.id);
+    return { completed: await readProgress(auth.user.id) };
   }
 
   @Put('progress/:lessonId')
   @AllowViewer()
   @HttpCode(200)
-  async set(@Auth() auth: AuthContext, @Param('lessonId') lessonId: string, @ZBody(PutSchema) body: z.infer<typeof PutSchema>): Promise<{ completed: Record<string, string> }> {
+  async set(@Auth() auth: AuthContext, @Param('lessonId') lessonId: string, @ZBody(PutSchema) body: z.infer<typeof PutSchema>): Promise<AcademyProgressDTO> {
     if (!LESSON_ID.test(lessonId)) throw new BadRequestException('Invalid lesson id');
-    const r = redisConnection();
-    const k = key(auth.user.id);
+    await migrateRedisProgress(auth.user.id);
+    const db = getDb();
+    const userId = auth.user.id;
     if (body.done) {
-      if (!(await r.hexists(k, lessonId)) && (await r.hlen(k)) >= MAX_LESSONS) throw new BadRequestException('Too many lessons recorded');
-      await r.hset(k, lessonId, new Date().toISOString());
-    } else await r.hdel(k, lessonId);
-    return { completed: await r.hgetall(k) };
+      const [{ n }] = await db.select({ n: count() }).from(academyProgress).where(eq(academyProgress.userId, userId));
+      const [has] = await db.select({ id: academyProgress.lessonId }).from(academyProgress)
+        .where(and(eq(academyProgress.userId, userId), eq(academyProgress.lessonId, lessonId))).limit(1);
+      if (!has && Number(n) >= MAX_LESSONS) throw new BadRequestException('Too many lessons recorded');
+      await db.insert(academyProgress).values({ userId, lessonId, completedAt: new Date() })
+        .onConflictDoUpdate({ target: [academyProgress.userId, academyProgress.lessonId], set: { completedAt: new Date() } });
+    } else {
+      await db.delete(academyProgress).where(and(eq(academyProgress.userId, userId), eq(academyProgress.lessonId, lessonId)));
+    }
+    return { completed: await readProgress(userId) };
   }
 }

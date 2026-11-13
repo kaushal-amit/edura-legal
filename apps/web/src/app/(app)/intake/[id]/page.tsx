@@ -12,6 +12,7 @@ import { api, ApiError } from '@/lib/api';
 import { intakeRequestQuery } from '@/lib/route-queries';
 import { RequestThread } from '@/components/intake/RequestThread';
 import { RequestPanel } from '@/components/intake/RequestPanel';
+import { AgentDrafts, NeededBy, RequestNotices } from '@/components/intake/IntakeP13'; // Phase 13 — L1
 import { PRIORITY_TONE, STATUS_TONE, slaLabel } from '@/components/intake/format';
 import { useIntakeLiveUpdates } from '@/components/intake/hooks';
 import { useMe } from '@/lib/hooks';
@@ -69,6 +70,7 @@ export default function IntakeRequestPage() {
               {slaLabel(d.slaDueAt, d.slaBreached) && (
                 <span className={d.slaBreached ? 'font-medium text-negative' : undefined}>{slaLabel(d.slaDueAt, d.slaBreached)}</span>
               )}
+              <NeededBy neededBy={d.neededBy} conflict={d.neededByConflict} />
             </>
           )}
         />
@@ -84,6 +86,8 @@ export default function IntakeRequestPage() {
                 <div className="mb-1.5 text-xs text-fg-subtle">{t('requestFrom', { name: d.requesterName })}</div>
                 <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{d.description || t('noDescription')}</p>
               </div>
+              <RequestNotices detail={d} />
+              <AgentDrafts detail={d} />
               <RequestThread detail={d} />
             </div>
             <RequestPanel detail={d} />

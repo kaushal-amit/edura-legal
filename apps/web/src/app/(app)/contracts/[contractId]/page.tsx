@@ -8,7 +8,7 @@ import { BadgeCheck, CalendarClock, CheckCheck, Download, FilePlus2, FileText, L
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import type {
-  Citation, ContractBenchmarksDTO, ContractDetailDTO, ContractFindingDTO, ContractReviewP7DTO, ContractStatus, FindingP7Detail, ObligationDTO, PlaybookDTO,
+  Citation, ContractBenchmarksDTO, RedlineInclude, ContractDetailDTO, ContractFindingDTO, ContractReviewP7DTO, ContractStatus, FindingP7Detail, ObligationDTO, PlaybookDTO,
 } from '@edura/shared';
 import {
   Button, buttonVariants, Card, EmptyState, ErrorState, Notice, PageHeader, Select, Skeleton, SkeletonRows, Spinner, Tabs, TabsContent, TabsList, TabsTrigger,
@@ -33,6 +33,7 @@ const FollowUpPanel = dynamic(() => import('@/components/contracts/p7/FollowUpPa
 const SourceOverlay = dynamic(() => import('@/components/grid/SourceOverlay').then((m) => m.SourceOverlay));
 const NewVersionDialog = dynamic(() => import('@/components/contracts/NewVersionDialog').then((m) => m.NewVersionDialog));
 const ConvertToWordDialog = dynamic(() => import('@/components/contracts/ConvertToWordDialog').then((m) => m.ConvertToWordDialog));
+const RedlineExportDialog = dynamic(() => import('@/components/contracts/RedlineExportDialog').then((m) => m.RedlineExportDialog)); // Phase 14 — F1
 const ReviewSetupDialog = dynamic(() => import('@/components/contracts/p7/ReviewSetupDialog').then((m) => m.ReviewSetupDialog));
 const AcceptRerunDialog = dynamic(() => import('@/components/contracts/p7/AcceptRerunDialog').then((m) => m.AcceptRerunDialog));
 const ShareDialogP8 = dynamic(() => import('@/components/sharing-p8/SharePanel').then((m) => m.ShareDialogP8));
@@ -149,16 +150,23 @@ export default function ContractPage() {
   const [exporting, setExporting] = useState(false);
   // Phase 8 — I (Q12): a PDF (or other non-Word) original cannot hold tracked changes; offer "convert to Word and redline".
   const [convertFormat, setConvertFormat] = useState<string | null>(null);
-  const exportRedline = async (convert = false) => {
+  // Phase 14 — F1: the export dialog shows the tracked-change count first; its choice is kept for the Word conversion step.
+  const [redlineOpen, setRedlineOpen] = useState(false);
+  const [redlineOpts, setRedlineOpts] = useState<{ include: RedlineInclude; allowEmpty: boolean }>({ include: 'accepted', allowEmpty: false });
+  const exportRedline = async (convert = false, opts = redlineOpts) => {
     setExporting(true);
+    setRedlineOpts(opts);
     try {
-      const res = await fetch(api.url(`/contracts/${contractId}/export?format=docx${convert ? '&convert=docx' : ''}`), { credentials: 'include' });
+      const qs = `format=docx&include=${opts.include}${opts.allowEmpty ? '&allowEmpty=1' : ''}${convert ? '&convert=docx' : ''}`;
+      const res = await fetch(api.url(`/contracts/${contractId}/export?${qs}`), { credentials: 'include' });
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { message?: string; details?: { code?: string; originalFormat?: string } } | null;
-        if (res.status === 409 && body?.details?.code === 'redline_requires_docx') { setConvertFormat(body.details.originalFormat ?? 'pdf'); return; }
+        if (res.status === 409 && body?.details?.code === 'redline_requires_docx') { setRedlineOpen(false); setConvertFormat(body.details.originalFormat ?? 'pdf'); return; }
+        if (res.status === 409 && body?.details?.code === 'redline_empty') { setRedlineOpen(true); }
         throw new Error(body?.message ?? res.statusText);
       }
       setConvertFormat(null);
+      setRedlineOpen(false);
       const applied = Number(res.headers.get('X-Edura-Redline-Applied') ?? 0);
       const unmatched = Number(res.headers.get('X-Edura-Redline-Unmatched') ?? 0);
       const name = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(res.headers.get('Content-Disposition') ?? '')?.[1];
@@ -203,7 +211,7 @@ export default function ContractPage() {
   const overflow: ActionItem[] = [
     { id: 'accept', label: tp('accept.button'), icon: <CheckCheck />, onSelect: () => setAcceptOpen(true), disabled: reviewing, hidden: !canEdit || !c.findings.length },
     { id: 'memo', label: tp('memo.button'), icon: <FileText />, onSelect: () => void downloadMemo(), loading: memoBusy, hidden: !c.findings.length },
-    { id: 'redline', label: tc('exportRedline'), icon: <Download />, onSelect: () => void exportRedline(), loading: exporting },
+    { id: 'redline', label: tc('exportRedline'), icon: <Download />, onSelect: () => setRedlineOpen(true), loading: exporting, hidden: canEdit && c.findings.length > 0 },
     { id: 'version', label: tc('newVersion'), icon: <FilePlus2 />, onSelect: () => setVersionOpen(true), hidden: !canEdit, separatorBefore: true },
     { id: 'executed', label: tc('markExecuted'), icon: <BadgeCheck />, onSelect: () => markExecuted.mutate(), loading: markExecuted.isPending, hidden: !canEdit || c.status === 'signed' },
     { id: 'share', label: ts('share'), icon: <Users />, onSelect: () => setShareOpen(true), hidden: !isManager },
@@ -238,6 +246,11 @@ export default function ContractPage() {
               <option value="">{tc('choosePlaybookOption')}</option>
               {(playbooks.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </Select>
+            {c.findings.length > 0 && (
+              <Button variant="secondary" className="shrink-0" onClick={() => setRedlineOpen(true)} disabled={reviewing} loading={exporting}>
+                {!exporting && <Download className="h-4 w-4" />}{tc('exportRedline')}
+              </Button>
+            )}
             <Button className="shrink-0" onClick={() => setSetupOpen(true)} disabled={!c.playbookId || reviewing} loading={review.isPending}>
               {!review.isPending && <Play className="h-4 w-4" />}{c.findings.length ? tc('rerunReview') : tc('runReview')}
             </Button>
@@ -345,6 +358,7 @@ export default function ContractPage() {
         </TabsContent>
 
       {versionOpen && <NewVersionDialog contract={c} open={versionOpen} onOpenChange={setVersionOpen} onUploaded={(d) => { qc.setQueryData(key, d); setSelected(null); setTab('review'); }} />}
+      {redlineOpen && <RedlineExportDialog contractId={c.id} open={redlineOpen} onOpenChange={setRedlineOpen} busy={exporting} onExport={(o) => void exportRedline(false, o)} />}
       {convertFormat !== null && <ConvertToWordDialog open onOpenChange={(v) => { if (!v) setConvertFormat(null); }} format={convertFormat} busy={exporting} onConvert={() => void exportRedline(true)} />}
       {cite && <SourceOverlay cite={cite} onClose={() => setCite(null)} />}
       {setupOpen && (

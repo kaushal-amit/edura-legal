@@ -15,6 +15,7 @@ import { projectsQuery } from '@/lib/route-queries';
 import { usePrefetchRoute, type IntentHandlers } from '@/lib/prefetch';
 import { formatBytes } from '@/lib/utils';
 import { errMsg, timeAgo } from '@/components/vault/shared';
+import { StarterPackAction } from '@/components/activation/StarterPacks'; // Phase 13 — A1
 
 // The create dialog (and its form library) loads when it is opened, not with the list.
 const CreateProjectDialog = dynamic(() => import('@/components/vault/CreateProjectDialog').then((m) => m.CreateProjectDialog), { ssr: false });
@@ -70,7 +71,7 @@ export default function VaultPage() {
             icon={<FolderClosed />}
             title={q ? tr('vault.noMatches') : tr('vault.noProjects')}
             description={q ? tr('vault.noMatchesDescription') : tr('vault.noProjectsDescription')}
-            action={!q && <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('vault.newProject')}</Button>}
+            action={!q && <StarterPackAction area="vault"><Button onClick={() => setOpen(true)}><Plus className="h-4 w-4" />{tr('vault.newProject')}</Button></StarterPackAction>}
           />
         ) : (
           <TableContainer>

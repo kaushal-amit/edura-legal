@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { BookOpen, Bot, Copy, Download, FileText, Mail, MessageSquare, MoreHorizontal, NotebookPen, Search } from 'lucide-react';
 import {
@@ -45,6 +45,7 @@ function download(name: string, text: string, type: string) {
 export function DraftsHub({ matterId }: { matterId?: string }) {
   const t = useTranslations('draftsP14');
   const fmt = useFormatter();
+  const now = useNow({ updateInterval: 60_000 }); // an explicit "now" (next-intl warns without one)
   const [kind, setKind] = useState<DraftKind | 'all'>('all');
   const [text, setText] = useState('');
   const [mine, setMine] = useState(false);
@@ -100,7 +101,7 @@ export function DraftsHub({ matterId }: { matterId?: string }) {
                   <Link href={d.href} className="min-w-0 flex-1">
                     <span className="block truncate text-ui font-medium hover:underline">{d.title || t('untitled')}</span>
                     <span className="block truncate text-xs text-fg-muted">
-                      {[t(`kind.${d.kind}`), d.sourceLabel, d.owner?.name, fmt.relativeTime(new Date(d.updatedAt))].filter(Boolean).join(' · ')}
+                      {[t(`kind.${d.kind}`), d.sourceLabel && !d.title.startsWith(d.sourceLabel.slice(0, 40)) ? d.sourceLabel : null, d.owner?.name, fmt.relativeTime(new Date(d.updatedAt), now)].filter(Boolean).join(' · ')}
                     </span>
                   </Link>
                   <Menu trigger={<Button size="icon" variant="ghost" aria-label={t('actionsFor', { title: d.title })}><MoreHorizontal className="h-4 w-4" /></Button>}>

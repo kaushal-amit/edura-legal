@@ -68,6 +68,27 @@ Phase 8 built every partial and missing item that is in scope. A second research
 
 ## 2. What is verified
 
+**After Phase 14 (2026-11-13):**
+- All suites pass:
+
+  | Suite | Tests |
+  |---|---|
+  | API | 780 |
+  | AI | 558 |
+  | Retrieval | 67 |
+  | Worker | 40 |
+  | Sources | 28 |
+  | Observability | 16 |
+  | SDK | 11 |
+  | Collaboration server | 9 |
+
+- CI passed for commit `c80750a`.
+- Migration 0012 was checked three ways (fresh database, upgrade from 0011, dev database), with no drift.
+- The production build succeeds.
+- The page smoke test passes for all 95 pages at 390, 820 and 1440 px.
+
+The tables below record the earlier Phase 11 baseline.
+
 **Automated tests (2026-11-12, after Phase 11):**
 
 | Suite | Tests |

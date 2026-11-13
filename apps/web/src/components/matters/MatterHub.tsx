@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useNow, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   BookOpen, Briefcase, CalendarClock, FileSignature, FileText, FolderOpen, History, Link2, ListChecks, MessageSquare,
@@ -44,6 +44,7 @@ const NEW_WORK: { type: MatterLinkType; href: string }[] = [
 export function MatterOverviewTab({ matterId, matterName }: { matterId: string; matterName: string }) {
   const t = useTranslations('matterHubP14');
   const fmt = useFormatter();
+  const now = useNow({ updateInterval: 60_000 }); // an explicit "now" (next-intl warns without one)
   const router = useRouter();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: matterOverviewKey(matterId), queryFn: () => api.get<MatterOverviewDTO>(`/matters/${matterId}/overview`) });
@@ -100,7 +101,7 @@ export function MatterOverviewTab({ matterId, matterName }: { matterId: string; 
                   <Link href={i.href} className="min-w-0 flex-1 rounded focus-visible:outline-offset-2">
                     <span className="block truncate text-ui font-medium hover:underline">{i.title || t('untitled')}</span>
                     <span className="block truncate text-xs text-fg-muted">
-                      {[t(`types.${i.type}`), i.subtitle, i.updatedAt ? fmt.relativeTime(new Date(i.updatedAt)) : null].filter(Boolean).join(' · ')}
+                      {[t(`types.${i.type}`), i.subtitle, i.updatedAt ? fmt.relativeTime(new Date(i.updatedAt), now) : null].filter(Boolean).join(' · ')}
                     </span>
                   </Link>
                   {i.source === 'auto' && <Badge className="hidden sm:inline-flex">{t('source.auto')}</Badge>}
@@ -156,7 +157,7 @@ export function MatterOverviewTab({ matterId, matterName }: { matterId: string; 
               {d.timeline.slice(0, 15).map((e) => (
                 <li key={e.id} className="text-xs">
                   <span className="absolute -left-[3px] mt-1.5 h-1.5 w-1.5 rounded-full bg-border-strong" aria-hidden />
-                  <span className="text-fg-muted">{fmt.relativeTime(new Date(e.at))}{e.actor ? ` · ${e.actor}` : ''}</span>
+                  <span className="text-fg-muted">{fmt.relativeTime(new Date(e.at), now)}{e.actor ? ` · ${e.actor}` : ''}</span>
                   <span className="block text-fg">
                     {t.has(`actions.${e.action}`) ? t(`actions.${e.action}`) : e.action.replace(/[._]/g, ' ')}
                     {e.title && <>{': '}{e.href ? <Link href={e.href} className="font-medium hover:underline">{e.title}</Link> : <span className="font-medium">{e.title}</span>}</>}
@@ -175,6 +176,7 @@ export function MatterOverviewTab({ matterId, matterName }: { matterId: string; 
 function LinkExistingDialog({ matterId, open, onOpenChange }: { matterId: string; open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useTranslations('matterHubP14');
   const fmt = useFormatter();
+  const now = useNow({ updateInterval: 60_000 }); // an explicit "now" (next-intl warns without one)
   const qc = useQueryClient();
   const [type, setType] = useState<MatterLinkType>('contract');
   const [text, setText] = useState('');
@@ -211,7 +213,7 @@ function LinkExistingDialog({ matterId, open, onOpenChange }: { matterId: string
                     <li key={c.id} className="flex items-center gap-3 px-3 py-2">
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-ui">{c.title || t('untitled')}</span>
-                        <span className="block truncate text-xs text-fg-muted">{[c.subtitle, c.updatedAt ? fmt.relativeTime(new Date(c.updatedAt)) : null].filter(Boolean).join(' · ')}</span>
+                        <span className="block truncate text-xs text-fg-muted">{[c.subtitle, c.updatedAt ? fmt.relativeTime(new Date(c.updatedAt), now) : null].filter(Boolean).join(' · ')}</span>
                       </span>
                       {c.linked ? <Badge tone="positive">{t('alreadyLinked')}</Badge> : (
                         <Button size="sm" variant="secondary" disabled={link.isPending} onClick={() => link.mutate(c, { onSuccess: () => void q.refetch() })}>{t('link')}</Button>

@@ -34,6 +34,8 @@ const STATIC = [
   '/addin/word?harness=1', '/addin/outlook?harness=1',
   // Phase 11
   '/ask', '/settings?tab=ask-legal', '/support', '/pricing', '/welcome', '/product/assist', '/security', '/legal/terms', '/status', '/changelog', '/developers', '/academy',
+  // Phase 14
+  '/drafts',
   '/settings?tab=account-security',
   '/settings?tab=addins',
   '/settings?tab=agent-approvals',

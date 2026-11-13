@@ -12,7 +12,12 @@ ARG NODE_IMAGE=node:24-slim
 ARG TURBO_VERSION=2.11.10
 
 FROM ${NODE_IMAGE} AS base
-ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true TURBO_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false
+# Slow or busy networks: long fetch timeouts with retries, and a BuildKit-cached pnpm store (the RUN --mount
+# lines below), so one slow download does not fail the build and rebuilds reuse downloaded packages.
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH CI=true TURBO_TELEMETRY_DISABLED=1 NPM_CONFIG_UPDATE_NOTIFIER=false \
+    npm_config_fetch_timeout=300000 npm_config_fetch_retries=5 \
+    npm_config_fetch_retry_mintimeout=20000 npm_config_fetch_retry_maxtimeout=120000 \
+    npm_config_store_dir=/pnpm/store npm_config_network_concurrency=8
 RUN corepack enable && corepack prepare pnpm@11.0.8 --activate
 WORKDIR /repo
 
@@ -25,8 +30,10 @@ FROM base AS build
 ARG API_URL=http://api:4000
 ENV API_URL=${API_URL} NEXT_TELEMETRY_DISABLED=1 NEXT_OUTPUT=standalone
 COPY --from=prune /repo/out/json/ ./
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile
 COPY --from=prune /repo/out/full/ ./
+# turbo prune keeps only workspace packages; the shared compiler settings live at the repository root.
+COPY --from=prune /repo/tsconfig.base.json ./
 RUN pnpm exec turbo run build --filter=@edura/web
 
 FROM ${NODE_IMAGE} AS runtime

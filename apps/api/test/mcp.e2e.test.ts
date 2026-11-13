@@ -195,6 +195,28 @@ describe.skipIf(!ok)('hosted MCP server e2e', () => {
     expect(bad.headers['www-authenticate']).toContain('resource_metadata=');
   });
 
+  it('allows browser-based MCP clients from any origin without credentials; the rest of the API stays locked to WEB_ORIGIN', async () => {
+    const evil = 'https://some-mcp-client.example';
+    const pre = await request(http).options('/api/mcp').set('Origin', evil).set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization, content-type, mcp-protocol-version');
+    expect(pre.status).toBe(204);
+    expect(pre.headers['access-control-allow-origin']).toBe('*');
+    expect(pre.headers['access-control-allow-headers']).toMatch(/authorization/i);
+    expect(pre.headers['access-control-allow-credentials']).toBeUndefined();
+    const unauth = await request(http).post('/api/mcp').set('Origin', evil).send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    expect(unauth.status).toBe(401);
+    expect(unauth.headers['access-control-allow-origin']).toBe('*');
+    expect(unauth.headers['access-control-expose-headers']).toMatch(/WWW-Authenticate/);
+    expect(unauth.headers['access-control-allow-credentials']).toBeUndefined();
+    const meta = await request(http).get('/.well-known/oauth-authorization-server').set('Origin', evil);
+    expect(meta.headers['access-control-allow-origin']).toBe('*');
+    // Cookie-authenticated routes (including the consent page API) never answer a foreign origin.
+    for (const p of ['/api/auth/me', '/api/oauth/consent']) {
+      const r = await request(http).get(p).set('Origin', evil);
+      expect(r.headers['access-control-allow-origin']).toBeUndefined();
+    }
+  });
+
   it('registers clients dynamically and validates redirect URIs', async () => {
     const r = await request(http).post('/api/oauth/register').send({ client_name: 'Test Assistant', redirect_uris: [REDIRECT] });
     expect(r.status).toBe(201);

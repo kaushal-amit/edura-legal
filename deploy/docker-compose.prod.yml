@@ -93,6 +93,8 @@ services:
       DATABASE_URL: *database-url
       REDIS_URL: redis://redis:6379
       API_PORT: "4000"
+    # With STORAGE_DRIVER=local, the API and the worker must share the files folder (S3 needs no volume).
+    volumes: [files:/data/files]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -107,6 +109,7 @@ services:
       DATABASE_URL: *database-url
       REDIS_URL: redis://redis:6379
       WORKER_HEALTH_PORT: "9464"
+    volumes: [files:/data/files]
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -147,3 +150,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  files:   # uploaded files when STORAGE_DRIVER=local (set STORAGE_DIR=/data/files)

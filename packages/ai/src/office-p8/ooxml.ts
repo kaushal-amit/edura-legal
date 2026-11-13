@@ -5,6 +5,7 @@
 // of the package is copied unchanged.
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
+import { RowEditError, applyRowOp, type RowOp } from './xlsx-rows.js';
 import { OFFICE_EDIT_MAX_CHANGES, type OfficeChange, type OfficeEditFormat } from '@edura/shared';
 
 export interface OfficeUnit {
@@ -256,12 +257,89 @@ async function pptxSlides(zip: JSZip): Promise<string[]> {
   return slides;
 }
 
+// Speaker notes: the text of each slide's notes page body placeholder, addressed "n<slide>:<paragraph>". A notes page is
+// created from the deck's notes master when a slide has none. Charts are not edited.
+const NOTES_NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const relsOf = (part: string) => part.replace(/([^/]+)$/, '_rels/$1.rels');
+const joinPath = (from: string, target: string) => {
+  if (target.startsWith('/')) return target.slice(1);
+  const parts = from.split('/').slice(0, -1);
+  for (const seg of target.split('/')) { if (seg === '..') parts.pop(); else if (seg !== '.') parts.push(seg); }
+  return parts.join('/');
+};
+
+async function notesPartOf(zip: JSZip, slidePart: string): Promise<string | null> {
+  const rels = await zip.file(relsOf(slidePart))?.async('string');
+  const rel = rels?.match(/<Relationship\b[^>]*>/g)?.find((r) => /\/notesSlide"/.test(r));
+  const target = rel && /\bTarget="([^"]+)"/.exec(rel)?.[1];
+  const part = target ? joinPath(slidePart, target) : null;
+  return part && zip.file(part) ? part : null;
+}
+
+const hasNotesMaster = (zip: JSZip) => Object.keys(zip.files).some((n) => /^ppt\/notesMasters\/notesMaster\d+\.xml$/.test(n));
+
+/** The notes page's body placeholder shape (the text box that holds the speaker notes). */
+function notesBody(xml: string): { start: number; end: number; xml: string } | null {
+  for (const m of xml.matchAll(/<p:sp\b[\s\S]*?<\/p:sp>/g)) {
+    if (/<p:ph\b[^>]*\btype="body"/.test(m[0]) && /<p:txBody>/.test(m[0])) return { start: m.index!, end: m.index! + m[0].length, xml: m[0] };
+  }
+  return null;
+}
+
+async function pptxNotesUnits(zip: JSZip, slidePart: string, s: number): Promise<OfficeUnit[]> {
+  const part = await notesPartOf(zip, slidePart);
+  const body = part ? notesBody(await zip.file(part)!.async('string')) : null;
+  const out: OfficeUnit[] = [];
+  if (body) paragraphsOf(body.xml, DRAWING).forEach((p, n) => { if (p.text.trim()) out.push({ target: `n${s}:${n}`, text: p.text, location: `Slide ${s} notes, paragraph ${n + 1}` }); });
+  // An empty notes page (or none) can still be filled in, as long as the deck has a notes master to build it from.
+  if (!out.length && (body || hasNotesMaster(zip))) out.push({ target: `n${s}:0`, text: '', location: `Slide ${s} notes (empty)` });
+  return out;
+}
+
+async function createNotesPart(zip: JSZip, slidePart: string): Promise<string> {
+  const used = Object.keys(zip.files).map((n) => Number(/^ppt\/notesSlides\/notesSlide(\d+)\.xml$/.exec(n)?.[1] ?? 0));
+  const k = Math.max(0, ...used) + 1;
+  const part = `ppt/notesSlides/notesSlide${k}.xml`;
+  const master = Object.keys(zip.files).filter((n) => /^ppt\/notesMasters\/notesMaster\d+\.xml$/.test(n)).sort()[0]!;
+  zip.file(part, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:notes ${NOTES_NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide Image Placeholder 1"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr><p:nvPr><p:ph type="sldImg"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp><p:sp><p:nvSpPr><p:cNvPr id="3" name="Notes Placeholder 2"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="body" idx="1"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>`);
+  zip.file(relsOf(part), `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL_NS}/notesMaster" Target="../notesMasters/${master.split('/').pop()}"/><Relationship Id="rId2" Type="${REL_NS}/slide" Target="../slides/${slidePart.split('/').pop()}"/></Relationships>`);
+  const slideRels = relsOf(slidePart);
+  const cur = (await zip.file(slideRels)?.async('string')) ?? '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  const ids = [...cur.matchAll(/\bId="rId(\d+)"/g)].map((m) => Number(m[1]));
+  zip.file(slideRels, cur.replace(/<\/Relationships>/, `<Relationship Id="rId${Math.max(0, ...ids) + 1}" Type="${REL_NS}/notesSlide" Target="../notesSlides/notesSlide${k}.xml"/></Relationships>`));
+  const ct = await zip.file('[Content_Types].xml')?.async('string');
+  if (ct) zip.file('[Content_Types].xml', ct.replace(/<\/Types>/, `<Override PartName="/${part}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml"/></Types>`));
+  return part;
+}
+
+async function applyPptxNotes(zip: JSZip, bySlide: Map<number, { n: number; change: OfficeChange; target: string }[]>, skipped: ApplyOutcome['skipped']): Promise<number> {
+  let applied = 0;
+  for (const [s, list] of bySlide) {
+    const slidePart = `ppt/slides/slide${s}.xml`;
+    if (!zip.file(slidePart)) { for (const c of list) skipped.push({ target: c.target, reason: 'Unknown slide' }); continue; }
+    let part = await notesPartOf(zip, slidePart);
+    if (!part) {
+      if (!hasNotesMaster(zip)) { for (const c of list) skipped.push({ target: c.target, reason: 'The presentation has no notes master, so a notes page cannot be created; add a note in PowerPoint once and try again' }); continue; }
+      part = await createNotesPart(zip, slidePart);
+    }
+    const xml = await zip.file(part)!.async('string');
+    const body = notesBody(xml);
+    if (!body) { for (const c of list) skipped.push({ target: c.target, reason: 'The notes page has no notes text box' }); continue; }
+    const r = applyToPart(body.xml, list, DRAWING, skipped);
+    zip.file(part, xml.slice(0, body.start) + r.xml + xml.slice(body.end));
+    applied += r.applied;
+  }
+  return applied;
+}
+
 async function pptxUnits(zip: JSZip): Promise<OfficeUnit[]> {
   const out: OfficeUnit[] = [];
   for (const part of await pptxSlides(zip)) {
     const s = slideNo(part);
     const xml = await zip.file(part)!.async('string');
     paragraphsOf(xml, DRAWING).forEach((p, n) => { if (p.text.trim()) out.push({ target: `s${s}:${n}`, text: p.text, location: `Slide ${s}, paragraph ${n + 1}` }); });
+    out.push(...await pptxNotesUnits(zip, part, s));
   }
   return out;
 }
@@ -269,7 +347,10 @@ async function pptxUnits(zip: JSZip): Promise<OfficeUnit[]> {
 async function applyPptx(zip: JSZip, changes: OfficeChange[]): Promise<{ applied: number; skipped: ApplyOutcome['skipped'] }> {
   const skipped: ApplyOutcome['skipped'] = [];
   const bySlide = new Map<string, { n: number; change: OfficeChange; target: string }[]>();
+  const notes = new Map<number, { n: number; change: OfficeChange; target: string }[]>();
   for (const c of changes) {
+    const nm = /^n(\d+):(\d+)$/.exec(c.target);
+    if (nm) { notes.set(Number(nm[1]), [...(notes.get(Number(nm[1])) ?? []), { n: Number(nm[2]), change: c, target: c.target }]); continue; }
     const m = /^s(\d+):(\d+)$/.exec(c.target);
     const part = m ? `ppt/slides/slide${m[1]}.xml` : '';
     if (!m || !zip.file(part)) { skipped.push({ target: c.target, reason: 'Unknown slide' }); continue; }
@@ -281,6 +362,7 @@ async function applyPptx(zip: JSZip, changes: OfficeChange[]): Promise<{ applied
     zip.file(part, r.xml);
     applied += r.applied;
   }
+  applied += await applyPptxNotes(zip, notes, skipped);
   return { applied, skipped };
 }
 
@@ -394,18 +476,38 @@ async function forceRecalculation(zip: JSZip): Promise<void> {
   }
 }
 
+/** `Sheet!5:5` or `Sheet!5`: a whole row. */
+export function parseRowTarget(target: string): { sheet: string; row: number } | null {
+  const m = /^('(?:[^']|'')+'|[^!]+)!\$?([0-9]{1,7})(?::\$?([0-9]{1,7}))?$/.exec(target.trim());
+  if (!m || (m[3] && m[3] !== m[2])) return null;
+  const sheet = m[1]!.startsWith("'") ? m[1]!.slice(1, -1).replace(/''/g, "'") : m[1]!;
+  return { sheet, row: Number(m[2]) };
+}
+
 async function applyXlsx(zip: JSZip, changes: OfficeChange[]): Promise<{ applied: number; skipped: ApplyOutcome['skipped'] }> {
   const skipped: ApplyOutcome['skipped'] = [];
   const paths = await sheetPaths(zip);
   const bySheet = new Map<string, { ref: string; change: OfficeChange }[]>();
+  const rowOps: { op: RowOp; change: OfficeChange; values: string[]; startCol: number }[] = [];
   for (const c of changes) {
-    const t = parseCellTarget(c.target);
-    const path = t ? paths.get(t.sheet) : undefined;
-    if (!t || !path || !zip.file(path)) { skipped.push({ target: c.target, reason: 'Unknown sheet or cell' }); continue; }
-    if (c.op === 'insert_after') { skipped.push({ target: c.target, reason: 'Rows cannot be inserted; set the cells instead' }); continue; }
-    bySheet.set(path, [...(bySheet.get(path) ?? []), { ref: t.cell, change: c }]);
+    const row = parseRowTarget(c.target);
+    const cell = row ? null : parseCellTarget(c.target);
+    const sheet = row?.sheet ?? cell?.sheet;
+    const path = sheet ? paths.get(sheet) : undefined;
+    if (!sheet || !path || !zip.file(path)) { skipped.push({ target: c.target, reason: 'Unknown sheet or cell' }); continue; }
+    if (c.op === 'insert_after') {
+      const after = row?.row ?? Number(/(\d+)$/.exec(cell!.cell)![1]);
+      rowOps.push({ op: { kind: 'insert', at: after + 1, sheet }, change: c, values: c.after.split('\t'), startCol: row ? 1 : colNum(/^([A-Z]+)/.exec(cell!.cell)![1]!) });
+    } else if (row && c.op === 'delete') {
+      rowOps.push({ op: { kind: 'delete', at: row.row, sheet }, change: c, values: [], startCol: 1 });
+    } else if (row) {
+      skipped.push({ target: c.target, reason: 'A row target can only be inserted after or deleted' });
+    } else {
+      bySheet.set(path, [...(bySheet.get(path) ?? []), { ref: cell!.cell, change: c }]);
+    }
   }
   let applied = 0; let formulas = false;
+  // Cell values first, in the addresses of the original sheet: row changes then move them along with everything else.
   for (const [path, list] of bySheet) {
     let xml = await zip.file(path)!.async('string');
     for (const { ref, change } of list) {
@@ -413,6 +515,21 @@ async function applyXlsx(zip: JSZip, changes: OfficeChange[]): Promise<{ applied
       xml = r.xml; formulas ||= r.formula; applied++;
     }
     zip.file(path, xml);
+  }
+  // Row changes from the bottom up (so every address still means what the file's original layout said), deletes first on a tie.
+  rowOps.sort((x, y) => y.op.at - x.op.at || (x.op.kind === 'delete' ? -1 : 1) - (y.op.kind === 'delete' ? -1 : 1));
+  const history: RowOp[] = [];
+  for (const r of rowOps) {
+    try {
+      await applyRowOp({
+        zip, sheets: paths, op: r.op, history,
+        newRow: r.op.kind === 'insert' ? { values: r.values, startCol: r.startCol, cellXml: (ref, style, value) => cellXml(ref, style, value).xml } : undefined,
+      });
+      history.push(r.op); applied++; formulas = true;
+    } catch (e) {
+      if (!(e instanceof RowEditError)) throw e;
+      skipped.push({ target: r.change.target, reason: e.message });
+    }
   }
   if (formulas) await forceRecalculation(zip);
   return { applied, skipped };

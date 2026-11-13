@@ -68,6 +68,6 @@ export interface ChatResponse {
 }
 
 export interface LLMProvider {
-  readonly name: 'anthropic' | 'mock';
+  readonly name: 'anthropic' | 'bedrock' | 'mock';
   chat(req: ChatRequest): Promise<ChatResponse>;
 }

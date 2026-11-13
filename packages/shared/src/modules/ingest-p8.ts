@@ -1,7 +1,7 @@
 // Phase 8 — I (ingest and PDF output): shared constants for OCR languages, password-protected uploads and redlines.
 
 /** Languages OCR runs in (Tesseract codes), keyed by the app's two-letter language code. */
-export const OCR_LANGUAGES = { en: 'eng', de: 'deu', fr: 'fra', es: 'spa' } as const;
+export const OCR_LANGUAGES = { en: 'eng', de: 'deu', fr: 'fra', es: 'spa', it: 'ita', pt: 'por' } as const;
 export type OcrLanguage = keyof typeof OCR_LANGUAGES;
 
 /** Error codes the API returns (HTTP 422, body.code) when a protected file needs a password. */

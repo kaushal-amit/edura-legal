@@ -4,25 +4,53 @@ import { currentAttribution } from '../cost-attribution-p8.js'; // Phase 8 — M
 import { noteMeteredUsage } from './meter.js'; // Phase 11 — B5
 import type { ModelTier } from '@edura/shared';
 import { AnthropicProvider } from './anthropic.js';
+import { BedrockProvider } from './bedrock.js';
 import { MockProvider } from './mock.js';
+import { activeLlmProvider, llmProviderKind, llmProviderLabel, llmProviderProblem, type ActiveLlmProvider } from './provider-config.js';
 import type { ChatRequest, ChatResponse, LLMProvider } from './types.js';
 
 export * from './types.js';
 export { AnthropicProvider } from './anthropic.js';
+export { BedrockProvider } from './bedrock.js';
 export { MockProvider, MOCK_PREFIX } from './mock.js';
+export {
+  activeLlmProvider, llmProviderKind, llmProviderLabel, llmProviderProblem, bedrockConfig, bedrockModelFor,
+  isBedrockModelId, BEDROCK_DEFAULT_MODELS,
+} from './provider-config.js';
+export type { ActiveLlmProvider, LlmProviderKind, BedrockApi, BedrockConfig } from './provider-config.js';
 
 let provider: LLMProvider | null = null;
 let override: LLMProvider | null = null;
 
-/** Anthropic when ANTHROPIC_API_KEY is set, otherwise the deterministic MockProvider. */
+/**
+ * LLM_PROVIDER=bedrock: Amazon Bedrock (AWS credentials, no Anthropic key; never the mock, and a Bedrock
+ * misconfiguration throws instead of falling back). Otherwise Anthropic when ANTHROPIC_API_KEY is set, else the
+ * deterministic MockProvider.
+ */
 export function getLLM(): LLMProvider {
   if (override) return override;
   if (!provider) {
     loadEnv();
-    const key = process.env.ANTHROPIC_API_KEY?.trim();
-    provider = key ? new AnthropicProvider(key) : new MockProvider();
+    if (llmProviderKind() === 'bedrock') {
+      provider = new BedrockProvider(process.env);
+    } else {
+      const key = process.env.ANTHROPIC_API_KEY?.trim();
+      provider = key ? new AnthropicProvider(key) : new MockProvider();
+    }
   }
   return provider;
+}
+
+/** What serves model calls in this process ('anthropic' | 'bedrock' | 'mock'), without constructing a client. */
+export function currentLlmProvider(): ActiveLlmProvider {
+  if (override) return override.name;
+  loadEnv();
+  return activeLlmProvider(process.env);
+}
+
+/** Readable name of the active provider ("Anthropic API", "Amazon Bedrock", "mock"), for logs. */
+export function currentLlmProviderLabel(): string {
+  return llmProviderLabel(currentLlmProvider());
 }
 
 /** Test hook: force a provider (pass null to reset). */
@@ -38,6 +66,11 @@ export function isMockLLM(): boolean {
 // Phase 8 — S (Q2): a production deployment without a model key refuses to start, unless the mock is allowed explicitly.
 /** The reason the process must not start, or null. Pure (reads only the given env). */
 export function mockLlmStartupProblem(env: Record<string, string | undefined> = process.env): string | null {
+  // An unknown LLM_PROVIDER, or LLM_PROVIDER=bedrock without a region (or runtime model ids), fails in every environment.
+  const providerProblem = llmProviderProblem(env);
+  if (providerProblem) return providerProblem;
+  // Bedrock authenticates with AWS credentials: no Anthropic key is needed and the mock never runs.
+  if (llmProviderKind(env) === 'bedrock') return null;
   const production = (env.NODE_ENV ?? '').toLowerCase() === 'production';
   const hasKey = !!env.ANTHROPIC_API_KEY?.trim();
   const allowed = (env.EDURA_ALLOW_MOCK_LLM ?? '').toLowerCase() === 'true';
@@ -46,7 +79,7 @@ export function mockLlmStartupProblem(env: Record<string, string | undefined> = 
     + 'Set ANTHROPIC_API_KEY, or set EDURA_ALLOW_MOCK_LLM=true to run a demo deployment on the mock model deliberately.';
 }
 
-/** Throws when mockLlmStartupProblem() reports a problem. Call before a server or worker starts. */
+/** Throws when mockLlmStartupProblem() reports a problem (the mock in production, or an incomplete provider setup). Call before a server or worker starts. */
 export function assertModelConfigured(env: Record<string, string | undefined> = process.env): void {
   const problem = mockLlmStartupProblem(env);
   if (problem) throw new Error(`Refusing to start: ${problem}`);

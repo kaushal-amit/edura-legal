@@ -36,13 +36,15 @@ import { vaultGovernanceSweep } from './vault-p7.js'; // Phase 7 — C
 import { closeSweeperQueues, onAgentJobFailed, sweepAgentRuns, sweepGrids } from './sweepers-p11.js'; // Phase 11 — J
 import { deleteFile, ingestFile } from '@edura/retrieval';
 import { executeAgentRun, planAgentRun, registerIngestVision, registerSecurityHooks, runGridJob, summarizeFile } from '@edura/ai';
-import { assertModelConfigured } from '@edura/ai'; // Phase 8 — S
+import { assertModelConfigured, currentLlmProviderLabel } from '@edura/ai'; // Phase 8 — S
 import { runWeeklyInsightQuestions } from '@edura/ai'; // Phase 11 — B3
 import type { AgentRunStatus, FileStatus, StreamEvent } from '@edura/shared';
 
 loadEnv();
 // Phase 8 — S (Q2): production without a model key refuses to start unless EDURA_ALLOW_MOCK_LLM=true.
+// LLM_PROVIDER=bedrock needs no Anthropic key, but refuses to start without an AWS region (or runtime model ids).
 assertModelConfigured();
+console.log(`[worker] model provider: ${currentLlmProviderLabel()}`);
 // Same security hooks as the API: customer-managed keys must resolve here too, or ingestion fails closed.
 registerSecurityHooks();
 // Phase 8 — I: vision descriptions of images and charts at ingest.

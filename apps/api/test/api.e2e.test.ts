@@ -470,7 +470,7 @@ describe.skipIf(!hasDb)('API e2e', () => {
       const res = await request(http).get('/api/health');
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ ok: true, db: true });
-      expect(['anthropic', 'mock']).toContain(res.body.llm);
+      expect(['anthropic', 'bedrock', 'mock']).toContain(res.body.llm);
     });
   });
 });

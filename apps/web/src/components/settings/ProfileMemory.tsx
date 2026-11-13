@@ -89,6 +89,7 @@ export function ProfileSection({ me }: { me: MeDTO }) {
               <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs">{me.models[tier]}</code>
               {me.settings.allowedModelTiers.includes(tier) ? <StatusDot tone="positive" label={t('enabled')} /> : <StatusDot tone="neutral" label={t('notEnabled')} />}
               {me.mockLlm && <Badge variant="dot" tone="caution">{t('mockResponses')}</Badge>}
+              {me.llmProvider === 'bedrock' && <Badge variant="dot" tone="neutral">{t('viaBedrock')}</Badge>}
             </SettingsRow>
           ))}
         </SettingsCard>

@@ -68,14 +68,14 @@ All pass. Three failures in the first full run were fixed (two worker tests need
 - OIDC sign-out also ends the identity provider's session when the provider supports RP-initiated logout (register `<web origin>/login` as a post-logout redirect URI). Edura does not refresh OIDC tokens: after sign-in it uses its own sessions.
 
 **Ingest**
-- OCR covers English, German, French and Spanish.
+- OCR covers English, German, French, Spanish, Italian and Portuguese. The language data ships in npm packages (`@tesseract.js-data/*`) and is unpacked once into `EDURA_TESSDATA_DIR` (default: the OS temp directory), so OCR works offline and air-gapped. The language comes from the file or workspace language (regional codes such as `pt-BR` map to `pt`). Automatic re-detection after the first page only knows English, German, French and Spanish, so an Italian or Portuguese scan with another language set is read in that language.
 - Image description has been tested on the mock model only.
 - `.pst` files and legacy `.doc`/`.xls` files with passwords are not supported.
 
 **Office editing**
 - Edits are saved as clean new versions, not tracked changes.
-- Excel edits cannot insert rows.
-- PowerPoint speaker notes and charts are not edited.
+- Excel edits can insert and delete whole rows (`Sheet!5:5`; a cell target with insert adds a row after it). Formulas on every sheet, shared and array formulas, merged cells, defined names, tables, filters, conditional formatting, data validation, hyperlinks and chart series references are updated. The edit is refused, and the file left as it was, when a row is anchored to charts, images, comments or page breaks, when a pivot table or an extended (x14) rule or sparkline uses the sheet, when a formula uses INDIRECT or another workbook, when deleting would turn a reference into `#REF!`, or when it would remove a table header or a table's last data row. Columns cannot be inserted or deleted.
+- PowerPoint speaker notes can be read, edited and added (a notes page is created from the deck's notes master when a slide has none; a deck without a notes master is refused). Charts are read-only: their data and text are not listed or edited.
 
 **Translations**
 - Translations are machine-generated (de, fr, es, it, pt; Portuguese is Brazilian) and have not been reviewed by native speakers.
@@ -85,16 +85,21 @@ All pass. Three failures in the first full run were fixed (two worker tests need
 - Stripe is wired but untested against the live service; the default is manual invoicing. Tax is a manual percentage.
 - Preview features (MCP access, agent schedules, gap analysis, agent simulation) and optional AI services (web search, dictation) are off until an admin accepts their terms.
 - Legal pages and the subprocessor list are templates to be reviewed by counsel and completed by the operator.
-- The MCP server has not been tested against a hosted assistant; browser-based MCP clients need CORS that is not enabled.
+- The MCP server has not been tested against a hosted assistant. Browser-based MCP clients are allowed (wildcard CORS without credentials on the MCP, OAuth token and discovery endpoints only).
 
 **Integrations and email**
 - Drive/SharePoint agentic search is in Assist only, not in agent runs.
 - Gmail, Outlook, Teams, Drive and SharePoint are tested against simulated services. Real use needs your own app registrations (see the README).
 - Email needs SMTP or Postmark configured. Otherwise messages are only logged, and admins see a banner.
 
+**Model provider**
+- Claude runs on the Anthropic API (default) or on Amazon Bedrock (`LLM_PROVIDER=bedrock`, AWS credentials such as the EC2 instance role, no Anthropic key). The Bedrock provider is tested with the HTTP layer stubbed; it has not been run against a real AWS account.
+- On Bedrock, eval runs in batch mode judge live (no Message Batches API) at the standard price, per-workspace model endpoints are not used (every call goes to `BEDROCK_REGION`), and models numbered below 4.7 are not supported. Insights and credit costs stay estimates at Anthropic list prices; AWS bills Bedrock on its own price list.
+
 **Deployment**
-- The Docker images, Helm chart and backup scripts are written and lint-checked.
-- They have not been built or run on this machine.
+- The four Docker images (web, API, worker, collaboration) were built and run with `deploy/docker-compose.prod.yml` on 2026-11-13: migrations, health checks, sign-up, upload, worker ingest and a question thread all worked through the single published web port. Building them found and fixed three problems (download timeouts, the root `tsconfig.base.json` missing from the build stage, a byte-order mark in a package manifest) and one in the compose file (local file storage had no shared volume between API and worker).
+- The Helm chart, the EC2 scripts (`deploy/ec2`) and the backup scripts are written and lint- or syntax-checked but have not been run on a real cluster or instance.
+- The API and worker images are about 2.5 GB, mostly the local embedding model, ONNX runtime and OCR language data.
 
 ## 4. How to run it
 

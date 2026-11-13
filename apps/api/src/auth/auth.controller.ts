@@ -21,7 +21,7 @@ import { BCRYPT_COST } from '../security-p8/password.js';
 import { oidcDiscoverUrl, oidcEnforcedDomains, oidcLogoutUrl } from '../sso/oidc.js';
 import { AuditService } from '../common/audit.service.js';
 import { hashToken, sessionTokenFrom } from '../common/guards.js';
-import { modelsFor, normalizeSettings, usingMockLlm } from '../common/mappers.js';
+import { llmProvider, modelsFor, normalizeSettings, usingMockLlm } from '../common/mappers.js';
 import {
   AllowViewer, Auth, Public, SESSION_COOKIE, clientIp, type AuthContext,
 } from '../common/types.js';
@@ -75,6 +75,7 @@ export function meDto(user: UserRow, workspace: WorkspaceRow, role: WorkspaceRol
     settings,
     models: modelsFor(settings.allowedModelTiers),
     mockLlm: usingMockLlm(),
+    llmProvider: llmProvider(),
   };
 }
 

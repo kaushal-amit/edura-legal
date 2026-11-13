@@ -90,6 +90,7 @@ Open http://localhost:3000 and create a workspace.
 ### AI keys
 
 - **`ANTHROPIC_API_KEY`:** without it, a deterministic mock model runs, and a "Demo mode" banner shows. Every flow still works end to end. Set it for real answers. The models are set by `MODEL_DEEP`, `MODEL_STANDARD` and `MODEL_FAST`.
+- **Amazon Bedrock instead of an API key:** set `LLM_PROVIDER=bedrock` and `BEDROCK_REGION` (falls back to `AWS_REGION`). Calls go through the official Anthropic Bedrock client (`@anthropic-ai/bedrock-sdk`) with credentials from the default AWS chain: env keys or a profile locally, the instance role on EC2. No Anthropic key is needed and the mock never runs; the API and worker refuse to start without a region. `BEDROCK_API=mantle` (default) calls Claude in Amazon Bedrock with model ids `anthropic.claude-opus-5-5`, `anthropic.claude-sonnet-5-5` and `anthropic.claude-haiku-5-5` per tier; `BEDROCK_API=runtime` calls InvokeModel with inference-profile ids or ARNs. Override the ids with `BEDROCK_MODEL_DEEP`, `BEDROCK_MODEL_STANDARD` and `BEDROCK_MODEL_FAST` (required with `runtime`). Enable model access in the Bedrock console first. IAM policy and differences: [deploy/ec2/README.md](deploy/ec2/README.md#amazon-bedrock).
 - **`VOYAGE_API_KEY`:** optional. Enables the legal-tuned `voyage-law-2` embeddings and reranking. Without it, local MiniLM embeddings are used. Re-ingest files after switching.
 - **`COURTLISTENER_TOKEN`:** needed for US case law. **`WEB_SEARCH_API_KEY`** (Brave or Tavily) is needed for web search.
 

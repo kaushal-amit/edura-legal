@@ -11,3 +11,10 @@ allowBuilds:
   "@nestjs/core": true
   "@swc/core": true
   '@parcel/watcher': false
+# Network resilience (Docker builds, CI and slow links): several large packages (fonts, OCR language data, ONNX
+# models) time out under the defaults. Longer timeouts, more retries and fewer parallel downloads.
+fetchTimeout: 300000
+fetchRetries: 5
+fetchRetryMintimeout: 20000
+fetchRetryMaxtimeout: 120000
+networkConcurrency: 8

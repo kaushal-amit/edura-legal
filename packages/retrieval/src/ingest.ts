@@ -113,14 +113,15 @@ export function ftsVector(language: string | null, text: string) {
 
 /**
  * Phase 8 — I: the languages OCR should try, from the file's own language (metadata.language) or else the workspace's
- * default language. Only en, de, fr and es have OCR data; anything else falls back to English.
+ * default language. Only en, de, fr, es, it and pt have OCR data (regional codes such as pt-BR map to their base language); anything else falls back to English.
  */
 async function ocrLanguagesFor(file: { workspaceId: string; metadata: unknown }): Promise<OcrLanguage[]> {
-  const own = (file.metadata as Record<string, unknown> | null)?.language;
+  const base = (l: unknown) => (typeof l === 'string' ? l.toLowerCase().split(/[-_]/)[0] : l);
+  const own = base((file.metadata as Record<string, unknown> | null)?.language);
   if (isOcrLanguage(own)) return [own];
   try {
     const [ws] = await getDb().select({ settings: workspaces.settings }).from(workspaces).where(eq(workspaces.id, file.workspaceId));
-    const lang = (ws?.settings as Record<string, unknown> | null)?.language;
+    const lang = base((ws?.settings as Record<string, unknown> | null)?.language);
     if (isOcrLanguage(lang)) return [lang];
   } catch { /* English */ }
   return ['en'];

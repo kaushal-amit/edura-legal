@@ -15,14 +15,19 @@ export interface UserDTO {
   /** Phase 6: the user's own UI and answer language; null = the workspace default. */
   locale?: Locale | null;
 }
+/** The model provider serving Claude in this deployment. */
+export type LlmProviderName = 'anthropic' | 'bedrock' | 'mock';
+
 export interface MeDTO {
   user: UserDTO;
   workspace: { id: string; name: string; region: string };
   role: WorkspaceRole;
   settings: WorkspaceSettings;
   models: Record<ModelTier, string>;
-  /** true when no ANTHROPIC_API_KEY is configured and the mock LLM is active */
+  /** true when the mock LLM is active (Anthropic provider without ANTHROPIC_API_KEY; never with LLM_PROVIDER=bedrock) */
   mockLlm: boolean;
+  /** What serves model calls: the Anthropic API, Amazon Bedrock (LLM_PROVIDER=bedrock) or the built-in mock. */
+  llmProvider?: LlmProviderName;
   /** Phase 11 — S1: false while a password signup has not confirmed its email address (/auth/me and signup only). */
   emailVerified?: boolean;
 }

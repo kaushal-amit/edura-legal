@@ -28,13 +28,35 @@ export async function createApp(opts: { logger?: boolean } = {}): Promise<NestEx
   app.use('/api/channels/email', json({ limit: '40mb', verify: (req: RawBodyRequest<IncomingMessage>, _res: unknown, buf: Buffer) => { req.rawBody = buf; } }));
   app.useBodyParser('json', { limit: '2mb' });
   app.useBodyParser('urlencoded', { extended: false, limit: '1mb' });
+  // Phase 12: browser-based MCP clients (any origin) may call the MCP endpoint, the OAuth token / registration /
+  // revocation endpoints and the discovery metadata. These authenticate with bearer tokens only (never the session
+  // cookie), so a wildcard origin WITHOUT credentials is safe. The consent page and every other route keep the
+  // credentialed WEB_ORIGIN policy below.
+  const MCP_PUBLIC = /^\/(?:api\/mcp(?:\/|$|\?)|api\/oauth\/(?:token|register|revoke)(?:$|\?)|(?:api\/)?\.well-known\/oauth-)/;
+  app.use((req: IncomingMessage & { path?: string; method?: string }, res: { setHeader(k: string, v: string): void; statusCode: number; end(): void }, next: () => void) => {
+    const path = req.url ?? '';
+    if (!MCP_PUBLIC.test(path)) return next();
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'WWW-Authenticate, Mcp-Session-Id, Mcp-Protocol-Version, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After');
+    if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Last-Event-ID');
+      res.setHeader('Access-Control-Max-Age', '600');
+      res.statusCode = 204;
+      return res.end();
+    }
+    return next();
+  });
   const origins = (process.env.WEB_ORIGIN ?? 'http://localhost:3000').split(',').map((o) => o.trim()).filter(Boolean);
-  app.enableCors({
+  const credentialed = {
     origin: origins,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     exposedHeaders: ['Content-Disposition', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'X-RateLimit-Reset', 'Retry-After'],
-  });
+  };
+  // The MCP-public paths were answered above with their own wildcard policy; `origin: false` makes the credentialed
+  // policy skip them entirely (otherwise it would add Access-Control-Allow-Credentials, which browsers reject with *).
+  app.enableCors((req: { url?: string }, cb: (err: Error | null, opts: object) => void) => cb(null, MCP_PUBLIC.test(req.url ?? '') ? { origin: false } : credentialed));
   app.enableShutdownHooks();
   // Built-in workflows exist in every app instance (server, tests, tools), like the matter templates; matter
   // templates reference them by name.

@@ -13,7 +13,7 @@ import { Badge, Button, Card, EmptyState, Input, Skeleton, Table, TableBody, Tab
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { MetricCard, SectionTitle } from './metrics';
 import { api } from '@/lib/api';
-import { errorMessage } from '@/lib/hooks';
+import { errorMessage, useMe } from '@/lib/hooks';
 import { appLocale, cn } from '@/lib/utils';
 import { compact, money, SERIES_COLORS } from './chart';
 import { LazySeriesChart } from './LazySeriesChart';
@@ -23,12 +23,13 @@ import { LazySeriesChart } from './LazySeriesChart';
 export function KpiTiles({ overview }: { overview: InsightsOverviewDTO }) {
   const tn = useTranslations('insights.panels');
   const k = overview.kpis;
+  const bedrock = useMe().data?.llmProvider === 'bedrock';
   const tiles: { label: string; value: string; exact?: string; hint?: string }[] = [
     { label: tn('activeToday'), value: compact.format(k.dau), exact: k.dau.toLocaleString(appLocale()), hint: tn('activeHint', { wau: k.wau, mau: k.mau }) },
     { label: tn('activeInPeriod'), value: compact.format(k.activeUsers), exact: k.activeUsers.toLocaleString(appLocale()), hint: tn('dayWindow', { days: overview.days }) },
     { label: tn('featureActions'), value: compact.format(k.featureActions), exact: k.featureActions.toLocaleString(appLocale()), hint: tn('featureActionsHint') },
     { label: tn('llmCalls'), value: compact.format(k.llmCalls), exact: k.llmCalls.toLocaleString(appLocale()), hint: tn('tokens', { count: compact.format(k.inputTokens + k.outputTokens) }) },
-    { label: tn('estimatedCost'), value: money(k.estimatedCost), hint: tn('listPriceEstimate') },
+    { label: tn('estimatedCost'), value: money(k.estimatedCost), hint: tn(bedrock ? 'listPriceEstimateBedrock' : 'listPriceEstimate') },
     { label: tn('hoursSaved'), value: overview.roi.configured ? `${overview.roi.hoursSaved.toLocaleString(appLocale(), { maximumFractionDigits: 1 })} h` : tn('notSet'), hint: overview.roi.configured ? tn('atYourRate', { value: money(overview.roi.value, overview.roi.currency) }) : tn('setRoi') },
   ];
   return (

@@ -25,7 +25,9 @@ done
 [ "$(stat -c %a "$ENV_FILE")" = "600" ] || { echo "Fixing permissions on $ENV_FILE (600)"; chmod 600 "$ENV_FILE"; }
 set -a; . "$ENV_FILE"; set +a
 export NODE_ENV=production
-for v in DATABASE_URL REDIS_URL SESSION_SECRET MASTER_KEY_HEX WEB_ORIGIN ANTHROPIC_API_KEY; do
+# The model credential: ANTHROPIC_API_KEY, or with LLM_PROVIDER=bedrock an AWS region (credentials come from the instance role).
+if [ "$(echo "${LLM_PROVIDER:-anthropic}" | tr "[:upper:]" "[:lower:]")" = "bedrock" ]; then MODEL_VARS="BEDROCK_REGION"; else MODEL_VARS="ANTHROPIC_API_KEY"; fi
+for v in DATABASE_URL REDIS_URL SESSION_SECRET MASTER_KEY_HEX WEB_ORIGIN $MODEL_VARS; do
   [ -n "${!v:-}" ] || { echo "$v is empty in $ENV_FILE"; exit 1; }
 done
 if [ -n "${EDURA_DEV_EXPOSE_VERIFICATION:-}" ] || [ "${CONNECTORS_ALLOW_LOCALHOST:-}" = "true" ]; then

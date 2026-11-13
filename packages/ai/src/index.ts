@@ -6,7 +6,11 @@ export {
   setPromptFilter, setUsageGuard, PolicyBlockedError, UsageLimitError, setModelEndpointResolver,
   // Phase 8 — S (Q2)
   mockLlmStartupProblem, assertModelConfigured,
+  // Amazon Bedrock provider (LLM_PROVIDER=bedrock)
+  BedrockProvider, currentLlmProvider, currentLlmProviderLabel, activeLlmProvider, llmProviderKind, llmProviderLabel,
+  llmProviderProblem, bedrockConfig, bedrockModelFor, isBedrockModelId, BEDROCK_DEFAULT_MODELS,
 } from './llm/index.js';
+export type { ActiveLlmProvider, LlmProviderKind, BedrockApi, BedrockConfig } from './llm/index.js';
 export type { LLMProvider, ChatRequest, ChatResponse, ToolDef, TaskKind, UsageContext, PromptFilter, UsageGuard } from './llm/index.js';
 export { modelFor, resolveTier, allModels, DEFAULT_MODELS } from './routing.js';
 

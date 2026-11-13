@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { loadEnv } from '@edura/db';
-import { isMockLLM } from '../llm/index.js';
+import { currentLlmProvider, isMockLLM } from '../llm/index.js';
 import { MOCK_PREFIX } from '../llm/mock.js';
 
 // Message Batches for offline judging. The real client uses the official SDK (installed in packages/ai, v1.8:
@@ -111,6 +111,14 @@ let liveClient: AnthropicBatchClient | null = null;
 /** Test hook: force the batch client (pass null to restore the default choice). */
 export function setEvalBatchClientForTesting(c: EvalBatchClient | null): void {
   override = c;
+}
+
+/**
+ * False on Amazon Bedrock, which has no Message Batches API: a batch-mode eval run then judges live instead
+ * (same results, standard price).
+ */
+export function messageBatchesSupported(): boolean {
+  return currentLlmProvider() !== 'bedrock';
 }
 
 /** Mock batches in mock mode, the SDK otherwise. */

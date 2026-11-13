@@ -1,5 +1,6 @@
 import { loadEnv } from '@edura/db';
 import type { ModelTier } from '@edura/shared';
+import { bedrockModelFor, llmProviderKind } from './llm/provider-config.js';
 
 export const DEFAULT_MODELS: Record<ModelTier, string> = {
   deep: 'claude-opus-5-5',
@@ -35,10 +36,14 @@ export function resolveTier(tier: ModelTier, allowed?: readonly ModelTier[]): Mo
   return best;
 }
 
-/** Concrete model id for a tier (env MODEL_DEEP / MODEL_STANDARD / MODEL_FAST), after applying the allow-list. */
+/**
+ * Concrete model id for a tier (env MODEL_DEEP / MODEL_STANDARD / MODEL_FAST), after applying the allow-list.
+ * With LLM_PROVIDER=bedrock it is the Bedrock id instead (BEDROCK_MODEL_DEEP / _STANDARD / _FAST, or the defaults).
+ */
 export function modelFor(tier: ModelTier, allowed?: ModelTier[]): string {
   ensureEnv();
   const t = resolveTier(tier, allowed);
+  if (llmProviderKind() === 'bedrock') return bedrockModelFor(t);
   return process.env[ENV_VAR[t]]?.trim() || DEFAULT_MODELS[t];
 }
 

@@ -3,7 +3,7 @@ import type {
 } from '@edura/db';
 import type {
   AgentRunDTO, AgentStepDTO, FileDTO, FolderDTO, GridCellDTO, GridColumnDTO, MemoryDTO, MessageDTO, WorkflowDTO,
-  ModelTier, WorkspaceSettings,
+  LlmProviderName, ModelTier, WorkspaceSettings,
 } from '@edura/shared';
 import { DEFAULT_WORKSPACE_SETTINGS, MODEL_TIERS } from '@edura/shared';
 
@@ -82,9 +82,17 @@ const MODEL_ENV: Record<ModelTier, [string, string]> = {
   fast: ['MODEL_FAST', 'claude-haiku-5-5'],
 };
 
+// LLM_PROVIDER=bedrock: Bedrock model ids per tier (same defaults as @edura/ai BEDROCK_DEFAULT_MODELS, bedrock-mantle ids).
+const BEDROCK_MODEL_ENV: Record<ModelTier, [string, string]> = {
+  deep: ['BEDROCK_MODEL_DEEP', 'anthropic.claude-opus-5-5'],
+  standard: ['BEDROCK_MODEL_STANDARD', 'anthropic.claude-sonnet-5-5'],
+  fast: ['BEDROCK_MODEL_FAST', 'anthropic.claude-haiku-5-5'],
+};
+
 /** Concrete model id per tier; a tier the workspace does not allow falls back to the closest allowed one. */
 export function modelsFor(allowed: ModelTier[]): Record<ModelTier, string> {
-  const idOf = (t: ModelTier): string => process.env[MODEL_ENV[t][0]] || MODEL_ENV[t][1];
+  const env = llmProvider() === 'bedrock' ? BEDROCK_MODEL_ENV : MODEL_ENV;
+  const idOf = (t: ModelTier): string => process.env[env[t][0]] || env[t][1];
   const resolve = (t: ModelTier): ModelTier => {
     if (allowed.length === 0 || allowed.includes(t)) return t;
     const at = MODEL_TIERS.indexOf(t);
@@ -94,7 +102,14 @@ export function modelsFor(allowed: ModelTier[]): Record<ModelTier, string> {
   return { deep: idOf(resolve('deep')), standard: idOf(resolve('standard')), fast: idOf(resolve('fast')) };
 }
 
-export const usingMockLlm = (): boolean => !process.env.ANTHROPIC_API_KEY;
+/**
+ * What serves model calls (mirrors @edura/ai activeLlmProvider without loading the AI package): Amazon Bedrock when
+ * LLM_PROVIDER=bedrock (AWS credentials, no Anthropic key), else Anthropic with ANTHROPIC_API_KEY, else the mock.
+ */
+export const llmProvider = (): LlmProviderName =>
+  (process.env.LLM_PROVIDER ?? '').trim().toLowerCase() === 'bedrock' ? 'bedrock' : process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'mock';
+
+export const usingMockLlm = (): boolean => llmProvider() === 'mock';
 
 /** Safe filename for a Content-Disposition header. */
 export function contentDisposition(filename: string): string {

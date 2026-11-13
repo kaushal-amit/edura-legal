@@ -1505,7 +1505,8 @@
       "menu": "Model",
       "auto": "Auto",
       "autoHint": "Edura picks a suitable model for each request",
-      "notAllowed": "Not allowed in this workspace"
+      "notAllowed": "Not allowed in this workspace",
+      "viaBedrock": "Served through Amazon Bedrock"
     },
     "filters": {
       "chipActive": "{source}: {name}",
@@ -3348,6 +3349,7 @@
       "enabled": "Enabled",
       "notEnabled": "Not enabled",
       "mockResponses": "Mock responses",
+      "viaBedrock": "Via Amazon Bedrock",
       "categories": {
         "drafting": "Drafting",
         "style": "Style",
@@ -6819,6 +6821,7 @@
       "tokens": "{count} tokens",
       "estimatedCost": "Estimated AI cost",
       "listPriceEstimate": "List-price estimate",
+      "listPriceEstimateBedrock": "List-price estimate; Amazon Bedrock bills through AWS",
       "hoursSaved": "Hours saved",
       "notSet": "Not set",
       "atYourRate": "≈ {value} at your rate",

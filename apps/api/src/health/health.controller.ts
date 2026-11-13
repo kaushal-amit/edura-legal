@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { getDb, sql } from '@edura/db';
 import { redisConnection } from '@edura/queue';
-import { usingMockLlm } from '../common/mappers.js';
+import { llmProvider } from '../common/mappers.js';
 import { Public } from '../common/types.js';
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -16,11 +16,11 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export class HealthController {
   @Public()
   @Get()
-  async health(): Promise<{ ok: true; db: boolean; redis: boolean; llm: 'anthropic' | 'mock' }> {
+  async health(): Promise<{ ok: true; db: boolean; redis: boolean; llm: 'anthropic' | 'bedrock' | 'mock' }> {
     const [db, redis] = await Promise.all([
       withTimeout(getDb().execute(sql`select 1`), 3000).then(() => true, () => false),
       withTimeout(redisConnection().ping(), 3000).then((r) => r === 'PONG', () => false),
     ]);
-    return { ok: true, db, redis, llm: usingMockLlm() ? 'mock' : 'anthropic' };
+    return { ok: true, db, redis, llm: llmProvider() };
   }
 }

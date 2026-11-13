@@ -12,3 +12,6 @@ test-results
 
 # TypeScript incremental build caches
 *.tsbuildinfo
+
+# Production secrets for deploy/docker-compose.prod.yml (never commit)
+deploy/env.prod

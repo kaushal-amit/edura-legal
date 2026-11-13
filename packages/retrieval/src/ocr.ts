@@ -1,5 +1,7 @@
 // Phase 8 — I: OCR engine. Tesseract (tesseract.js) with language data from npm packages (@tesseract.js-data/*), never
-// downloaded at run time. English, German, French and Spanish are supported; the language comes from the caller
+// downloaded at run time, so OCR works offline / air-gapped (the data ships with `pnpm install` and is unpacked once into
+// EDURA_TESSDATA_DIR or the OS temp dir). Automatic re-detection after page one covers en/de/fr/es only; Italian and
+// Portuguese are used when the file or workspace language says so. English, German, French, Spanish, Italian and Portuguese are supported; the language comes from the caller
 // (workspace or file language) and is double-checked against the first page's recognised text.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

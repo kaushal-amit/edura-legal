@@ -14,9 +14,13 @@ export async function loadAssistSettings(workspaceId: string): Promise<AssistSet
 
 const TIER_LABEL: Record<ModelTier, string> = { deep: 'Most capable', standard: 'Balanced', fast: 'Fastest' };
 
-/** Readable label for a model id ("claude-sonnet-5-5" → "Claude Sonnet 5.5"). */
+/**
+ * Readable label for a model id ("claude-sonnet-5-5" → "Claude Sonnet 5.5"). Bedrock ids read the same:
+ * "anthropic.claude-sonnet-5-5", "global.anthropic.claude-sonnet-5-5" and inference-profile ARNs ending in one.
+ */
 export function modelLabel(id: string): string {
-  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d+))?/i);
+  const bare = id.slice(id.lastIndexOf('/') + 1).replace(/^(?:[a-z]{2,6}\.)?anthropic\./i, '');
+  const m = bare.match(/^claude-([a-z]+)-(\d+)(?:-(\d+))?/i);
   if (!m) return id;
   const family = m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1);
   return `Claude ${family} ${m[2]}${m[3] && m[3].length <= 2 ? `.${m[3]}` : ''}`;

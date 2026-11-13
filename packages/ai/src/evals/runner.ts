@@ -8,7 +8,7 @@ import { loadSettings } from '../context.js';
 import { callLLM, isMockLLM } from '../llm/index.js';
 import { modelFor } from '../routing.js';
 import { usdForTokens, BATCH_DISCOUNT, estimateCaseUsd, FEATURE_CALL, JUDGE_CALL } from './pricing.js';
-import { batchFinishesImmediately, getEvalBatchClient, type EvalBatchRequest } from './batch.js';
+import { batchFinishesImmediately, getEvalBatchClient, messageBatchesSupported, type EvalBatchRequest } from './batch.js';
 import { buildJudgeRequest, judgeCacheKey, mockJudgeReply, parseJudgeReply } from './judge.js';
 import { cleanupFixtures, judgeSignals, runFeatureCase, seedFixtures, type CaseCtx, type SeededFiles } from './cases.js';
 import { ensureBuiltInSets, findEvalSet, visibleEvalSets } from './builtin.js';
@@ -84,7 +84,9 @@ export async function estimateEvalRun(a: { workspaceId: string; setId: string; m
   const cases = await loadCases(set.id);
   const settings = await loadSettings(a.workspaceId);
   const allowed = settings.allowedModelTiers;
-  const perCase = cases.map((c) => estimateCaseUsd(set.feature as EvalFeatureValue, unitsOf(set.feature as EvalFeatureValue, c), a.mode));
+  // Amazon Bedrock has no Message Batches: a batch run judges live there, at the standard price.
+  const pricedMode = a.mode === 'batch' && !messageBatchesSupported() ? 'live' : a.mode;
+  const perCase = cases.map((c) => estimateCaseUsd(set.feature as EvalFeatureValue, unitsOf(set.feature as EvalFeatureValue, c), pricedMode));
   const total = round4(perCase.reduce((s, x) => s + x, 0));
   const plan = FEATURE_CALL[set.feature as EvalFeatureValue];
   const assumptions = [
@@ -93,7 +95,8 @@ export async function estimateEvalRun(a: { workspaceId: string; setId: string; m
     'Prices are list prices from the Insights price table. The recorded cost comes from real usage.',
     'Cached judgements (same judge model, rubric and input) cost nothing.',
   ];
-  if (a.mode === 'batch') assumptions.push(`Batch: judging is billed at ${Math.round(BATCH_DISCOUNT * 100)}% in a Message Batch. The feature answers still run live, because each one is a multi-step pipeline.`);
+  if (a.mode === 'batch' && pricedMode === 'live') assumptions.push('Batch: Amazon Bedrock has no Message Batches API, so judging runs live at the standard price.');
+  else if (a.mode === 'batch') assumptions.push(`Batch: judging is billed at ${Math.round(BATCH_DISCOUNT * 100)}% in a Message Batch. The feature answers still run live, because each one is a multi-step pipeline.`);
   const mockMode = isMockLLM();
   if (mockMode) assumptions.push('Mock mode: no real Claude calls are made, so this run is not charged.');
   return {
@@ -179,7 +182,8 @@ export async function runEvalRun(runId: string, opts: { emit?: EvalEmit } = {}):
       models: { deep: modelFor('deep', allowed), standard: modelFor('standard', allowed), fast: modelFor('fast', allowed), judge: judgeModel },
     });
     const ctx: CaseCtx = { workspaceId: run.workspaceId, userId: run.startedBy, projectId: '', allowed };
-    const batch = run.mode === 'batch';
+    // Amazon Bedrock has no Message Batches API: judge live there (same results, standard price).
+    const batch = run.mode === 'batch' && messageBatchesSupported();
 
     for (const [i, c] of cases.entries()) {
       if (await isCancelled(runId)) break;

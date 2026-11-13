@@ -9,7 +9,7 @@ import type {
 } from '@edura/shared';
 import { api } from '@/lib/api';
 import { markWebNoticeSeen, useAssistConfig, useSourceFilters, useWritingStyles, webNoticeSeen } from '@/lib/assist-p7';
-import { useProjects, useSources } from '@/lib/hooks';
+import { useMe, useProjects, useSources } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 import {
   Menu, MenuContent, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuTrigger,
@@ -85,6 +85,7 @@ export function ModelMenu({ o, row }: { o: AssistOptionsState; row?: boolean }) 
   const t = useTranslations('assistP7.models');
   const models = o.config?.models ?? [];
   const current = models.find((m) => m.id === o.model);
+  const bedrock = useMe().data?.llmProvider === 'bedrock';
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -96,6 +97,7 @@ export function ModelMenu({ o, row }: { o: AssistOptionsState; row?: boolean }) 
       </MenuTrigger>
       <MenuContent align="end" className="w-72">
         <MenuLabel>{t('menu')}</MenuLabel>
+        {bedrock && <p className="px-2 pb-1 text-[11px] text-fg-subtle">{t('viaBedrock')}</p>}
         <MenuRadioGroup value={o.model} onValueChange={o.setModel}>
           <MenuRadioItem value="auto">
             <span className="flex flex-col"><span>{t('auto')}</span><span className="text-[11px] text-fg-subtle">{t('autoHint')}</span></span>

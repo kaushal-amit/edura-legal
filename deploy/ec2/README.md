@@ -43,6 +43,7 @@ One machine means no failover. To grow, move Postgres to RDS and Redis to Elasti
      ]
    }
    ```
+   To call Claude through **Amazon Bedrock** instead of an Anthropic API key, add model access to the same role (see [Amazon Bedrock](#amazon-bedrock) below).
 5. **SES:** verify your domain (Easy DKIM, add the DNS records), request **production access** (leave the sandbox), then create **SMTP credentials** (SES → SMTP settings). Without this, sign-up verification and invitation emails never arrive.
 6. **DNS (Route 53 or your provider):** an `A` record `app.yourfirm.com` → the Elastic IP.
 7. **Secrets:** keep a copy of `MASTER_KEY_HEX` and `SESSION_SECRET` in AWS Secrets Manager or your password manager. Losing `MASTER_KEY_HEX` makes stored files unreadable.
@@ -67,7 +68,42 @@ chmod 600 deploy/ec2/.env
 nano deploy/ec2/.env
 ```
 
-Fill in every value: your domain (four URLs), `POSTGRES_PASSWORD` (and the same password inside `DATABASE_URL`), `SESSION_SECRET`, `MASTER_KEY_HEX` and `METRICS_TOKEN` (`openssl rand -hex 32`), `S3_BUCKET` and `S3_REGION`, the SES SMTP settings and `EMAIL_FROM`, `ANTHROPIC_API_KEY`, `BACKUP_S3_BUCKET`.
+Fill in every value: your domain (four URLs), `POSTGRES_PASSWORD` (and the same password inside `DATABASE_URL`), `SESSION_SECRET`, `MASTER_KEY_HEX` and `METRICS_TOKEN` (`openssl rand -hex 32`), `S3_BUCKET` and `S3_REGION`, the SES SMTP settings and `EMAIL_FROM`, `ANTHROPIC_API_KEY` (or `LLM_PROVIDER=bedrock` and `BEDROCK_REGION`, see below), `BACKUP_S3_BUCKET`.
+
+### Amazon Bedrock
+
+Set `LLM_PROVIDER=bedrock` to call Claude through Amazon Bedrock with the instance IAM role. No Anthropic API key is needed, the mock model never runs, and `/api/health` reports `"llm": "bedrock"`. The API and worker refuse to start when `BEDROCK_REGION` (or `AWS_REGION`) is missing.
+
+1. **Model access:** in the Bedrock console (Model access), enable the Claude models you will use, in the region you will call. Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 have access criteria set by AWS; Opus 4.8, Opus 4.7 and Sonnet 5 are open to all Bedrock customers.
+2. **Choose the endpoint** with `BEDROCK_API`:
+   - `mantle` (default): Claude in Amazon Bedrock, the Messages API at `https://bedrock-mantle.<region>.api.aws/anthropic`. Model ids default to `anthropic.claude-opus-5-5` (deep), `anthropic.claude-sonnet-5-5` (standard) and `anthropic.claude-haiku-5-5` (fast); override them with `BEDROCK_MODEL_DEEP`, `BEDROCK_MODEL_STANDARD` and `BEDROCK_MODEL_FAST`.
+   - `runtime`: the `bedrock-runtime` InvokeModel API, for inference profiles (`global.anthropic.…`, `us.anthropic.…`, `eu.anthropic.…`) or inference-profile ARNs. Set all three `BEDROCK_MODEL_*` values; there are no defaults.
+3. **IAM:** add one statement to the instance role.
+
+   For `BEDROCK_API=mantle`:
+   ```json
+   { "Effect": "Allow", "Action": ["bedrock-mantle:CreateInference"], "Resource": "*" }
+   ```
+   Narrow `Resource` to the model ARNs you use (see "Actions defined by Amazon Bedrock" in the AWS Service Authorization Reference).
+
+   For `BEDROCK_API=runtime` (the inference profiles and the models they route to):
+   ```json
+   {
+     "Effect": "Allow",
+     "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream", "bedrock:GetInferenceProfile"],
+     "Resource": [
+       "arn:aws:bedrock:*:<account-id>:inference-profile/*anthropic.claude-*",
+       "arn:aws:bedrock:*::foundation-model/anthropic.claude-*"
+     ]
+   }
+   ```
+4. **Settings** in `deploy/ec2/.env`: `LLM_PROVIDER=bedrock`, `BEDROCK_REGION=us-east-1` (your region), optionally `BEDROCK_API` and `BEDROCK_MODEL_*`. Leave `ANTHROPIC_API_KEY` empty. Credentials come from the default AWS chain (here the instance role through the metadata service); do not put access keys in the file.
+
+What differs on Bedrock:
+- Streaming, tool use, structured outputs and prompt caching (explicit cache breakpoints) work as with the Anthropic API. Usage, credits and the insights cost panels are recorded the same way, but costs are estimates at Anthropic list prices: AWS bills Bedrock usage on its own price list (regional endpoints and inference profiles cost 10 percent more than global ones).
+- Eval runs in batch mode judge live (Bedrock has no Message Batches API), at the standard price.
+- Per-workspace model endpoints (`ANTHROPIC_BASE_URL_<REGION>`) are not used: every call goes to `BEDROCK_REGION`. For data residency, use a regional endpoint or a geographic inference profile.
+- Models numbered below 4.7 (for example Haiku 4.5) are not supported: the SDK sends API version `2026-10-21`, which Bedrock accepts only for Claude 4.7 and later.
 
 ## 4. First deploy
 
@@ -124,5 +160,5 @@ cd ~/edura && bash deploy/ec2/deploy.sh
 ## Notes
 
 - Never set `EDURA_DEV_EXPOSE_VERIFICATION` or `CONNECTORS_ALLOW_LOCALHOST` on a server; `deploy.sh` refuses to run if they are set.
-- The model provider is the Anthropic API (outbound HTTPS from the instance); Amazon Bedrock routing is not supported.
+- The model provider is the Anthropic API (outbound HTTPS from the instance) by default, or Amazon Bedrock with `LLM_PROVIDER=bedrock` and the instance role (see [Amazon Bedrock](#amazon-bedrock)).
 - The legal pages (`/legal/*`) and subprocessor list are templates: have them reviewed and completed before going live.

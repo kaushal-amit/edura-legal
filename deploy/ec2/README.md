@@ -27,7 +27,7 @@ One machine means no failover. To grow, move Postgres to RDS and Redis to Elasti
 
 ## 1. AWS resources (console)
 
-1. **EC2 instance:** Ubuntu Server 24.04 LTS, `t3.xlarge` or `m7i.xlarge` (4 vCPU, 16 GB RAM — smaller sizes run out of memory building the web app and running OCR), **gp3 EBS 100 GB**, an **Elastic IP**.
+1. **EC2 instance:** Ubuntu Server 24.04 or 26.04 LTS, `t3.xlarge` or `m7i.xlarge` (4 vCPU, 16 GB RAM — smaller sizes run out of memory building the web app and running OCR), **gp3 EBS 100 GB**, an **Elastic IP**.
 2. **Security group:** inbound **80** and **443** from anywhere; **22** from your IP only. Nothing else (Postgres, Redis and the Node ports are never exposed).
 3. **S3 buckets** (same region as the instance), both with Block Public Access ON and default encryption ON:
    - `yourfirm-edura-files` — uploaded documents (turn on Versioning);

@@ -16,6 +16,8 @@ import { isMockLLM } from '../llm/index.js';
 import { modelFor } from '../routing.js';
 import { checkCitations, type CachedTreatment, type CitatorClient, type TreatmentCache } from './check.js';
 import { queueGraphJob } from '../graph/enqueue.js';
+import { publicPropositionSources, withWorkspaceCaseLaw } from '../caselaw-p14.js';
+import { heuristicPropositionAssessor, llmPropositionAssessor } from './proposition.js';
 
 /** Cache over `case_treatments` (shared by all workspaces: it holds public case law only). */
 export function dbTreatmentCache(): TreatmentCache {
@@ -77,9 +79,18 @@ export interface RunCiteCheckOptions {
   cache?: TreatmentCache;
   citingCap?: number;
   signal?: AbortSignal;
+  /** Phase 14 — P3: proposition source texts (tests inject them; default: the public sources). */
+  propositionSources?: import('./coverage-p14.js').PropositionSourceProvider | null;
 }
 
 export async function runCiteCheck(checkId: string, opts: RunCiteCheckOptions = {}): Promise<{ results: CiteCheckResult[]; notes: string[] }> {
+  const [row] = await getDb().select({ workspaceId: citeChecks.workspaceId }).from(citeChecks).where(eq(citeChecks.id, checkId));
+  if (!row) throw new Error('Cite check not found');
+  // Phase 14 — P3: the workspace's own CourtListener token (Settings), else the server's.
+  return withWorkspaceCaseLaw(row.workspaceId, () => runCiteCheckScoped(checkId, opts));
+}
+
+async function runCiteCheckScoped(checkId: string, opts: RunCiteCheckOptions): Promise<{ results: CiteCheckResult[]; notes: string[] }> {
   const db = getDb();
   const [row] = await db.select().from(citeChecks).where(eq(citeChecks.id, checkId));
   if (!row) throw new Error('Cite check not found');
@@ -94,7 +105,10 @@ export async function runCiteCheck(checkId: string, opts: RunCiteCheckOptions = 
   const client = opts.client === undefined ? defaultCitatorClient() : opts.client;
   const cap = opts.citingCap ?? (Number(row.metadata?.citingCap) || CITATOR_DEFAULT_CITING_CAP);
   const results: CiteCheckResult[] = [];
+  const usage: import('../llm/index.js').UsageContext = { workspaceId: row.workspaceId, userId: row.userId, feature: 'citator' };
+  const sources = opts.propositionSources === undefined ? publicPropositionSources(client) : opts.propositionSources;
   const out = await checkCitations({
+    propositions: sources ? { provider: sources, assess: isMockLLM() ? heuristicPropositionAssessor : llmPropositionAssessor({ allowed, usage, signal: opts.signal }) } : undefined,
     text, client, cache: opts.cache ?? dbTreatmentCache(), citingCap: cap, maxCases: CITATOR_MAX_CASES,
     model: isMockLLM() ? 'mock' : modelFor('standard', allowed), allowed,
     usage: { workspaceId: row.workspaceId, userId: row.userId, feature: 'citator' }, signal: opts.signal,

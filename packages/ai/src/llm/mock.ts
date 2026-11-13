@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { lexicalVerdict, parseCitables, terms } from '../citations.js';
 import type { ChatRequest, ChatResponse, ContentBlockParam, LLMProvider, MessageParam, ToolUse } from './types.js';
+import { parseActingFor, partyFramingLine } from '../party-p14.js'; // Phase 14 — P1
 
 export const MOCK_PREFIX = '(mock) ';
 
@@ -330,6 +331,9 @@ export class MockProvider implements LLMProvider {
         }
         if (!toolUses.length) {
           text = mockAnswer(query, citables, called.includes('start_draft') ? 'draft' : 'answer');
+          // Phase 14 — P1: like a model would, open with the one-line party framing when the prompt carries it.
+          const party = parseActingFor(req.systemDynamic ?? '');
+          if (party && !called.includes('start_draft')) text = `${MOCK_PREFIX}${partyFramingLine(party)}\n\n${text}`;
           await streamOut(text, req.onText, req.signal);
         } else if (text) {
           await streamOut(text, req.onText, req.signal);
@@ -353,9 +357,15 @@ export class MockProvider implements LLMProvider {
       case 'grid_columns':
         text = JSON.stringify(mockColumns(String(mock.goal ?? '')));
         break;
-      case 'grid_cell':
-        text = JSON.stringify(mockCellValue(mock.column as Parameters<typeof mockCellValue>[0], citables));
+      case 'grid_cell': {
+        const cell = mockCellValue(mock.column as Parameters<typeof mockCellValue>[0], citables);
+        // Phase 14 — P1: a column about "our party" answers from that side.
+        const party = parseActingFor(convo);
+        text = JSON.stringify(party && party !== 'neutral' && cell && typeof cell === 'object' && 'rationale' in cell
+          ? { ...cell, rationale: `${String((cell as { rationale: unknown }).rationale)} (Read for ${party.name}${party.role ? `, ${party.role}` : ''}.)` }
+          : cell);
         break;
+      }
       case 'workflow_draft':
         text = JSON.stringify(mockWorkflow(query));
         break;

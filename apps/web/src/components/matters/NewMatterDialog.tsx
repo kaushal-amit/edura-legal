@@ -13,6 +13,7 @@ import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/comp
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+import { RoleSelect } from '@/components/party/Party'; // Phase 14 — P1
 
 type Source = 'template' | 'ai' | 'blank';
 type ProjectMode = 'none' | 'existing' | 'new';
@@ -56,13 +57,15 @@ const makeMatterSchema = (required: string) => z.object({
   plan: z.custom<MatterPlanDraftDTO | null>().nullable(),
   projectMode: z.enum(['none', 'existing', 'new']),
   projectId: z.string(),
+  clientParty: z.string().trim().max(200), // Phase 14 — P1
+  ourRole: z.string(),
 }).superRefine((v, ctx) => {
   if (v.source === 'template' && !v.templateId) ctx.addIssue({ code: 'custom', path: ['templateId'], message: required });
   if (v.source === 'ai' && !v.plan) ctx.addIssue({ code: 'custom', path: ['plan'], message: required });
   if (v.projectMode === 'existing' && !v.projectId) ctx.addIssue({ code: 'custom', path: ['projectId'], message: required });
 });
 type MatterSchema = ReturnType<typeof makeMatterSchema>;
-const matterDefaults = { name: '', clientName: '', matterNumber: '', description: '', practiceArea: '', source: 'template' as Source, templateId: '', plan: null, projectMode: 'new' as ProjectMode, projectId: '' };
+const matterDefaults = { name: '', clientName: '', matterNumber: '', description: '', practiceArea: '', source: 'template' as Source, templateId: '', plan: null, projectMode: 'new' as ProjectMode, projectId: '', clientParty: '', ourRole: '' };
 
 export function NewMatterDialog({ open, onOpenChange, onCreated }: {
   open: boolean; onOpenChange: (o: boolean) => void; onCreated: (m: MatterDetailDTO) => void;
@@ -71,6 +74,7 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
   const tc = useTranslations('common');
   const tv = useTranslations('validation');
   const schema = React.useMemo(() => makeMatterSchema(tv('required')), [tv]);
+  const tp = useTranslations('partyP14');
   const form = useZodForm(schema, { defaultValues: matterDefaults });
   const [source, templateId, plan, projectMode, description, practiceArea, name] = form.watch(['source', 'templateId', 'plan', 'projectMode', 'description', 'practiceArea', 'name']);
 
@@ -101,7 +105,9 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
       ...(v.projectMode === 'existing' && v.projectId ? { projectId: v.projectId } : {}),
       ...(v.projectMode === 'new' ? { createProject: true } : {}),
     }),
-    onSuccess: (m) => {
+    onSuccess: async (m, v) => {
+      // Phase 14 — P1: "We act for" (blank party name = the client name).
+      if (v.clientParty || v.ourRole) await api.put(`/party/matter/${m.id}`, { name: v.clientParty, role: v.ourRole || null, roleOther: '' }).catch(() => undefined);
       toast.success(tn('created'));
       onOpenChange(false);
       onCreated(m);
@@ -139,6 +145,10 @@ export function NewMatterDialog({ open, onOpenChange, onCreated }: {
             <FormField form={form} name="matterNumber" label={tn('matterNumber')}>
               {(f) => <Input placeholder={tn('optional')} maxLength={80} {...f} />}
             </FormField>
+            <FormField form={form} name="clientParty" label={tp('matterClientParty')} hint={tp('matterClientPartyHint')} className="sm:col-span-2">
+              {(f) => <Input placeholder={tn('optional')} maxLength={200} {...f} />}
+            </FormField>
+            <FormField form={form} name="ourRole" label={tp('ourRole')}>{(f) => <RoleSelect {...f} className="w-full" />}</FormField>
           </div>
 
           <div role="radiogroup" aria-label={tn('planSource')} className="flex gap-2">

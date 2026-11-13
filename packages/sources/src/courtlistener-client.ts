@@ -10,12 +10,20 @@
  * - GET  /api/rest/v4/opinions/<id>/, /clusters/<id>/, /dockets/<id>/
  */
 import { htmlToPlain } from './http.js';
+import { scopedCourtListenerToken } from './caselaw-p14.js';
 
 export const COURTLISTENER_DEFAULT_BASE = 'https://www.courtlistener.com';
 /** The citation-lookup API accepts at most this many characters of text per request. */
 export const CITATION_LOOKUP_MAX_CHARS = 64_000;
 
+/** The workspace's token inside withCaseLawScope (Phase 14 — P3), else the server-wide COURTLISTENER_TOKEN. */
 export function courtListenerToken(): string {
+  const scoped = scopedCourtListenerToken();
+  if (scoped !== undefined) return scoped.trim();
+  return instanceCourtListenerToken();
+}
+/** The server-wide token from the environment (the fallback for workspaces without their own). */
+export function instanceCourtListenerToken(): string {
   return process.env.COURTLISTENER_TOKEN?.trim() ?? '';
 }
 export function courtListenerBaseUrl(): string {
@@ -142,7 +150,7 @@ export class CourtListenerClient {
   }
 
   private async request<T>(path: string, init: { method?: string; form?: Record<string, string> } = {}): Promise<T> {
-    if (!this.configured) throw new CourtListenerError('CourtListener needs an API token (COURTLISTENER_TOKEN)', 401);
+    if (!this.configured) throw new CourtListenerError('Case law is not connected (CourtListener needs an API token)', 401);
     if (this.minIntervalMs > 0) {
       const now = Date.now();
       const at = Math.max(now, this.lastStart + this.minIntervalMs);

@@ -85,7 +85,9 @@ Why this segment:
      - status link emailed;
      - "Needed by" date.
 
-### Next (Phase 14)
+### Next (Phase 14, built 2026-11-13)
+
+All ten items are built: items 2, 3, 6, 7 and 10 in the first Phase 14 commit, and items 1, 4, 5, 8 and 9 with migration 0012 (see `../11-final-review.md` §1.2).
 
 | # | Item | Why | Effort |
 |---|---|---|---|

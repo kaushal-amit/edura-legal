@@ -192,6 +192,10 @@ export interface ContractFindingDTO {
   error: string | null;
   editedBy: string | null;
   updatedAt: string;
+  /** Phase 14 — P1: the finding's stance towards the party we act for ('unknown' = neutral review); absent on older findings. */
+  stance?: import('./party-p14.js').FindingStance | null;
+  /** Phase 14 — P1: the party the finding was assessed for (null = neutral). */
+  actingFor?: string | null;
 }
 
 export interface ContractVersionDTO {

@@ -17,8 +17,10 @@ import { callLLM, isMockLLM } from '../llm/index.js';
 import { organisationContextBlock } from '../context-p8.js'; // Phase 8 - H
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
+import { actingForBlock, describeParty, detectPartiesWithLabels, type ActingFor } from '../party-p14.js'; // Phase 14 — P1
+import { cleanPartyName, type DetectedParty } from '@edura/shared';
 import {
-  findExact, mockIntake, mockObligations, mockPlaybookFromText, mockRuleFinding, mockSummary, resolveClauseText,
+  detectParties, findExact, mockIntake, mockObligations, mockPlaybookFromText, mockRuleFinding, mockSummary, resolveClauseText,
   type ContractRuleLike, type IndexedPassage, type SummaryFindingInput,
 } from './heuristics.js';
 import {
@@ -149,6 +151,8 @@ export interface ContractSummaryResult { riskLevel: ContractRiskLevel; markdown:
 /** Overall risk, top issues and negotiation strategy (deep tier), citing the findings' sources. */
 export async function summarizeContractFindings(a: Ctx & {
   title: string; counterparty: string; findings: ContractSummaryFinding[];
+  /** Phase 14 — P1: the party we act for (null = neutral summary; undefined = not resolved, Phase 2 behaviour). */
+  actingFor?: ActingFor | null;
 }): Promise<ContractSummaryResult> {
   const registry = new CitationRegistry();
   const inputs: SummaryFindingInput[] = [];
@@ -165,10 +169,10 @@ export async function summarizeContractFindings(a: Ctx & {
     task: 'contract', tier: 'deep', model: modelFor('deep', a.allowed), system: CONTRACT_SUMMARY_SYSTEM,
     messages: [{
       role: 'user',
-      content: `Contract: ${a.title}${a.counterparty ? `\nCounterparty: ${a.counterparty}` : ''}\n\nFindings:\n\n${blocks.join('\n\n')}\n\nSources:\n\n${registry.all().map((i) => formatCitable(i, 1200)).join('\n\n') || '(none)'}`,
+      content: `${a.actingFor !== undefined ? `${actingForBlock(a.actingFor)}\n\n` : ''}Contract: ${a.title}${a.counterparty ? `\nCounterparty: ${a.counterparty}` : ''}\n\nFindings:\n\n${blocks.join('\n\n')}\n\nSources:\n\n${registry.all().map((i) => formatCitable(i, 1200)).join('\n\n') || '(none)'}`,
     }],
     maxTokens: 6000, jsonSchema: CONTRACT_SUMMARY_SCHEMA, signal: a.signal,
-    mock: { reply: mockSummary(a.title, inputs) },
+    mock: { reply: partyMockSummary(mockSummary(a.title, inputs), a.actingFor) },
   }, usage(a));
   const parsed = extractJson<{ riskLevel?: string; overview?: string; topIssues?: { title?: string; detail?: string }[]; negotiationStrategy?: string }>(res.text);
   if (!parsed) throw new Error('The model returned an unreadable summary');
@@ -184,10 +188,25 @@ export async function summarizeContractFindings(a: Ctx & {
   return { riskLevel, markdown: build.text, citations };
 }
 
+/** Phase 14 — P1: the mock summary frames the overview for our side, or says it is neutral. */
+function partyMockSummary<T extends { overview: string }>(s: T, p: ActingFor | null | undefined): T {
+  if (p === undefined) return s;
+  return { ...s, overview: `${s.overview} ${p ? `Risk is assessed for ${describeParty(p)}.` : 'The party we act for is not recorded, so this summary is neutral.'}` };
+}
+
 // ───────────────────────── Intake ─────────────────────────
 
 export interface ContractIntakeResult {
   title: string; counterparty: string; contractType: string; playbookId: string | null; detectedBy: 'model' | 'mock';
+  /** Phase 14 — P1: the contracting parties named in the opening (options for "We act for"). */
+  parties: DetectedParty[];
+}
+
+/** Phase 14 — P1: deterministic parties (defined terms when present, else the "between A and B" names). */
+export function mockIntakeParties(text: string): DetectedParty[] {
+  const labelled = detectPartiesWithLabels(text);
+  if (labelled.length) return labelled;
+  return detectParties(text).map((name) => ({ name, label: '' }));
 }
 
 /** Detect title, counterparty and type, and suggest a playbook (fast tier). */
@@ -202,15 +221,18 @@ export async function detectContractIntake(a: Ctx & {
       content: `File name: ${a.fileName}\n\nPlaybooks:\n${a.playbooks.map((p) => `- id=${p.id} | ${p.name} | type: ${p.contractType}${p.description ? ` | ${p.description.slice(0, 200)}` : ''}`).join('\n') || '(none)'}\n\n<contract_opening>\n${a.text.slice(0, 8000)}\n</contract_opening>`,
     }],
     maxTokens: 600, jsonSchema: contractIntakeSchema(ids), signal: a.signal,
-    mock: { reply: mockIntake(a) },
+    mock: { reply: { ...mockIntake(a), parties: mockIntakeParties(a.text) } },
   }, usage(a));
-  const p = extractJson<{ title?: string; counterparty?: string; contractType?: string; playbookId?: string | null }>(res.text) ?? {};
+  const p = extractJson<{ title?: string; counterparty?: string; contractType?: string; playbookId?: string | null; parties?: { name?: unknown; label?: unknown }[] }>(res.text) ?? {};
+  const parties = (Array.isArray(p.parties) ? p.parties : [])
+    .map((x) => ({ name: cleanPartyName(x?.name), label: cleanPartyName(x?.label, 80) })).filter((x) => x.name).slice(0, 8);
   return {
     title: String(p.title ?? '').trim().slice(0, 300) || a.fileName,
     counterparty: String(p.counterparty ?? '').trim().slice(0, 300),
     contractType: String(p.contractType ?? '').trim().slice(0, 120) || 'General',
     playbookId: p.playbookId && ids.includes(p.playbookId) ? p.playbookId : null,
     detectedBy: isMockLLM() ? 'mock' : 'model',
+    parties: parties.length ? parties : mockIntakeParties(a.text),
   };
 }
 

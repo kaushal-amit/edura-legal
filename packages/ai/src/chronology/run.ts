@@ -27,6 +27,7 @@ import {
   chronologyWindows, chunkForSpan, descriptionSimilarity, normalizeEntityName, pageForOffset, validateChronologyQuote,
   type ChunkSpan,
 } from './text.js';
+import { chronologyPerspective } from '../party-p14.js'; // Phase 14 — P1
 
 /** At most this many LLM calls in parallel per job. */
 export const CHRONOLOGY_LLM_CONCURRENCY = 4;
@@ -162,6 +163,7 @@ export async function runChronologyExtraction(chronologyId: string, opts: {
   const emit = opts.emit;
   const [chron] = await db.select().from(chronologies).where(eq(chronologies.id, chronologyId));
   if (!chron) throw new Error('Chronology not found');
+  chron.perspective = await chronologyPerspective(chron); // Phase 14 — P1: the matter's party by default
   const pending = await db.select({ fileId: chronologySources.fileId }).from(chronologySources).where(and(
     eq(chronologySources.chronologyId, chronologyId), eq(chronologySources.status, 'pending'),
     ...(opts.fileIds?.length ? [inArray(chronologySources.fileId, opts.fileIds)] : []),
@@ -332,6 +334,7 @@ async function analyze(chronologyId: string, signal: AbortSignal | undefined, em
   const db = getDb();
   const [chron] = await db.select().from(chronologies).where(eq(chronologies.id, chronologyId));
   if (!chron) throw new Error('Chronology not found');
+  chron.perspective = await chronologyPerspective(chron); // Phase 14 — P1: the matter's party by default
   await setChronologyStatus(chronologyId, 'analyzing', { emit, error: chron.error });
   const settings = await loadSettings(chron.workspaceId);
   const ctx = { workspaceId: chron.workspaceId, userId: chron.ownerId, allowed: settings.allowedModelTiers, signal };
@@ -490,6 +493,7 @@ export async function draftChronology(chronologyId: string, a: {
   const db = getDb();
   const [chron] = await db.select().from(chronologies).where(eq(chronologies.id, chronologyId));
   if (!chron) throw new Error('Chronology not found');
+  chron.perspective = await chronologyPerspective(chron); // Phase 14 — P1: the matter's party by default
   const factsVersion = Number((chron.metadata as Record<string, unknown>)?.factsVersion ?? 0);
   const rows = (await db.select().from(facts).where(eq(facts.chronologyId, chronologyId))
     .orderBy(sql`${facts.dateStart} asc nulls last`, asc(facts.createdAt))).filter((f) => f.status !== 'rejected');

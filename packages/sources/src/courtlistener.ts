@@ -1,6 +1,6 @@
 import { clampLimit, getJson, stripTags, warn } from './http.js';
 import type { KnowledgeSource, SourceResult } from './types.js';
-import { CourtListenerClient, courtListenerBaseUrl, type CourtListenerClientOptions } from './courtlistener-client.js';
+import { CourtListenerClient, courtListenerBaseUrl, courtListenerToken, type CourtListenerClientOptions } from './courtlistener-client.js';
 
 export * from './courtlistener-client.js';
 
@@ -22,9 +22,8 @@ interface ClResult {
 }
 interface ClResponse { results?: ClResult[] }
 
-function token(): string {
-  return process.env.COURTLISTENER_TOKEN?.trim() ?? '';
-}
+// Phase 14 — P3: the workspace's own token when one is set (withCaseLawScope), else the server-wide one.
+const token = (): string => courtListenerToken();
 
 /** The case-law source, plus a factory for the citator's REST client (citation lookup and the citing graph). */
 export interface CourtListenerSource extends KnowledgeSource {

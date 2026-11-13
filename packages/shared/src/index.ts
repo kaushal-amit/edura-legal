@@ -98,3 +98,12 @@ export * from './modules/ask-legal.js';
 
 // Phase 14 — F1 (redline export safeguard, background-safe Assist turns, guest home)
 export * from './modules/quickwins-p14.js';
+
+// Phase 14 — P1 ("We act for": the party context on matters, contracts and the workspace)
+export * from './modules/party-p14.js';
+
+// Phase 14 — M (matter hub, one Drafts list, client-email mode)
+export * from './modules/matter-hub-p14.js';
+
+// Phase 14 — P3 (case-law setup, citation coverage and proposition checks, review-grid risk flags)
+export * from './modules/caselaw-p14.js';

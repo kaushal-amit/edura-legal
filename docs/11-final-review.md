@@ -47,6 +47,24 @@ Phase 8 built every partial and missing item that is in scope. A second research
   - next-step suggestions;
   - lawyer-native wording;
   - intake triage that waits for attachments, lawyer-approved AI replies to requesters, an emailed status link and a "Needed by" date.
+- **Phase 14 (roadmap "Next" items, migration 0012):**
+  - **"We act for":** the party we act for is set on matters, contracts (detected at upload, then confirmed) and as a workspace default. Contract reviews, redlines, review-table columns, chronologies, research and Assist answers take that side, and an "Acting for" chip shows it.
+  - **The matter as hub:**
+    - an Overview tab with linked contracts, threads, drafts, documents, review tables, chronologies, research and Vault projects;
+    - linking existing work, and "Add to matter" on contracts and threads (a link never grants access: each viewer sees only the items they can open);
+    - work started from a matter is linked to it automatically;
+    - key dates, open tasks and a recent-activity timeline.
+  - **One Drafts list** (`/drafts`, and per matter) covering Assist drafts, answer drafts, agent outputs, documents and research memos, with one export menu (Word, Markdown, plain text, copy).
+  - **Client-email mode:** plain language, no internal reasoning, citations become document references, and a saved sign-off. The email can be copied, opened in the mail app or sent to the Outlook add-in.
+  - **Case law in Settings:** the workspace's own CourtListener token is stored encrypted, tested before saving and never shown again; the server token remains the fallback.
+  - **Cite check coverage:**
+    - recognises UK neutral citations and law reports, and EU case numbers, ECLI and ECR;
+    - groups parallel citations of one decision;
+    - checks each cited proposition against the judgment text (CourtListener, Find Case Law, EUR-Lex). It is never shown as supported without a passage quoted verbatim from the source.
+  - **Review-table risk flags:**
+    - a rule per column, either deterministic (equals, contains, missing, amount above or below, date before or after) or AI-assessed (re-assessed when the answer changes);
+    - red and amber cells, a marker on each row, and a "risky rows only" filter;
+    - a row-density setting.
 
 ## 2. What is verified
 

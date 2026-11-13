@@ -19,6 +19,7 @@ import { assistTurnExtras } from '../assist-p8/turn.js'; // Phase 8 — G
 import { isAssistFeatureOn } from '../assist-p7/features.js';
 import { runHelpTurn } from '../assist-p7/help.js';
 import { withResolvedAttribution } from '../cost-attribution-p8.js'; // Phase 8 — M
+import { describeParty, partySystemLines, resolveContextParty } from '../party-p14.js'; // Phase 14 — P1
 import {
   loadAssistSettings, loadWritingStyle, resolveAssistModel, resolveSourceFilters, writingStyleBlock,
 } from '../assist-p7/settings.js';
@@ -192,9 +193,12 @@ async function runAssistTurnInner(args: {
       const docs = await scopeFiles(scope);
       // Phase 8 — G: review tables (search_grid), agentic DMS search, web domain preferences.
       const p8g = await assistTurnExtras({ workspaceId, userId, threadId, gridIds: context.gridIds ?? [], sources: sources as KnowledgeSourceId[], registry, filters });
+      // Phase 14 — P1: inside a matter or about a contract, the answer takes our side (or says it is neutral).
+      const party = await resolveContextParty({ workspaceId, threadId, context: { ...context, fileIds: scope.fileIds } })
+        .catch(() => ({ actingFor: null, contractId: null, matterId: null }));
       result = await runAssistLoop({
         tier, model, system: ASSIST_SYSTEM,
-        systemDynamic: [dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory, unreachable }), p8g.system].filter(Boolean).join('\n'),
+        systemDynamic: [dynamicSystem({ mode, docs, moreDocs: docs.length >= 60, sources, requestedSources: context.sources, memory, unreachable }), p8g.system, partySystemLines(party)].filter(Boolean).join('\n'),
         history,
         tools: [
           ...makeAssistTools({ scope, sources, registry, filters, domainPrefs: p8g.domainPrefs }),
@@ -210,6 +214,8 @@ async function runAssistTurnInner(args: {
         mock: { query: input.content, sources },
       });
       result.steps.unshift(...p8g.steps); // Phase 8 — G
+      if (party.actingFor) result.steps.unshift({ tool: 'acting_for', label: `Acting for ${describeParty(party.actingFor)}` });
+      else if (party.contractId || party.matterId) result.steps.unshift({ tool: 'acting_for', label: 'Party we act for not recorded: answered neutrally' });
       partial = result;
     }
 

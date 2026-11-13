@@ -1,6 +1,7 @@
 'use client';
 // Phase 4 — Settings → Integrations (admin): email inboxes, Slack, DMS connections and syncs, the outbound log. Owned by agent X.
 import { useTranslations } from 'next-intl';
+import { CaseLawCard } from '@/components/integrations/CaseLawCard';
 import { DmsCard } from '@/components/integrations/DmsCard';
 import { EmailChannelCard } from '@/components/integrations/EmailChannelCard';
 import { OutboundLog } from '@/components/integrations/OutboundLog';
@@ -19,6 +20,7 @@ export function IntegrationsSection() {
         <SlackCard />
         <TeamsCard />
         <DmsCard />
+        <CaseLawCard />
         <OutboundLog />
       </div>
     </SettingsSection>

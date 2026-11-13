@@ -63,6 +63,9 @@ import { GuardrailsP11Module } from './guardrails-p11/guardrails-p11.module.js';
 import { ActivationP13Module } from './activation-p13/activation-p13.module.js'; // Phase 13 — A1
 import { ValueP13Module } from './value-p13/value-p13.module.js'; // Phase 13 — V
 import { AskLegalModule } from './ask-legal/ask-legal.module.js'; // Phase 13 — L1
+import { MatterHubP14Module } from './matter-hub-p14/matter-hub-p14.module.js'; // Phase 14 — M
+import { PartyP14Module } from './party-p14/party-p14.module.js'; // Phase 14 — P1
+import { CaseLawP14Module } from './caselaw-p14/caselaw-p14.module.js'; // Phase 14 — P3
 
 @Module({ controllers: [AuthController, AddinAuthController] })
 export class AuthModule {}
@@ -108,6 +111,9 @@ export class HealthModule {}
     ActivationP13Module, // Phase 13 — A1 (setup checklist, starter packs, workflow pins)
     ValueP13Module, // Phase 13 — V (answer feedback, value realisation, adoption analytics)
     AskLegalModule, // Phase 13 — L1 (Ask Legal business self-service, requester seats)
+    MatterHubP14Module, // Phase 14 — M (matter hub, one Drafts list, client-email mode)
+    PartyP14Module, // Phase 14 — P1 ("We act for" party context)
+    CaseLawP14Module, // Phase 14 — P3 (case-law connection, grid risk flags)
   ],
 })
 export class AppModule {}

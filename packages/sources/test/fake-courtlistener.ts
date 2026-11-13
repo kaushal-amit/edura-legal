@@ -172,6 +172,8 @@ export async function startFakeCourtListener(opts: { cases?: FakeCase[]; token?:
       return c ? send(res, 200, { id: c.docketId, court_id: c.courtId, court: `${origin}/api/rest/v4/courts/${c.courtId}/`, court_citation_string: c.court })
         : send(res, 404, { detail: 'Not found.' });
     }
+    // Phase 14 — P3: the token test (Settings → Integrations → Test connection).
+    if (p === '/api/rest/v4/courts/') return send(res, 200, { count: 1, next: null, previous: null, results: [{ id: 'scotus' }] });
     if (p === '/api/rest/v4/search/') {
       const q = (u.searchParams.get('q') ?? '').toLowerCase();
       const hits = cases.filter((c) => q.split(/\s+/).some((t) => t.length > 2 && `${c.caseName} ${c.text}`.toLowerCase().includes(t)));

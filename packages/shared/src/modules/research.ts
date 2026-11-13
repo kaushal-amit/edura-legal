@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { Citation } from '../citations.js';
 import { KNOWLEDGE_SOURCE_IDS, type KnowledgeSourceId } from '../enums.js';
+import type { CiteCheckSummary, CiteJurisdiction, CitePropositionCheck } from './caselaw-p14.js'; // Phase 14 — P3
 
 // ───────────────────────── Research runs ─────────────────────────
 
@@ -178,7 +179,8 @@ export const CreateCiteCheckSchema = z.object({
 }).refine((v) => (v.sourceKind === 'text' ? !!v.text?.trim() : !!v.sourceId), { message: 'Give the text, or the id of the file, message or research run' });
 export type CreateCiteCheckInput = z.infer<typeof CreateCiteCheckSchema>;
 
-export type CiteResolution = 'resolved' | 'not_found' | 'ambiguous' | 'invalid' | 'unresolved' | 'rate_limited' | 'error';
+// Phase 14 — P3: 'not_covered' = a UK or EU citation (CourtListener covers US case law only).
+export type CiteResolution = 'resolved' | 'not_found' | 'ambiguous' | 'invalid' | 'unresolved' | 'rate_limited' | 'error' | 'not_covered';
 
 export interface CiteCheckEvidence {
   citingOpinionId: string;
@@ -228,6 +230,12 @@ export interface CiteCheckResult {
   citingTotal: number | null;
   citingChecked: number;
   evidence: CiteCheckEvidence[];
+  // Phase 14 — P3
+  jurisdiction?: CiteJurisdiction;
+  /** Parallel citations of the same decision ("[2016] AC 1172" next to "[2015] UKSC 11"). */
+  parallel?: string[];
+  /** The proposition the document attributes to this authority, checked against the source text when available. */
+  proposition?: CitePropositionCheck | null;
 }
 
 export type CiteCheckStatusValue = 'queued' | 'running' | 'done' | 'failed';
@@ -251,9 +259,15 @@ export interface CiteCheckDTO extends CiteCheckSummaryDTO {
   notes: string[];
   citingCap: number;
   aiNote: string;
+  /** Phase 14 — P3: found / checked / could not be checked. */
+  summary?: CiteCheckSummary;
 }
 
-export interface CitatorConfigDTO { courtListenerConfigured: boolean; citingCap: number; maxCases: number; tokenNote: string; aiNote: string }
+export interface CitatorConfigDTO {
+  courtListenerConfigured: boolean; citingCap: number; maxCases: number; tokenNote: string; aiNote: string;
+  /** Phase 14 — P3: where the case-law connection comes from (workspace token, server default, none). */
+  caseLawOrigin?: 'workspace' | 'instance' | 'none';
+}
 
 export type CiteCheckStreamEvent =
   | { type: 'citecheck.status'; checkId: string; status: CiteCheckStatusValue; error?: string | null }

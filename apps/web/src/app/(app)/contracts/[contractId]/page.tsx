@@ -23,6 +23,8 @@ import { errText, LabelCounts, RiskBadge, StatusBadge } from '@/components/contr
 import { api, ApiError } from '@/lib/api';
 import { contractQuery } from '@/lib/route-queries';
 import { confirmAsync } from '@/components/common/confirm';
+import { ContractPartyPrompt, PartyChip } from '@/components/party/Party'; // Phase 14 — P1
+const AddToMatterButton = dynamic(() => import('@/components/matters/MatterHub').then((m) => m.AddToMatterButton), { ssr: false }); // Phase 14 — M
 
 // Phase 10: everything outside the default Review tab, plus dialogs and side panels, loads on demand.
 const tabFallback = () => <div className="space-y-3 px-4 py-6 sm:px-8"><SkeletonRows rows={5} /></div>;
@@ -227,6 +229,8 @@ export default function ContractPage() {
         bordered={false}
         meta={(
           <>
+            <PartyChip kind="contract" id={c.id} />{/* Phase 14 — P1 */}
+            <AddToMatterButton type="contract" id={c.id} />{/* Phase 14 — M */}
             {c.counterparty && <span>{tc('with')} <span className="text-fg-muted">{c.counterparty}</span></span>}
             {c.contractType && <span>{c.contractType}</span>}
             <span className="max-w-[320px] truncate" title={c.fileName}>v{c.versionNumber} · {c.fileName}</span>
@@ -259,6 +263,7 @@ export default function ContractPage() {
         overflow={overflow}
       >
         {c.error && <Notice tone="critical" className="mb-4">{c.error}</Notice>}
+        {canEdit && <ContractPartyPrompt contractId={c.id} />}
         <div className="-mx-4 flex items-center justify-between gap-4 border-b border-border px-4 sm:-mx-8 sm:px-8">
           <div className="min-w-0 overflow-x-auto">
             <TabsList>

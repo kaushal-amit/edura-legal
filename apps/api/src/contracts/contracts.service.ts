@@ -4,7 +4,7 @@ import {
 } from '@edura/db';
 import { channel, enqueueContract, enqueuePrecedent, publish } from '@edura/queue';
 import {
-  CONTRACT_FINDING_LABELS, encodeListCursor,
+  CONTRACT_FINDING_LABELS, encodeListCursor, FINDING_STANCES, type PartyInput,
   type Citation, type ContractDetailDTO, type ContractFindingDTO, type ContractLabelCounts, type ContractRiskLevel,
   type ContractSummaryDTO, type ContractVersionDTO, type PlaybookDTO, type PlaybookDetailDTO, type PlaybookRuleDTO,
 } from '@edura/shared';
@@ -42,7 +42,16 @@ export function toFindingDTO(f: FindingRow): ContractFindingDTO {
     explanation: f.explanation, suggestedRedline: f.suggestedRedline,
     originalRedline: typeof m.originalRedline === 'string' ? m.originalRedline : null,
     citations: f.citations ?? [], error: f.error, editedBy: f.editedBy, updatedAt: iso(f.updatedAt),
+    ...findingParty(m), // Phase 14 — P1
   };
+}
+
+/** Phase 14 — P1: the finding's stance towards the party we act for (metadata.p14, written by the review). */
+function findingParty(m: Record<string, unknown>): Pick<ContractFindingDTO, 'stance' | 'actingFor'> {
+  const p = (m.p14 ?? null) as { stance?: unknown; actingFor?: unknown } | null;
+  if (!p) return {};
+  const stance = (FINDING_STANCES as readonly string[]).includes(String(p.stance)) ? (p.stance as ContractFindingDTO['stance']) : null;
+  return { stance, actingFor: typeof p.actingFor === 'string' ? p.actingFor : null };
 }
 
 export function toRuleDTO(r: typeof playbookRules.$inferSelect): PlaybookRuleDTO {
@@ -64,6 +73,8 @@ export interface CreateFromUploadOptions {
   /** Recorded in contracts.metadata.source and the audit trail, e.g. "word-addin". */
   source?: string;
   versionNote?: string;
+  /** Phase 14 — P1: "We act for" chosen at upload (confirmed). Otherwise inherited from the matter / workspace. */
+  party?: PartyInput | null;
 }
 
 export interface CreatedFromUpload { contractId: string; fileId: string; pending: number }
@@ -418,6 +429,7 @@ export class ContractsService {
     const fallback = {
       title: fileName.replace(/\.[a-z0-9]+$/i, ''), counterparty: '', contractType: '', playbookId: null as string | null,
       detectedBy: 'filename' as 'filename' | 'model' | 'mock',
+      parties: [] as Array<{ name: string; label: string }>, // Phase 14 — P1
     };
     try {
       const parsed = await withTimeout(retrieval().parseDocument(buffer, ext), 20_000);
@@ -462,6 +474,9 @@ export class ContractsService {
       metadata: { suggestedPlaybookId: detected.playbookId, detectedBy: detected.detectedBy, ...(opts.source ? { source: opts.source } : {}) },
       versionNote: opts.versionNote ?? 'Initial upload', createdBy: auth.user.id,
     });
+    // Phase 14 — P1: record the detected parties and our party (explicit choice, else matched from the matter / workspace).
+    await ai().assignContractPartyAtIntake({ contractId: c.id, detected: detected.parties ?? [], explicit: opts.party ?? null })
+      .catch((e: Error) => this.logger.warn(`party at intake: ${e.message}`));
     await this.audit.log(auth, 'contract.create', { type: 'contract', id: c.id }, {
       fileId: file!.id, name: file!.name, playbookId, projectId: t.projectId, matterId: t.matterId,
       ...(opts.source ? { source: opts.source } : {}),

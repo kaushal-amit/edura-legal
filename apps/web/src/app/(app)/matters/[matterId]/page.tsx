@@ -15,6 +15,8 @@ import type {
 import { MatterBoard, type BoardView } from '@/components/matters/MatterBoard';
 import { MATTER_STATUS, MatterStatusBadge } from '@/components/matters/meta';
 // Phase 10: only the board loads up front; other tabs, the task drawer and the dialogs load on demand.
+const MatterOverviewTab = dynamic(() => import('@/components/matters/MatterHub').then((m) => m.MatterOverviewTab), { loading: () => <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div> }); // Phase 14 — M
+const MatterDraftsHub = dynamic(() => import('@/components/drafts/DraftsHub').then((m) => m.DraftsHub), { loading: () => <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div> }); // Phase 14 — M
 const TaskDrawer = dynamic(() => import('@/components/matters/TaskDrawer').then((m) => m.TaskDrawer));
 const MatterFactsTab = dynamic(() => import('@/components/matters/MatterFactsTab').then((m) => m.MatterFactsTab), { loading: () => <div className="px-4 py-6 sm:px-8"><SkeletonRows rows={6} /></div> });
 const CommentThread = dynamic(() => import('@/components/comments/CommentThread').then((m) => m.CommentThread), { loading: () => <Skeleton className="h-24 w-full" /> });
@@ -31,8 +33,9 @@ import { api } from '@/lib/api';
 import { matterQuery } from '@/lib/route-queries';
 import { errorMessage, useMe } from '@/lib/hooks';
 import { confirmAsync } from '@/components/common/confirm';
+import { PartyChip } from '@/components/party/Party'; // Phase 14 — P1
 
-type Tab = 'board' | 'contracts' | 'facts' | 'discussion'; // Phase 8 - H: facts
+type Tab = 'overview' | 'drafts' | 'board' | 'contracts' | 'facts' | 'discussion'; // Phase 8 - H: facts; Phase 14 — M: overview
 
 export default function MatterPage() {
   const tn = useTranslations('matters.detail');
@@ -42,7 +45,12 @@ export default function MatterPage() {
   const params = useSearchParams();
   const qc = useQueryClient();
   const me = useMe();
-  const [tab, setTab] = useState<Tab>('board');
+  // Phase 14 — M: the overview (the matter as hub) opens first; a task link or ?tab= opens its own tab.
+  const [tab, setTab] = useState<Tab>(() => {
+    const want = params.get('tab');
+    if (want === 'overview' || want === 'drafts' || want === 'board' || want === 'contracts' || want === 'facts' || want === 'discussion') return want;
+    return params.get('task') ? 'board' : 'overview';
+  });
   const [view, setView] = useState<BoardView>('phase');
   const [taskId, setTaskId] = useState<string | null>(params.get('task'));
   const [editOpen, setEditOpen] = useState(false);
@@ -135,6 +143,7 @@ export default function MatterPage() {
             <>
               <MatterStatusBadge status={m.status} />
               <span>{m.clientName || tn('noClient')}</span>
+              <PartyChip kind="matter" id={m.id} />{/* Phase 14 — P1 */}
               {m.matterNumber && <span className="tabular-nums">#{m.matterNumber}</span>}
               {m.projectId ? (
                 isGuest ? <span className="flex items-center gap-1"><FolderClosed className="h-3.5 w-3.5" />{m.projectName}</span>
@@ -166,6 +175,8 @@ export default function MatterPage() {
         >
           <div className="flex items-end justify-between gap-4 border-b border-border">
             <TabsList className="overflow-x-auto border-b-0">
+              <TabsTrigger value="overview">{tn('tabOverview')}</TabsTrigger>
+              {!isGuest && <TabsTrigger value="drafts">{tn('tabDrafts')}</TabsTrigger>}
               <TabsTrigger value="board">{tn('tabBoard')}{m && <span className="text-xs tabular-nums text-fg-subtle">{m.tasks.length}</span>}</TabsTrigger>
               <TabsTrigger value="contracts">{tn('tabContracts')}</TabsTrigger>
               {!isGuest && <TabsTrigger value="facts">{tn('tabFacts')}</TabsTrigger>}
@@ -204,6 +215,8 @@ export default function MatterPage() {
           />
         )
       )}
+      {tab === 'overview' && m && <MatterOverviewTab matterId={matterId} matterName={m.name} />}
+      {tab === 'drafts' && !isGuest && <MatterDraftsHub matterId={matterId} />}
       {tab === 'contracts' && <ContractsTab matterId={matterId} isGuest={isGuest} />}
       {tab === 'facts' && !isGuest && <MatterFactsTab matterId={matterId} canEdit={canManage} />}{/* Phase 8 - H */}
       {tab === 'discussion' && (

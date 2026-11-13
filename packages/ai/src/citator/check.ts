@@ -13,6 +13,8 @@ import { extractCaseCitations, type RegexCitation } from './extract.js';
 import { aggregateTreatments, emptyCounts } from './flag.js';
 import { findReferencePassage } from './passages.js';
 import { classifyTreatments, type TreatmentItem } from './treatment.js';
+import { checkPropositions, mergeParallel, nonUsResults, planCoverage, type PropositionSourceProvider } from './coverage-p14.js';
+import type { PropositionAssessor } from './proposition.js';
 
 // ───────── Injected dependencies (structurally matched by @edura/sources' CourtListenerClient) ─────────
 
@@ -75,6 +77,8 @@ export interface CheckCitationsOptions {
   usage: UsageContext;
   signal?: AbortSignal;
   emit?: (e: CiteCheckProgress) => void | Promise<void>;
+  /** Phase 14 — P3: check each authority's cited proposition against its source text (off when absent). */
+  propositions?: { provider: PropositionSourceProvider; assess: PropositionAssessor; max?: number };
 }
 
 export interface CheckCitationsOutcome { results: CiteCheckResult[]; notes: string[]; tokenConfigured: boolean }
@@ -105,6 +109,7 @@ const GREY_REASON: Record<CiteResolution, string> = {
   unresolved: 'Not resolved: case-law resolution needs a CourtListener token.',
   rate_limited: 'CourtListener rate limit reached (60 citations a minute); run the check again later.',
   error: 'CourtListener could not be reached; found by pattern only.',
+  not_covered: 'UK or EU authority: treatment by later cases is checked for US case law only.',
 };
 
 /** Year from a "(9th Cir. 2011)" parenthetical right after the citation. */
@@ -117,6 +122,8 @@ export async function checkCitations(o: CheckCitationsOptions): Promise<CheckCit
   const maxCases = Math.max(1, o.maxCases ?? CITATOR_MAX_CASES);
   const notes: string[] = [];
   const regex = extractCaseCitations(text);
+  // Phase 14 — P3: UK and EU citations, and parallel citations of one decision.
+  const plan = planCoverage(text);
   const tokenConfigured = !!o.client?.configured;
 
   let lookup: CitatorLookupMatch[] | null = null;
@@ -169,7 +176,9 @@ export async function checkCitations(o: CheckCitationsOptions): Promise<CheckCit
       note: lookup ? 'Found by pattern; CourtListener did not return it.' : null,
     }));
   }
-  const results = [...byKey.values()].sort((a, b) => a.start - b.start);
+  const us = [...byKey.values()];
+  const nonUs = nonUsResults(plan, baseResult).filter((n) => !us.some((r) => r.start < n.end && n.start < r.end));
+  const results = mergeParallel(plan, [...us, ...nonUs]).sort((a, b) => a.start - b.start);
 
   // Treatment for resolved cases (one computation per cited opinion, shared by parallel citations).
   const resolved = results.filter((r) => r.resolution === 'resolved' && r.case);
@@ -207,6 +216,15 @@ export async function checkCitations(o: CheckCitationsOptions): Promise<CheckCit
     done++;
     await o.emit?.({ type: 'result', result: r });
     await o.emit?.({ type: 'progress', done, total, label: `Checked ${c.caseName}` });
+  }
+  if (o.propositions && results.length) {
+    const max = Math.min(results.length, o.propositions.max ?? 30);
+    let n = 0;
+    await o.emit?.({ type: 'progress', done: 0, total: max, label: 'Checking cited propositions against the authorities' });
+    await checkPropositions({
+      text, plan, results, provider: o.propositions.provider, assess: o.propositions.assess, max, signal: o.signal,
+      onResult: async (r) => { n++; await o.emit?.({ type: 'result', result: r }); await o.emit?.({ type: 'progress', done: n, total: max, label: 'Checking cited propositions against the authorities' }); },
+    });
   }
   return { results, notes, tokenConfigured };
 }

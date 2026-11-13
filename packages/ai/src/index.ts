@@ -106,3 +106,17 @@ export * from './ask-legal/index.js';
 
 // Phase 13 — V (answer feedback, value realisation, adoption analytics)
 export * from './value-p13/index.js';
+
+// Phase 14 — M (client-email mode)
+export * from './client-email-p14.js';
+
+// Phase 14 — P1 ("We act for" party context)
+export * from './party-p14.js';
+// Phase 14 — P3 (case-law connection per workspace, citation coverage and proposition checks)
+export * from './caselaw-p14.js';
+export { extractAllCitations, extractNonUsCitations, groupCitations } from './citator/extract-p14.js';
+export type { FoundCitation, CitationGroup, CitationKind } from './citator/extract-p14.js';
+export { planCoverage, nonUsResults, mergeParallel, checkPropositions, NOT_COVERED_REASON } from './citator/coverage-p14.js';
+export type { PropositionSourceProvider } from './citator/coverage-p14.js';
+export { checkProposition, heuristicPropositionAssessor, llmPropositionAssessor } from './citator/proposition.js';
+export * from './grid-risk-p14.js'; // Phase 14 — P3 (review-grid risk flags)

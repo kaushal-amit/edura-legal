@@ -3,6 +3,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { Citation, QueryContext, SharePermission, WorkspaceRole } from '@edura/shared';
 import { agentRuns, files, projects, users, workflows, workspaces } from './schema.js';
+import { contractPartyColumns, matterPartyColumns } from './schema-phase14-p.js'; // Phase 14 — P1
 
 // Phase 2 tables. Every table has `metadata jsonb` so modules can keep extra fields without a migration.
 
@@ -136,6 +137,7 @@ export const matters = pgTable('matters', {
   templateId: uuid('template_id').references(() => matterTemplates.id, { onDelete: 'set null' }),
   /** Linked Vault project holding the matter's documents. */
   projectId: uuid('project_id').references(() => projects.id, { onDelete: 'set null' }),
+  ...matterPartyColumns(), // Phase 14 — P1: client party + our role
   metadata: meta(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -250,6 +252,7 @@ export const contracts = pgTable('contracts', {
   status: text('status').$type<'intake' | 'reviewing' | 'reviewed' | 'negotiating' | 'signed' | 'failed'>().notNull().default('intake'),
   summary: text('summary'),
   error: text('error'),
+  ...contractPartyColumns(), // Phase 14 — P1: which party is ours (detected at upload, confirmed)
   metadata: meta(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

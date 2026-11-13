@@ -13,6 +13,7 @@ import { modelFor } from './routing.js';
 import { verifyCitations } from './verify.js';
 import { cellNotProtected, exactQuoteFrom, loadCellContext, normalizeDuration, p7CellContext } from './grid-p7-core.js';
 import { withGridAttribution } from './cost-attribution-p8.js'; // Phase 8 — M
+import { columnPartyPrompt, referencesOurParty, resolveContextParty, type ActingFor } from './party-p14.js'; // Phase 14 — P1
 
 // ───────────────────────── Column proposals ─────────────────────────
 
@@ -125,8 +126,11 @@ export async function analyzeCell(a: {
   allowed?: ModelTier[]; tier?: ModelTier; feature?: string;
   /** Phase 7 — B: extra files grouped into the row, table instructions, answers of the columns this one depends on. */
   groupFiles?: { id: string; name: string }[]; instructions?: string | null; dependencies?: { title: string; value: string | null }[];
+  /** Phase 14 — P1: the party a column about "our party" is read for (null = not stated). */
+  party?: ActingFor | null;
 }): Promise<CellResult> {
   const registry = new CitationRegistry();
+  const partyPrefix = a.party !== undefined ? columnPartyPrompt(a.party) : ''; // Phase 14 — P1
   const query = `${a.column.title}: ${a.column.prompt}`;
   const group = a.groupFiles ?? [];
   const fileIds = [a.fileId, ...group.map((g) => g.id)];
@@ -145,7 +149,7 @@ export async function analyzeCell(a: {
     task: 'grid_cell', tier, model: modelFor(tier, a.allowed), system: GRID_CELL_SYSTEM,
     messages: [{
       role: 'user',
-      content: `Document: ${a.fileName}${group.length ? `\nGrouped with: ${group.map((g) => g.name).join('; ')} (treat the group as one record)` : ''}${p7CellContext(a.instructions, a.dependencies)}\n\nColumn: ${a.column.title}\nType: ${a.column.type}${a.column.options?.length ? `\nOptions: ${a.column.options.join(' | ')}` : ''}\nQuestion: ${a.column.prompt}${reference}\n\nPassages from the document:\n\n${items.map((i) => formatCitable(i)).join('\n\n') || '(no text extracted)'}`,
+      content: `${partyPrefix}Document: ${a.fileName}${group.length ? `\nGrouped with: ${group.map((g) => g.name).join('; ')} (treat the group as one record)` : ''}${p7CellContext(a.instructions, a.dependencies)}\n\nColumn: ${a.column.title}\nType: ${a.column.type}${a.column.options?.length ? `\nOptions: ${a.column.options.join(' | ')}` : ''}\nQuestion: ${a.column.prompt}${reference}\n\nPassages from the document:\n\n${items.map((i) => formatCitable(i)).join('\n\n') || '(no text extracted)'}`,
     }],
     maxTokens: 4000, mock: { column: a.column, query }, jsonSchema: GRID_CELL_SCHEMA,
   }, usage);
@@ -230,7 +234,13 @@ async function runGridCellInner(cellId: string, opts: { claimedAt?: Date } = {})
   try {
     const settings = await loadSettings(row.grid.workspaceId);
     const ctx = await loadCellContext(cellId);
+    // Phase 14 — P1: a column that refers to "our party" is read for the contract's / matter's / workspace's party.
+    const party = referencesOurParty(`${row.column.title} ${row.column.prompt}`)
+      ? (await resolveContextParty({ workspaceId: row.grid.workspaceId, fileIds: [row.fileId], projectIds: row.grid.projectId ? [row.grid.projectId] : [] })
+        .catch(() => ({ actingFor: null }))).actingFor
+      : undefined;
     const result = await analyzeCell({
+      party,
       workspaceId: row.grid.workspaceId, userId: row.grid.ownerId, fileId: row.fileId, fileName: row.fileName,
       column: { title: row.column.title, prompt: row.column.prompt, type: row.column.type, options: row.column.options, referenceFileId: row.column.referenceFileId },
       allowed: settings.allowedModelTiers,

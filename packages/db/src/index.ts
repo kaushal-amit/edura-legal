@@ -20,6 +20,7 @@ export * from './client.js';
 export * from './crypto.js';
 export * from './env.js';
 export { and, or, eq, ne, gt, gte, lt, lte, inArray, notInArray, isNull, isNotNull, desc, asc, sql, count, ilike } from 'drizzle-orm';
+export type { SQL } from 'drizzle-orm';
 
 export * from './schema-phase8-h.js'; // Phase 8 - H
 export * from './schema-phase11-s.js'; // Phase 11 - S1
@@ -31,3 +32,6 @@ export * from './schema-phase11-g.js'; // Phase 11 - B5 (agent guardrails, simul
 export * from './schema-phase13-v.js'; // Phase 13 - V (answer feedback, value assumptions, adoption rollup)
 export * from './schema-phase13-a.js'; // Phase 13 - A1 (guided activation, starter packs, workflow pins, academy progress)
 export * from './schema-phase13-l.js'; // Phase 13 - L1 (Ask Legal business self-service)
+export * from './schema-phase14-m.js'; // Phase 14 - M (matter hub links, client-email drafts, email sign-off)
+export * from './schema-phase14-p.js'; // Phase 14 - P1 ("We act for" party context)
+export * from './schema-phase14-c.js'; // Phase 14 - P3 (case-law credentials, grid risk rules and assessments)

@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { z } from 'zod';
 import type { ContractDetailDTO, PlaybookDTO, ProjectDTO } from '@edura/shared';
-import { Button, Checkbox, Dialog, DialogContent, Select } from '@/components/ui';
+import { Button, Checkbox, Dialog, DialogContent, Input, Select } from '@/components/ui';
+import { RoleSelect, useRoleLabel, usePartyContext } from '@/components/party/Party'; // Phase 14 — P1
 import { Form, FormField, FormRootError, SubmitButton, useZodForm } from '@/components/ui/form';
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
@@ -22,6 +23,8 @@ const schema = z.object({
   projectId: z.string(),
   matterId: z.string(),
   autoReview: z.boolean(),
+  ourParty: z.string().trim().max(200), // Phase 14 — P1: "We act for"
+  ourRole: z.string(),
 });
 
 /** Upload a contract: file + optional playbook (auto-detected when left blank), project/matter, start review. */
@@ -33,7 +36,11 @@ export function UploadContractDialog({ open, onOpenChange, defaultMatterId }: { 
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
-  const form = useZodForm(schema, { defaultValues: { playbookId: '', projectId: '', matterId: defaultMatterId ?? '', autoReview: true } });
+  const tp = useTranslations('partyP14');
+  const roleLabel = useRoleLabel();
+  const form = useZodForm(schema, { defaultValues: { playbookId: '', projectId: '', matterId: defaultMatterId ?? '', autoReview: true, ourParty: '', ourRole: '' } });
+  // Phase 14 — P1: the selected matter's party is the default (shown as the placeholder; the contract inherits it).
+  const matterParty = usePartyContext('matter', form.watch('matterId') || null).data?.actingFor ?? null;
 
   const playbooks = useQuery({ queryKey: ['playbooks'], queryFn: () => api.get<PlaybookDTO[]>('/playbooks'), enabled: open });
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => api.get<ProjectDTO[]>('/projects'), enabled: open });
@@ -43,12 +50,13 @@ export function UploadContractDialog({ open, onOpenChange, defaultMatterId }: { 
     enabled: open, retry: false,
   });
 
-  const reset = () => form.reset({ playbookId: '', projectId: '', matterId: defaultMatterId ?? '', autoReview: true });
+  const reset = () => form.reset({ playbookId: '', projectId: '', matterId: defaultMatterId ?? '', autoReview: true, ourParty: '', ourRole: '' });
 
   const upload = useMutation({
     mutationFn: (v: z.output<typeof schema> & { file: File }) => api.upload<ContractDetailDTO>('/contracts', [v.file], {
       ...(v.playbookId ? { playbookId: v.playbookId } : {}), ...(v.projectId ? { projectId: v.projectId } : {}), ...(v.matterId ? { matterId: v.matterId } : {}),
       autoReview: v.autoReview ? 'true' : 'false',
+      ...(v.ourParty ? { ourParty: v.ourParty, ...(v.ourRole ? { ourRole: v.ourRole } : {}) } : {}),
     }),
     onSuccess: (c) => {
       void qc.invalidateQueries({ queryKey: ['contracts'] });
@@ -125,6 +133,12 @@ export function UploadContractDialog({ open, onOpenChange, defaultMatterId }: { 
                 </Select>
               )}
             </FormField>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <FormField form={form} name="ourParty" label={tp('uploadLabel')} hint={tp('uploadHint')} className="sm:col-span-2">
+              {(f) => <Input maxLength={200} placeholder={matterParty ? `${matterParty.name}${matterParty.role ? ` (${roleLabel(matterParty.role, matterParty.roleOther)})` : ''}` : tp('uploadPlaceholder')} {...f} />}
+            </FormField>
+            <FormField form={form} name="ourRole" label={tp('role')}>{(f) => <RoleSelect {...f} className="w-full" />}</FormField>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={form.watch('autoReview')} onCheckedChange={(v) => form.setValue('autoReview', v === true, { shouldDirty: true })} aria-label={t('startReview')} />

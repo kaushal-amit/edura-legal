@@ -17,6 +17,7 @@ import { loadSettings } from '../context.js';
 import { analyzeContractRuleP7 } from '../playbook-p7/analyze.js';
 import { extractContractObligations, summarizeContractFindings } from './analyze.js';
 import { detectParties } from './heuristics.js';
+import { resolveContractParty } from '../party-p14.js'; // Phase 14 — P1
 
 export const CONTRACT_RULE_CONCURRENCY = 6;
 
@@ -42,7 +43,16 @@ export function toContractFindingDTO(f: FindingRow): ContractFindingDTO {
     originalRedline: typeof m.originalRedline === 'string' ? m.originalRedline : null,
     citations: f.citations ?? [], error: f.error, editedBy: f.editedBy,
     updatedAt: (f.updatedAt instanceof Date ? f.updatedAt : new Date(f.updatedAt)).toISOString(),
+    ...findingPartyFields(m),
   };
+}
+
+/** Phase 14 — P1: stance and party of a finding (metadata.p14), for the DTO. */
+export function findingPartyFields(m: Record<string, unknown>): Pick<ContractFindingDTO, 'stance' | 'actingFor'> {
+  const p = (m.p14 ?? null) as { stance?: unknown; actingFor?: unknown } | null;
+  if (!p) return {};
+  const stance = ['favourable', 'balanced', 'unfavourable', 'unknown'].includes(String(p.stance)) ? p.stance as ContractFindingDTO['stance'] : null;
+  return { stance, actingFor: typeof p.actingFor === 'string' ? p.actingFor : null };
 }
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
@@ -184,6 +194,8 @@ export async function runContractReview(contractId: string, opts: {
   const cmeta = (contract.metadata ?? {}) as Record<string, unknown>;
   const params = readReviewParams(cmeta.reviewParams);
   const mode = readReviewMode(cmeta.reviewMode);
+  // Phase 14 — P1: the party we act for (contract → review parameter → matter → workspace); null = neutral review.
+  const actingFor = await resolveContractParty(contract).catch(() => null);
   const accepted = await db.select({ id: contractFindings.id, ruleTitle: contractFindings.ruleTitle, redline: contractFindings.suggestedRedline })
     .from(contractFindings).where(and(
       eq(contractFindings.contractId, contractId), eq(contractFindings.versionId, version.id), eq(contractFindings.status, 'accepted'),
@@ -208,7 +220,7 @@ export async function runContractReview(contractId: string, opts: {
           title: rule.title, standardPosition: rule.standardPosition, fallbackPositions: rule.fallbackPositions ?? [], redFlags: rule.redFlags ?? [],
           guidance: rule.guidance, severity: rule.severity, ...ruleStructure(rule),
         },
-        ctx: { params, mode, target: detail.target, instruction: detail.instruction, agreed },
+        ctx: { params, mode, target: detail.target, instruction: detail.instruction, agreed, actingFor },
       });
       const [saved] = await db.update(contractFindings).set({
         status: 'done', label: r.label, clauseText: r.clauseText, explanation: r.explanation, suggestedRedline: r.suggestedRedline,
@@ -216,6 +228,7 @@ export async function runContractReview(contractId: string, opts: {
         metadata: {
           ...(claimed.metadata ?? {}), clauseExact: r.clauseExact, originalRedline: null,
           p7: { matched: r.matched, mode, agreedChanges: agreed.length },
+          p14: { stance: r.stance, actingFor: actingFor?.name ?? null, role: actingFor?.role ?? null, source: actingFor?.source ?? null },
         },
       }).where(and(eq(contractFindings.id, f.id), eq(contractFindings.status, 'running'))).returning();
       done++;
@@ -255,18 +268,19 @@ export async function finalizeContractReview(contractId: string, opts: { emit?: 
     .where(and(eq(contractFindings.contractId, contractId), eq(contractFindings.versionId, version.id)));
   const findings = rows.map(toContractFindingDTO).sort((a, b) => a.ordinal - b.ordinal);
   const settings = await loadSettings(contract.workspaceId);
+  const actingFor = await resolveContractParty(contract).catch(() => null); // Phase 14 — P1
   let summary: string | null = null;
   let meta: Record<string, unknown> = {};
   try {
     const s = await summarizeContractFindings({
       workspaceId: contract.workspaceId, userId: contract.ownerId, allowed: settings.allowedModelTiers,
-      title: contract.title, counterparty: contract.counterparty,
+      title: contract.title, counterparty: contract.counterparty, actingFor,
       findings: findings.filter((f) => f.status !== 'error').map((f) => ({
         ruleTitle: f.ruleTitle, severity: f.severity, label: f.label, clauseText: f.clauseText, explanation: f.explanation, citations: f.citations,
       })),
     });
     summary = s.markdown;
-    meta = { riskLevel: s.riskLevel, summaryCitations: s.citations };
+    meta = { riskLevel: s.riskLevel, summaryCitations: s.citations, summaryActingFor: actingFor?.name ?? null };
   } catch (e) {
     meta = { summaryError: (e instanceof Error ? e.message : String(e)).slice(0, 500) };
   }

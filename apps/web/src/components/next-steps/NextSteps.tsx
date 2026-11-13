@@ -1,4 +1,5 @@
 'use client';
+import dynamic from 'next/dynamic';
 // Phase 14 — F1: next-step suggestions. Users stalled after a first success (a cited answer, an upload, a finished
 // grid) because nothing pointed to what usually comes next. These are small, dismissible chips that open existing
 // actions and routes; no AI call is made to choose them.
@@ -13,6 +14,7 @@ import { Button, Dialog, DialogContent, DialogFooter, Label, Select, Spinner } f
 import { api } from '@/lib/api';
 import { errorMessage } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
+const ClientEmailDialog = dynamic(() => import('@/components/drafts/ClientEmailDialog').then((m) => m.ClientEmailDialog), { ssr: false }); // Phase 14 — M
 
 export interface NextStep {
   id: string;
@@ -85,6 +87,8 @@ export function AnswerNextSteps({ threadId, threadTitle, message, onDraft }: {
   const t = useTranslations('quickwinsP14.nextSteps');
   const router = useRouter();
   const [matterOpen, setMatterOpen] = useState(false);
+  const [clientEmail, setClientEmail] = useState(false); // Phase 14 — M
+  const tc = useTranslations('draftsP14');
   const runPlaybook = useRunPlaybook();
   const fileIds = useMemo(() => [...new Set(message.citations.flatMap((c) => (c.target.kind === 'file' ? [c.target.fileId] : [])))], [message.citations]);
   // Cited files' projects and types (cached per file; no AI involved).
@@ -105,6 +109,7 @@ export function AnswerNextSteps({ threadId, threadTitle, message, onDraft }: {
       onSelect: () => router.push(`/vault/${projectId}?tab=grids&newGrid=1&files=${sameProject.map((f) => f.id).join(',')}`),
     },
     { id: 'email', label: t('draftEmail'), icon: <Mail />, hidden: !onDraft, onSelect: () => onDraft?.('email') },
+    { id: 'clientEmail', label: tc('clientEmail'), icon: <Mail />, onSelect: () => setClientEmail(true) },
     { id: 'memo', label: t('draftMemo'), icon: <FileSignature />, hidden: !onDraft, onSelect: () => onDraft?.('memo') },
     {
       id: 'playbook', label: t('runPlaybookOn', { name: contract?.name ?? '' }), icon: <ListChecks />, hidden: !contract,
@@ -114,6 +119,7 @@ export function AnswerNextSteps({ threadId, threadTitle, message, onDraft }: {
   return (
     <>
       <NextStepChips dismissKey={`answer:${message.id}`} steps={steps} className="mt-3" />
+      {clientEmail && <ClientEmailDialog source={{ kind: 'message', threadId, messageId: message.id, part: 'answer' }} open={clientEmail} onOpenChange={setClientEmail} />}
       {matterOpen && (
         <AddToMatterDialog
           open={matterOpen} onOpenChange={setMatterOpen}

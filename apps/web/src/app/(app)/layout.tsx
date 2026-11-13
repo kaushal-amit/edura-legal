@@ -2,6 +2,7 @@ import { AppShell } from '@/components/shell/AppShell';
 import { MobileTabBar } from '@/components/pwa/MobileTabBar';
 import { PwaRegistrar } from '@/components/pwa/PwaRegistrar';
 import { LocaleSync } from '@/i18n/LocaleSync';
+import { MatterContextBanner } from '@/components/matters/MatterContextBanner'; // Phase 14 — M
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -13,6 +14,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <MobileTabBar />
       <PwaRegistrar />
       <LocaleSync />
+      <MatterContextBanner />
     </>
   );
 }

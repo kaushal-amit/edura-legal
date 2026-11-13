@@ -14,6 +14,15 @@ export const US_REPORTERS = [
   'Cal. Rptr.', 'Cal. Rptr. 2d', 'Cal. Rptr. 3d',
   'N.Y.', 'N.Y.2d', 'N.Y.3d', 'A.D.', 'A.D.2d', 'A.D.3d', 'N.Y.S.', 'N.Y.S.2d', 'N.Y.S.3d', 'Misc. 2d', 'Misc. 3d',
   'Ill. 2d', 'Ill. App. 3d', 'Mass.', 'Mich.', 'N.J.', 'Pa.', 'Ohio St. 3d', 'Wis. 2d', 'Wash. 2d', 'Tex.', 'Del. Ch.',
+  // Phase 14 — P3: more regional and state reporters (official state reports and intermediate appellate courts).
+  'N.W.3d', 'S.E.3d', 'P.4th', 'A.4th', 'F. Cas.', 'Ct. Cl.', 'Cl. Ct.', 'Vet. App.', 'M.J.', 'C.M.A.',
+  'N.H.', 'Me.', 'Vt.', 'Conn.', 'Conn. App.', 'R.I.', 'N.J. Super.', 'N.J. Eq.', 'Pa. Super.', 'Pa. Commw.', 'Del.', 'Md.', 'Md. App.',
+  'Va.', 'Va. App.', 'W. Va.', 'N.C.', 'N.C. App.', 'S.C.', 'Ga.', 'Ga. App.', 'Fla.', 'Ala.', 'Miss.', 'La.', 'Tenn.', 'Tenn. App.', 'Ky.',
+  'Ohio St.', 'Ohio St. 2d', 'Ohio App.', 'Ohio App. 2d', 'Ohio App. 3d', 'Ohio Misc. 2d', 'Ind.', 'Ind. App.', 'Ill.', 'Ill. App.', 'Ill. App. 2d', 'Ill. Dec.',
+  'Iowa', 'Minn.', 'Wis.', 'Mo.', 'Mo. App.', 'Kan.', 'Kan. App. 2d', 'Neb.', 'Neb. App.', 'S.D.', 'N.D.', 'Okla.', 'Ark.', 'Ark. App.',
+  'Tex. Crim.', 'Colo.', 'Colo. App.', 'Ariz.', 'Ariz. App.', 'N.M.', 'Utah', 'Utah 2d', 'Nev.', 'Idaho', 'Mont.', 'Wyo.',
+  'Wash.', 'Wash. App.', 'Wash. App. 2d', 'Wn.2d', 'Or.', 'Or. App.', 'Haw.', 'Haw. App.', 'Alaska', 'Cal. App. Supp.',
+  'Mass. App. Ct.', 'Mich. App.', 'App. Div.', 'Misc.',
 ] as const;
 
 export interface RegexCitation {
@@ -45,7 +54,7 @@ function reporterPattern(r: string): string {
 const BY_PATTERN = [...US_REPORTERS].sort((a, b) => b.length - a.length);
 const REPORTER_RE = BY_PATTERN.map(reporterPattern).join('|');
 const CITE_RE = new RegExp(
-  `(?<![\\w.])(\\d{1,4})\\s+(${REPORTER_RE})\\s+(\\d{1,5})(?![\\w])(?:,\\s*(\\d{1,5}(?:\\s*[-–]\\s*\\d{1,5})?)(?![\\w]))?(?:\\s*\\(([^()]{0,80}?)\\b(1[6-9]\\d{2}|20\\d{2})\\))?`,
+  `(?<![\\w.])(\\d{1,4})\\s+(${REPORTER_RE})\\s+(\\d{1,5})(?![\\w])(?:,\\s*(\\d{1,5}(?:\\s*[-–]\\s*\\d{1,5})?)(?![\\w])(?!\\s+(?:${REPORTER_RE})\\s+\\d))?(?:\\s*\\(([^()]{0,80}?)\\b(1[6-9]\\d{2}|20\\d{2})\\))?`,
   'g',
 );
 

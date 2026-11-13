@@ -160,6 +160,12 @@ export const AUDIT_ACTIONS = [
   // Phase 13 — L1 (Ask Legal business self-service)
   'ask_legal.config_update', 'ask_legal.ask', 'ask_legal.send', 'ask_legal.feedback', 'ask_legal.promote', 'ask_legal.nda',
   'ask_legal.contract_review', 'ask_legal.requester_invite', 'ask_legal.source_view',
+  // Phase 14 — P1 ("We act for" party context)
+  'contract.party_update', 'matter.party_update', 'workspace.party_update',
+  // Phase 14 — P3
+  'settings.case_law_token_set', 'settings.case_law_token_removed', 'grid.risk_rule_update',
+  // Phase 14 — M (matter hub, one Drafts list, client-email mode)
+  'matter.link', 'matter.unlink', 'client_email.create', 'client_email.deliver', 'email.profile_update',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

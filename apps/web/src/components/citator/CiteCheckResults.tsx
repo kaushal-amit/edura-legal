@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 import {
   CASE_TREATMENTS, CITE_FLAGS,
-  type CiteCheckDTO, type CiteCheckEvidence, type CiteCheckResult, type CiteFlag,
+  type CiteCheckDTO, type CiteCheckEvidence, type CitePropositionCheck, type CiteCheckResult, type CiteFlag,
 } from '@edura/shared';
 import { Badge, Button, EmptyState, Notice } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -32,11 +32,39 @@ function Evidence({ e }: { e: CiteCheckEvidence }) {
   );
 }
 
+const SUPPORT_TONE = { supported: 'positive', partial: 'caution', not_supported: 'negative', unverified: 'neutral' } as const;
+
+/** Phase 14 — P3: does the authority say what the document cites it for? */
+function PropositionBadge({ support }: { support: CitePropositionCheck['support'] }) {
+  const t = useTranslations('caseLawP14.cite');
+  return <Badge variant="dot" tone={SUPPORT_TONE[support]}>{t(`support.${support}`)}</Badge>;
+}
+
+function PropositionDetail({ p }: { p: CitePropositionCheck }) {
+  const t = useTranslations('caseLawP14.cite');
+  return (
+    <div className="rounded-lg border border-border bg-surface p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2"><span className="font-medium text-fg">{t('propositionTitle')}</span><PropositionBadge support={p.support} />{p.ai && <span className="text-fg-subtle">{t('aiAssessed')}</span>}</div>
+      <p className="mt-2 text-fg-muted">{t('cited')}</p>
+      <blockquote className="mt-1 border-l-2 border-border-strong pl-3 text-ui leading-relaxed text-fg">{p.proposition}</blockquote>
+      {p.passage && (<>
+        <p className="mt-2 text-fg-muted">{t('source')}</p>
+        <blockquote className="mt-1 border-l-2 border-accent/50 pl-3 text-ui leading-relaxed text-fg">{p.passage}</blockquote>
+      </>)}
+      <p className="mt-2 text-fg-muted">{p.reason}</p>
+      {p.source && (p.source.url
+        ? <a href={p.source.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-accent hover:underline">{t(`sourceKind.${p.source.kind}`)}: {p.source.title} <ExternalLink className="h-3 w-3" aria-hidden /></a>
+        : <p className="mt-1 text-fg-subtle">{t(`sourceKind.${p.source.kind}`)}: {p.source.title}</p>)}
+    </div>
+  );
+}
+
 function ResultRow({ r, open, onToggle }: { r: CiteCheckResult; open: boolean; onToggle: () => void }) {
   const t = useTranslations('citator.results');
   const tf = useTranslations('citator.shared');
   const counts = CASE_TREATMENTS.filter((tr) => r.counts[tr]).map((tr) => `${tf('treatment.' + tr)} ${r.counts[tr]}`);
   const name = r.case?.caseName ?? r.caseName;
+  const tp = useTranslations('caseLawP14.cite');
   return (
     <li className={cn('rounded-lg border bg-surface shadow-card', r.flag === 'red' ? 'border-negative/40' : r.flag === 'amber' ? 'border-caution/40' : 'border-border')}>
       <button
@@ -50,7 +78,10 @@ function ResultRow({ r, open, onToggle }: { r: CiteCheckResult; open: boolean; o
             <span className="font-mono text-ui">{r.citation}</span>
             {r.occurrences > 1 && <span className="text-xs text-fg-subtle">×{r.occurrences}</span>}
             {r.resolution !== 'resolved' && <Badge>{t('resolution.' + r.resolution)}</Badge>}
+            {r.jurisdiction && r.jurisdiction !== 'US' && <Badge tone="info">{r.jurisdiction}</Badge>}
+            {r.proposition && <PropositionBadge support={r.proposition.support} />}
           </div>
+          {r.parallel && r.parallel.length > 0 && <p className="font-mono text-xs text-fg-subtle">{tp('parallel', { list: r.parallel.join('; ') })}</p>}
           {name && <div className="truncate text-ui font-medium">{name}{r.case?.court || r.year ? <span className="font-normal text-fg-muted"> ({[r.case?.court, r.case?.dateFiled?.slice(0, 4) ?? r.year].filter(Boolean).join(' ')})</span> : null}</div>}
           <p className="text-xs text-fg-muted">{r.flagReason}</p>
           {counts.length > 0 && <p className="text-xs text-fg-subtle">{counts.join(' · ')}{r.citingTotal != null ? ` — ${t('citingChecked', { checked: r.citingChecked, total: r.citingTotal })}` : ''}</p>}
@@ -64,6 +95,7 @@ function ResultRow({ r, open, onToggle }: { r: CiteCheckResult; open: boolean; o
             </a>
           )}
           {r.note && <p className="text-xs text-fg-muted">{r.note}</p>}
+          {r.proposition && <PropositionDetail p={r.proposition} />}
           {r.candidates.length > 0 && (
             <div className="text-xs">
               <p className="mb-1 text-fg-muted">{t('possibleMatches')}</p>

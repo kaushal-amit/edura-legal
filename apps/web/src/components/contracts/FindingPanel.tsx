@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 const BenchmarkPanel = dynamic(() => import('./BenchmarkPanel').then((m) => m.BenchmarkPanel), { loading: () => <Skeleton className="h-40 w-full" /> });
 import { RedlineDiff } from './RedlineDiff';
 import { errText, LabelChip, SeverityTag } from './shared';
+import { StanceBadge } from '@/components/party/Party'; // Phase 14 — P1
 
 function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
   return (
@@ -64,6 +65,7 @@ export function FindingPanel({ contractId, finding, canEdit, onChange, onCite, o
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <LabelChip label={busy ? null : finding.label} />
             <SeverityTag severity={finding.severity} />
+            <StanceBadge stance={finding.stance} actingFor={finding.actingFor} />{/* Phase 14 — P1 */}
             {finding.status === 'accepted' && <Badge tone="positive"><Check />{t('redlineAccepted')}</Badge>}
             {finding.status === 'rejected' && <Badge><X />{t('redlineRejected')}</Badge>}
             {finding.originalRedline && <Badge variant="outline">{t('edited')}</Badge>}

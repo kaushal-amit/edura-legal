@@ -1,4 +1,5 @@
 import type { StreamEvent } from '@edura/shared';
+import { matterContextHeaders } from './matter-context';
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public details?: unknown) { super(message); }
@@ -28,7 +29,8 @@ export const api = {
   post: <T>(path: string, body?: unknown) =>
     fetch('/api' + path, {
       method: 'POST', credentials: 'include',
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      // Phase 14 — M: inside a matter context, new work is linked to the matter (the API ignores it elsewhere).
+      headers: { ...matterContextHeaders(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }).then((r) => handle<T>(r, 'POST')),
   put: <T>(path: string, body: unknown) =>
@@ -44,7 +46,7 @@ export const api = {
       Object.entries(extra ?? {}).forEach(([k, v]) => fd.append(k, v));
       // Phase 8 — I: passwords of protected files, sent for this request only (the server never stores them).
       if (Object.keys(passwords).length) fd.append('passwords', JSON.stringify(passwords));
-      return fetch('/api' + path, { method: 'POST', credentials: 'include', body: fd }).then((r) => handle<T>(r, 'POST'));
+      return fetch('/api' + path, { method: 'POST', credentials: 'include', headers: matterContextHeaders(), body: fd }).then((r) => handle<T>(r, 'POST'));
     };
     let passwords: Record<string, string> = {};
     for (let attempt = 0; ; attempt++) {

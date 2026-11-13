@@ -18,6 +18,7 @@ import { useMe } from '@/lib/hooks';
 import { cn } from '@/lib/utils';
 // Phase 7 — B
 import { BulkBar, RowFilterBar } from '@/components/grid-p7/BulkBar';
+import { GridRiskBar, RiskRuleDialog, useGridDensity, useGridRisk } from '@/components/grid/GridRisk'; // Phase 14 — P3
 import { EMPTY_FILTER, useGridOverlay, type RowFilter } from '@/components/grid-p7/overlay';
 import type { GridRowDTO } from '@edura/shared';
 // Phase 8 — G
@@ -92,6 +93,10 @@ export default function GridPage() {
   const canEdit = overlay ? overlay.permission !== 'view' : !!project.data && project.data.permission !== 'view';
   const loadMore = grid?.paged?.nextCursor ? () => { void paging.loadMore(); } : undefined; // Phase 8 — G
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // Phase 14 — P3: risk flags, risky-rows filter and density.
+  const [riskOnly, setRiskOnly] = useState(false);
+  const [riskColumn, setRiskColumn] = useState<GridColumnDTO | null>(null);
+  const [density, setDensity] = useGridDensity();
   const [filter, setFilter] = useState<RowFilter>(() => ({ ...EMPTY_FILTER, assignee: search.get('assignee') === 'me' ? 'me' : '' }));
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -196,8 +201,11 @@ export default function GridPage() {
   }, [grid?.cells]);
   const selectedCell = useMemo(() => grid?.cells.find((c) => c.id === selectedCellId) ?? null, [grid?.cells, selectedCellId]);
 
-  /** Rows matching the reviewer / flag / verification / star filters (null = no filter). */
-  const visibleRowIds = useMemo(() => {
+  const doneCells = useMemo(() => grid?.cells.filter((c) => c.status === 'done').length ?? 0, [grid?.cells]);
+  const risk = useGridRisk(gridId, doneCells);
+
+  /** Rows matching the reviewer / flag / verification / star / risk filters (null = no filter). */
+  const filteredRowIds = useMemo(() => {
     if (!grid || !(filter.assignee || filter.flag || filter.verified || filter.starred)) return null;
     const meId = me.data?.user.id;
     const ids = new Set<string>();
@@ -218,6 +226,10 @@ export default function GridPage() {
     }
     return ids;
   }, [grid, filter, p7.rows, p7.marks, me.data?.user.id]);
+  const visibleRowIds = useMemo(() => {
+    if (!riskOnly) return filteredRowIds;
+    return new Set([...(filteredRowIds ?? risk.riskyRowIds)].filter((id) => risk.riskyRowIds.has(id)));
+  }, [filteredRowIds, riskOnly, risk.riskyRowIds]);
 
   /** Ctrl / Cmd / Shift-click toggles a cell in the multi-selection. */
   const onCellSelect = useCallback((cell: GridCellDTO, e: React.MouseEvent) => {
@@ -374,6 +386,9 @@ export default function GridPage() {
         <RowFilterBar value={filter} onChange={setFilter} members={overlay?.members ?? []} meId={me.data?.user.id}
           shown={visibleRowIds ? visibleRowIds.size : grid.rows.length} total={grid.rows.length} />
       )}
+      {grid && grid.rows.length > 0 && grid.columns.length > 0 && (
+        <GridRiskBar gridId={gridId} risk={risk.data} riskOnly={riskOnly} onRiskOnly={setRiskOnly} density={density} onDensity={setDensity} canEdit={canEdit} />
+      )}
       {/* Phase 14 — F1: once every cell is done, suggest what usually comes next. */}
       {grid && canEdit && stats.total > 0 && stats.active === 0 && !selectedIds.size && (
         <GridNextSteps
@@ -446,6 +461,11 @@ export default function GridPage() {
             onPreviewRow={(r) => setPreviewRowId(r.id)}
             onColumnLanguage={canEdit ? setLanguageColumn : undefined}
             columnLanguages={columnLanguages}
+            cellRisks={risk.cellRisks}
+            rowRisks={risk.rowRisks}
+            riskColumns={risk.riskColumns}
+            onRiskRule={canEdit ? setRiskColumn : undefined}
+            density={density}
             onOpenFile={setOpenFile}
             onAddColumn={() => setColumnDialog({ open: true, column: null })}
             onEditColumn={(column) => setColumnDialog({ open: true, column })}
@@ -454,6 +474,7 @@ export default function GridPage() {
           />
         )}
 
+        <RiskRuleDialog gridId={gridId} column={riskColumn} current={risk.data?.rules.find((r) => r.columnId === riskColumn?.id)?.rule ?? null} onClose={() => setRiskColumn(null)} />
         {grid && selectedCell && !askOpen && !actionsOpen && (
           <CellPanel
             gridId={gridId}

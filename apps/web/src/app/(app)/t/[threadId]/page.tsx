@@ -19,6 +19,8 @@ import { DeleteThreadDialog, RenameThreadDialog } from '@/components/shell/Sideb
 import { useAssistFeature } from '@/lib/assist-p7';
 import { useTranslations } from 'next-intl';
 import dynamic from 'next/dynamic';
+import { PartyChip } from '@/components/party/Party'; // Phase 14 — P1
+const AddToMatterButton = dynamic(() => import('@/components/matters/MatterHub').then((m) => m.AddToMatterButton), { ssr: false }); // Phase 14 — M
 
 // Phase 10: side panels and dialogs are opened by a click, so they load on demand (Tiptap, marked and turndown only
 // arrive with the draft editor).
@@ -249,6 +251,8 @@ function ThreadView({ threadId }: { threadId: string }) {
               <Badge className="shrink-0"><Eye className="h-3 w-3" /> {t.permission === 'view' ? tr('assist.thread.viewOnly') : tr('assist.thread.sharedWithYou')}</Badge>
             )}
             {isOwner && t.shared && <Badge className="hidden shrink-0 sm:inline-flex"><Users className="h-3 w-3" /> {tr('assist.thread.shared')}</Badge>}
+            <PartyChip kind="thread" id={threadId} />{/* Phase 14 — P1 */}
+            <AddToMatterButton type="thread" id={threadId} className="hidden shrink-0 lg:flex" />{/* Phase 14 — M */}
           </div>
           <ActionBar className="min-w-[45%]" actions={headerActions} moreVariant="ghost" />
         </header>

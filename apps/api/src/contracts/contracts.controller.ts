@@ -23,6 +23,7 @@ import { Auth, type AuthContext } from '../common/types.js';
 import { UploadFiles, storeUploads } from '../common/uploads.js';
 import { ZBody } from '../common/zod.pipe.js';
 import { ContractsService, toFindingDTO, type ContractRow } from './contracts.service.js';
+import { partyFromFields } from '../party-p14/party-fields.js'; // Phase 14 — P1
 
 const MAX_LIST = 500;
 const ObligationsQuerySchema = z.object({
@@ -110,6 +111,7 @@ export class ContractsController {
     const created = await this.svc.createFromUpload(auth, uploaded[0]!, {
       playbookId: field(body.playbookId), projectId: field(body.projectId), matterId: field(body.matterId),
       title: field(body.title), autoReview: field(body.autoReview) === 'true',
+      party: partyFromFields(field(body.ourParty), field(body.ourRole), field(body.ourRoleOther)), // Phase 14 — P1
     });
     return this.reload(created.contractId, 'owner');
   }

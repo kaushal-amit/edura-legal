@@ -7,7 +7,7 @@ import { getFileChunks, hybridSearch, type RetrievedChunk } from '@edura/retriev
 import {
   CONTRACT_FINDING_LABELS, MATCHED_POSITION_KINDS,
   type Citation, type ContractFindingLabel, type MatchedPosition, type MatchedPositionKind, type ModelTier, type ReviewMode,
-  type ReviewParams, type ReviewRule, type RuleTarget,
+  type ReviewParams, type ReviewRule, type RuleTarget, type FindingStance,
 } from '@edura/shared';
 import {
   buildCitations, CitationRegistry, formatCitable, overlap, stripMarkers, type CitableItem,
@@ -20,6 +20,7 @@ import { organisationContextBlock } from '../context-p8.js'; // Phase 8 - H
 import { modelFor } from '../routing.js';
 import { verifyCitations } from '../verify.js';
 import { P7_RULE_SCHEMA, P7_RULE_SYSTEM } from './prompts.js';
+import { actingForBlock, describeParty, stanceForLabel, STANCE_TEXT, type ActingFor } from '../party-p14.js'; // Phase 14 — P1
 
 const FEATURE = 'contracts';
 
@@ -34,6 +35,11 @@ export interface P7ReviewContext {
   instruction: string | null;
   /** Changes already accepted in this review (other rules). */
   agreed: { ruleTitle: string; text: string }[];
+  /**
+   * Phase 14 — P1: the party we act for (null = not stated: neutral review). Undefined keeps the Phase 7 behaviour
+   * (only the free-text review parameter), e.g. playbook builder test runs.
+   */
+  actingFor?: ActingFor | null;
 }
 
 export const DEFAULT_P7_CONTEXT: P7ReviewContext = {
@@ -49,6 +55,8 @@ export interface P7RuleResult {
   explanation: string;
   suggestedRedline: string | null;
   citations: Citation[];
+  /** Phase 14 — P1: stance towards the party we act for ('unknown' = neutral). */
+  stance: FindingStance;
 }
 
 const usage = (c: P7Ctx) => ({ workspaceId: c.workspaceId, userId: c.userId ?? null, feature: FEATURE });
@@ -116,6 +124,7 @@ export function applyReviewPolicy(
 /** Mock reply: the Phase 2 heuristic on the effective rule, placed on the ladder, then the policy. */
 export function mockRuleFindingP7(rule: ReviewRule, passages: IndexedPassage[], ctx: P7ReviewContext, precedent: IndexedPassage[] = []): {
   label: ContractFindingLabel; matchedPosition: MatchedPosition; clauseText: string | null; explanation: string; suggestedRedline: string | null;
+  stance?: FindingStance;
 } {
   const eff = effectiveRule(rule, ctx.target);
   const base = mockRuleFinding(eff, passages);
@@ -130,12 +139,21 @@ export function mockRuleFindingP7(rule: ReviewRule, passages: IndexedPassage[], 
       .sort((a, b) => overlap(eff.title, b) - overlap(eff.title, a))[0];
     if (unit) extra.push(`Precedent wording: "${unit.length > 200 ? `${unit.slice(0, 200).replace(/\s+\S*$/, '')}…` : unit}" [[c:${prec.p.index}]].`);
   }
+  // Phase 14 — P1: the finding takes our side (or says it is neutral). Only when the party context was resolved.
+  let stance: FindingStance | undefined;
+  if (ctx.actingFor !== undefined) {
+    stance = stanceForLabel(policy.label, !!ctx.actingFor);
+    extra.push(ctx.actingFor
+      ? `Assessed for ${describeParty(ctx.actingFor)}: ${STANCE_TEXT[stance]}.${policy.suggestedRedline ? ` The redline protects ${ctx.actingFor.name}.` : ''}`
+      : 'The party we act for is not recorded, so this assessment is neutral.');
+  }
   return {
     label: policy.label,
     matchedPosition: policy.matched,
     clauseText: base.clauseText,
     explanation: extra.length ? `${base.explanation} ${extra.join(' ')}`.trim() : base.explanation,
     suggestedRedline: policy.suggestedRedline,
+    ...(stance ? { stance } : {}),
   };
 }
 
@@ -148,8 +166,13 @@ export function ruleContextBlock(rule: ReviewRule, ctx: P7ReviewContext): string
   const eff = effectiveRule(rule, ctx.target);
   const p = ctx.params;
   const paper = p.paper === 'ours' ? 'our own form' : p.paper === 'theirs' ? "the counterparty's paper" : 'not known';
+  // Phase 14 — P1: the resolved party (contract → review parameter → matter → workspace) wins over the free text.
+  const weActFor = ctx.actingFor !== undefined
+    ? (ctx.actingFor ? describeParty(ctx.actingFor) : '(not stated)')
+    : (p.party.replace(/[<>\r\n]/g, ' ').trim() || '(not stated)');
   return [
-    `<review_parameters>\nWe act for: ${p.party || '(not stated)'}\nPaper: ${paper}\nNegotiation round: ${p.round}\nStrictness: ${p.strictness}\nMode: ${ctx.mode}\n</review_parameters>`,
+    ...(ctx.actingFor !== undefined ? [actingForBlock(ctx.actingFor)] : []),
+    `<review_parameters>\nWe act for: ${weActFor}\nPaper: ${paper}\nNegotiation round: ${p.round}\nStrictness: ${p.strictness}\nMode: ${ctx.mode}\n</review_parameters>`,
     `<rule severity="${eff.severity}">\nTopic: ${eff.title}\nStandard position: ${eff.standardPosition}\nFallback positions (in order):\n${list(eff.fallbacks, (f) => `${f.position}${f.note ? ` [when: ${f.note}]` : ''}`)}\nUnacceptable deviations:\n${list(eff.unacceptable, (u) => `${u.deviation}${u.reason ? ` [why: ${u.reason}]` : ''}`)}\nAbsence of the clause: ${eff.absenceAcceptable ? 'acceptable' : 'not acceptable'}\nGuidance: ${eff.guidance || '(none)'}\n</rule>`,
     ctx.target && ctx.target.kind !== 'standard'
       ? `The reviewer asked to re-assess this rule against the position above (${ctx.target.kind === 'fallback' ? `fallback ${(ctx.target.fallbackIndex ?? 0) + 1}` : 'a custom position'}) instead of the playbook's standard position.`
@@ -190,6 +213,7 @@ async function analyzeCore(a: CoreInput): Promise<P7RuleResult> {
 
   const parsed = extractJson<{
     label?: string; matchedPosition?: { kind?: string; fallbackIndex?: number | null }; clauseText?: string | null; explanation?: string; suggestedRedline?: string | null;
+    stance?: string;
   }>(res.text);
   if (!parsed || !(CONTRACT_FINDING_LABELS as readonly string[]).includes(String(parsed.label))) throw new Error('The model returned an unreadable finding');
   const eff = effectiveRule(a.rule, a.ctx.target);
@@ -218,6 +242,10 @@ async function analyzeCore(a: CoreInput): Promise<P7RuleResult> {
   const verified = a.verify && build.citations.length
     ? await verifyCitations(build, a.registry, { allowed: a.allowed, usage: usage(a), signal: a.signal })
     : build.citations;
+  // Phase 14 — P1: stance as the model gave it (forced to 'unknown' for a neutral review), else from the label.
+  const hasParty = !!a.ctx.actingFor;
+  const given = (['favourable', 'balanced', 'unfavourable', 'unknown'] as const).find((x) => x === parsed.stance);
+  const stance: FindingStance = !hasParty ? 'unknown' : given && given !== 'unknown' ? given : stanceForLabel(policy.label, true);
   return {
     label: policy.label,
     matched: policy.matched,
@@ -226,6 +254,7 @@ async function analyzeCore(a: CoreInput): Promise<P7RuleResult> {
     explanation: build.text,
     suggestedRedline: policy.suggestedRedline,
     citations: anchorQuotesToClause(verified, a.registry, resolved.text),
+    stance,
   };
 }
 

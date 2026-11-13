@@ -3,7 +3,7 @@
 // actions (and on the Assist home), Help and Notifications sit in the top bar. Settings is in the user menu.
 import {
   BookMarked, Bot, Briefcase, CalendarRange, FilePen, FileSignature, FolderLock, Gauge, Handshake, Inbox, Landmark, LineChart,
-  MessagesSquare, Network, Radar, Table2, Telescope, Workflow, type LucideIcon,
+  MessagesSquare, Network, NotebookPen, Radar, Table2, Telescope, Workflow, type LucideIcon,
 } from 'lucide-react';
 import type { FeatureKey, MeDTO } from '@edura/shared';
 
@@ -35,6 +35,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { essential: true, href: '/', label: 'nav.assist', icon: MessagesSquare, match: (p) => p === '/' || p.startsWith('/t/') || p.startsWith('/assist') },
       { essential: true, href: '/vault', label: 'nav.vault', icon: FolderLock, match: (p) => starts('/vault')(p) && !/^\/vault\/[^/]+\/grids/.test(p) },
       { href: '/documents', label: 'nav.documents', icon: FilePen, match: starts('/documents'), feature: 'documents' },
+      { href: '/drafts', label: 'nav.drafts', icon: NotebookPen, match: starts('/drafts') }, // Phase 14 — M
       { href: '/grids', label: 'gridP7.nav', icon: Table2, match: (p) => starts('/grids')(p) || /^\/vault\/[^/]+\/grids/.test(p) },
     ],
   },
